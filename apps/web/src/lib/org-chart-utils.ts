@@ -29,14 +29,59 @@ export function buildTreeMaps<T extends OrgChartNodeLike>(nodes: T[] = []) {
   return { nodesMap, childrenMap, rootNodes };
 }
 
+export function buildLocationFilterOptions(nodes: readonly OrgChartNodeLike[]) {
+  const allLocations = { value: "", label: "All Locations" };
+  const allLocationsLabel = allLocations.label.toLowerCase();
+  const groups = new Map<string, { value: string; label: string }[]>();
+  const locations = new Set(nodes.map((node) => node.workLocation));
+
+  for (const value of [...locations].toSorted()) {
+    const label = value?.normalize().replace(/\s+/g, " ").trim();
+    if (!value || !label) continue;
+
+    const key = label.toLowerCase();
+    const group = groups.get(key) ?? [];
+    group.push({ value, label });
+    groups.set(key, group);
+  }
+
+  if (groups.size === 0) return [];
+
+  // Reserve stored names so generated labels cannot collide with a real location.
+  const usedLabels = new Set([allLocationsLabel, ...groups.keys()]);
+  const options = [];
+  for (const [key, group] of groups) {
+    const [first] = group;
+    if (group.length === 1 && key !== allLocationsLabel) {
+      options.push(first);
+      continue;
+    }
+
+    let locationNumber = 1;
+    for (const { value } of group) {
+      let label;
+      do {
+        label = `${first.label} (Location ${locationNumber++})`;
+      } while (usedLabels.has(label.toLowerCase()));
+      usedLabels.add(label.toLowerCase());
+      options.push({ value, label });
+    }
+  }
+
+  return [
+    allLocations,
+    ...options.toSorted((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true })),
+  ];
+}
+
 export function filterTreeNodes<T extends OrgChartNodeLike>(
   nodes: T[] = [],
   nodesMap: Map<string, T>,
   filters: { dept?: string; location?: string; type?: string },
 ) {
   const safeNodes = Array.isArray(nodes) ? nodes : [];
-  const { dept = "all", location = "all", type = "all" } = filters;
-  const hasActiveFilters = dept !== "all" || location !== "all" || type !== "all";
+  const { dept = "all", location = "", type = "all" } = filters;
+  const hasActiveFilters = dept !== "all" || location !== "" || type !== "all";
 
   if (!hasActiveFilters) {
     return {
@@ -51,7 +96,7 @@ export function filterTreeNodes<T extends OrgChartNodeLike>(
 
   for (const node of safeNodes) {
     const matchDept = dept === "all" || node.departmentId === dept;
-    const matchLoc = location === "all" || node.workLocation === location;
+    const matchLoc = location === "" || node.workLocation === location;
     const matchType = type === "all" || node.employmentType === type;
 
     if (matchDept && matchLoc && matchType) {

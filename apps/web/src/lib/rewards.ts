@@ -147,6 +147,12 @@ export type RewardBallot = {
     updatedAt: string | null;
     onBallot: boolean;
   } | null;
+  myVotes?: Array<{
+    nomineeMembershipId: string;
+    category: AwardType;
+    updatedAt: string | null;
+    onBallot: boolean;
+  }>;
   otherCategoryVote: boolean;
 };
 

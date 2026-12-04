@@ -1,6 +1,10 @@
 import { afterEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { startGoogleLogin } from "./auth.js";
+import {
+  GOOGLE_UNREGISTERED_MESSAGE,
+  googleSignInFailureMessage,
+  startGoogleLogin,
+} from "./auth.js";
 import { api, ApiError } from "./api.js";
 
 describe("auth login logic & parameters", () => {
@@ -106,5 +110,27 @@ describe("auth login logic & parameters", () => {
         return true;
       },
     );
+  });
+
+  it("formats unrecognized Google accounts with organization guidance while preserving specific errors", () => {
+    assert.equal(
+      googleSignInFailureMessage("No account for that Google email. Ask your admin for an invite."),
+      GOOGLE_UNREGISTERED_MESSAGE,
+    );
+    assert.equal(
+      googleSignInFailureMessage("That Google account is not in this entity."),
+      GOOGLE_UNREGISTERED_MESSAGE,
+    );
+    assert.equal(
+      googleSignInFailureMessage(
+        "Your access to Acme Corp ended on 12 Nov 2026. Contact your HR team if you need your documents.",
+      ),
+      "Your access to Acme Corp ended on 12 Nov 2026. Contact your HR team if you need your documents.",
+    );
+    assert.equal(
+      googleSignInFailureMessage("Google sign-in expired. Try again."),
+      "Google sign-in expired. Try again.",
+    );
+    assert.equal(googleSignInFailureMessage(""), GOOGLE_UNREGISTERED_MESSAGE);
   });
 });

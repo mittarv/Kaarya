@@ -5,6 +5,7 @@ import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import * as rewards from "./reward-cycle.service.js";
 import {
   serializeBallot,
+  serializeBallotSubmitResult,
   serializeCandidates,
   serializeHighlights,
   serializeMyDashboard,
@@ -122,6 +123,28 @@ router.delete("/vote", ...participate, async (req: AuthedRequest, res) => {
   const category = typeof req.query.category === "string" ? req.query.category : undefined;
   const { cycle } = await rewards.removeVote({ ...participant(req), category });
   res.json({ success: true, data: serializeVoteResult({ cycle, vote: null }) });
+});
+
+/** POST /api/org/me/rewards/ballot/submit — validate and save all eligible category votes. */
+router.post("/ballot/submit", ...participate, async (req: AuthedRequest, res) => {
+  const body = parse(
+    z.object({
+      votes: z
+        .array(
+          z.object({
+            category: z.string().trim().min(1).max(24),
+            nomineeMembershipId: z.string().trim().min(1).max(191),
+          }),
+        )
+        .min(1)
+        .max(25),
+    }),
+    req.body,
+    res,
+  );
+  if (!body) return;
+  const outcome = await rewards.submitBallot({ ...participant(req), votes: body.votes });
+  res.json({ success: true, data: serializeBallotSubmitResult(outcome) });
 });
 
 export default router;

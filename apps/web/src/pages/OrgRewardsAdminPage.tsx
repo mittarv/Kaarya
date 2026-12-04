@@ -7,6 +7,7 @@ import {
   CalendarDays,
   ChevronRight,
   CheckCircle2,
+  FileText,
   Info,
   LayoutGrid,
   Megaphone,
@@ -40,7 +41,6 @@ import {
   sameSelection,
   selectionCount,
   startableMonths,
-  suggestedSelection,
   toggleWinner,
   toLocalInputValue,
   type AdminCycleDetail,
@@ -122,6 +122,28 @@ type DateDialog =
 
 type Confirm = "close-nominations" | "close-voting" | "end-without-winners";
 
+type CitationStatusKey = "needs_citation" | "needs_update" | "ready" | "inactive";
+
+const nomineeCitationStatus = (
+  nominee: AdminNominee,
+): { key: CitationStatusKey; label: string; tone: string } => {
+  if (!nominee.onBallot) {
+    return { key: "inactive", label: "Inactive", tone: "is-neutral" };
+  }
+  if (!nominee.groupCitation) {
+    return { key: "needs_citation", label: "Needs citation", tone: "is-danger" };
+  }
+  if (nominee.groupCitationStale) {
+    return { key: "needs_update", label: "Needs update", tone: "is-attention" };
+  }
+  return { key: "ready", label: "Ready", tone: "is-success" };
+};
+
+const isNomineeCitationIncomplete = (nominee: AdminNominee): boolean => {
+  const status = nomineeCitationStatus(nominee).key;
+  return status === "needs_citation" || status === "needs_update";
+};
+
 export default function OrgRewardsAdminPage({ permissions }: { permissions: string[] }) {
   const canManage = permissions.includes("rewards.manage");
   const canAnnounce = permissions.includes("rewards.announce");
@@ -141,6 +163,8 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [startNominationsConfirmOpen, setStartNominationsConfirmOpen] = useState(false);
   const [reviewing, setReviewing] = useState<string | null>(null);
+  const [showIncomplete, setShowIncomplete] = useState(false);
+  const [expandedAwards, setExpandedAwards] = useState<Record<string, boolean>>({});
   const [announcing, setAnnouncing] = useState<"announce" | "correct" | null>(null);
   const [announceSelection, setAnnounceSelection] = useState<WinnerSelection | null>(null);
   const [announceStartAward, setAnnounceStartAward] = useState<string | null>(null);
@@ -176,6 +200,8 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
 
   useEffect(() => {
     setCategoryFlow(null);
+    setShowIncomplete(false);
+    setExpandedAwards({});
   }, [activeId]);
 
   const loadDetail = useCallback(async (cycleId: string, commit = true) => {
@@ -330,11 +356,10 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
     if (!activeDetail) return;
     const index = activeDetail.categories.findIndex((award) => award.key === awardKey);
     if (index < 0) return;
-    const selection = activeResults
-      ? activeDetail.cycle.phase === "announced"
+    const selection =
+      activeResults && activeDetail.cycle.phase === "announced"
         ? announcedSelection(activeResults)
-        : suggestedSelection(activeResults)
-      : emptySelection(activeDetail.categories.map((award) => award.key));
+        : emptySelection(activeDetail.categories.map((award) => award.key));
     setCategoryFlow({
       cycleId: activeDetail.cycle.id,
       startIndex: index,
@@ -435,6 +460,10 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
   }));
   const reviewNominee =
     activeDetail?.nominees.find((row) => row.membershipId === reviewing) ?? null;
+  const incompleteNominees = useMemo(
+    () => (activeDetail ? activeDetail.nominees.filter(isNomineeCitationIncomplete) : []),
+    [activeDetail],
+  );
 
   if (!list && !listError) return <LoadingMark label="Loading Rewards & Recognition" />;
 
@@ -529,7 +558,7 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
               aria-label="Select campaign"
               className="rr-campaign-select"
               menuClassName="rr-campaign-select-menu"
-              boundarySelector=".rr-page.rr-admin"
+              matchTrigger
               leadingIcon={<CalendarDays size={16} aria-hidden />}
               renderLabel={(option) => (
                 <>
@@ -651,8 +680,8 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                 <article className="rr-card rr-admin-stat rr-admin-summary-stat">
                   <RewardTrophyMark className="rr-admin-summary-icon" />
                   <div>
-                    <span>Award categories</span>
                     <strong>{activeDetail.categories.length}</strong>
+                    <span>Award categories</span>
                   </div>
                   <button
                     type="button"
@@ -768,7 +797,8 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                         disabled={Boolean(busy)}
                         onClick={() => setStartNominationsConfirmOpen(true)}
                       >
-                        <Plus size={20} aria-hidden /> Start nomination phase
+                        <Plus size={18} strokeWidth={1.75} aria-hidden />
+                        <span>Start nomination phase</span>
                       </Button>
                     </div>
                   ) : null}
@@ -790,8 +820,8 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                         award.winners.map((winner) => (
                           <article className="rr-announced-winner" key={winner.id}>
                             <div>
-                              <AwardCategoryBadge awardKey={award.award} label={award.label} />
                               <RewardPersonChip person={winner.person} size="md" />
+                              <AwardCategoryBadge awardKey={award.award} label={award.label} />
                             </div>
                             <span className="rr-winner-votes">
                               {winner.voteCount} vote{winner.voteCount === 1 ? "" : "s"}
@@ -811,15 +841,6 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                   )}
                 </section>
               </div>
-
-              {activeResults ? (
-                <ResultsPanel
-                  results={activeResults}
-                  canCorrect={canAnnounce}
-                  disabled={Boolean(busy)}
-                  onCorrect={() => setAnnouncing("correct")}
-                />
-              ) : null}
             </>
           ) : null}
           {activeDetail && cycle && activeView === "voting" ? (
@@ -844,18 +865,115 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                     </strong>
                   </div>
                 </article>
-                <article className="rr-card rr-admin-stat">
-                  <span className={`rr-admin-stat-status-icon is-${cycle.phase}`} aria-hidden>
-                    <CheckCircle2 size={20} strokeWidth={1.8} />
-                  </span>
-                  <div>
-                    <span>Voting Status</span>
-                    <strong className={`rr-admin-phase is-${cycle.phase}`}>
-                      {cycle.phase === "voting" ? "Open" : PHASE_LABELS[cycle.phase]}
-                    </strong>
+                <article className="rr-card rr-admin-stat rr-admin-voting-status-card">
+                  <div className="rr-admin-stat-main">
+                    <span className={`rr-admin-stat-status-icon is-${cycle.phase}`} aria-hidden>
+                      <CheckCircle2 size={20} strokeWidth={1.8} />
+                    </span>
+                    <div>
+                      <span>Voting Status</span>
+                      <strong className={`rr-admin-phase is-${cycle.phase}`}>
+                        {cycle.phase === "voting"
+                          ? "Open"
+                          : cycle.phase === "closed"
+                            ? "Closed"
+                            : PHASE_LABELS[cycle.phase]}
+                      </strong>
+                    </div>
                   </div>
+                  {cycle.phase === "closed" && canManage ? (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="rr-admin-reopen-voting-btn"
+                      disabled={Boolean(busy)}
+                      onClick={() => setDateDialog({ kind: "reopen-voting" })}
+                    >
+                      Reopen voting
+                    </Button>
+                  ) : null}
                 </article>
               </div>
+              <section className={`rr-card rr-admin-voting-actions is-${cycle.phase}`}>
+                <div className="rr-admin-voting-top">
+                  <div className="rr-admin-voting-lead">
+                    <span className="rr-admin-voting-icon" aria-hidden>
+                      <Megaphone size={18} strokeWidth={1.8} />
+                    </span>
+                    <div>
+                      <h2>
+                        {cycle.endedWithoutWinners
+                          ? "Cycle ended without winners"
+                          : cycle.phase === "nomination"
+                            ? "Nominations are open"
+                            : cycle.phase === "review"
+                              ? "Nominations closed"
+                              : cycle.phase === "voting"
+                                ? "Voting is Open!"
+                                : cycle.phase === "closed"
+                                  ? "Voting is closed"
+                                  : "Winners announced"}
+                      </h2>
+                      <p className="rr-muted">
+                        {cycle.endedWithoutWinners
+                          ? "This cycle closed with no winners announced."
+                          : cycle.phase === "nomination"
+                            ? "Voting opens after nominations close and HR reviews the nominees."
+                            : cycle.phase === "review"
+                              ? "Review nominees and open voting when you're ready."
+                              : cycle.phase === "voting"
+                                ? "You can finalise the results and announce the winners once the voting period ends."
+                                : cycle.phase === "closed"
+                                  ? "Finalise the results and announce the winners, or reopen voting if needed."
+                                  : "Results for this cycle have been finalised and announced."}
+                      </p>
+                    </div>
+                  </div>
+                  {cycle.phase === "voting" && canManage ? (
+                    <div className="rr-admin-voting-banner-actions">
+                      <Button
+                        type="button"
+                        className="rr-admin-voting-finalise-btn"
+                        disabled={Boolean(busy)}
+                        onClick={() => setConfirm("close-voting")}
+                      >
+                        <FileText size={16} aria-hidden />
+                        <span>Finalise Result</span>
+                      </Button>
+                    </div>
+                  ) : cycle.phase === "closed" &&
+                    canAnnounce &&
+                    activeDetail.readiness.total > 0 ? (
+                    <div className="rr-admin-voting-banner-actions">
+                      <Button
+                        type="button"
+                        className="rr-admin-voting-finalise-btn"
+                        disabled={Boolean(busy)}
+                        onClick={() => setAnnouncing("announce")}
+                      >
+                        <FileText size={16} aria-hidden />
+                        <span>Finalise Result</span>
+                      </Button>
+                    </div>
+                  ) : (
+                    <PhaseActions
+                      detail={activeDetail}
+                      canManage={canManage}
+                      canAnnounce={canAnnounce}
+                      busy={busy}
+                      layout="actions-only"
+                      onDate={setDateDialog}
+                      onConfirm={setConfirm}
+                      onAnnounce={setAnnouncing}
+                    />
+                  )}
+                </div>
+                {cycle.phase === "nomination" || cycle.phase === "review" ? (
+                  <div className="rr-admin-voting-progress">
+                    <GroupCitationProgress readiness={activeDetail.readiness} variant="inline" />
+                  </div>
+                ) : null}
+              </section>
               <section className="rr-card rr-admin-category-list">
                 <div className="rr-admin-category-head">
                   <div>
@@ -868,30 +986,27 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                       className="rr-admin-add-category"
                       onClick={() => setCategoryOpen(true)}
                     >
-                      <Plus size={15} aria-hidden /> Add award category
+                      Add New Category
                     </Button>
                   ) : null}
                 </div>
                 <div className="rr-admin-category-rows">
                   {activeDetail.categories.map((award) => (
                     <div className="rr-admin-category-row" key={award.key}>
+                      <AwardCategoryBadge
+                        awardKey={award.key}
+                        label={award.label}
+                        variant="icon"
+                        className="rr-admin-category-icon"
+                      />
                       <div className="rr-admin-category-info">
-                        <AwardCategoryBadge
-                          awardKey={award.key}
-                          label={award.label}
-                          className="rr-admin-category-badge"
-                        />
+                        <strong className="rr-admin-category-title">{award.label}</strong>
                         {award.description ? (
                           <small className="rr-admin-category-description">
                             {award.description}
                           </small>
                         ) : null}
                       </div>
-                      <span className="rr-muted">
-                        {activeDetail.voters[award.key] ?? 0} of{" "}
-                        {activeDetail.eligibleByCategory[award.key] ?? activeDetail.voters.eligible}{" "}
-                        voted
-                      </span>
                       {canAnnounce ? (
                         <button
                           type="button"
@@ -906,119 +1021,151 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                   ))}
                 </div>
               </section>
-              <section className={`rr-card rr-admin-voting-actions is-${cycle.phase}`}>
-                <div className="rr-admin-voting-lead">
-                  <span className="rr-admin-voting-icon" aria-hidden>
-                    <Megaphone size={18} strokeWidth={1.8} />
-                  </span>
-                  <div>
-                    <h2>
-                      {cycle.endedWithoutWinners
-                        ? "Cycle ended without winners"
-                        : cycle.phase === "nomination"
-                          ? "Nominations are open"
-                          : cycle.phase === "review"
-                            ? "Nominations closed"
-                            : cycle.phase === "voting"
-                              ? "Voting is Open!"
-                              : cycle.phase === "closed"
-                                ? "Voting is closed"
-                                : "Winners announced"}
-                    </h2>
-                    <p className="rr-muted">
-                      {cycle.endedWithoutWinners
-                        ? "This cycle closed with no winners announced."
-                        : cycle.phase === "nomination"
-                          ? "Voting opens after nominations close and HR reviews the nominees."
-                          : cycle.phase === "review"
-                            ? "Review nominees and open voting when you're ready."
-                            : cycle.phase === "voting"
-                              ? "You can finalise the results and announce the winners once the voting period ends"
-                              : cycle.phase === "closed"
-                                ? "Finalise the results and announce the winners, or reopen voting if needed."
-                                : "Results for this cycle have been finalised and announced."}
-                    </p>
-                  </div>
-                </div>
-                <PhaseActions
-                  detail={activeDetail}
-                  canManage={canManage}
-                  canAnnounce={canAnnounce}
-                  busy={busy}
-                  onDate={setDateDialog}
-                  onConfirm={setConfirm}
-                  onAnnounce={setAnnouncing}
-                />
-              </section>
             </section>
           ) : null}
           {activeDetail && cycle && activeView === "winners" ? (
             <section className="rr-admin-winners-view" id="rr-admin-winners">
               {activeResults?.awards.some((award) => award.winners.length) ? (
                 <>
-                  {canAnnounce && cycle.phase === "announced" && !cycle.endedWithoutWinners ? (
-                    <div className="rr-admin-winners-toolbar">
-                      <span className="status-pill is-success">Winners announced</span>
-                      <Button
-                        type="button"
-                        disabled={Boolean(busy)}
-                        onClick={() => setAnnouncing("correct")}
-                      >
-                        Correct announcement
-                      </Button>
-                    </div>
-                  ) : null}
+                  <p className="rr-admin-winners-caption">You can check winners of each category</p>
                   <div className="rr-admin-winner-categories">
-                    {activeResults.awards.map((award) => (
-                      <section className="rr-card rr-admin-winner-category" key={award.award}>
-                        <header>
-                          <div>
-                            <h2>
-                              <AwardCategoryBadge awardKey={award.award} label={award.label} />
-                            </h2>
-                            <p className="rr-muted">
-                              {
-                                activeDetail.categories.find(
-                                  (category) => category.key === award.award,
-                                )?.description
+                    {activeResults.awards.map((award) => {
+                      const categoryMeta = activeDetail.categories.find(
+                        (category) => category.key === award.award,
+                      );
+                      const isAnnounced =
+                        cycle.phase === "announced" &&
+                        !cycle.endedWithoutWinners &&
+                        award.winners.length > 0;
+                      return (
+                        <section className="rr-card rr-admin-winner-category" key={award.award}>
+                          <header className="rr-admin-winner-category-head">
+                            <div className="rr-admin-winner-category-title">
+                              <AwardCategoryBadge
+                                awardKey={award.award}
+                                label={award.label}
+                                variant="icon"
+                              />
+                              <div>
+                                <h2>{award.label}</h2>
+                                {categoryMeta?.description ? (
+                                  <p className="rr-muted">{categoryMeta.description}</p>
+                                ) : null}
+                              </div>
+                            </div>
+                            {isAnnounced ? (
+                              <span className="status-pill is-success rr-admin-announced-pill">
+                                <CheckCircle2 size={14} aria-hidden="true" />
+                                <span>Announced</span>
+                              </span>
+                            ) : null}
+                          </header>
+                          {award.winners.length
+                            ? (() => {
+                                const spotlightVotes = Math.max(
+                                  ...award.winners.map((winner) => winner.voteCount),
+                                  0,
+                                );
+                                return (
+                                  <div className="rr-admin-winner-spotlight">
+                                    <div className="rr-admin-winner-spotlight-people">
+                                      {award.winners.map((winner) => (
+                                        <RewardPersonChip
+                                          key={winner.membershipId}
+                                          person={winner.person}
+                                          size="md"
+                                        />
+                                      ))}
+                                    </div>
+                                    <div
+                                      className="rr-admin-winner-spotlight-divider"
+                                      aria-hidden="true"
+                                    />
+                                    <div className="rr-admin-winner-spotlight-votes">
+                                      <Trophy size={20} aria-hidden="true" />
+                                      <div>
+                                        <strong>{spotlightVotes}</strong>
+                                        <span>{spotlightVotes === 1 ? "Vote" : "Votes"}</span>
+                                      </div>
+                                    </div>
+                                  </div>
+                                );
+                              })()
+                            : null}
+                          {award.winners.length ? (
+                            (() => {
+                              const votedRows = award.tally
+                                .filter((row) => row.votes > 0)
+                                .toSorted((a, b) => b.votes - a.votes);
+                              if (!votedRows.length) {
+                                return (
+                                  <p className="rr-empty">No votes received in this category.</p>
+                                );
                               }
-                            </p>
-                          </div>
-                        </header>
-                        {award.winners.length ? (
-                          <div className="rr-admin-winner-list">
-                            {award.tally.map((row) => {
-                              const isWinner = award.winners.some(
-                                (winner) => winner.membershipId === row.membershipId,
+                              const isExpanded = Boolean(expandedAwards[award.award]);
+                              const visibleRows = isExpanded ? votedRows : votedRows.slice(0, 5);
+                              const maxVotes = Math.max(
+                                award.topVotes,
+                                ...votedRows.map((row) => row.votes),
                               );
-                              const share = award.topVotes
-                                ? Math.round((row.votes / award.topVotes) * 100)
-                                : 0;
                               return (
-                                <article
-                                  className={`rr-admin-winner-row${isWinner ? " is-winner" : ""}`}
-                                  key={row.membershipId}
-                                >
-                                  <RewardPersonChip
-                                    person={row.person}
-                                    size="md"
-                                    note={row.left ? "Left" : null}
-                                  />
-                                  <span className="rr-admin-winner-bar" aria-hidden>
-                                    <span style={{ width: `${share}%` }} />
-                                  </span>
-                                  <strong>
-                                    {row.votes} vote{row.votes === 1 ? "" : "s"}
-                                  </strong>
-                                </article>
+                                <>
+                                  <div className="rr-admin-winner-list">
+                                    {visibleRows.map((row) => {
+                                      const isWinner = award.winners.some(
+                                        (winner) => winner.membershipId === row.membershipId,
+                                      );
+                                      const share = maxVotes
+                                        ? Math.round((row.votes / maxVotes) * 100)
+                                        : 0;
+                                      return (
+                                        <article
+                                          className={`rr-admin-winner-row${isWinner ? " is-winner" : ""}`}
+                                          key={row.membershipId}
+                                        >
+                                          <RewardPersonChip
+                                            person={row.person}
+                                            size="md"
+                                            note={row.left ? "Left" : null}
+                                          />
+                                          <span className="rr-admin-winner-bar" aria-hidden>
+                                            <span style={{ width: `${share}%` }} />
+                                          </span>
+                                          <strong>
+                                            {row.votes} vote{row.votes === 1 ? "" : "s"}
+                                          </strong>
+                                        </article>
+                                      );
+                                    })}
+                                  </div>
+                                  {votedRows.length > 5 ? (
+                                    <div className="rr-admin-winner-more">
+                                      <Button
+                                        type="button"
+                                        variant="ghost"
+                                        className="rr-admin-winner-more-btn"
+                                        onClick={() =>
+                                          setExpandedAwards((prev) => ({
+                                            ...prev,
+                                            [award.award]: !isExpanded,
+                                          }))
+                                        }
+                                      >
+                                        {isExpanded
+                                          ? "Show less"
+                                          : `View all (${votedRows.length})`}
+                                      </Button>
+                                    </div>
+                                  ) : null}
+                                </>
                               );
-                            })}
-                          </div>
-                        ) : (
-                          <p className="rr-empty">No winner announced in this category.</p>
-                        )}
-                      </section>
-                    ))}
+                            })()
+                          ) : (
+                            <p className="rr-empty">No winner announced in this category.</p>
+                          )}
+                        </section>
+                      );
+                    })}
                   </div>
                 </>
               ) : (
@@ -1056,7 +1203,54 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
             </section>
           ) : null}
           {activeDetail && cycle && activeView === "nominations" ? (
-            <NomineeTable detail={activeDetail} onReview={(id) => setReviewing(id)} />
+            <section className="rr-admin-nominations-view">
+              <div className="rr-admin-nominations-toolbar">
+                <div className="rr-admin-nominations-summary">
+                  <GroupCitationProgress readiness={activeDetail.readiness} variant="compact" />
+                </div>
+                <div className="rr-admin-nominations-controls">
+                  {activeDetail.nominees.length > 0 ? (
+                    <label className="rr-incomplete-toggle">
+                      <input
+                        type="checkbox"
+                        checked={showIncomplete}
+                        onChange={(event) => setShowIncomplete(event.target.checked)}
+                      />
+                      <span>Show incomplete</span>
+                    </label>
+                  ) : null}
+                  {canStartNewCycle || (canManage && canReopenNominations(cycle.phase)) ? (
+                    <div className="rr-actions rr-start-nominations-actions rr-admin-nominations-actions">
+                      {canManage && canReopenNominations(cycle.phase) ? (
+                        <Button
+                          type="button"
+                          disabled={Boolean(busy)}
+                          onClick={() => setDateDialog({ kind: "reopen-nominations" })}
+                        >
+                          Reopen nominations
+                        </Button>
+                      ) : null}
+                      {canStartNewCycle ? (
+                        <Button
+                          type="button"
+                          disabled={Boolean(busy)}
+                          onClick={() => setStartNominationsConfirmOpen(true)}
+                        >
+                          <Plus size={18} strokeWidth={1.75} aria-hidden />
+                          <span>Start nomination phase</span>
+                        </Button>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+              <NomineeTable
+                detail={activeDetail}
+                showIncomplete={showIncomplete}
+                onResetFilter={() => setShowIncomplete(false)}
+                onReview={(id) => setReviewing(id)}
+              />
+            </section>
           ) : null}
         </div>
       ) : null}
@@ -1166,10 +1360,10 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
       <ConfirmDialog
         className="rr-start-nominations-confirm"
         open={startNominationsConfirmOpen}
-        title="Are you sure you want to start nominations"
-        confirmLabel="Start Nominations"
-        cancelLabel="Cancel"
-        icon={<Info size={32} aria-hidden />}
+        title="Are you sure you want to start the nomination phase?"
+        confirmLabel="Yes"
+        cancelLabel="No"
+        icon={<Info size={22} aria-hidden />}
         busy={Boolean(busy)}
         onClose={() => setStartNominationsConfirmOpen(false)}
         onConfirm={() => {
@@ -1189,7 +1383,7 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
           confirm === "close-nominations"
             ? "Close nominations now?"
             : confirm === "close-voting"
-              ? "Are you sure you want to close voting"
+              ? "Are you sure you want to close voting?"
               : "End this month without winners?"
         }
         description={
@@ -1201,15 +1395,10 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
                 ? "Nobody is left on the ballot, because every nomination was withdrawn or removed or the nominees have left. There is nobody to announce. This closes the month."
                 : "Nobody was nominated this month, so there is nobody to announce. This closes the month."
         }
-        confirmLabel={
-          confirm === "close-nominations"
-            ? "Close nominations"
-            : confirm === "close-voting"
-              ? "Close voting"
-              : "End month"
-        }
+        confirmLabel="Yes"
+        cancelLabel="No"
         icon={confirm === "close-voting" ? <Info size={20} aria-hidden /> : undefined}
-        busy={Boolean(busy)}
+        busy={Boolean(busy) && busy === confirm}
         danger={confirm === "end-without-winners"}
         onClose={() => (busy ? undefined : setConfirm(null))}
         onConfirm={() =>
@@ -1236,6 +1425,8 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
         cycleId={cycle?.id ?? null}
         phase={cycle?.phase ?? "announced"}
         canManage={canManage}
+        incompleteNominees={incompleteNominees}
+        onSelectNominee={(membershipId) => setReviewing(membershipId)}
         onClose={() => setReviewing(null)}
         onChanged={async () => {
           await refresh();
@@ -1286,12 +1477,56 @@ export default function OrgRewardsAdminPage({ permissions }: { permissions: stri
   );
 }
 
+function GroupCitationProgress({
+  readiness,
+  variant = "card",
+}: {
+  readiness: AdminCycleDetail["readiness"];
+  variant?: "card" | "compact" | "inline";
+}) {
+  const pendingCount = Math.max(0, readiness.total - readiness.ready);
+  const isComplete = readiness.total > 0 && readiness.ready === readiness.total;
+  const progressPercent =
+    readiness.total > 0 ? Math.min(100, Math.round((readiness.ready / readiness.total) * 100)) : 0;
+
+  return (
+    <div
+      className={`rr-citation-progress rr-citation-progress--${variant}${isComplete ? " is-done" : ""}`}
+    >
+      <div className="rr-citation-progress-header">
+        <span className="rr-citation-progress-title">Group citations progress</span>
+        <span className="rr-citation-progress-count">
+          {readiness.ready} of {readiness.total} ready
+        </span>
+      </div>
+      <div
+        className="rr-citation-progress-track"
+        role="progressbar"
+        aria-label="Group citations progress"
+        aria-valuemin={0}
+        aria-valuemax={readiness.total}
+        aria-valuenow={readiness.ready}
+      >
+        <div className="rr-citation-progress-fill" style={{ width: `${progressPercent}%` }} />
+      </div>
+      <p className="rr-citation-progress-caption">
+        {readiness.total === 0
+          ? "No nominations yet."
+          : pendingCount > 0
+            ? `${pendingCount} ${pendingCount === 1 ? "nominee" : "nominees"} pending group citations.`
+            : "All group citations are ready."}
+      </p>
+    </div>
+  );
+}
+
 function PhaseActions({
   detail,
   canManage,
   canAnnounce,
   busy,
   hideAnnounce = false,
+  layout = "stack",
   onDate,
   onConfirm,
   onAnnounce,
@@ -1301,6 +1536,7 @@ function PhaseActions({
   canAnnounce: boolean;
   busy: string | null;
   hideAnnounce?: boolean;
+  layout?: "stack" | "actions-only";
   onDate: (dialog: DateDialog) => void;
   onConfirm: (confirm: Confirm) => void;
   onAnnounce: (mode: "announce" | "correct") => void;
@@ -1440,44 +1676,24 @@ function PhaseActions({
       );
     }
   }
+  const actionsOnly = layout === "actions-only";
+
   return (
     <div className="rr-admin-status">
-      {cycle.phase === "nomination" || cycle.phase === "review" ? (
-        <p
-          className={`rr-ready${readiness.total && readiness.ready === readiness.total ? " is-done" : ""}`}
-        >
-          {readiness.total ? (
-            <>
-              <strong>
-                {readiness.ready} of {readiness.total}
-              </strong>{" "}
-              nominee{readiness.total === 1 ? " has" : "s have"} an up-to-date group citation
-              {readiness.ready < readiness.total ? ". Voting can open once all are ready." : "."}
-            </>
-          ) : (
-            "No nominations yet."
-          )}
-        </p>
+      {!actionsOnly && (cycle.phase === "nomination" || cycle.phase === "review") ? (
+        <GroupCitationProgress readiness={readiness} variant="card" />
       ) : null}
-      {cycle.phase === "nomination" ? (
+      {!actionsOnly && cycle.phase === "nomination" ? (
         <div className="rr-phase-deadline">
           <p>
             Nominations close <strong>{formatDateTime(cycle.nominationClosesAt)}</strong>
           </p>
         </div>
       ) : null}
-      {cycle.phase === "voting" ? (
+      {!actionsOnly && cycle.phase === "voting" ? (
         <div className="rr-phase-deadline">
           <p>
             Voting closes <strong>{formatDateTime(cycle.votingClosesAt)}</strong>
-          </p>
-          <p className="rr-muted">
-            {detail.categories
-              .map((category) => {
-                const count = detail.voters[category.key] ?? 0;
-                return `${count} ${category.label} vote${count === 1 ? "" : "s"}`;
-              })
-              .join(", ")}
           </p>
         </div>
       ) : null}
@@ -1496,9 +1712,13 @@ function PhaseActions({
 
 function NomineeTable({
   detail,
+  showIncomplete,
+  onResetFilter,
   onReview,
 }: {
   detail: AdminCycleDetail;
+  showIncomplete: boolean;
+  onResetFilter: () => void;
   onReview: (membershipId: string) => void;
 }) {
   if (!detail.nominees.length) {
@@ -1509,11 +1729,26 @@ function NomineeTable({
       </section>
     );
   }
+  const filteredNominees = showIncomplete
+    ? detail.nominees.filter(isNomineeCitationIncomplete)
+    : detail.nominees;
+
+  if (!filteredNominees.length) {
+    return (
+      <section className="rr-card rr-admin-nominations-table rr-admin-nominations-empty">
+        <p className="rr-empty">All active nominees have up-to-date group citations.</p>
+        <Button type="button" variant="ghost" onClick={onResetFilter}>
+          Show all nominees
+        </Button>
+      </section>
+    );
+  }
+
   return (
     <section className="rr-admin-nominations-table">
       <PagedTable
-        items={detail.nominees}
-        resetKey={`${detail.cycle.id}|${detail.nominees.length}`}
+        items={filteredNominees}
+        resetKey={`${detail.cycle.id}|${filteredNominees.length}|${showIncomplete ? "inc" : "all"}`}
         itemLabel="nominees"
         className="data-table-wrap rr-table-wrap rr-admin-nominations-wrap"
       >
@@ -1524,6 +1759,7 @@ function NomineeTable({
                 <th scope="col">Nominee</th>
                 <th scope="col">Nominations</th>
                 <th scope="col">Submitted Date</th>
+                <th scope="col">Citation Status</th>
                 <th scope="col">Actions</th>
               </tr>
             </thead>
@@ -1539,6 +1775,7 @@ function NomineeTable({
                   },
                   null,
                 );
+                const citationStatus = nomineeCitationStatus(nominee);
                 return (
                   <tr key={nominee.membershipId} className={nominee.onBallot ? "" : "is-off"}>
                     <td>
@@ -1550,6 +1787,11 @@ function NomineeTable({
                       </span>
                     </td>
                     <td>{formatDate(submittedAt)}</td>
+                    <td>
+                      <span className={`status-pill ${citationStatus.tone}`}>
+                        {citationStatus.label}
+                      </span>
+                    </td>
                     <td className="rr-cell-action">
                       <button
                         type="button"
@@ -1567,67 +1809,6 @@ function NomineeTable({
           </table>
         )}
       </PagedTable>
-    </section>
-  );
-}
-
-function ResultsPanel({
-  results,
-  canCorrect,
-  disabled,
-  onCorrect,
-}: {
-  results: AdminResults;
-  canCorrect: boolean;
-  disabled: boolean;
-  onCorrect: () => void;
-}) {
-  return (
-    <section className="rr-card">
-      <div className="rr-results-heading">
-        <div className="rr-results-title">
-          <h3 className="rr-section-title">Results</h3>
-          <p>{results.cycle.label}</p>
-        </div>
-        {canCorrect && results.cycle.phase === "announced" && !results.cycle.endedWithoutWinners ? (
-          <Button type="button" disabled={disabled} onClick={onCorrect}>
-            Correct announcement
-          </Button>
-        ) : null}
-      </div>
-      <p className="rr-muted">Only people with access to this page can see vote counts.</p>
-      <div className="rr-results">
-        {results.awards.map((award) => (
-          <div key={award.award} className="rr-result">
-            <h4>
-              <AwardCategoryBadge awardKey={award.award} label={award.label} />
-            </h4>
-            {award.tied ? (
-              <p className="rr-tie">
-                <AlertTriangle size={14} aria-hidden /> Tied at {award.topVotes} vote
-                {award.topVotes === 1 ? "" : "s"}. You'll choose who wins.
-              </p>
-            ) : null}
-            {award.topVotes === 0 ? <p className="rr-muted">No votes yet.</p> : null}
-            <ol className="rr-tally">
-              {award.tally.map((row) => {
-                const share = award.topVotes ? Math.round((row.votes / award.topVotes) * 100) : 0;
-                const winner = award.winners.some((w) => w.membershipId === row.membershipId);
-                return (
-                  <li key={row.membershipId} className={winner ? "is-winner" : ""}>
-                    <RewardPersonChip person={row.person} note={row.left ? "Left" : null} />
-                    <span className="rr-bar" aria-hidden>
-                      <span style={{ width: `${share}%` }} />
-                    </span>
-                    <strong>{row.votes}</strong>
-                    {winner ? <CheckCircle2 size={15} aria-label="Winner" /> : null}
-                  </li>
-                );
-              })}
-            </ol>
-          </div>
-        ))}
-      </div>
     </section>
   );
 }
@@ -1735,7 +1916,13 @@ function DateDialogModal({
       description={text.text}
       busy={busy}
       submitLabel={text.submit}
-      className="rr-modal"
+      className={
+        dialog.kind === "start"
+          ? "rr-modal rr-start-nominations-modal"
+          : dialog.kind === "open-voting"
+            ? "rr-modal rr-open-voting-modal"
+            : "rr-modal"
+      }
       onClose={() => (busy ? undefined : onClose())}
       onSubmit={async () => {
         const iso = fromLocalInputValue(value);
@@ -1819,7 +2006,9 @@ function DateDialogModal({
             />
           </label>
         </div>
-        <small className="rr-muted">Times are shown in your local time.</small>
+        {dialog.kind === "start" || dialog.kind === "open-voting" ? null : (
+          <small className="rr-muted">Times are shown in your local time.</small>
+        )}
       </div>
       {error ? (
         <p className="field-error" role="alert">
@@ -1835,6 +2024,8 @@ function GroupCitationDrawer({
   cycleId,
   phase,
   canManage,
+  incompleteNominees,
+  onSelectNominee,
   onClose,
   onChanged,
 }: {
@@ -1842,6 +2033,8 @@ function GroupCitationDrawer({
   cycleId: string | null;
   phase: RewardPhase;
   canManage: boolean;
+  incompleteNominees: AdminNominee[];
+  onSelectNominee: (membershipId: string) => void;
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
@@ -1849,6 +2042,7 @@ function GroupCitationDrawer({
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [removing, setRemoving] = useState<AdminNomination | null>(null);
+  const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
   const [reason, setReason] = useState("");
   const [reasonError, setReasonError] = useState("");
   const editable =
@@ -1875,7 +2069,10 @@ function GroupCitationDrawer({
   }, [drawerOpen]);
 
   useEffect(() => {
-    if (nominee) setText(savedText ?? "");
+    if (nominee) {
+      setText(savedText ?? "");
+      setDiscardConfirmOpen(false);
+    }
     // Load only the saved group citation. Individual nominations remain separate citations.
   }, [nomineeId, savedText]);
 
@@ -1892,15 +2089,40 @@ function GroupCitationDrawer({
   if (!nominee || !cycleId) return null;
   const words = countWords(text);
   const dirty = text.trim() !== (savedText ?? "").trim();
-  const close = () => {
+  const nextIncomplete = (() => {
+    if (!incompleteNominees.length) return null;
+    const currentIndex = incompleteNominees.findIndex(
+      (row) => row.membershipId === nominee.membershipId,
+    );
+    if (currentIndex >= 0) {
+      return (
+        incompleteNominees[currentIndex + 1] ??
+        incompleteNominees.find((row) => row.membershipId !== nominee.membershipId) ??
+        null
+      );
+    }
+    return incompleteNominees[0] ?? null;
+  })();
+  const forceClose = () => {
     if (busy) return;
+    setDiscardConfirmOpen(false);
     setText(savedText ?? "");
     onClose();
   };
 
+  const close = () => {
+    if (busy) return;
+    if (editable && dirty) {
+      setDiscardConfirmOpen(true);
+      return;
+    }
+    forceClose();
+  };
+
   const save = async () => {
+    const trimmed = text.trim();
     if (!editable || busy) return;
-    if (!words) {
+    if (!trimmed || !words) {
       showError("Write the group citation before saving.");
       return;
     }
@@ -1908,15 +2130,20 @@ function GroupCitationDrawer({
       showError(`Keep the group citation under ${GROUP_CITATION_MAX_WORDS} words.`);
       return;
     }
+    const targetNextId = nextIncomplete?.membershipId ?? null;
     setBusy(true);
     try {
       await api(`/api/org/rewards/${cycleId}/group-citations/${nominee.membershipId}`, {
         method: "PUT",
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text: trimmed }),
       });
       showSuccess("Group citation saved.");
       await onChanged();
-      close();
+      if (targetNextId) {
+        onSelectNominee(targetNextId);
+      } else {
+        onClose();
+      }
     } catch (err) {
       showError(errorText(err, "Could not save the group citation."));
     } finally {
@@ -1955,7 +2182,7 @@ function GroupCitationDrawer({
         title=""
         titleAside={<RewardPersonChip person={nominee.person} size="lg" />}
         busy={busy}
-        submitLabel={editable ? "Save group Citation" : "Close"}
+        submitLabel={editable ? (nextIncomplete ? "Save & Next" : "Save & Close") : "Close"}
         hideCancel={!editable}
         className="rr-review rr-admin-citation-drawer"
         onClose={close}
@@ -2013,7 +2240,7 @@ function GroupCitationDrawer({
 
         <section className="rr-group-citation-card">
           <h4 className="rr-group-citation-heading">
-            <UsersRound size={20} aria-hidden />
+            <UsersRound size={18} strokeWidth={1.75} aria-hidden />
             <span>Create Group Citation</span>
           </h4>
           {nominee.groupCitationStale ? (
@@ -2054,6 +2281,18 @@ function GroupCitationDrawer({
           )}
         </section>
       </FormModal>
+
+      <ConfirmDialog
+        className="rr-confirm-dialog"
+        open={discardConfirmOpen}
+        title="Discard unsaved group citation?"
+        description="You have unsaved changes to this group citation. If you close now, your changes will be lost."
+        confirmLabel="Yes"
+        cancelLabel="No"
+        busy={busy}
+        onClose={() => setDiscardConfirmOpen(false)}
+        onConfirm={forceClose}
+      />
 
       <FormModal
         open={Boolean(removing)}
@@ -2118,7 +2357,9 @@ function AnnounceDialog({
     setQuery("");
     setSelection(
       initialSelection ??
-        (mode === "correct" ? announcedSelection(results) : suggestedSelection(results)),
+        (mode === "correct"
+          ? announcedSelection(results)
+          : emptySelection(results.awards.map((award) => award.award))),
     );
   }, [mode, results, initialSelection]);
 
@@ -2188,7 +2429,9 @@ function AnnounceDialog({
       open
       title={
         step === 2
-          ? "Review and Announce"
+          ? mode === "correct"
+            ? `Edit ${results.cycle.label} Winners`
+            : "Review and Announce"
           : (activeAward?.label ??
             (mode === "correct"
               ? `Correct ${results.cycle.label} winners`
@@ -2197,9 +2440,9 @@ function AnnounceDialog({
       description={
         step === 1
           ? "Select the employees to be announced in this category."
-          : "Check the selected winners before announcing."
+          : "Check the winners before announcing"
       }
-      icon={step === 1 ? <Trophy size={24} aria-hidden /> : undefined}
+      icon={<Trophy size={22} aria-hidden />}
       busy={busy}
       submitLabel={
         step === 1
@@ -2207,10 +2450,14 @@ function AnnounceDialog({
             ? "Finalise and Next"
             : "Review and Announce"
           : mode === "correct"
-            ? "Save correction"
+            ? "Save Correction"
             : "Announce Winners"
       }
-      className="rr-announce rr-announce-wizard"
+      className={
+        step === 2
+          ? "rr-announce rr-announce-wizard rr-announce-review-step"
+          : "rr-announce rr-announce-wizard"
+      }
       onClose={() => {
         if (busy) return;
         if (step === 2) {
@@ -2286,26 +2533,38 @@ function AnnounceDialog({
         )
       ) : (
         <div className="rr-announce-review">
-          {results.awards.map((award) => (
-            <div key={award.award}>
-              <h4>
-                <AwardCategoryBadge awardKey={award.award} label={award.label} />
-              </h4>
-              <p>
-                {(selection[award.award] ?? []).length
-                  ? (selection[award.award] ?? []).map(nameOf).join(", ")
-                  : "No winner this month."}
-              </p>
-            </div>
-          ))}
+          {results.awards.map((award) => {
+            const selectedIds = selection[award.award] ?? [];
+            return (
+              <section className="rr-announce-review-card" key={award.award}>
+                <header className="rr-announce-review-card-head">
+                  <div className="rr-announce-review-card-title">
+                    <AwardCategoryBadge awardKey={award.award} label={award.label} variant="icon" />
+                    <h4>{award.label}</h4>
+                  </div>
+                  <span className="rr-announce-selected-pill">{selectedIds.length} Selected</span>
+                </header>
+                {selectedIds.length ? (
+                  <div className="rr-announce-review-grid">
+                    {selectedIds.map((id) => (
+                      <div className="rr-announce-review-person" key={id}>
+                        <RewardPersonChip person={people.get(id) ?? null} size="sm" />
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rr-muted rr-announce-review-empty">No winner selected.</p>
+                )}
+              </section>
+            );
+          })}
           {offLeader.length ? (
-            <p className="rr-tie">
-              <AlertTriangle size={14} aria-hidden />{" "}
-              {offLeader.map((pick) => nameOf(pick.membershipId)).join(", ")}{" "}
-              {offLeader.length === 1 ? "is" : "are"} not the top vote-getter.
+            <p className="rr-tie rr-announce-offleader-note">
+              <AlertTriangle size={15} aria-hidden="true" />
+              <span>Some selected winners are not the top vote-getters.</span>
             </p>
           ) : null}
-          <p className="rr-muted">
+          <p className="rr-muted rr-announce-review-footnote">
             {mode === "correct"
               ? "Only people newly added as winners are notified."
               : "Everyone is notified, and each winner gets a personal note."}
@@ -2383,17 +2642,16 @@ function AwardCategorySelectionDialog({
         aria-describedby="rr-admin-award-description"
       >
         <header className="rr-admin-award-dialog-head">
-          <span className="rr-admin-award-dialog-icon" aria-hidden>
-            {award.key === "employee_choice" ? (
-              <img src="/rewards-employee-choice.svg" alt="" />
-            ) : (
-              <Trophy size={22} strokeWidth={1.8} />
-            )}
-          </span>
+          <AwardCategoryBadge
+            awardKey={award.key}
+            label={award.label}
+            variant="icon"
+            className="rr-admin-award-dialog-icon"
+          />
           <div className="rr-admin-award-dialog-title">
             <h2 id="rr-admin-award-title">{award.label}</h2>
             <p id="rr-admin-award-description">
-              {award.description || "Select the employees to be announced in this category"}
+              Select the employees to be announced in this category
             </p>
           </div>
           <button

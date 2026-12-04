@@ -137,10 +137,12 @@ export function GoogleButton({
   onClick,
   busy,
   disabled,
+  label = "Sign in with Google",
 }: {
   onClick: () => void;
   busy?: boolean;
   disabled?: boolean;
+  label?: string;
 }) {
   return (
     <Button
@@ -170,7 +172,7 @@ export function GoogleButton({
           />
         </svg>
       </span>
-      <span className="btn-google-label">{busy ? "Opening Google…" : "Sign in with Google"}</span>
+      <span className="btn-google-label">{busy ? "Opening Google…" : label}</span>
     </Button>
   );
 }
