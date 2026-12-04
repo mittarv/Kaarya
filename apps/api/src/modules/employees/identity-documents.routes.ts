@@ -24,15 +24,6 @@ import {
 } from "../../middleware/auth.js";
 import { reindexRequestSource } from "./request-index.js";
 
-const IDENTITY_TYPES = new Set([
-  "aadhaar",
-  "passport",
-  "national_id",
-  "driving_license",
-  "voter_id",
-  "other",
-]);
-
 const identityExpiryRule = (documentType: string): "none" | "required" | "optional" => {
   switch (documentType) {
     case "aadhaar":
@@ -246,16 +237,21 @@ router.post(
       res.status(400).json({ success: false, message: "Choose a document file." });
       return;
     }
-    const documentType = (upload.identityDocumentType || upload.documentType || "").trim();
-    if (!IDENTITY_TYPES.has(documentType)) {
+    const rawType = (upload.identityDocumentType || upload.documentType || "").trim();
+    if (!rawType || rawType.length > 191) {
       res.status(400).json({ success: false, message: "Select an identity document type." });
       return;
     }
-    const documentNumber = upload.documentNumber.trim();
-    if (documentNumber.length < 3) {
-      res.status(400).json({ success: false, message: "Enter the document number." });
+    const otherDocumentType = upload.otherDocumentType.trim();
+    const documentType = rawType.toLowerCase() === "other" ? otherDocumentType || "other" : rawType;
+    const rawDocumentNumber = upload.documentNumber.trim();
+    if (rawDocumentNumber && rawDocumentNumber.length < 3) {
+      res
+        .status(400)
+        .json({ success: false, message: "Document number must be at least 3 characters." });
       return;
     }
+    const documentNumber = rawDocumentNumber || null;
     const issuingCountry = upload.issuingCountry.trim();
     if (!issuingCountry) {
       res.status(400).json({ success: false, message: "Select the issuing country." });
@@ -275,7 +271,7 @@ router.post(
     }
     const expiresOn =
       expiryRule !== "none" && expiresOnRaw ? new Date(`${expiresOnRaw}T00:00:00.000Z`) : null;
-    const label = IDENTITY_LABELS[documentType] ?? "Identity document";
+    const label = IDENTITY_LABELS[documentType] ?? documentType;
     const verificationStatus = (await shouldAutoApproveSelfRequest(prisma, req, membership.id))
       ? "verified"
       : membership.userId === req.user!.id

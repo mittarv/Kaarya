@@ -50,7 +50,6 @@ describe("employee profile completion", () => {
         emergencyContactName: "Anita",
         emergencyContactPhone: "9000012345",
         identityDocumentType: "aadhaar",
-        governmentId: "309507574099",
         identityIssuingCountry: "IN",
         bankAccountHolderName: "Anita",
         bankName: "HDFC",
@@ -68,6 +67,28 @@ describe("employee profile completion", () => {
         ["Identity Details", true],
         ["Bank & Statutory", true],
       ],
+    );
+
+    const otherDefaultComplete = employeeCompletionSections({
+      profile: {
+        identityDocumentType: "other",
+        identityIssuingCountry: "IN",
+      },
+    });
+    assert.equal(
+      otherDefaultComplete.find((section) => section.label === "Identity Details")?.complete,
+      true,
+    );
+
+    const otherNamedComplete = employeeCompletionSections({
+      profile: {
+        identityDocumentType: "OCI Card",
+        identityIssuingCountry: "IN",
+      },
+    });
+    assert.equal(
+      otherNamedComplete.find((section) => section.label === "Identity Details")?.complete,
+      true,
     );
 
     const bankOnlyMandatory = employeeCompletionSections({

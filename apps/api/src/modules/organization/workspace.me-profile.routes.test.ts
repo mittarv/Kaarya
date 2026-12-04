@@ -4,7 +4,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const { db } = vi.hoisted(() => ({
   db: {
     membership: { findUnique: vi.fn(), count: vi.fn(), update: vi.fn() },
-    profileChangeRequest: { findFirst: vi.fn(), updateMany: vi.fn(), create: vi.fn() },
+    profileChangeRequest: {
+      findFirst: vi.fn(),
+      findMany: vi.fn().mockResolvedValue([]),
+      updateMany: vi.fn(),
+      create: vi.fn(),
+    },
     employeeProfile: { upsert: vi.fn(), findUnique: vi.fn() },
     user: { findUnique: vi.fn(), update: vi.fn() },
     employeeIdentityDocument: { count: vi.fn() },

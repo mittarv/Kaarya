@@ -8,6 +8,7 @@ import {
 } from "../../lib/approval-policy.js";
 import { countActiveOrgAdmins } from "../../lib/employee-offboard.js";
 import { isValidIsoDate, JOINING_DATE_REQUIRED_MESSAGE } from "../../lib/date-only.js";
+import { hasValidPhoneDigits } from "../../lib/phone.js";
 import { notifyOrgAdmins } from "../notifications/in-app.js";
 import { notifyDocumentUploaded } from "../notifications/events/documents.js";
 import { notifyProfileChangeSubmitted } from "../notifications/events/profile-changes.js";
@@ -71,6 +72,8 @@ import {
 import { permissionsForRole } from "../employees/provision.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import {
+  applyPendingProfileOverlay,
+  loadProfileSectionStatuses,
   memberInclude,
   SELF_PROFILE_MASK_KEYS,
   serializeMember,
@@ -585,7 +588,15 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     res.status(404).json({ success: false, message: "Membership not found." });
     return;
   }
-  const [modules, departmentTools, customFields, documents, centers] = await Promise.all([
+  const [
+    modules,
+    departmentTools,
+    customFields,
+    documents,
+    centers,
+    pendingRows,
+    profileChangeStatuses,
+  ] = await Promise.all([
     prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
     loadDepartmentTools(membership.departmentId),
     loadCustomFieldValues(membership.id),
@@ -597,34 +608,63 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
       orderBy: { createdAt: "desc" },
     }),
     loadCurrentMemberCenters(req.organizationId!, membership.id),
+    prisma.profileChangeRequest.findMany({
+      where: {
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        status: "pending",
+      },
+      select: { id: true, section: true, payload: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    loadProfileSectionStatuses(prisma, req.organizationId!, membership.id),
   ]);
-  const record = serializeMember(membership, modules, departmentTools, undefined, customFields);
+  const overlaid = applyPendingProfileOverlay(
+    {
+      user: membership.user,
+      profile: (membership.profile as Record<string, unknown> | null) ?? null,
+    },
+    pendingRows,
+  );
+  const record = serializeMember(
+    {
+      ...membership,
+      user: overlaid.user,
+      profile:
+        membership.profile || pendingRows.length > 0
+          ? (overlaid.profile as typeof membership.profile)
+          : null,
+    },
+    modules,
+    departmentTools,
+    undefined,
+    customFields,
+  );
   const missingFields = missingEmployeeProfileFieldLabels({
-    phone: membership.user.phone,
-    dateOfBirth: membership.profile?.dateOfBirth,
-    gender: membership.profile?.gender,
-    addressLine1: membership.profile?.addressLine1,
-    city: membership.profile?.city,
-    country: membership.profile?.country,
-    emergencyContactName: membership.profile?.emergencyContactName,
-    emergencyContactPhone: membership.profile?.emergencyContactPhone,
+    phone: overlaid.user.phone,
+    dateOfBirth: record.profile.dateOfBirth,
+    gender: record.profile.gender,
+    addressLine1: record.profile.addressLine1,
+    city: record.profile.city,
+    country: record.profile.country,
+    emergencyContactName: record.profile.emergencyContactName,
+    emergencyContactPhone: record.profile.emergencyContactPhone,
   });
-  const pendingProfileChanges = await prisma.profileChangeRequest.findMany({
-    where: { membershipId: membership.id, status: "pending" },
-    select: { id: true, section: true, createdAt: true },
-    orderBy: { createdAt: "desc" },
-  });
+  const pendingProfileChanges = [...pendingRows]
+    .reverse()
+    .map(({ id, section, createdAt }) => ({ id, section, createdAt }));
   res.json({
     success: true,
     data: {
       ...record,
       pendingProfileChange: pendingProfileChanges[0] ?? null,
       pendingProfileChanges,
+      profileChangeStatuses,
       ...centers,
       isEmployed: membership.isEmployed !== false,
       profile: {
         ...record.profile,
-        phone: membership.user.phone,
+        phone: overlaid.user.phone,
       },
       profileComplete:
         membership.roleSlug === "org_admin" && membership.isEmployed === false
@@ -704,7 +744,7 @@ export const employeeSelfProfileSchema = z
     employmentType: optionalText,
   })
   .superRefine((data, ctx) => {
-    if (data.section === "statutory") return;
+    if (data.section === "statutory" || data.section === "identity") return;
     if (data.section === "bank") {
       if (data.bankAccountHolderName !== undefined && !data.bankAccountHolderName?.trim()) {
         ctx.addIssue({
@@ -735,6 +775,14 @@ export const employeeSelfProfileSchema = z
       const value = data[field];
       if (typeof value !== "string" || !requiredPersonal.safeParse(value).success) {
         ctx.addIssue({ code: "custom", path: [field], message: "Required" });
+        continue;
+      }
+      if ((field === "phone" || field === "emergencyContactPhone") && !hasValidPhoneDigits(value)) {
+        ctx.addIssue({
+          code: "custom",
+          path: [field],
+          message: "Enter a valid phone number (8–15 digits including country code).",
+        });
       }
     }
   });
@@ -937,30 +985,22 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
   });
 
   const queueProfileChange = async (changeSection: string, payload: Prisma.InputJsonValue) => {
-    const existingPending = await prisma.profileChangeRequest.findFirst({
+    const sectionsToReplace = changeSection === "bank" ? ["bank", "statutory"] : [changeSection];
+    const existingPendingRows = await prisma.profileChangeRequest.findMany({
       where: {
         organizationId: req.organizationId!,
         membershipId: membership.id,
-        section: changeSection,
+        section: { in: sectionsToReplace },
         status: "pending",
       },
-      orderBy: { createdAt: "desc" },
+      select: { id: true },
     });
-    const newPayload = payload as Record<string, unknown>;
-    const merged = {
-      ...(existingPending &&
-      typeof existingPending.payload === "object" &&
-      existingPending.payload !== null
-        ? (existingPending.payload as Record<string, unknown>)
-        : {}),
-      ...newPayload,
-    };
     const created = await prisma.$transaction(async (tx) => {
       await tx.profileChangeRequest.updateMany({
         where: {
           organizationId: req.organizationId!,
           membershipId: membership.id,
-          section: changeSection,
+          section: { in: sectionsToReplace },
           status: "pending",
         },
         data: { status: "cancelled", decidedAt: new Date() },
@@ -970,14 +1010,14 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
           organizationId: req.organizationId!,
           membershipId: membership.id,
           section: changeSection,
-          payload: merged as Prisma.InputJsonValue,
+          payload,
         },
         select: { id: true, createdAt: true },
       });
     });
     void reindexRequestSources(req.organizationId!, "profile_change", [
       created.id,
-      existingPending?.id,
+      ...existingPendingRows.map((row) => row.id),
     ]);
     const employeeName =
       `${membership.user.firstName} ${membership.user.lastName}`.trim() || membership.user.email;
@@ -1016,6 +1056,36 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     };
     const onlyChanged = changedSelfProfileFields(before, reviewUpdate);
     if (Object.keys(onlyChanged).length === 0) {
+      const sectionsToClear = section === "bank" ? ["bank", "statutory"] : [section];
+      const existing = await prisma.profileChangeRequest.findMany({
+        where: {
+          organizationId: req.organizationId!,
+          membershipId: membership.id,
+          section: { in: sectionsToClear },
+          status: "pending",
+        },
+        select: { id: true },
+      });
+      if (existing.length > 0) {
+        await prisma.profileChangeRequest.updateMany({
+          where: {
+            organizationId: req.organizationId!,
+            id: { in: existing.map((row) => row.id) },
+          },
+          data: { status: "cancelled", decidedAt: new Date() },
+        });
+        void reindexRequestSources(
+          req.organizationId!,
+          "profile_change",
+          existing.map((row) => row.id),
+        );
+        res.json({
+          success: true,
+          message: "Pending changes cancelled. Your profile matches the saved values.",
+          data: { pendingCancelled: true },
+        });
+        return;
+      }
       res.json({
         success: true,
         message: "No profile changes detected.",
@@ -1124,6 +1194,63 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     },
   });
 });
+
+workspaceRouter.post(
+  "/me/profile/changes/:requestId/acknowledge",
+  ...member,
+  async (req: AuthedRequest, res) => {
+    if (rejectWithoutMembership(req, res)) return;
+    const requestId = String(req.params.requestId ?? "").trim();
+    if (!requestId) {
+      res.status(400).json({ success: false, message: "Request id is required." });
+      return;
+    }
+    const changeRequest = await prisma.profileChangeRequest.findFirst({
+      where: {
+        id: requestId,
+        organizationId: req.organizationId!,
+        membershipId: req.membershipId!,
+        status: { in: ["approved", "rejected"] },
+      },
+      select: { id: true, section: true, status: true },
+    });
+    if (!changeRequest) {
+      res.status(404).json({ success: false, message: "Profile update decision not found." });
+      return;
+    }
+    const existingAck = await prisma.auditLog.findFirst({
+      where: {
+        organizationId: req.organizationId!,
+        resourceType: "profile_change_ack",
+        resourceId: changeRequest.id,
+      },
+      select: { id: true },
+    });
+    if (!existingAck) {
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user),
+        action: "ACKNOWLEDGE",
+        entityType: "profile_change_ack",
+        entityId: changeRequest.id,
+        module: "my_space",
+        feature: "my_profile",
+        source: "profile",
+        description: `Acknowledged ${changeRequest.status} ${changeRequest.section} profile changes.`,
+      });
+    }
+    const profileChangeStatuses = await loadProfileSectionStatuses(
+      prisma,
+      req.organizationId!,
+      req.membershipId!,
+    );
+    res.json({
+      success: true,
+      data: { profileChangeStatuses },
+    });
+  },
+);
 
 const revealFieldSchema = z.object({
   fieldKey: z.string().trim().min(1),
