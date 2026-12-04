@@ -28,9 +28,11 @@ export default function PhoneDialField({
 }) {
   const fallback = suggestedDial || "+91";
   const parsed = splitPhone(value, fallback);
+  const digitsOnly = (raw: string) => raw.replace(/\D/g, "");
+  const nationalDigits = digitsOnly(parsed.national);
 
   const emit = (dial: string, national: string) => {
-    const rest = national.trim();
+    const rest = digitsOnly(national);
     onChange(rest ? `${dial} ${rest}` : dial);
   };
 
@@ -42,17 +44,19 @@ export default function PhoneDialField({
         value={parsed.dial}
         displayLabel={parsed.dial}
         disabled={disabled}
-        onChange={(dial) => emit(dial, parsed.national)}
+        onChange={(dial) => emit(dial, nationalDigits)}
         options={DIAL_CHOICES}
         menuMinWidth={144}
       />
       <input
         id={id}
         type="tel"
-        inputMode="tel"
-        autoComplete="tel"
+        inputMode="numeric"
+        pattern="[0-9]*"
+        autoComplete="tel-national"
+        maxLength={15}
         aria-label={ariaLabel}
-        value={parsed.national}
+        value={nationalDigits}
         placeholder={placeholder}
         required={required}
         disabled={disabled}

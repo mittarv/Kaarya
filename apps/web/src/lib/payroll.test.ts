@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   actionsForSelection,
+  filterPayslipsByMonthRange,
   formatDays,
   formatMoney,
+  hasPayslipRangeChanged,
   monthHasEnded,
   openPayrollMonths,
 } from "./payroll";
@@ -42,5 +44,47 @@ describe("monthHasEnded", () => {
     assert.equal(monthHasEnded(2026, 10, "2026-10-31"), false);
     assert.equal(monthHasEnded(2026, 10, "2026-11-01"), true);
     assert.equal(monthHasEnded(2026, 9, ""), false);
+  });
+});
+
+describe("filterPayslipsByMonthRange", () => {
+  const sample = [
+    { id: "dec", period: { year: 2025, month: 12 } },
+    { id: "jan", period: { year: 2026, month: 1 } },
+    { id: "mar", period: { year: 2026, month: 3 } },
+    { id: "jun", period: { year: 2026, month: 6 } },
+  ];
+
+  it("filters payslips inclusively between From and To calendar months", () => {
+    const res = filterPayslipsByMonthRange(sample, "2026-01", "2026-03");
+    assert.equal(res.invalidRange, false);
+    assert.deepEqual(
+      res.items.map((item) => item.id),
+      ["jan", "mar"],
+    );
+  });
+
+  it("supports open-ended bounds when one side is cleared", () => {
+    assert.deepEqual(
+      filterPayslipsByMonthRange(sample, "", "2026-01").items.map((i) => i.id),
+      ["dec", "jan"],
+    );
+    assert.deepEqual(
+      filterPayslipsByMonthRange(sample, "2026-03", "").items.map((i) => i.id),
+      ["mar", "jun"],
+    );
+  });
+
+  it("flags invalid range when From is after To", () => {
+    const res = filterPayslipsByMonthRange(sample, "2026-06", "2026-02");
+    assert.equal(res.invalidRange, true);
+    assert.deepEqual(res.items, []);
+  });
+
+  it("shows reset filter only after either calendar month diverges from default range", () => {
+    const initial = { from: "2026-01", to: "2026-12" };
+    assert.equal(hasPayslipRangeChanged("2026-01", "2026-12", initial), false);
+    assert.equal(hasPayslipRangeChanged("2026-05", "2026-12", initial), true);
+    assert.equal(hasPayslipRangeChanged("2026-01", "2026-10", initial), true);
   });
 });

@@ -1,8 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
-import { AlertCircle, Download, FileText, RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { AlertCircle, Download, FileText, RefreshCw, RotateCcw } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { downloadFromApi, formatMoney, STATUS_LABEL, type PayslipStatus } from "../lib/payroll";
+import {
+  downloadFromApi,
+  filterPayslipsByMonthRange,
+  formatMoney,
+  hasPayslipRangeChanged,
+  STATUS_LABEL,
+  type PayslipStatus,
+} from "../lib/payroll";
 import Button from "./Button";
 import { isAbortError } from "./DocumentLoadError";
 import LoadingMark from "./LoadingMark";
@@ -39,8 +46,13 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
   const now = new Date();
   const defaultCurrentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const defaultStartOfYear = `${now.getFullYear()}-01`;
+  const [defaultRange, setDefaultRange] = useState({
+    from: defaultStartOfYear,
+    to: defaultCurrentMonth,
+  });
   const [fromMonth, setFromMonth] = useState(defaultStartOfYear);
   const [toMonth, setToMonth] = useState(defaultCurrentMonth);
+  const rangeEditedRef = useRef(false);
 
   const loadPayslips = useCallback(
     async (signal?: AbortSignal) => {
@@ -52,7 +64,29 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
           data: { years: number[]; payslips: EmployeePayslipRow[] };
         }>(`/api/org/payroll/employees/${membershipId}/payslips`, { signal });
         if (signal?.aborted) return;
-        setPayslips(res.data.payslips);
+        const rows = res.data.payslips;
+        setPayslips(rows);
+        if (!rangeEditedRef.current && rows.length > 0) {
+          const hasInDefaultRange = filterPayslipsByMonthRange(
+            rows,
+            defaultStartOfYear,
+            defaultCurrentMonth,
+          ).items.length;
+          if (hasInDefaultRange === 0) {
+            const sorted = [...rows].toSorted(
+              (a, b) => a.period.year * 12 + a.period.month - (b.period.year * 12 + b.period.month),
+            );
+            const first = sorted[0]!;
+            const last = sorted[sorted.length - 1]!;
+            const nextDefault = {
+              from: `${first.period.year}-${String(first.period.month).padStart(2, "0")}`,
+              to: `${last.period.year}-${String(last.period.month).padStart(2, "0")}`,
+            };
+            setDefaultRange(nextDefault);
+            setFromMonth(nextDefault.from);
+            setToMonth(nextDefault.to);
+          }
+        }
       } catch (err) {
         if (signal?.aborted || isAbortError(err)) return;
         setError(err instanceof Error ? err.message : "Could not load employee payslips.");
@@ -60,14 +94,18 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [membershipId],
+    [defaultCurrentMonth, defaultStartOfYear, membershipId],
   );
 
   useEffect(() => {
+    rangeEditedRef.current = false;
+    setDefaultRange({ from: defaultStartOfYear, to: defaultCurrentMonth });
+    setFromMonth(defaultStartOfYear);
+    setToMonth(defaultCurrentMonth);
     const controller = new AbortController();
     void loadPayslips(controller.signal);
     return () => controller.abort();
-  }, [loadPayslips]);
+  }, [defaultCurrentMonth, defaultStartOfYear, loadPayslips]);
 
   const downloadSingle = async (slip: EmployeePayslipRow) => {
     if (downloading) return;
@@ -107,6 +145,19 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
     }
   };
 
+  const { items: filteredPayslips, invalidRange } = useMemo(
+    () => filterPayslipsByMonthRange(payslips, fromMonth, toMonth),
+    [payslips, fromMonth, toMonth],
+  );
+
+  const hasChangedRange = hasPayslipRangeChanged(fromMonth, toMonth, defaultRange);
+
+  const resetFilters = () => {
+    rangeEditedRef.current = false;
+    setFromMonth(defaultRange.from);
+    setToMonth(defaultRange.to);
+  };
+
   if (loading) {
     return <LoadingMark label="Loading payslips" />;
   }
@@ -132,8 +183,12 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
             <input
               type="month"
               className="employee-payslips-input"
+              aria-label="From month"
               value={fromMonth}
-              onChange={(e) => setFromMonth(e.target.value)}
+              onChange={(e) => {
+                rangeEditedRef.current = true;
+                setFromMonth(e.target.value);
+              }}
             />
           </label>
           <label className="employee-payslips-field">
@@ -141,36 +196,70 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
             <input
               type="month"
               className="employee-payslips-input"
+              aria-label="To month"
               value={toMonth}
-              onChange={(e) => setToMonth(e.target.value)}
+              onChange={(e) => {
+                rangeEditedRef.current = true;
+                setToMonth(e.target.value);
+              }}
             />
           </label>
+          {hasChangedRange ? (
+            <button
+              type="button"
+              className="mr-clear-btn"
+              onClick={resetFilters}
+              title="Reset filters"
+            >
+              <RotateCcw size={14} aria-hidden /> Reset filters
+            </button>
+          ) : null}
         </div>
         <Button
           className="employee-payslips-download-btn"
           onClick={() => void downloadZip()}
-          disabled={downloading === "bulk" || payslips.length === 0}
+          disabled={
+            downloading === "bulk" ||
+            filteredPayslips.length === 0 ||
+            !fromMonth ||
+            !toMonth ||
+            invalidRange
+          }
         >
           <Download size={15} aria-hidden />{" "}
           {downloading === "bulk" ? "Downloading…" : "Download payslips (ZIP)"}
         </Button>
       </div>
 
-      {payslips.length === 0 ? (
+      {filteredPayslips.length === 0 ? (
         <div className="payrun-empty employee-payslips-empty">
           <FileText size={32} className="employee-payslips-empty-icon" />
-          <h3>No payslips available</h3>
-          <p>This employee does not have any finalized or published payslips yet.</p>
+          <h3>{invalidRange ? "Invalid date range" : "No payslips available"}</h3>
+          <p>
+            {invalidRange
+              ? "'From' month cannot be later than 'To' month."
+              : payslips.length === 0
+                ? "This employee does not have any finalized or published payslips yet."
+                : "No payslips match the selected From and To period."}
+          </p>
         </div>
       ) : (
         <PagedTable
-          items={payslips}
-          resetKey={payslips.length}
+          items={filteredPayslips}
+          resetKey={`${fromMonth}|${toMonth}|${filteredPayslips.length}`}
           itemLabel="payslips"
           className="payrun-table-wrap"
         >
           {(rows) => (
-            <table className="payrun-table data-table">
+            <table className="payrun-table data-table employee-payslips-table">
+              <colgroup>
+                <col className="employee-payslips-col-period" />
+                <col className="employee-payslips-col-status" />
+                <col className="employee-payslips-col-gross" />
+                <col className="employee-payslips-col-deductions" />
+                <col className="employee-payslips-col-net" />
+                <col className="employee-payslips-col-action" />
+              </colgroup>
               <thead>
                 <tr>
                   <th>Period</th>
@@ -178,7 +267,7 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
                   <th className="num">Gross earnings</th>
                   <th className="num">Deductions</th>
                   <th className="num">Net pay</th>
-                  <th aria-label="Action" />
+                  <th className="employee-payslips-col-action" aria-label="Action" />
                 </tr>
               </thead>
               <tbody>
@@ -193,7 +282,7 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
                     <td className="num">{formatMoney(slip.grossEarnings, slip.currency)}</td>
                     <td className="num">{formatMoney(slip.totalDeductions, slip.currency)}</td>
                     <td className="num payrun-strong">{formatMoney(slip.netPay, slip.currency)}</td>
-                    <td style={{ textAlign: "right" }}>
+                    <td className="employee-payslips-col-action">
                       <Button
                         variant="ghost"
                         onClick={() => void downloadSingle(slip)}
