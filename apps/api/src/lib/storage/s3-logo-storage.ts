@@ -1,9 +1,15 @@
-import { PutObjectCommand, S3Client, type S3ClientConfig } from "@aws-sdk/client-s3";
-import { assertLogoBuffer } from "./logo-mime.js";
+import {
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+  type S3ClientConfig,
+} from "@aws-sdk/client-s3";
+import { assertLogoBuffer, LOGO_MAX_BYTES } from "./logo-mime.js";
 import {
   companyLogoObjectKey,
   joinPublicUrl,
   orgLogoObjectKey,
+  orgRasterLogoKey,
   userAvatarObjectKey,
   withCacheBust,
 } from "./logo-keys.js";
@@ -46,6 +52,20 @@ export const createS3LogoStorage = (
 
   return {
     servesUploadsLocally: () => false,
+    readOrgRasterLogo: async (organizationId, url) => {
+      const key = orgRasterLogoKey(organizationId, url, config.publicUrlBase);
+      if (!key) return null;
+      const object = await client.send(
+        new GetObjectCommand({
+          Bucket: config.bucket,
+          Key: key,
+          Range: "bytes=0-" + LOGO_MAX_BYTES,
+        }),
+      );
+      if (!object.Body) return null;
+      const bytes = await object.Body.transformToByteArray();
+      return bytes.length <= LOGO_MAX_BYTES ? Buffer.from(bytes) : null;
+    },
     saveOrgLogo: (organizationId, buffer, mime) =>
       putLogo(orgLogoObjectKey(organizationId, mime), buffer, mime),
     saveCompanyLogo: (organizationId, companyId, buffer, mime) =>

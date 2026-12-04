@@ -394,6 +394,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
   const countryList = useCountryCatalog();
 
   const [name, setName] = useState(template?.name ?? "");
+  const [documentTitle, setDocumentTitle] = useState(template?.documentTitle ?? "");
   const [currency, setCurrency] = useState(template?.currency ?? "INR");
   const [sampleCtc, setSampleCtc] = useState("");
   const [savedId, setSavedId] = useState<string | null>(template?.id ?? null);
@@ -521,6 +522,7 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
     const ordered = COMPONENT_TYPE_ORDER.flatMap((type) => lines.filter((l) => typeOf(l) === type));
     return {
       name: name.trim(),
+      documentTitle: documentTitle.trim() || null,
       description: template?.description ?? null,
       currency,
       lines: ordered.map((line, index) => ({
@@ -555,8 +557,15 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
     try {
       let id = savedId;
       const validationCtc = sample > 0 ? sample : 100_000;
+      const { lines: componentLines, ...templateDetails } = payload();
+      const unchangedStructure =
+        isActive &&
+        template !== null &&
+        template.currency === currency &&
+        JSON.stringify(lines) === JSON.stringify(mapTemplateLinesToForm(template.lines));
       const body = {
-        ...payload(),
+        ...templateDetails,
+        ...(unchangedStructure ? {} : { lines: componentLines }),
         ...(isActive || intent === "activate" ? { sampleCtc: validationCtc } : {}),
       };
       if (!id) {
@@ -655,6 +664,16 @@ export default function SalaryTemplateModal({ template, components, onClose, onS
                 </div>
               </div>
               <div className="sal-basics-grid">
+                <label className="sal-field sal-field-wide">
+                  <span className="sal-label">Payroll document title</span>
+                  <input
+                    className="salary-form-input"
+                    value={documentTitle}
+                    onChange={(event) => setDocumentTitle(event.target.value)}
+                    maxLength={80}
+                    placeholder="e.g. Payslip or Payment Advice"
+                  />
+                </label>
                 <label className="sal-field">
                   <span className="sal-label">
                     Template name <span className="salary-required-star">*</span>
