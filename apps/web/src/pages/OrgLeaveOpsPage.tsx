@@ -255,7 +255,7 @@ function PendingVerificationsTable({
         />
       </div>
       {visible.length ? (
-        <div className="data-table-wrap">
+        <div className="data-table-wrap" data-paginated-table>
           <table className="data-table la-table">
             <thead>
               <tr>
@@ -433,7 +433,7 @@ function PendingProfileChangesTable({
         />
       </div>
       {visible.length ? (
-        <div className="data-table-wrap">
+        <div className="data-table-wrap" data-paginated-table>
           <table className="data-table la-table">
             <thead>
               <tr>
@@ -2169,7 +2169,7 @@ export default function OrgLeaveOpsPage({
 
                 {approvalPane === "regularization" && canApproveAttendance ? (
                   paginatedRegs.length ? (
-                    <div className="data-table-wrap">
+                    <div className="data-table-wrap" data-paginated-table>
                       <table className="data-table la-table">
                         <thead>
                           <tr>

@@ -2342,7 +2342,7 @@ export default function OrgExitManagementPage({
                   {rosterPeople?.pagination?.total ?? rosterPeople?.members.length ?? 0}
                 </span>
               </div>
-              <div className="data-table-wrap">
+              <div className="data-table-wrap" data-paginated-table>
                 <table className="data-table people-directory-table exit-cases-table">
                   <thead>
                     <tr>

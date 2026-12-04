@@ -689,7 +689,10 @@ export default function OrgLeaveTrackerPage({
           <LoadingMark label="Loading leave" />
         ) : filtered.length ? (
           <>
-            <div className={`data-table-wrap${loadingRows ? " lt-refreshing" : ""}`}>
+            <div
+              className={`data-table-wrap${loadingRows ? " lt-refreshing" : ""}`}
+              data-paginated-table
+            >
               <table className="data-table la-table lt-table">
                 <thead>
                   <tr>

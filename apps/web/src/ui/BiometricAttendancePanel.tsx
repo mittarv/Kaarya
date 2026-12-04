@@ -1741,7 +1741,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   </p>
                 </div>
               ) : (
-                <div className="data-table-wrap">
+                <div className="data-table-wrap" data-paginated-table>
                   <table className="data-table la-table bio-punch-table">
                     <thead>
                       <tr>

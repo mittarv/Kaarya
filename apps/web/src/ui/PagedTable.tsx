@@ -29,7 +29,9 @@ export default function PagedTable<T>({
 
   return (
     <>
-      <div className={className}>{children(paging.rows)}</div>
+      <div className={className} data-paginated-table>
+        {children(paging.rows)}
+      </div>
       <TablePagination
         page={paging.page}
         pageSize={paging.pageSize}

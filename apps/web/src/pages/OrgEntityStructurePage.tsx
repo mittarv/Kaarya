@@ -1527,7 +1527,7 @@ export default function OrgEntityStructurePage({
           />
 
           {/* Job Titles Table */}
-          <div className="job-titles-table-wrap">
+          <div className="job-titles-table-wrap" data-paginated-table>
             <table className="job-titles-table" aria-label="Job titles table">
               <thead>
                 <tr>
@@ -1709,7 +1709,7 @@ export default function OrgEntityStructurePage({
           </div>
 
           <div className="entity-table-card dept-employees-card">
-            <div className="entity-table-wrap">
+            <div className="entity-table-wrap" data-paginated-table>
               <table className="entity-table" aria-label="Department employees">
                 <thead>
                   <tr>
@@ -1942,7 +1942,7 @@ export default function OrgEntityStructurePage({
                     <LoadingMark label={`Loading ${currentTabConfig.label.toLowerCase()}…`} />
                   </div>
                 ) : hasRows && rows ? (
-                  <div className="entity-table-wrap">
+                  <div className="entity-table-wrap" data-paginated-table>
                     <table
                       className="entity-table entity-catalog-table"
                       aria-label={`${currentTabConfig.label} table`}

@@ -854,7 +854,7 @@ export default function OrgMyRequestsPage({
           <LoadingMark label="Loading your requests..." />
         ) : items.length ? (
           <div className="mr-table-container">
-            <div className="data-table-wrap">
+            <div className="data-table-wrap" data-paginated-table>
               <table className="data-table mr-table">
                 <thead>
                   <tr>

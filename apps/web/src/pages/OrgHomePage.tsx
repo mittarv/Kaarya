@@ -1841,7 +1841,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <>
                     {roster === "onboarding" && people?.pendingInvites.length ? (
                       <div className="people-group">
-                        <div className="data-table-wrap">
+                        <div className="data-table-wrap" data-paginated-table>
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
@@ -2001,7 +2001,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             </Button>
                           </div>
                         ) : null}
-                        <div className="data-table-wrap">
+                        <div className="data-table-wrap" data-paginated-table>
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>

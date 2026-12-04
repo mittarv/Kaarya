@@ -653,7 +653,7 @@ export default function ServiceRequestsApprovalsPanel({
         {loading ? (
           <LoadingMark label="Loading service requests..." />
         ) : items.length ? (
-          <div className="data-table-wrap sra-table-wrap">
+          <div className="data-table-wrap sra-table-wrap" data-paginated-table>
             <table className="data-table la-table sra-table">
               <thead>
                 <tr>

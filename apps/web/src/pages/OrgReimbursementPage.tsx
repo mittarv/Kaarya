@@ -1348,7 +1348,7 @@ export default function OrgReimbursementPage({
               </p>
             </div>
           ) : (
-            <div className="reim-table-wrap">
+            <div className="reim-table-wrap" data-paginated-table>
               <table className="reim-table">
                 <thead>
                   <tr>
@@ -1533,7 +1533,7 @@ export default function OrgReimbursementPage({
               <p>Submitted reimbursements from your team will appear here.</p>
             </div>
           ) : (
-            <div className="reim-table-wrap reim-review-table-wrap">
+            <div className="reim-table-wrap reim-review-table-wrap" data-paginated-table>
               <table className="reim-table reim-review-table">
                 <thead>
                   <tr>
@@ -1785,7 +1785,7 @@ export default function OrgReimbursementPage({
               <p>Approved claims ready for payroll will show here.</p>
             </div>
           ) : (
-            <div className="reim-table-wrap reim-payout-table-wrap">
+            <div className="reim-table-wrap reim-payout-table-wrap" data-paginated-table>
               <table className="reim-table reim-payout-table">
                 <thead>
                   <tr>
