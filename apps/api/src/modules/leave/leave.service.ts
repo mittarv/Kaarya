@@ -678,6 +678,7 @@ export const createRequest = withRequestIndex(
     /** Internal Leave-by-Email fallback may record unpaid leave without an assignment. */
     allowUnassignedUnpaid?: boolean;
     skipAutoApproval?: boolean;
+    forceAutoApproveSelf?: boolean;
     notify?: boolean;
     payroll?: PayrollWriteContext;
   }) => {
@@ -840,7 +841,7 @@ export const createRequest = withRequestIndex(
     });
     const autoApprove = settings?.autoApproval ?? true;
 
-    if (autoApprove && !args.skipAutoApproval && !overlapsPayrollLock) {
+    if ((autoApprove || args.forceAutoApproveSelf) && !args.skipAutoApproval && !overlapsPayrollLock) {
       let approved: Awaited<ReturnType<typeof approveRequest>>;
       try {
         approved = await approveRequest({

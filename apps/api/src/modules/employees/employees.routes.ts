@@ -23,6 +23,7 @@ import {
   snapshotDiff,
   writeAuditLog,
 } from "../../lib/audit.js";
+import { canSelfDecideRequest, shouldExcludeOwnFromQueue } from "../../lib/approval-policy.js";
 import {
   isValidIsoDate,
   JOINING_DATE_REQUIRED_MESSAGE,
@@ -1992,8 +1993,13 @@ employeesRouter.get(
   requireAuth,
   requirePermission("people.edit"),
   async (req: AuthedRequest, res) => {
+    const excludeOwn = await shouldExcludeOwnFromQueue(prisma, req);
     const rows = await prisma.profileChangeRequest.findMany({
-      where: { organizationId: req.organizationId!, status: "pending" },
+      where: {
+        organizationId: req.organizationId!,
+        status: "pending",
+        ...(excludeOwn && req.membershipId ? { membershipId: { not: req.membershipId } } : {}),
+      },
       orderBy: { createdAt: "desc" },
       take: 100,
     });
@@ -2730,6 +2736,18 @@ employeesRouter.post(
     });
     if (!membership) {
       res.status(404).json({ success: false, message: "Person not found." });
+      return;
+    }
+    if (
+      !(await canSelfDecideRequest(prisma, req, {
+        membershipId: membership.id,
+        userId: membership.userId,
+      }))
+    ) {
+      res.status(403).json({
+        success: false,
+        message: "You cannot approve or reject your own profile change request.",
+      });
       return;
     }
     const request = await prisma.profileChangeRequest.findFirst({

@@ -3,6 +3,7 @@ import Busboy from "busboy";
 import { allowedDocumentMime } from "../../lib/employee-documents.js";
 import { prisma } from "../../lib/prisma.js";
 import { actorDisplayName } from "../../lib/audit.js";
+import { shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import * as leaveService from "../leave/leave.service.js";
 import { requireAuth, requireOrgMember, type AuthedRequest } from "../../middleware/auth.js";
 import {
@@ -203,6 +204,7 @@ router.post("/", async (req: AuthedRequest, res: Response) => {
       requiredBy: fields.requiredBy,
       financialYear: fields.financialYear,
       attachments: files,
+      autoApproveSelf: await shouldAutoApproveSelfRequest(prisma, req, req.membershipId),
     });
 
     res.status(201).json({

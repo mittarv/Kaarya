@@ -415,6 +415,7 @@ export type CreateServiceRequestInput = {
     mimeType: string;
     buffer: Buffer;
   }>;
+  autoApproveSelf?: boolean;
 };
 
 /**
@@ -644,6 +645,25 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
         category: requestType.category,
       },
     });
+
+    if (input.autoApproveSelf && !requestType.responseDocumentRequired) {
+      await approveServiceRequest({
+        organizationId: input.organizationId,
+        requestId: created.id,
+        reviewer: {
+          membershipId: input.membershipId,
+          userId: input.userId,
+          name: actorName,
+          scopes: {
+            "requests.hr.review": null,
+            "requests.finance.review": null,
+          },
+        },
+        comment: "Auto-approved",
+        allowSelfApproval: true,
+      });
+      return { ...created, status: "approved" as const };
+    }
 
     const notice: EmployeeRequestNotice = {
       id: created.id,
@@ -1601,6 +1621,7 @@ type CommentInput = {
     mimeType: string;
     buffer: Buffer;
   }>;
+  autoApproveSelf?: boolean;
 };
 
 const notFound = (message = "Request not found.") => {
@@ -2206,6 +2227,7 @@ export type ListServiceRequestsParams = {
   to?: string;
   page?: number;
   limit?: number;
+  excludeMembershipId?: string;
 };
 
 const isIsoDate = (value?: string) => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
@@ -2315,6 +2337,7 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
   const where: any = {
     organizationId: params.organizationId,
     AND: [reviewable],
+    ...(params.excludeMembershipId ? { membershipId: { not: params.excludeMembershipId } } : {}),
   };
 
   if (params.category && params.category !== "all") {
@@ -2824,11 +2847,12 @@ export const approveServiceRequest = async (params: {
   reviewer: ServiceRequestReviewer;
   comment?: string;
   responseFile?: { fileName: string; mimeType: string; buffer: Buffer };
+  allowSelfApproval?: boolean;
 }) => {
   const { reviewer } = params;
   const req = await loadReviewableRequest(params.organizationId, params.requestId, reviewer);
 
-  if (req.membershipId === reviewer.membershipId) {
+  if (!params.allowSelfApproval && req.membershipId === reviewer.membershipId) {
     throw statusError("You cannot approve your own request.", 403);
   }
   if (!OPEN_STATUSES.includes(req.status)) throw await decidedConflict(req.id);
@@ -2945,11 +2969,12 @@ export const rejectServiceRequest = async (params: {
   requestId: string;
   reviewer: ServiceRequestReviewer;
   reason: string;
+  allowSelfApproval?: boolean;
 }) => {
   const { reviewer } = params;
   const req = await loadReviewableRequest(params.organizationId, params.requestId, reviewer);
 
-  if (req.membershipId === reviewer.membershipId) {
+  if (!params.allowSelfApproval && req.membershipId === reviewer.membershipId) {
     throw statusError("You cannot reject your own request.", 403);
   }
   if (!OPEN_STATUSES.includes(req.status)) throw await decidedConflict(req.id);

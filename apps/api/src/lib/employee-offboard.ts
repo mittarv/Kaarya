@@ -20,6 +20,25 @@ export type OffboardCheck = {
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
+/**
+ * Counts active Entity Administrators (`roleSlug: "org_admin"`) in the given organization,
+ * excluding exited memberships (`employmentStatus === "exited"`) and including active
+ * operator-only admins (`isEmployed: false`).
+ */
+export const countActiveOrgAdmins = async (
+  db: Pick<Db, "membership">,
+  organizationId: string,
+  excludeMembershipId?: string,
+) =>
+  db.membership.count({
+    where: {
+      organizationId,
+      roleSlug: "org_admin",
+      employmentStatus: { not: DEACTIVATED_EMPLOYMENT_STATUS },
+      ...(excludeMembershipId ? { id: { not: excludeMembershipId } } : {}),
+    },
+  });
+
 const personName = (user: { firstName: string; lastName: string; email: string }) =>
   [user.firstName, user.lastName].filter(Boolean).join(" ") || user.email;
 
