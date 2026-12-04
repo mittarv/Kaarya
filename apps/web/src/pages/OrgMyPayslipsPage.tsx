@@ -229,6 +229,8 @@ export default function OrgMyPayslipsPage() {
     );
   }
 
+  const hasPayslips = data.payslips.length > 0;
+
   return (
     <div className="payrun-page">
       <header className="payrun-header">
@@ -250,30 +252,32 @@ export default function OrgMyPayslipsPage() {
               />
             </div>
           ) : null}
-          {data.payslips.length > 0 ? (
-            <Button
-              variant="ghost"
-              onClick={() => void downloadYear()}
-              disabled={downloading !== null}
-              title={`Download all payslips for ${year}`}
-            >
-              <Download size={15} aria-hidden />{" "}
-              {downloading === "year" ? "Downloading…" : `Download all (${year})`}
-            </Button>
+          {hasPayslips ? (
+            <>
+              <Button
+                variant="ghost"
+                onClick={() => void downloadYear()}
+                disabled={downloading !== null}
+                title={`Download all payslips for ${year}`}
+              >
+                <Download size={15} aria-hidden />{" "}
+                {downloading === "year" ? "Downloading…" : `Download all (${year})`}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => setRangeModalOpen(true)}
+                disabled={downloading !== null}
+              >
+                <Calendar size={15} aria-hidden /> Custom range
+              </Button>
+            </>
           ) : null}
-          <Button
-            variant="ghost"
-            onClick={() => setRangeModalOpen(true)}
-            disabled={downloading !== null}
-          >
-            <Calendar size={15} aria-hidden /> Custom range
-          </Button>
         </div>
       </header>
 
       {tabs}
 
-      {data.payslips.length === 0 ? (
+      {!hasPayslips ? (
         <div className="payrun-empty">
           <FileText size={30} aria-hidden />
           <h3>No payslips yet</h3>
@@ -367,7 +371,7 @@ export default function OrgMyPayslipsPage() {
           )
         : null}
 
-      {rangeModalOpen
+      {hasPayslips && rangeModalOpen
         ? createPortal(
             <div className="payrun-drawer-overlay" onClick={() => setRangeModalOpen(false)}>
               <div
