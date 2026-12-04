@@ -7863,6 +7863,36 @@ body.is-instance-admin {
   box-shadow: none;
 }
 
+.searchable-select-combobox.is-dropdown.is-selection-only .searchable-select-control {
+  padding: 0;
+}
+
+.searchable-select-trigger {
+  display: block;
+  width: 100%;
+  min-height: calc(var(--touch) - 2px);
+  padding: 0.5rem 2rem 0.5rem 0.75rem;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.searchable-select-trigger:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+}
+
+.searchable-select-trigger:disabled {
+  cursor: not-allowed;
+}
+
 .searchable-select-combobox.is-disabled .searchable-select-control {
   background: #fafafa;
   color: var(--admin-muted);
@@ -7958,7 +7988,8 @@ body.is-instance-admin {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.75rem;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
   margin: 0;
   padding: 0.45rem 0.75rem;
   border-bottom: 1px solid var(--admin-border);
@@ -8017,8 +8048,17 @@ body.is-instance-admin {
   overflow-wrap: break-word;
 }
 
+.searchable-select-panel button span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .searchable-select-panel button small {
-  flex: 0 0 auto;
+  min-width: 0;
+  max-width: 40%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 0.75rem;
   color: var(--admin-muted);
   text-transform: uppercase;
@@ -8195,9 +8235,14 @@ body.is-instance-admin {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-height: 0;
+  max-height: clamp(12rem, calc(100svh - 20rem), 32rem);
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
 }
 
 .uam-admin-item {
+  flex-shrink: 0;
   width: 100%;
   display: flex;
   align-items: center;
@@ -8355,47 +8400,6 @@ body.is-instance-admin {
 .uam-role-select-wrap {
   position: relative;
   width: 187px;
-  height: 41px;
-}
-
-.uam-role-select-wrap select {
-  font-family: var(--sans);
-  appearance: none;
-  -webkit-appearance: none;
-  width: 187px;
-  height: 41px;
-  min-height: 41px;
-  max-height: 41px;
-  box-sizing: border-box;
-  padding: 0 32px 0 16px;
-  line-height: 39px;
-  border: 1px solid rgba(213, 223, 237, 1);
-  border-radius: 9px;
-  background: #ffffff;
-  font-size: 14px;
-  font-weight: 500;
-  color: rgba(8, 34, 73, 1);
-  cursor: pointer;
-  opacity: 1;
-}
-
-.uam-role-select-wrap select:focus {
-  outline: none;
-  border-color: var(--admin-primary, rgba(66, 85, 203, 1));
-}
-
-.uam-role-select-wrap select:disabled {
-  cursor: not-allowed;
-  opacity: 0.7;
-}
-
-.uam-role-chevron {
-  position: absolute;
-  right: 13px;
-  top: 50%;
-  transform: translateY(-50%);
-  pointer-events: none;
-  color: rgba(8, 34, 73, 1);
 }
 
 /* Section Access Header */
@@ -8487,6 +8491,11 @@ body.is-instance-admin {
   overflow: auto;
 }
 
+.uam-right-card .uam-permissions-list {
+  max-height: clamp(9rem, calc(100svh - 22rem), 28rem);
+  overscroll-behavior-y: contain;
+}
+
 .uam-permission-row {
   display: flex;
   align-items: center;
@@ -8527,7 +8536,7 @@ body.is-instance-admin {
   display: flex;
   align-items: center;
   gap: 10px;
-  margin: 10px 0 12px 0;
+  margin: 0 0 18px;
   font-size: 12px;
   color: #1e3a5f;
   line-height: 1.4;
@@ -8898,6 +8907,18 @@ body.is-instance-admin {
   }
 }
 
+@media (min-width: 1100px) and (min-height: 560px) {
+  .uam-right-card {
+    position: sticky;
+    top: 5rem;
+    max-height: calc(100svh - 6rem);
+  }
+
+  .uam-right-card > :is(.uam-selected-header, .uam-access-head) {
+    flex-shrink: 0;
+  }
+}
+
 /* Tablet landscape & below: Stack two-card layout when width is insufficient */
 @media (max-width: 1099px) {
   .uam-board {
@@ -8955,7 +8976,6 @@ body.is-instance-admin {
 
   .uam-admin-list {
     max-height: 280px;
-    overflow-y: auto;
   }
 
   .uam-right-card {
@@ -8993,10 +9013,6 @@ body.is-instance-admin {
   }
 
   .uam-role-select-wrap {
-    width: 100%;
-  }
-
-  .uam-role-select-wrap select {
     width: 100%;
   }
 
@@ -11681,16 +11697,12 @@ body.is-instance-admin .instance-admin-main.figma-main,
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
   gap: 20px;
-  align-items: start;
+  align-items: stretch;
   width: 100%;
-  flex: 1;
 }
 
-.figma-col-left,
-.figma-col-right {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+.figma-dashboard-grid > .figma-card {
+  min-width: 0;
 }
 
 /* Card Base */
@@ -11716,72 +11728,6 @@ body.is-instance-admin .instance-admin-main.figma-main,
   font-size: 12.5px;
   color: #64748b;
   margin: 0;
-}
-
-/* Needs Your Attention Card matching exact Figma properties */
-.figma-attention-card {
-  background: #ffffff !important;
-  border: 1px solid #e3e8f0 !important;
-  border-radius: 12px !important;
-  padding: 20px 24px !important;
-  box-sizing: border-box !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02) !important;
-}
-
-.figma-attention-card .figma-card-header {
-  margin-bottom: 0 !important;
-  padding-bottom: 14px !important;
-}
-
-.figma-attention-card .figma-card-header h2 {
-  font-size: 16px !important;
-  font-weight: 700 !important;
-  color: #1e293b !important;
-  margin: 0 0 4px 0 !important;
-}
-
-.figma-attention-card .figma-card-header p {
-  font-size: 13px !important;
-  color: #64748b !important;
-  margin: 0 !important;
-}
-
-.figma-attention-list {
-  display: flex !important;
-  flex-direction: column !important;
-}
-
-.figma-attention-item {
-  display: flex !important;
-  align-items: center !important;
-  justify-content: space-between !important;
-  gap: 16px !important;
-  padding: 14px 0 !important;
-  border-top: 1px solid #e2e8f0 !important;
-}
-
-.figma-attention-item:last-child {
-  padding-bottom: 2px !important;
-}
-
-.figma-attention-content {
-  display: flex !important;
-  flex-direction: column !important;
-  gap: 3px !important;
-  min-width: 0 !important;
-}
-
-.figma-attention-title {
-  font-size: 13.5px !important;
-  font-weight: 600 !important;
-  color: #1e293b !important;
-  line-height: 1.25 !important;
-}
-
-.figma-attention-desc {
-  font-size: 12.5px !important;
-  color: #64748b !important;
-  line-height: 1.4 !important;
 }
 
 .figma-btn-outline {
@@ -11850,6 +11796,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .figma-chart-header {
   display: flex !important;
+  flex-wrap: wrap;
   align-items: flex-start !important;
   justify-content: space-between !important;
   gap: 16px !important;
@@ -11873,6 +11820,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .figma-chart-filters {
   display: flex !important;
+  flex-wrap: wrap;
   align-items: center !important;
   gap: 12px !important;
 }
@@ -12002,6 +11950,10 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 /* Setup Progress Card */
+.figma-progress-card {
+  grid-column: 1 / -1;
+}
+
 .figma-progress-header {
   display: flex;
   align-items: flex-start;
@@ -12104,16 +12056,6 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 /* Entity Analytics Card */
-.figma-analytics-card {
-  flex: 1 !important;
-  display: flex !important;
-  flex-direction: column !important;
-}
-
-.figma-analytics-card .figma-entity-rows {
-  flex: 1 !important;
-}
-
 .figma-analytics-header {
   display: flex;
   align-items: flex-start;
@@ -12132,28 +12074,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .figma-search-wrap {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
-  border-radius: 8px;
-  border: 1px solid #e2e8f0;
-  background: #f8fafc;
   margin-top: -4px;
-}
-
-.figma-search-icon {
-  color: #94a3b8;
-  flex-shrink: 0;
-}
-
-.figma-search-input {
-  border: 0;
-  background: transparent;
-  width: 100%;
-  font-size: 13px;
-  outline: none;
-  color: #0f172a;
 }
 
 .figma-entity-rows {
@@ -12166,7 +12087,23 @@ body.is-instance-admin .instance-admin-main.figma-main,
   padding-right: 4px;
 }
 
+@media (min-width: 1025px) {
+  .figma-analytics-card .figma-entity-rows {
+    /* Let the chart set the row height while keeping the full list scrollable. */
+    contain: size;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .figma-progress-card .figma-steps-list {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 24px;
+  }
+}
+
 .figma-entity-row {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -12282,18 +12219,9 @@ body.is-instance-admin .instance-admin-main.figma-main,
     gap: 12px !important;
   }
 
-  .figma-col-left,
-  .figma-col-right {
-    gap: 12px !important;
-  }
-
   .figma-card {
     padding: 14px 18px !important;
     gap: 10px !important;
-  }
-
-  .figma-attention-item {
-    padding: 8px 0 !important;
   }
 
   .figma-chart-card {
@@ -12446,26 +12374,11 @@ body.is-instance-admin .instance-admin-main.figma-main,
   color: #fff !important;
 }
 
-.figma-dashboard-grid {
-  align-items: stretch;
-}
-
-.figma-dashboard-grid .figma-col-left,
-.figma-dashboard-grid .figma-col-right {
-  min-width: 0;
-}
-
-.figma-dashboard-grid .figma-chart-card {
-  flex: 1;
-}
-
-.figma-chart-filters .searchable-select,
-.orgs-dropdown-group .searchable-select {
+.figma-chart-filters .searchable-select {
   min-width: 136px;
 }
 
-.figma-chart-filters .searchable-select-control,
-.orgs-dropdown-group .searchable-select-control {
+.figma-chart-filters .searchable-select-control {
   min-height: 42px;
   border-radius: 8px;
 }
@@ -12490,13 +12403,6 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 .orgs-entity-title {
   max-width: 100%;
-}
-
-.orgs-entity-name-row:hover .orgs-entity-title,
-.orgs-entity-name-row:focus-within .orgs-entity-title {
-  overflow-x: auto !important;
-  text-overflow: clip !important;
-  scrollbar-width: thin;
 }
 
 /* ==========================================================================
@@ -12627,6 +12533,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
 
 /* TOP FILTER BAR */
 .orgs-filter-bar {
+  --orgs-filter-height: 40px;
   display: flex !important;
   align-items: center !important;
   justify-content: space-between !important;
@@ -12636,14 +12543,21 @@ body.is-instance-admin .instance-admin-main.figma-main,
   background: #ffffff !important;
 }
 
+.figma-search-wrap,
 .orgs-search-box {
   position: relative !important;
-  width: 340px !important;
   max-width: 100% !important;
   display: flex !important;
   align-items: center !important;
 }
 
+.orgs-search-box {
+  flex: 1 1 14rem;
+  min-width: 0;
+  max-width: 340px !important;
+}
+
+.figma-search-icon,
 .orgs-search-icon {
   position: absolute !important;
   left: 14px !important;
@@ -12652,6 +12566,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
   z-index: 2 !important;
 }
 
+.figma-search-input,
 .orgs-search-input {
   width: 100% !important;
   height: 42px !important;
@@ -12669,15 +12584,25 @@ body.is-instance-admin .instance-admin-main.figma-main,
   transition: border-color 0.15s ease !important;
 }
 
+.orgs-search-input {
+  min-height: var(--orgs-filter-height) !important;
+  height: var(--orgs-filter-height) !important;
+  padding-block: 0 !important;
+}
+
+.figma-search-input:focus,
 .orgs-search-input:focus {
   border-color: var(--admin-primary, var(--primary, #4255cb)) !important;
 }
 
+.figma-search-input::placeholder,
 .orgs-search-input::placeholder {
   color: #94a3b8 !important;
 }
 
 .orgs-dropdown-group {
+  min-width: 0;
+  max-width: 100%;
   display: flex !important;
   align-items: center !important;
   gap: 24px !important;
@@ -12687,7 +12612,29 @@ body.is-instance-admin .instance-admin-main.figma-main,
 .orgs-filter-item {
   display: flex !important;
   align-items: center !important;
-  gap: 10px !important;
+  flex-wrap: wrap;
+  max-width: 100%;
+  gap: 6px 10px !important;
+}
+
+.orgs-dropdown-group .searchable-select {
+  width: 12rem;
+  max-width: 100%;
+}
+
+.orgs-dropdown-group .searchable-select-control {
+  display: flex;
+  align-items: center;
+  min-height: var(--orgs-filter-height);
+  border-radius: 8px;
+}
+
+.orgs-dropdown-group
+  .searchable-select-control
+  input:not([type="color"]):not([type="checkbox"]):not([type="file"]) {
+  min-height: calc(var(--orgs-filter-height) - 2px);
+  padding-block: 0;
+  font-size: 13.5px;
 }
 
 .orgs-filter-label {
@@ -12865,9 +12812,12 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .orgs-entity-name-row {
+  --entity-name-gap: 6px;
+  --entity-open-size: 1.5rem;
+  container-type: inline-size;
   display: flex !important;
   align-items: center !important;
-  gap: 6px !important;
+  gap: var(--entity-name-gap) !important;
   min-width: 0 !important;
   flex: 1 1 auto !important;
 }
@@ -12884,12 +12834,37 @@ body.is-instance-admin .instance-admin-main.figma-main,
   flex: 0 1 auto !important;
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .orgs-entity-name-row:is(:hover, :focus-within) .orgs-entity-title {
+    text-overflow: clip !important;
+  }
+
+  .orgs-entity-name-row:is(:hover, :focus-within) .orgs-entity-title-text {
+    display: inline-block;
+    animation: reveal-entity-name 2.5s ease-in-out both;
+  }
+}
+
+@keyframes reveal-entity-name {
+  0%,
+  15% {
+    transform: translateX(0);
+  }
+
+  85%,
+  100% {
+    transform: translateX(
+      min(0px, calc(100cqi - var(--entity-open-size) - var(--entity-name-gap) - 100%))
+    );
+  }
+}
+
 .orgs-entity-open {
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  width: 1.5rem !important;
-  height: 1.5rem !important;
+  width: var(--entity-open-size) !important;
+  height: var(--entity-open-size) !important;
   padding: 0 !important;
   border: 1px solid #e2e8f0 !important;
   border-radius: 999px !important;
@@ -17715,10 +17690,6 @@ fieldset.holiday-calendars-select-container {
 .figma-modal-field .searchable-select-control {
   min-height: 44px;
   border-radius: 8px;
-}
-.uam-role-select-wrap .searchable-select-control {
-  min-height: 41px;
-  border-radius: 9px;
 }
 .email-select-wrap .searchable-select,
 .entity-details-select-wrap .searchable-select,
