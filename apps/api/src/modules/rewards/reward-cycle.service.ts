@@ -1241,6 +1241,12 @@ const myVoteIn = async (cycleId: string, me: string, category: AwardType, active
   // Only a vote in the other built-in pool is stale. Custom-category votes stay valid on their own.
   return {
     myVote: vote ? { ...vote, onBallot: active.includes(vote.nomineeMembershipId) } : null,
+    myVotes: rows.map((row) => ({
+      nomineeMembershipId: row.nomineeMembershipId,
+      category: row.category,
+      updatedAt: row.updatedAt,
+      onBallot: active.includes(row.nomineeMembershipId),
+    })),
     otherCategoryVote:
       builtIn.has(category) &&
       rows.some((row) => builtIn.has(row.category) && row.category !== category),
@@ -1549,6 +1555,7 @@ export const myBallot = async (input: Participant & { category?: string; now?: D
       categories: customCategories,
       nominees: [],
       myVote: null,
+      myVotes: [],
       otherCategoryVote: false,
     };
   }
@@ -1575,6 +1582,7 @@ export const myBallot = async (input: Participant & { category?: string; now?: D
       }))
       .toSorted((a, b) => (a.person?.name ?? "").localeCompare(b.person?.name ?? "")),
     myVote: mine.myVote,
+    myVotes: mine.myVotes,
     otherCategoryVote: mine.otherCategoryVote,
   };
 };
@@ -1639,6 +1647,86 @@ export const castVote = async (
       update: { nomineeMembershipId: input.nomineeMembershipId },
     });
     return { cycle, vote };
+  });
+};
+
+/** Validate and submit selections for every eligible award category in one transaction. */
+export const submitBallot = async (
+  input: Participant & {
+    votes: Array<{ category: string; nomineeMembershipId: string }>;
+    now?: Date;
+  },
+) => {
+  const now = input.now ?? new Date();
+  return cycleTransaction(async (tx) => {
+    const cycle = await openCycleOrThrow(tx, input.entityId, now);
+    if (phaseOf(cycle) !== "voting") throw conflict(REWARD_MESSAGES.votingClosed);
+    const voter = await loadStanding(tx, input.entityId, input.membershipId);
+    const active = await activeNomineeIds(tx, input.entityId, cycle.id);
+    const activeSet = new Set(active);
+    const customCategories = (await listAwardCategories(input.entityId)).filter(
+      (row) => !row.builtIn,
+    );
+    const defaultCategory = voteCategoryFor(input.permissions);
+    const eligibleCategories = [
+      { key: defaultCategory, label: AWARD_LABELS[defaultCategory] },
+      ...customCategories.map((row) => ({ key: row.key, label: row.label })),
+    ];
+    const eligibleKeys = new Set<string>(eligibleCategories.map((row) => row.key));
+    const seen = new Set<string>();
+    const byCategory = new Map<string, string>();
+    for (const item of input.votes) {
+      const category = item.category.trim();
+      if (!eligibleKeys.has(category)) {
+        throw forbidden("You cannot vote in that award category.");
+      }
+      if (seen.has(category)) {
+        throw badRequest("Choose one nominee per award category.");
+      }
+      seen.add(category);
+      const allowed = checkVote({
+        entityId: input.entityId,
+        voter,
+        nomineeId: item.nomineeMembershipId,
+        activeNomineeIds: activeSet,
+      });
+      if (!allowed.ok) throw badRequest(allowed.message);
+      byCategory.set(category, item.nomineeMembershipId);
+    }
+    const missing = eligibleCategories.filter((row) => !byCategory.has(row.key));
+    if (missing.length) {
+      throw badRequest(`Choose a nominee for: ${missing.map((row) => row.label).join(", ")}.`);
+    }
+    await tx.rewardVote.deleteMany({
+      where: {
+        cycleId: cycle.id,
+        voterMembershipId: voter!.id,
+        category: { in: [...AWARD_TYPES].filter((item) => item !== defaultCategory) },
+      },
+    });
+    const saved = await Promise.all(
+      eligibleCategories.map((row) => {
+        const nomineeMembershipId = byCategory.get(row.key)!;
+        return tx.rewardVote.upsert({
+          where: {
+            cycleId_voterMembershipId_category: {
+              cycleId: cycle.id,
+              voterMembershipId: voter!.id,
+              category: row.key,
+            },
+          },
+          create: {
+            cycleId: cycle.id,
+            entityId: input.entityId,
+            voterMembershipId: voter!.id,
+            nomineeMembershipId,
+            category: row.key,
+          },
+          update: { nomineeMembershipId },
+        });
+      }),
+    );
+    return { cycle, votes: saved };
   });
 };
 
