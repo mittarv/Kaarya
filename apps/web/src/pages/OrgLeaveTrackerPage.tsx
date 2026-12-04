@@ -934,12 +934,13 @@ function EditLeaveDialog({
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    setStartDate(request.startDate);
-    setEndDate(request.endDate);
+    setStartDate(request.startDate ? request.startDate.slice(0, 10) : "");
+    setEndDate(request.endDate ? request.endDate.slice(0, 10) : "");
     setReason(request.reason || "");
   }, [request]);
 
   const handleSubmit = async () => {
+    if (saving) return;
     if (endDate < startDate) {
       showError("End date cannot be before start date.");
       return;
@@ -973,7 +974,7 @@ function EditLeaveDialog({
       onClose={onClose}
       onSubmit={handleSubmit}
     >
-      <div className="form-grid">
+      <div className="form-grid edit-leave-form-grid">
         <label>
           <span>Start date</span>
           <input
