@@ -820,7 +820,8 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
       res.status(403).json({ success: false, message: "You cannot edit job details." });
       return;
     }
-    const isSuperadminSelf = isEligiblePlatformSuperadmin(req) && req.user!.id === membership.userId;
+    const isSuperadminSelf =
+      isEligiblePlatformSuperadmin(req) && req.user!.id === membership.userId;
     if (
       !isSuperadminSelf &&
       membership.roleSlug === "org_admin" &&

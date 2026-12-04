@@ -42,27 +42,33 @@ type Layer = {
   route?: {
     path?: string;
     methods?: Record<string, boolean>;
-    stack?: Array<{ handle: (req: Request, res: Response, next: (err?: unknown) => void) => unknown }>;
+    stack?: Array<{
+      handle: (req: Request, res: Response, next: (err?: unknown) => void) => unknown;
+    }>;
   };
 };
 
 const postCreateHandler = () => {
   const layers = (leaveRouter as unknown as { stack: Layer[] }).stack;
-  const layer = layers.find((entry) => entry.route?.path === "/requests" && entry.route?.methods?.post);
+  const layer = layers.find(
+    (entry) => entry.route?.path === "/requests" && entry.route?.methods?.post,
+  );
   if (!layer?.route?.stack?.length) {
     throw new Error("POST /requests route not found");
   }
   return layer.route.stack[layer.route.stack.length - 1]!.handle;
 };
 
-const callCreateLeave = async (overrides: {
-  body?: Record<string, unknown>;
-  membershipId?: string;
-  membershipRole?: string;
-  permissions?: string[];
-  platformEntityAccessActive?: boolean;
-  user?: Record<string, unknown>;
-} = {}) => {
+const callCreateLeave = async (
+  overrides: {
+    body?: Record<string, unknown>;
+    membershipId?: string;
+    membershipRole?: string;
+    permissions?: string[];
+    platformEntityAccessActive?: boolean;
+    user?: Record<string, unknown>;
+  } = {},
+) => {
   let statusCode = 200;
   let payload: unknown;
   const req = {

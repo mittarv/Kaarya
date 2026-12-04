@@ -1,10 +1,7 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
-import {
-  canSelfDecideRequest,
-  isOwnRequest,
-} from "../../lib/approval-policy.js";
+import { canSelfDecideRequest, isOwnRequest } from "../../lib/approval-policy.js";
 import {
   directoryScopeFilter,
   ensureMemberAccessible,

@@ -118,60 +118,58 @@ const callSubmitServiceRequest = async (opts: {
   });
 
   let createdStatus = "pending";
-  db.employeeRequest.create.mockImplementation(({ data }: { data: { membershipId: string; status: string } }) => {
-    createdStatus = data.status;
-    return Promise.resolve({
-      id: "er-1",
-      reference: "REQ-0001",
-      organizationId: "org-1",
-      membershipId: data.membershipId,
-      requestTypeId: "rt-1",
-      details: "Need document",
-      status: data.status,
-      createdAt: new Date("2026-12-04T10:00:00.000Z"),
-      updatedAt: new Date("2026-12-04T10:00:00.000Z"),
-      requestType: {
-        id: "rt-1",
-        name: opts.responseDocumentRequired ? "Salary Certificate" : "General Inquiry",
-        category: "hr_admin",
-        reviewerPermission: "hr",
-        responseDocumentRequired: opts.responseDocumentRequired,
-      },
-      attachments: [],
-      events: [],
-    });
+  db.employeeRequest.create.mockImplementation(
+    ({ data }: { data: { membershipId: string; status: string } }) => {
+      createdStatus = data.status;
+      return Promise.resolve({
+        id: "er-1",
+        reference: "REQ-0001",
+        organizationId: "org-1",
+        membershipId: data.membershipId,
+        requestTypeId: "rt-1",
+        details: "Need document",
+        status: data.status,
+        createdAt: new Date("2026-12-04T10:00:00.000Z"),
+        updatedAt: new Date("2026-12-04T10:00:00.000Z"),
+        requestType: {
+          id: "rt-1",
+          name: opts.responseDocumentRequired ? "Salary Certificate" : "General Inquiry",
+          category: "hr_admin",
+          reviewerPermission: "hr",
+          responseDocumentRequired: opts.responseDocumentRequired,
+        },
+        attachments: [],
+        events: [],
+      });
+    },
+  );
+
+  db.employeeRequest.findFirst.mockImplementation(({ where }: { where?: { id?: string } } = {}) => {
+    if (where?.id === "er-1") {
+      return Promise.resolve({
+        id: "er-1",
+        reference: "REQ-0001",
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        status: "pending",
+        requestType: {
+          id: "rt-1",
+          name: opts.responseDocumentRequired ? "Salary Certificate" : "General Inquiry",
+          category: "hr_admin",
+          reviewerPermission: "hr",
+          responseDocumentRequired: opts.responseDocumentRequired,
+        },
+        decidedBy: null,
+        membership: { userId: "user-1", departmentId: null, reportsToMembershipId: null },
+      });
+    }
+    return Promise.resolve(null);
   });
 
-  db.employeeRequest.findFirst.mockImplementation(
-    ({ where }: { where?: { id?: string } } = {}) => {
-      if (where?.id === "er-1") {
-        return Promise.resolve({
-          id: "er-1",
-          reference: "REQ-0001",
-          organizationId: "org-1",
-          membershipId: "mem-1",
-          status: "pending",
-          requestType: {
-            id: "rt-1",
-            name: opts.responseDocumentRequired ? "Salary Certificate" : "General Inquiry",
-            category: "hr_admin",
-            reviewerPermission: "hr",
-            responseDocumentRequired: opts.responseDocumentRequired,
-          },
-          decidedBy: null,
-          membership: { userId: "user-1", departmentId: null, reportsToMembershipId: null },
-        });
-      }
-      return Promise.resolve(null);
-    },
-  );
-
-  db.employeeRequest.updateMany.mockImplementation(
-    ({ data }: { data: { status: string } }) => {
-      createdStatus = data.status;
-      return Promise.resolve({ count: 1 });
-    },
-  );
+  db.employeeRequest.updateMany.mockImplementation(({ data }: { data: { status: string } }) => {
+    createdStatus = data.status;
+    return Promise.resolve({ count: 1 });
+  });
 
   const req = buildMultipartRequest(
     {
