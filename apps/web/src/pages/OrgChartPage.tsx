@@ -32,6 +32,7 @@ import OrgChartCompactView from "../ui/OrgChartCompactView";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import SearchField from "../ui/SearchField";
 import {
+  buildLocationFilterOptions,
   buildTreeMaps,
   expandPathToNode,
   filterTreeNodes,
@@ -136,7 +137,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
   // Filters
   const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>("all");
-  const [selectedLocationFilter, setSelectedLocationFilter] = useState<string>("all");
+  const [selectedLocationFilter, setSelectedLocationFilter] = useState("");
   const [selectedTypeFilter, setSelectedTypeFilter] = useState<string>("all");
 
   // Hierarchy expand / collapse state
@@ -217,9 +218,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
   // Filter calculation
   const hasActiveFilters =
-    selectedDeptFilter !== "all" ||
-    selectedLocationFilter !== "all" ||
-    selectedTypeFilter !== "all";
+    selectedDeptFilter !== "all" || selectedLocationFilter !== "" || selectedTypeFilter !== "all";
 
   const { matchingNodeIds, pathToMatchIds } = useMemo(() => {
     if (!data?.nodes || !hasActiveFilters) {
@@ -242,9 +241,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
   // Unique filter options
   const filterOptions = useMemo(() => {
     if (!data?.nodes) return { locations: [], types: [] };
-    const locations = Array.from(
-      new Set(data.nodes.map((n) => n.workLocation).filter(Boolean) as string[]),
-    ).sort();
+    const locations = buildLocationFilterOptions(data.nodes);
     const types = Array.from(
       new Set(data.nodes.map((n) => n.employmentType).filter(Boolean) as string[]),
     ).sort();
@@ -466,6 +463,11 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
     );
   }
 
+  const departmentViewNodes =
+    viewMode === "department" && hasActiveFilters
+      ? (data?.nodes ?? []).filter((node) => matchingNodeIds.has(node.membershipId))
+      : (data?.nodes ?? []);
+
   return (
     <div className="oc-page">
       {/* Top Header & Toolbar */}
@@ -598,10 +600,8 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
                 aria-label="Filter by location"
                 value={selectedLocationFilter}
                 onChange={setSelectedLocationFilter}
-                options={[
-                  { value: "all", label: "All Locations" },
-                  ...filterOptions.locations.map((loc) => ({ value: loc, label: loc })),
-                ]}
+                options={filterOptions.locations}
+                menuMinWidth={260}
               />
             ) : null}
 
@@ -624,7 +624,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
                 type="button"
                 onClick={() => {
                   setSelectedDeptFilter("all");
-                  setSelectedLocationFilter("all");
+                  setSelectedLocationFilter("");
                   setSelectedTypeFilter("all");
                 }}
                 className="oc-filter-clear oc-inline-clear"
@@ -808,8 +808,13 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
           /* Department View */
           <div className="oc-dept-container">
             <div className="oc-dept-list">
+              {hasActiveFilters && departmentViewNodes.length === 0 ? (
+                <p className="oc-subtitle">No employees match these filters.</p>
+              ) : null}
               {data?.departments.map((dept) => {
-                const deptMembers = (data?.nodes ?? []).filter((n) => n.departmentId === dept.id);
+                const deptMembers = departmentViewNodes.filter((n) => n.departmentId === dept.id);
+                if (hasActiveFilters && deptMembers.length === 0) return null;
+
                 return (
                   <div key={dept.id} className="oc-dept-card">
                     {/* Department Header */}
@@ -830,7 +835,8 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
                       </div>
 
                       {/* Head of Department display */}
-                      {dept.headName ? (
+                      {dept.headName &&
+                      (!hasActiveFilters || matchingNodeIds.has(dept.headMembershipId ?? "")) ? (
                         <div className="oc-dept-head-box">
                           <PersonAvatar
                             firstName={dept.headName.split(" ")[0]}
@@ -843,7 +849,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
                             <div className="oc-dept-head-role">Department Head</div>
                           </div>
                         </div>
-                      ) : canManagePeople ? (
+                      ) : !dept.headName && canManagePeople ? (
                         <span className="oc-admin-chip is-warning">
                           ⚠️ No Department Head Assigned
                         </span>
@@ -900,7 +906,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
 
               {/* Unassigned Department members */}
               {(() => {
-                const unassignedMembers = (data?.nodes ?? []).filter((n) => !n.departmentId);
+                const unassignedMembers = departmentViewNodes.filter((n) => !n.departmentId);
                 if (unassignedMembers.length === 0) return null;
                 return (
                   <div className="oc-dept-card">
