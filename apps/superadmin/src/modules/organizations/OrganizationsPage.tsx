@@ -4,6 +4,7 @@ import { initials, orgStatusLabel, uniqueEntityAdmins, type OrgRow } from "../ad
 import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
 import { api } from "../../lib/api";
+import { readUser } from "../../lib/auth";
 import TablePagination from "../../ui/TablePagination";
 import SearchableSelect from "../../ui/SearchableSelect";
 import { useEffect, useMemo, useState } from "react";
@@ -113,17 +114,28 @@ export default function OrganizationsPage() {
   const smtpReady = Boolean(smtp.passwordSet);
   const smtpBlock =
     "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail.";
+  const sessionUser = readUser();
+  const canOpenEntity =
+    sessionUser?.isInstanceOwner || sessionUser?.instancePanels?.includes("uam");
 
   const openEntityAsOrganizationSuperadmin = async (org: OrgRow) => {
     setEnteringOrgId(org.id);
     setError("");
+    let entityTab: Window | null = null;
     try {
+      entityTab = window.open("about:blank", "_blank");
+      if (entityTab) entityTab.opener = null;
       const body = await api<{
         success: true;
         data: { enterUrl: string };
       }>(`/api/platform/organizations/${org.id}/enter`, { method: "POST" });
-      window.open(body.data.enterUrl, "_blank", "noopener,noreferrer");
+      if (!entityTab) {
+        window.location.assign(body.data.enterUrl);
+      } else if (!entityTab.closed) {
+        entityTab.location.replace(body.data.enterUrl);
+      }
     } catch (err) {
+      if (entityTab && !entityTab.closed) entityTab.close();
       setError(err instanceof Error ? err.message : "Could not open entity.");
     } finally {
       setEnteringOrgId(null);
@@ -679,8 +691,8 @@ export default function OrganizationsPage() {
                   Holiday Calendars
                 </label>
                 <SearchableSelect
-                  variant="dropdown"
                   id="orgs-calendar-filter"
+                  searchable={false}
                   showOptionValue={false}
                   value={calendarFilter}
                   onChange={setCalendarFilter}
@@ -697,15 +709,16 @@ export default function OrganizationsPage() {
                   Status
                 </label>
                 <SearchableSelect
-                  variant="dropdown"
                   id="orgs-status-filter"
+                  searchable={false}
                   showOptionValue={false}
                   value={statusFilter}
                   onChange={setStatusFilter}
                   options={[
                     { value: "all", label: "All Status" },
                     { value: "ACTIVE", label: "Active" },
-                    { value: "SUSPENDED", label: "Suspended" },
+                    { value: "SUSPENDED", label: orgStatusLabel("SUSPENDED") },
+                    { value: "INACTIVE", label: orgStatusLabel("INACTIVE") },
                   ]}
                 />
               </div>
@@ -763,6 +776,12 @@ export default function OrganizationsPage() {
                           ? "Invite pending"
                           : "No administrator";
                       const avatarStyle = getEntityAvatarStyle(org.name);
+                      const openLabel = `Open ${org.name}`;
+                      const openDisabledReason = !canOpenEntity
+                        ? "Opening entities requires Access & Permissions."
+                        : org.status !== "ACTIVE"
+                          ? `This entity is ${orgStatusLabel(org.status).toLowerCase()}.`
+                          : undefined;
 
                       return (
                         <tr
@@ -789,9 +808,9 @@ export default function OrganizationsPage() {
                                 <button
                                   type="button"
                                   className="orgs-entity-open"
-                                  title={`Open ${org.name}`}
-                                  aria-label={`Open ${org.name}`}
-                                  disabled={enteringOrgId === org.id}
+                                  title={openDisabledReason ?? openLabel}
+                                  aria-label={openLabel}
+                                  disabled={Boolean(openDisabledReason) || enteringOrgId !== null}
                                   onClick={(event) => {
                                     event.stopPropagation();
                                     void openEntityAsOrganizationSuperadmin(org);
@@ -827,17 +846,10 @@ export default function OrganizationsPage() {
 
                           {/* Status (12%) */}
                           <td className="orgs-td-status">
-                            {org.status === "ACTIVE" ? (
-                              <span className="orgs-status-badge is-active">
-                                <span className="orgs-status-dot" />
-                                Active
-                              </span>
-                            ) : (
-                              <span className="orgs-status-badge is-inactive">
-                                <span className="orgs-status-dot" />
-                                {orgStatusLabel(org.status)}
-                              </span>
-                            )}
+                            <span className="orgs-status-badge" data-status={org.status}>
+                              <span className="orgs-status-dot" aria-hidden="true" />
+                              {orgStatusLabel(org.status)}
+                            </span>
                           </td>
 
                           {/* Actions (16% right-aligned) */}

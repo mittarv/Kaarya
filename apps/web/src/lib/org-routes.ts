@@ -1,6 +1,7 @@
 import type { Organization, User } from "./types";
 import { orgPath, rewriteOrgRoute } from "./paths";
 import {
+  isTabScopedSession,
   readSessionItem,
   removeSessionItem,
   SESSION_ORG_KEY,
@@ -43,19 +44,20 @@ export const membershipBySlug = (
 };
 
 /**
- * Prefer the stored org when still valid. With exactly one membership, use it.
- * With multiple and no valid store, return null so the picker can run.
- *
- * Synthetic platform-enter memberships (accessMode === "organization_superadmin")
- * are excluded when the user also has real memberships, preventing cross-tab
- * token overwrites from routing an employee session to the org_admin path.
+ * A platform-enter tab stays on its target entity. Shared employee sessions
+ * prefer the stored real membership and use the picker when still ambiguous.
  */
 export const activeMembership = (user: User | null | undefined): UserMembership | null => {
   const memberships = user?.memberships ?? [];
   if (!memberships.length) {
     return null;
   }
-  // Prefer real memberships when they exist alongside synthetic platform ones.
+
+  if (isTabScopedSession()) {
+    const entered = memberships.find((m) => m.accessMode === "organization_superadmin");
+    if (entered) return entered;
+  }
+
   const realMemberships = memberships.filter((m) => m.accessMode !== "organization_superadmin");
   const candidates = realMemberships.length > 0 ? realMemberships : memberships;
   const stored = candidates.find((m) => m.organization.id === readStoredOrganizationId()) ?? null;
