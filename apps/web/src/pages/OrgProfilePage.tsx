@@ -10,9 +10,12 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { personDisplayName } from "../lib/display-name";
 import { orgPath } from "../lib/paths";
 import { copyResidentialToPermanent, permanentMatchesResidential } from "../lib/same-address";
+import { isDialCodeOnlyPhone } from "../lib/country-options";
 import { employeeCompletionSections } from "../lib/employee-profile-completion";
 import {
+  fieldChangeHighlightStatus,
   pendingApprovalPillsForSection,
+  profileChangeStatusPillsForSection,
   profileNavGroups,
   sectionFormKeys,
   validateProfileSection,
@@ -35,7 +38,11 @@ import {
 } from "../ui/EmployeeProfileChrome";
 import EmployeeProfileFields, { type ProfileEditor } from "../ui/EmployeeProfileFields";
 import { sensitiveEditSurvivesHide } from "../ui/sensitive-field-display";
-import { identityExpiryRule } from "../lib/profile-display";
+import {
+  identityExpiryRule,
+  resolveIdentityDocumentTypeValue,
+  splitIdentityDocumentType,
+} from "../lib/profile-display";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
 import type { EmployeeDocument, EmployeeDocumentType, ExitCase, PersonRecord } from "../lib/types";
 import Button from "../ui/Button";
@@ -145,6 +152,8 @@ export default function OrgProfilePage({
   const revealedOriginals = useRef<Record<string, string>>({});
   const formRef = useRef<Record<string, string>>({});
   const [revealedFields, setRevealedFields] = useState<Set<string>>(new Set());
+  const autoAckPostedRef = useRef<Set<string>>(new Set());
+  const viewedDecidedRef = useRef<Set<string>>(new Set());
   const user = readUser();
   const slug = orgSlugFromUser(user);
   const orgName = user?.memberships?.[0]?.organization.name;
@@ -320,7 +329,7 @@ export default function OrgProfilePage({
       permanentState: data.profile.permanentState || "",
       permanentPostalCode: data.profile.permanentPostalCode || "",
       permanentCountry: data.profile.permanentCountry || "",
-      identityDocumentType: data.profile.identityDocumentType || "",
+      ...splitIdentityDocumentType(data.profile.identityDocumentType),
       identityIssuingCountry: data.profile.identityIssuingCountry || "",
       identityExpiresOn: data.profile.identityExpiresOn?.slice(0, 10) || "",
       identityVerificationStatus: data.profile.identityVerificationStatus || "",
@@ -352,7 +361,7 @@ export default function OrgProfilePage({
     const body = await api<{ success: true; data: SelfProfile }>("/api/org/me/profile");
     const data = body.data;
     const identityFields = {
-      identityDocumentType: data.profile.identityDocumentType || "",
+      ...splitIdentityDocumentType(data.profile.identityDocumentType),
       identityIssuingCountry: data.profile.identityIssuingCountry || "",
       identityExpiresOn: data.profile.identityExpiresOn?.slice(0, 10) || "",
       identityVerificationStatus: data.profile.identityVerificationStatus || "",
@@ -437,7 +446,7 @@ export default function OrgProfilePage({
         showError("Enter your date of birth.");
         return false;
       }
-      if (form.alternatePhone?.trim()) {
+      if (form.alternatePhone?.trim() && !isDialCodeOnlyPhone(form.alternatePhone)) {
         const alternateError = validateMobileNumber(form.alternatePhone, countries, form.country);
         if (alternateError) {
           showError(`Alternate phone: ${alternateError}`);
@@ -522,7 +531,10 @@ export default function OrgProfilePage({
       editingSection === "identity"
         ? {
             section: "identity" as const,
-            identityDocumentType: form.identityDocumentType || null,
+            identityDocumentType: resolveIdentityDocumentTypeValue(
+              form.identityDocumentType,
+              form.identityDocumentOtherType,
+            ),
             identityIssuingCountry: form.identityIssuingCountry || null,
             identityExpiresOn:
               identityExpiryRule(form.identityDocumentType) === "none"
@@ -550,7 +562,10 @@ export default function OrgProfilePage({
               lastName: form.lastName,
               phone: form.phone,
               preferredName: form.preferredName || null,
-              alternatePhone: form.alternatePhone || null,
+              alternatePhone:
+                !form.alternatePhone?.trim() || isDialCodeOnlyPhone(form.alternatePhone)
+                  ? null
+                  : form.alternatePhone,
               dateOfBirth: form.dateOfBirth,
               gender: form.gender || null,
               nationality: form.nationality || null,
@@ -583,6 +598,8 @@ export default function OrgProfilePage({
           lastName?: string;
           email?: string;
           phone?: string | null;
+          pendingApproval?: boolean;
+          pendingCancelled?: boolean;
         };
       }>("/api/org/me/profile", {
         method: "PATCH",
@@ -591,7 +608,7 @@ export default function OrgProfilePage({
 
       const token = getToken();
       const sessionUser = readUser();
-      if (token && sessionUser) {
+      if (token && sessionUser && !body.data.pendingApproval && !body.data.pendingCancelled) {
         const next = {
           ...sessionUser,
           firstName: body.data.firstName || form.firstName,
@@ -642,6 +659,22 @@ export default function OrgProfilePage({
     setShowSaveConfirmModal(false);
   };
 
+  const flushViewedDecidedStatuses = () => {
+    if (viewedDecidedRef.current.size === 0) return;
+    const viewedIds = new Set(viewedDecidedRef.current);
+    viewedDecidedRef.current.clear();
+    setMeta((current) =>
+      current?.profileChangeStatuses
+        ? {
+            ...current,
+            profileChangeStatuses: current.profileChangeStatuses.map((item) =>
+              viewedIds.has(item.id) ? { ...item, acknowledged: true } : item,
+            ),
+          }
+        : current,
+    );
+  };
+
   const requestSection = (id: string) => {
     if (id === section) return;
     const next = resolveSectionChange({
@@ -655,6 +688,7 @@ export default function OrgProfilePage({
       return;
     }
     clear();
+    flushViewedDecidedStatuses();
     setSection(id as ProfileSectionId);
     setEditingSection(null);
     setRevealedFields(new Set());
@@ -666,12 +700,28 @@ export default function OrgProfilePage({
   const discardAndLeave = () => {
     restoreSnapshot();
     clear();
+    flushViewedDecidedStatuses();
     setEditingSection(null);
     setShowSaveConfirmModal(false);
     const target = confirmTarget;
     setConfirmTarget(null);
     if (target) setSection(target);
   };
+
+  useEffect(() => {
+    const statusItem = meta?.profileChangeStatuses?.find((item) => item.tabSection === section);
+    if (!statusItem) return;
+    if (statusItem.status !== "approved" && statusItem.status !== "rejected") return;
+    if (statusItem.acknowledged) return;
+    viewedDecidedRef.current.add(statusItem.id);
+    if (autoAckPostedRef.current.has(statusItem.id)) return;
+    autoAckPostedRef.current.add(statusItem.id);
+    void api(`/api/org/me/profile/changes/${encodeURIComponent(statusItem.id)}/acknowledge`, {
+      method: "POST",
+    }).catch(() => {
+      autoAckPostedRef.current.delete(statusItem.id);
+    });
+  }, [meta?.profileChangeStatuses, section]);
 
   useEffect(() => {
     if (!sameAsResidential || editingSection !== "personal") return;
@@ -729,10 +779,13 @@ export default function OrgProfilePage({
   const sectionTitle =
     groups.flatMap((group) => group.items).find((item) => item.id === activeSection)?.label ||
     "Job Details";
-  const sectionPendingBadges = pendingApprovalPillsForSection(
-    meta.pendingProfileChanges ?? (meta.pendingProfileChange ? [meta.pendingProfileChange] : []),
-    activeSection,
-  );
+  const sectionPendingBadges = meta.profileChangeStatuses?.length
+    ? profileChangeStatusPillsForSection(meta.profileChangeStatuses, activeSection)
+    : pendingApprovalPillsForSection(
+        meta.pendingProfileChanges ??
+          (meta.pendingProfileChange ? [meta.pendingProfileChange] : []),
+        activeSection,
+      );
   const completionSections = employeeCompletionSections(meta);
   const completedSectionCount = completionSections.filter((row) => row.complete).length;
   const remainingCount = Math.max(completionSections.length - completedSectionCount, 0);
@@ -765,6 +818,8 @@ export default function OrgProfilePage({
     revealSensitive,
     markRevealed,
     hideSensitive,
+    highlightedFieldStatus: (formKey) =>
+      fieldChangeHighlightStatus(meta.profileChangeStatuses, activeSection, formKey, form),
   };
 
   return (
@@ -850,6 +905,7 @@ export default function OrgProfilePage({
                   onLoaded={setIdentityDocuments}
                   profileValues={{
                     documentType: form.identityDocumentType,
+                    otherDocumentType: form.identityDocumentOtherType,
                     documentNumber: form.governmentId,
                     issuingCountry: form.identityIssuingCountry,
                     expiresOn: form.identityExpiresOn,

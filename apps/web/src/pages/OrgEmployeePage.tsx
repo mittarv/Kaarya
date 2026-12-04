@@ -7,6 +7,8 @@ import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import { personDisplayName } from "../lib/display-name";
+import { splitIdentityDocumentType } from "../lib/profile-display";
+import { useCountryCatalog } from "../lib/useCountryCatalog";
 import type {
   EmployeeDocument,
   FieldSensitivityPolicy,
@@ -26,7 +28,10 @@ import { employeeCompletionSections } from "../lib/employee-profile-completion";
 import {
   adminEmployeeNavGroups,
   buildSectionPatch,
+  fieldChangeHighlightStatus,
   isSectionEditable,
+  pendingApprovalPillsForSection,
+  profileChangeStatusPillsForSection,
   sectionFormKeys,
   toDateOnly,
   validateProfileSection,
@@ -116,7 +121,7 @@ function formFrom(person: PersonRecord): Record<string, string> {
     permanentState: blank(person.profile.permanentState),
     permanentPostalCode: blank(person.profile.permanentPostalCode),
     permanentCountry: blank(person.profile.permanentCountry),
-    identityDocumentType: blank(person.profile.identityDocumentType),
+    ...splitIdentityDocumentType(person.profile.identityDocumentType),
     identityIssuingCountry: blank(person.profile.identityIssuingCountry),
     identityExpiresOn: dateInputValue(person.profile.identityExpiresOn),
     identityVerificationStatus: blank(person.profile.identityVerificationStatus),
@@ -146,6 +151,7 @@ export default function OrgEmployeePage({
   onClose,
 }: Props) {
   const { showError, showSuccess, clear } = useAppSnackbar();
+  const countries = useCountryCatalog();
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
@@ -202,7 +208,7 @@ export default function OrgEmployeePage({
     const personBody = await api<{ success: true; data: PersonRecord }>(path);
     setPerson(personBody.data);
     const identityFields = {
-      identityDocumentType: blank(personBody.data.profile.identityDocumentType),
+      ...splitIdentityDocumentType(personBody.data.profile.identityDocumentType),
       identityIssuingCountry: blank(personBody.data.profile.identityIssuingCountry),
       identityExpiresOn: dateInputValue(personBody.data.profile.identityExpiresOn),
       identityVerificationStatus: blank(personBody.data.profile.identityVerificationStatus),
@@ -392,6 +398,9 @@ export default function OrgEmployeePage({
       pending,
       isAdmin: person.roleSlug === "org_admin",
       joiningDateRequired,
+      maskedFields: masked,
+      revealed: revealedFields,
+      countries,
     });
     if (problem) {
       showError(problem);
@@ -488,6 +497,11 @@ export default function OrgEmployeePage({
     .flatMap((group) => group.items)
     .find((item) => item.id === activeSection);
   const sectionTitle = sectionMeta?.label || "Job Details";
+  const sectionPendingBadges = pending
+    ? []
+    : person.profileChangeStatuses?.length
+      ? profileChangeStatusPillsForSection(person.profileChangeStatuses, activeSection)
+      : pendingApprovalPillsForSection(person.pendingProfileChanges, activeSection);
   const showSectionEdit = canEdit && isSectionEditable(activeSection);
   const editor: ProfileEditor = {
     editing,
@@ -513,6 +527,10 @@ export default function OrgEmployeePage({
     revealSensitive,
     markRevealed,
     hideSensitive,
+    highlightedFieldStatus: (formKey) =>
+      pending
+        ? null
+        : fieldChangeHighlightStatus(person.profileChangeStatuses, activeSection, formKey, form),
   };
 
   const onResendInvite = async () => {
@@ -688,6 +706,7 @@ export default function OrgEmployeePage({
                   canEdit={showSectionEdit}
                   editing={editing}
                   saving={saving}
+                  pendingBadges={sectionPendingBadges}
                   onStartEdit={startEdit}
                   onCancel={onCancel}
                 />
@@ -703,6 +722,7 @@ export default function OrgEmployeePage({
                         canEdit={showSectionEdit}
                         editing={editing}
                         saving={saving}
+                        pendingBadges={sectionPendingBadges}
                         onStartEdit={startEdit}
                         onCancel={onCancel}
                       />
@@ -718,6 +738,7 @@ export default function OrgEmployeePage({
                     onLoaded={setIdentityDocuments}
                     profileValues={{
                       documentType: form.identityDocumentType,
+                      otherDocumentType: form.identityDocumentOtherType,
                       documentNumber: form.governmentId,
                       issuingCountry: form.identityIssuingCountry,
                       expiresOn: form.identityExpiresOn,

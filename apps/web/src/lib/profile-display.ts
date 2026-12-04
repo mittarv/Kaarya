@@ -97,13 +97,62 @@ export const maritalOptionsFor = (
 
 export const IDENTITY_DOCUMENT_OPTIONS = [
   { value: "", label: "Select document type" },
-  { value: "aadhaar", label: "Aadhaar" },
   { value: "passport", label: "Passport" },
   { value: "national_id", label: "National ID" },
   { value: "driving_license", label: "Driving licence" },
   { value: "voter_id", label: "Voter ID" },
   { value: "other", label: "Other" },
 ];
+
+const STANDARD_IDENTITY_DOCUMENT_TYPES = new Set([
+  "passport",
+  "national_id",
+  "driving_license",
+  "voter_id",
+]);
+
+const LEGACY_IDENTITY_DOCUMENT_LABELS: Record<string, string> = {
+  aadhaar: "Aadhaar",
+};
+
+/** Splits stored identityDocumentType into dropdown value ("other" for custom types) + custom text. */
+export const splitIdentityDocumentType = (
+  value: string | null | undefined,
+): { identityDocumentType: string; identityDocumentOtherType: string } => {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return { identityDocumentType: "", identityDocumentOtherType: "" };
+  if (STANDARD_IDENTITY_DOCUMENT_TYPES.has(trimmed)) {
+    return { identityDocumentType: trimmed, identityDocumentOtherType: "" };
+  }
+  if (trimmed.toLowerCase() === "other") {
+    return { identityDocumentType: "other", identityDocumentOtherType: "" };
+  }
+  return {
+    identityDocumentType: "other",
+    identityDocumentOtherType: LEGACY_IDENTITY_DOCUMENT_LABELS[trimmed] ?? trimmed,
+  };
+};
+
+/** Resolves selected identityDocumentType + optional Document name into the stored value. */
+export const resolveIdentityDocumentTypeValue = (
+  selectedType: string | null | undefined,
+  otherType: string | null | undefined,
+): string | null => {
+  const selected = selectedType?.trim() ?? "";
+  if (!selected) return null;
+  if (selected === "other") {
+    const custom = otherType?.trim() ?? "";
+    return custom || "other";
+  }
+  return selected;
+};
+
+export const identityDocumentTypeLabel = (value: string | null | undefined): string => {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) return EMPTY_VALUE;
+  const match = IDENTITY_DOCUMENT_OPTIONS.find((opt) => opt.value === trimmed);
+  return match ? match.label : (LEGACY_IDENTITY_DOCUMENT_LABELS[trimmed] ?? trimmed);
+};
 
 /** Whether identity expiry applies for a document type. */
 export const identityExpiryRule = (
