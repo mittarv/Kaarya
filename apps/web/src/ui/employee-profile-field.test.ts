@@ -31,7 +31,13 @@ import PhoneDialField from "./PhoneDialField.tsx";
 import Select, { computeSelectScrollTop, shouldScrollSelectHighlight } from "./Select.tsx";
 import FilePicker from "./FilePicker.tsx";
 import FieldLabel from "./FieldLabel.tsx";
-import { GENDER_LABELS, genderOptionsFor, maritalOptionsFor } from "../lib/profile-display.ts";
+import {
+  GENDER_LABELS,
+  IDENTITY_DOCUMENT_OPTIONS,
+  genderOptionsFor,
+  maritalOptionsFor,
+  splitIdentityDocumentType,
+} from "../lib/profile-display.ts";
 
 describe("employee profile field markup", () => {
   it("renders a label above a bordered read-only input and no field edit link", () => {
@@ -295,6 +301,7 @@ describe("document load error handling and cached profile sections", () => {
     assert.match(heroHtml, /Pavan Daravath/);
     assert.match(heroHtml, /employee-preview-bar/);
     assert.match(heroHtml, /50%/);
+    assert.equal(heroHtml.includes("Complete your profile to finish onboarding"), false);
 
     const navHtml = renderToStaticMarkup(
       createElement(EmployeeProfileNav, {
@@ -486,13 +493,44 @@ describe("document load error handling and cached profile sections", () => {
 
     const dialHtml = renderToStaticMarkup(
       createElement(PhoneDialField, {
-        value: "+971 501234567",
+        value: "+971 50-123+4567",
         onChange: () => {},
         "aria-label": "Phone",
       }),
     );
     assert.match(dialHtml, />\+971</);
     assert.match(dialHtml, /value="501234567"/);
+    assert.match(dialHtml, /inputMode="numeric"|inputmode="numeric"/);
+    assert.match(dialHtml, /pattern="\[0-9\]\*"/);
+
+    const completedHeroHtml = renderToStaticMarkup(
+      createElement(EmployeeProfileHero, {
+        firstName: "Pavan",
+        lastName: "Daravath",
+        email: "pavan@example.com",
+        displayName: "Pavan Daravath",
+        jobTitle: "Intern",
+        completionSections: [
+          { label: "Job Details", complete: true },
+          { label: "Personal Details", complete: true },
+          { label: "Identity Details", complete: true },
+          { label: "Bank & Statutory", complete: true },
+        ],
+        completedSectionCount: 4,
+        remainingCount: 0,
+        completionPercent: 100,
+      }),
+    );
+    assert.match(completedHeroHtml, />Completed</);
+    assert.equal(completedHeroHtml.includes("All profile sections complete"), false);
+    assert.equal(
+      IDENTITY_DOCUMENT_OPTIONS.some((option) => option.value === "aadhaar"),
+      false,
+    );
+    assert.deepEqual(splitIdentityDocumentType("aadhaar"), {
+      identityDocumentType: "other",
+      identityDocumentOtherType: "Aadhaar",
+    });
   });
 
   it("never auto-scrolls Select menus on pointer hover while keeping keyboard scrolling accurate", () => {
@@ -503,5 +541,68 @@ describe("document load error handling and cached profile sections", () => {
     assert.equal(computeSelectScrollTop(40, 200, 100, 41), 40);
     assert.equal(computeSelectScrollTop(80, 200, 40, 41), 40);
     assert.equal(computeSelectScrollTop(40, 200, 220, 41), 61);
+  });
+
+  it("renders status badge tones, acknowledge action, and field change highlights", () => {
+    const pendingFieldHtml = renderToStaticMarkup(
+      createElement(
+        EmployeeProfileField,
+        { label: "Bank Name", changeStatus: "pending" },
+        createElement("input", { className: PROFILE_INPUT_CLASS, defaultValue: "Axis" }),
+      ),
+    );
+    assert.match(pendingFieldHtml, /employee-profile-field is-change-pending/);
+
+    const rejectedFieldHtml = renderToStaticMarkup(
+      createElement(
+        EmployeeProfileField,
+        { label: "Document Number", changeStatus: "rejected" },
+        createElement("input", { className: PROFILE_INPUT_CLASS, defaultValue: "ABC123" }),
+      ),
+    );
+    assert.match(rejectedFieldHtml, /employee-profile-field is-change-rejected/);
+
+    const approvedHeadHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "personal",
+        canEdit: true,
+        editing: false,
+        saving: false,
+        pendingBadges: [
+          {
+            id: "req-1",
+            key: "personal:approved:req-1",
+            label: "Changes Approved",
+            tone: "active",
+          },
+        ],
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.match(approvedHeadHtml, /employee-status-badge is-active/);
+    assert.match(approvedHeadHtml, /Changes Approved/);
+
+    const rejectedHeadHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "identity",
+        canEdit: true,
+        editing: false,
+        saving: false,
+        pendingBadges: [
+          {
+            id: "req-2",
+            key: "identity:rejected:req-2",
+            label: "Changes Rejected",
+            tone: "rejected",
+          },
+        ],
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.match(rejectedHeadHtml, /employee-status-badge is-rejected/);
+    assert.match(rejectedHeadHtml, /Changes Rejected/);
+    assert.equal(rejectedHeadHtml.includes("Acknowledge"), false);
   });
 });

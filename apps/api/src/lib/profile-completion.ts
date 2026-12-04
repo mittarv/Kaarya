@@ -30,6 +30,8 @@ const filled = (value: string | Date | null | undefined) => {
   return typeof value === "string" && value.trim().length > 0;
 };
 
+const hasIdentityType = (type: unknown) => Boolean(String(type ?? "").trim());
+
 export const missingEmployeeProfileFields = (input: EmployeeProfileFields) =>
   EMPLOYEE_PROFILE_REQUIRED.filter((key) => !filled(input[key]));
 
@@ -48,8 +50,7 @@ export const isEmployeeSelfProfileComplete = (
   },
 ) =>
   isEmployeeProfileComplete(input) &&
-  (input.identityDocumentCount > 0 ||
-    Boolean(input.identityDocumentType?.trim() && input.governmentId?.trim()));
+  (input.identityDocumentCount > 0 || hasIdentityType(input.identityDocumentType));
 
 export const PROFILE_COMPLETION_SELECT = {
   dateOfBirth: true,
@@ -109,7 +110,7 @@ export const calculateProfileCompletionPercent = (record: {
       profile.emergencyContactName,
       profile.emergencyContactPhone,
     ],
-    [profile.identityDocumentType, profile.governmentId, profile.identityIssuingCountry],
+    [hasIdentityType(profile.identityDocumentType) ? "ok" : "", profile.identityIssuingCountry],
     [profile.bankAccountHolderName, profile.bankAccountNumber],
   ];
   return Math.round(
