@@ -240,8 +240,7 @@ export default function HolidayCalendarMultiSelect({
       {hideLabel ? null : <p className="org-calendar-label">Holiday calendars</p>}
       {!loading && !loadError && mergedOptions.length > 0 ? (
         <p className="org-edit-section-hint">
-          Optional. Attach calendars used for leave and public holidays. The first selected calendar
-          is the default for this entity.
+          The first calendar you add is the default for leave and public holidays.
         </p>
       ) : null}
       {loading ? <p className="admin-loading">Loading calendars…</p> : null}
@@ -254,10 +253,11 @@ export default function HolidayCalendarMultiSelect({
         <label className="admin-field org-calendar-add">
           <span>Add calendar</span>
           <SearchableSelect
-            variant="dropdown"
+            searchable={false}
             placement="bottom"
             value=""
             placeholder="Choose a calendar"
+            showOptionValue={false}
             onChange={(id) => {
               if (!id) return;
               if (id === "__create__") {
@@ -312,9 +312,10 @@ export default function HolidayCalendarMultiSelect({
           <label className="admin-field">
             <span>Year</span>
             <SearchableSelect
-              variant="dropdown"
+              searchable={false}
               placement="bottom"
               value={draft.year}
+              showOptionValue={false}
               onChange={(year) => setDraft((current) => ({ ...current, year }))}
               options={yearOptions.map((year) => ({ value: year, label: year }))}
             />

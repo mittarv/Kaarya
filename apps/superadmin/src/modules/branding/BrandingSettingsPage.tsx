@@ -449,46 +449,41 @@ export default function BrandingSettingsPage() {
         </div>
       </div>
 
-      {/* Footer Action Bar */}
-      <div className="figma-branding-footer">
-        <div className="figma-branding-footer-left">
-          {editing && dirty ? (
-            <>
-              <span className="figma-unsaved-dot" />
-              <span className="figma-unsaved-text">You have unsaved changes</span>
-            </>
-          ) : (
-            <span className="figma-saved-text">
-              {editing ? "No unsaved changes" : "Viewing saved branding"}
-            </span>
-          )}
+      {editing ? (
+        <div className="figma-branding-footer">
+          <div className="figma-branding-footer-left">
+            {dirty ? (
+              <>
+                <span className="figma-unsaved-dot" />
+                <span className="figma-unsaved-text">You have unsaved changes</span>
+              </>
+            ) : (
+              <span className="figma-saved-text">No unsaved changes</span>
+            )}
+          </div>
+          <div className="figma-branding-footer-actions">
+            <button
+              type="button"
+              className="figma-branding-btn-reset"
+              onClick={() => {
+                onReset();
+                setEditing(false);
+              }}
+              disabled={saving}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={`figma-branding-btn-save ${dirty && !saving ? "is-active" : ""}`}
+              onClick={() => void onSave()}
+              disabled={!dirty || saving}
+            >
+              {saving ? "Saving…" : "Save changes"}
+            </button>
+          </div>
         </div>
-        <div className="figma-branding-footer-actions">
-          {editing ? (
-            <>
-              <button
-                type="button"
-                className="figma-branding-btn-reset"
-                onClick={() => {
-                  onReset();
-                  setEditing(false);
-                }}
-                disabled={saving}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={`figma-branding-btn-save ${dirty && !saving ? "is-active" : ""}`}
-                onClick={() => void onSave()}
-                disabled={!dirty || saving}
-              >
-                {saving ? "Saving…" : "Save changes"}
-              </button>
-            </>
-          ) : null}
-        </div>
-      </div>
+      ) : null}
     </div>
   );
 }

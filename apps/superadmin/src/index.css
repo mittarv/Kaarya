@@ -5096,6 +5096,46 @@ body.is-instance-admin {
   color: var(--admin-text);
 }
 
+.onboard-entity-details {
+  gap: 1rem;
+  padding: 1rem;
+  border-radius: 0.75rem;
+  background: var(--surface);
+}
+
+.onboard-entity-details .onboard-section-title {
+  font-size: 1rem;
+}
+
+.instance-admin .onboard-entity-details .admin-field > .onboard-entity-name {
+  height: var(--touch, 2.75rem);
+  border-radius: 0.5rem;
+}
+
+.onboard-entity-details .org-calendar-picker {
+  border-top: 1px solid var(--admin-border);
+  padding-top: 1rem;
+}
+
+.onboard-entity-details .org-calendar-add {
+  margin-bottom: 0;
+}
+
+.onboard-logo-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.onboard-logo-preview {
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--admin-border);
+  border-radius: 0.5rem;
+  object-fit: contain;
+}
+
 .onboard-section .org-calendar-label,
 .onboard-section .admin-admin-picker-label {
   font-size: 0.8125rem;
@@ -12818,9 +12858,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
   border-radius: 8px;
 }
 
-.orgs-dropdown-group
-  .searchable-select-control
-  input:not([type="color"]):not([type="checkbox"]):not([type="file"]) {
+.orgs-dropdown-group .searchable-select-control > .searchable-select-trigger {
   min-height: calc(var(--orgs-filter-height) - 2px);
   padding-block: 0;
   font-size: 13.5px;
@@ -13116,38 +13154,33 @@ body.is-instance-admin .instance-admin-main.figma-main,
 }
 
 .orgs-status-badge {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 6px !important;
-  padding: 6px 14px !important;
-  border-radius: 9999px !important;
-  font-size: 13px !important;
-  font-weight: 500 !important;
-  white-space: nowrap !important;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.25rem 0.625rem;
+  border-radius: 9999px;
+  background: var(--admin-bg);
+  color: var(--admin-muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
 }
 
-.orgs-status-badge.is-active {
-  background: #eaf8f0 !important;
-  color: #16a34a !important;
+.orgs-status-badge[data-status="ACTIVE"] {
+  background: var(--success-surface, #ecfdf5);
+  color: var(--success-text, #065f46);
 }
 
-.orgs-status-badge.is-active .orgs-status-dot {
-  width: 6px !important;
-  height: 6px !important;
-  border-radius: 50% !important;
-  background: #16a34a !important;
+.orgs-status-badge[data-status="SUSPENDED"] {
+  background: var(--warning-surface, #fef3c7);
+  color: var(--warning-text, #b45309);
 }
 
-.orgs-status-badge.is-inactive {
-  background: #fef3c7 !important;
-  color: #d97706 !important;
-}
-
-.orgs-status-badge.is-inactive .orgs-status-dot {
-  width: 6px !important;
-  height: 6px !important;
-  border-radius: 50% !important;
-  background: #d97706 !important;
+.orgs-status-dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .orgs-btn-manage {
