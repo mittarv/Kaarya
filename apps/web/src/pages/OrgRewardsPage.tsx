@@ -48,6 +48,7 @@ import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
 import { RewardStepMark } from "../ui/RewardMarks";
 import AwardCategoryBadge from "../ui/AwardCategoryBadge";
+import RewardYearSelect from "../ui/RewardYearSelect";
 
 type Tab = "winners" | "nominations" | "voting" | "awards" | "received";
 type WinnersView = "grid" | "list";
@@ -183,11 +184,11 @@ export function RewardPersonChip({
   );
 }
 
-export function NoWinnersEmpty({ message, detail }: { message: string; detail?: string }) {
+export function NoWinnersEmpty({ message, detail }: { message?: string; detail?: string }) {
   return (
     <div className="rr-no-winners-empty" role="status">
       <img src="/rewards-no-winners.svg" alt="" width="239" height="121" />
-      <p>{message}</p>
+      {message ? <p>{message}</p> : null}
       {detail ? <p className="rr-empty-detail">{detail}</p> : null}
     </div>
   );
@@ -802,20 +803,11 @@ export default function OrgRewardsPage({ isLeadershipPicker }: { isLeadershipPic
                 </button>
               </div>
             ) : null}
-            <label className="rr-year" data-figma="Year selection">
-              <span>Year</span>
-              <Select
-                compact
-                matchTrigger
-                boundarySelector=".rr-page:not(.rr-admin)"
-                value={String(data.year)}
-                onChange={(value) => setQuery({ year: value })}
-                options={data.years.map((value) => ({
-                  value: String(value),
-                  label: String(value),
-                }))}
-              />
-            </label>
+            <RewardYearSelect
+              year={data.year}
+              years={data.years}
+              onChange={(value) => setQuery({ year: value })}
+            />
           </div>
         </div>
 
@@ -2301,7 +2293,7 @@ function ReceivedTab({ data }: { data: MyRewardsDashboard }) {
   if (!data.received.length) {
     return (
       <NoWinnersEmpty
-        message={`No citations about you in ${data.year} yet. Citations show here once the month's winners are announced.`}
+        detail={`No citations about you in ${data.year} yet. Citations show here once the month's winners are announced.`}
       />
     );
   }
