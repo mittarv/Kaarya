@@ -65788,16 +65788,21 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   font-weight: 500;
 }
 
-.rr-page:not(.rr-admin) .rr-no-winners-empty > p:first-of-type {
+.rr-page:not(.rr-admin) .rr-no-winners-empty > p:first-of-type:not(.rr-empty-detail) {
   color: var(--text);
   font-size: 1rem;
   font-weight: 600;
 }
 
 .rr-empty-detail {
+  margin: 0;
+  max-width: 32rem;
   color: var(--muted);
   font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
   white-space: pre-line;
+  text-wrap: balance;
 }
 
 .rr-voting-intro {
@@ -72959,6 +72964,22 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   font-size: 14px;
   font-weight: 600;
   box-shadow: none;
+}
+
+.custom-select-menu.is-portaled.rr-year-menu {
+  min-width: 0;
+  border-radius: 0.75rem;
+}
+
+.custom-select-menu.is-portaled.rr-year-menu .custom-select-list {
+  padding: 0.25rem;
+}
+
+.custom-select-menu.is-portaled.rr-year-menu button {
+  padding: 0.45rem 0.75rem;
+  border-radius: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 500;
 }
 
 .rr-page:not(.rr-admin) .rr-winners-content {
