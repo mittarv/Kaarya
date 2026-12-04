@@ -404,6 +404,8 @@ export type PersonRecord = {
   updatedAt?: string | null;
   canRevealSensitive?: boolean;
   canEdit?: boolean;
+  pendingProfileChanges?: Array<{ id: string; section: string; createdAt: string }>;
+  profileChangeStatuses?: ProfileSectionChangeStatus[];
   lastWorkingDay?: string | null;
   offboardNote?: string | null;
 };
@@ -442,6 +444,21 @@ export type PendingDocumentVerification = EmployeeDocument & {
   };
   /** Profile details to compare with the document, masked per field privacy. */
   relatedFields?: Array<{ key: string; label: string; value: string | null }>;
+};
+
+/** Latest approval/rejection state and modified-field summary per profile tab section. */
+export type ProfileTabSectionId = "job" | "personal" | "identity" | "bank";
+
+export type ProfileSectionChangeStatus = {
+  id: string;
+  section: string;
+  tabSection: ProfileTabSectionId;
+  status: "pending" | "approved" | "rejected";
+  modifiedFields: string[];
+  acknowledged: boolean;
+  decisionReason: string | null;
+  createdAt: string;
+  decidedAt: string | null;
 };
 
 /** An employee profile data change request waiting in Approvals → Profile Changes. */

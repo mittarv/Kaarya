@@ -2780,7 +2780,8 @@ input.color-hex {
   border: 1px solid var(--warning-line);
 }
 
-.employee-status-badge.is-offboarded {
+.employee-status-badge.is-offboarded,
+.employee-status-badge.is-rejected {
   background: var(--danger-surface);
   color: var(--danger-text);
   border: 1px solid var(--danger-line);
@@ -3373,7 +3374,8 @@ html[data-theme="dark"] .employee-status-badge.is-progress {
   border-color: rgba(245, 158, 11, 0.3);
 }
 
-html[data-theme="dark"] .employee-status-badge.is-offboarded {
+html[data-theme="dark"] .employee-status-badge.is-offboarded,
+html[data-theme="dark"] .employee-status-badge.is-rejected {
   background: rgba(239, 68, 68, 0.15);
   color: #f87171;
   border-color: rgba(239, 68, 68, 0.3);
@@ -50028,7 +50030,8 @@ html[data-theme="dark"] .employee-profile-panel .identity-documents-row {
   gap: 0.5rem;
 }
 
-.employee-status-badge.profile-pending-section-badge {
+.employee-status-badge.profile-pending-section-badge,
+.employee-status-badge.profile-pending-section-badge.is-active {
   text-transform: none;
   font-size: 0.78rem;
   font-weight: 600;
@@ -75307,8 +75310,10 @@ body:has(.workspace) .has-responsive-pagination {
   overscroll-behavior-y: auto !important;
 }
 
+body:has(.workspace) .payrun-table thead th.num,
 .workspace .payrun-table--runs thead th.num {
   text-align: right !important;
+  white-space: nowrap !important;
 }
 
 /* Long edit dialogs keep Save and Cancel on screen while the fields scroll. */
@@ -76227,6 +76232,496 @@ body:has(.workspace) .has-responsive-pagination {
   white-space: nowrap;
 }
 
+/* Profile change approval/rejection modified-field border highlights (view & edit modes) */
+.employee-profile-panel .employee-profile-field.is-change-pending .employee-profile-input,
+.employee-profile-panel .employee-profile-field.is-change-pending .employee-profile-input[readonly],
+.employee-profile-panel .employee-profile-field.is-change-pending .custom-select-trigger,
+.employee-profile-panel .employee-profile-field.is-change-pending .phone-dial-field select,
+.employee-profile-panel .employee-profile-field.is-change-pending .phone-dial-field input,
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-pending
+  .employee-profile-input,
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-pending
+  .employee-profile-input[readonly],
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-pending
+  .custom-select-trigger,
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-pending
+  .phone-dial-field
+  select,
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-pending
+  .phone-dial-field
+  input {
+  background: var(--surface, #ffffff);
+  border-color: var(--warning, #f59e0b);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning, #f59e0b) 25%, transparent);
+}
+
+.employee-profile-panel .employee-profile-field.is-change-rejected .employee-profile-input,
+.employee-profile-panel
+  .employee-profile-field.is-change-rejected
+  .employee-profile-input[readonly],
+.employee-profile-panel .employee-profile-field.is-change-rejected .custom-select-trigger,
+.employee-profile-panel .employee-profile-field.is-change-rejected .phone-dial-field select,
+.employee-profile-panel .employee-profile-field.is-change-rejected .phone-dial-field input,
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-rejected
+  .employee-profile-input,
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-rejected
+  .employee-profile-input[readonly],
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-rejected
+  .custom-select-trigger,
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-rejected
+  .phone-dial-field
+  select,
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-rejected
+  .phone-dial-field
+  input {
+  background: var(--surface, #ffffff);
+  border-color: #dc2626;
+  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.22);
+}
+
+html[data-theme="dark"]
+  .employee-profile-panel
+  .employee-profile-field.is-change-pending
+  .employee-profile-input,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .employee-profile-field.is-change-pending
+  .custom-select-trigger,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .employee-profile-field.is-change-pending
+  .phone-dial-field
+  select,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .employee-profile-field.is-change-pending
+  .phone-dial-field
+  input,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-pending
+  .employee-profile-input,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-pending
+  .employee-profile-input[readonly],
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-pending
+  .custom-select-trigger,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-pending
+  .phone-dial-field
+  select,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-pending
+  .phone-dial-field
+  input {
+  background: var(--surface);
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.32);
+}
+
+html[data-theme="dark"]
+  .employee-profile-panel
+  .employee-profile-field.is-change-rejected
+  .employee-profile-input,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .employee-profile-field.is-change-rejected
+  .custom-select-trigger,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .employee-profile-field.is-change-rejected
+  .phone-dial-field
+  select,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .employee-profile-field.is-change-rejected
+  .phone-dial-field
+  input,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-rejected
+  .employee-profile-input,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-rejected
+  .employee-profile-input[readonly],
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-rejected
+  .custom-select-trigger,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-rejected
+  .phone-dial-field
+  select,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-rejected
+  .phone-dial-field
+  input {
+  background: var(--surface);
+  border-color: #f87171;
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.32);
+}
+
+/* Upload section modified/pending/rejected border highlights matching profile fields */
+.employee-profile-panel .named-documents .named-documents-row.is-change-pending,
+.employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-pending
+  .file-picker-target,
+.employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-pending
+  .file-picker.is-disabled
+  .file-picker-target,
+.employee-profile-panel .named-documents .named-documents-field.is-change-pending > input,
+.employee-profile-panel
+  .named-documents
+  .named-documents-field.is-change-pending
+  .file-picker-target,
+.employee-profile-panel .identity-documents .identity-documents-row.is-change-pending,
+.employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-pending
+  .file-picker-target,
+.profile-page .employee-profile-panel .named-documents .named-documents-row.is-change-pending,
+.profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-pending
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-pending
+  .file-picker.is-disabled
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel.is-bank-layout
+  .named-documents-other-grid
+  .named-documents-field.is-change-pending
+  > input,
+.profile-page .employee-profile-panel .identity-documents .identity-documents-row.is-change-pending,
+.profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-pending
+  .file-picker-target {
+  background: var(--surface, #ffffff);
+  border-color: var(--warning, #f59e0b);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning, #f59e0b) 25%, transparent);
+}
+
+.employee-profile-panel .named-documents .named-documents-row.is-change-rejected,
+.employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-rejected
+  .file-picker-target,
+.employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-rejected
+  .file-picker.is-disabled
+  .file-picker-target,
+.employee-profile-panel .named-documents .named-documents-field.is-change-rejected > input,
+.employee-profile-panel
+  .named-documents
+  .named-documents-field.is-change-rejected
+  .file-picker-target,
+.employee-profile-panel .identity-documents .identity-documents-row.is-change-rejected,
+.employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-rejected
+  .file-picker-target,
+.profile-page .employee-profile-panel .named-documents .named-documents-row.is-change-rejected,
+.profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-rejected
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-rejected
+  .file-picker.is-disabled
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel.is-bank-layout
+  .named-documents-other-grid
+  .named-documents-field.is-change-rejected
+  > input,
+.profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-rejected,
+.profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-rejected
+  .file-picker-target {
+  background: var(--surface, #ffffff);
+  border-color: #dc2626;
+  box-shadow: 0 0 0 1px rgba(220, 38, 38, 0.22);
+}
+
+.employee-profile-panel .named-documents .named-documents-slot.is-change-staged .file-picker-target,
+.employee-profile-panel .named-documents .named-documents-field.is-change-staged > input,
+.employee-profile-panel
+  .named-documents
+  .named-documents-field.is-change-staged
+  .file-picker-target,
+.employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-staged
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel
+  form.is-editing
+  .named-documents
+  .named-documents-slot.is-change-staged
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel.is-bank-layout
+  form.is-editing
+  .named-documents-other-grid
+  .named-documents-field.is-change-staged
+  > input,
+.profile-page
+  .employee-profile-panel
+  form.is-editing
+  .named-documents
+  .named-documents-field.is-change-staged
+  .file-picker-target,
+.profile-page
+  .employee-profile-panel
+  form.is-editing
+  .identity-documents
+  .identity-documents-upload.is-change-staged
+  .file-picker-target {
+  background: var(--surface, #ffffff);
+  border-color: var(--warning, #f59e0b);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning, #f59e0b) 25%, transparent);
+}
+
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-row.is-change-pending,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-pending
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-pending
+  .file-picker.is-disabled
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-staged
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-field.is-change-staged
+  > input,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-field.is-change-staged
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-pending,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-pending
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-staged
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-row.is-change-pending,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-pending
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-pending
+  .file-picker.is-disabled
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form.is-editing
+  .named-documents
+  .named-documents-slot.is-change-staged
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel.is-bank-layout
+  form.is-editing
+  .named-documents-other-grid
+  .named-documents-field.is-change-staged
+  > input,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form.is-editing
+  .named-documents
+  .named-documents-field.is-change-staged
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-pending,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-pending
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form.is-editing
+  .identity-documents
+  .identity-documents-upload.is-change-staged
+  .file-picker-target {
+  background: var(--surface);
+  border-color: #f59e0b;
+  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.32);
+}
+
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-row.is-change-rejected,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-rejected
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-rejected
+  .file-picker.is-disabled
+  .file-picker-target,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-rejected,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-rejected
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-row.is-change-rejected,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-slot.is-change-rejected
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents.is-readonly
+  .named-documents-slot.is-change-rejected
+  .file-picker.is-disabled
+  .file-picker-target,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-rejected,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-upload.is-change-rejected
+  .file-picker-target {
+  background: var(--surface);
+  border-color: #f87171;
+  box-shadow: 0 0 0 1px rgba(248, 113, 113, 0.32);
+}
+
 .profile-page .employee-profile-panel .custom-select-chevron,
 .profile-select .custom-select-chevron {
   position: absolute;
@@ -76797,6 +77292,62 @@ html[data-theme="dark"] .profile-page .employee-profile-panel select {
 .employee-payslips-error-icon {
   color: var(--danger);
   margin: 0 auto 8px;
+}
+
+.payrun-table.data-table.employee-payslips-table {
+  width: 100%;
+  min-width: 44rem;
+  table-layout: fixed;
+}
+
+.payrun-table.data-table.employee-payslips-table col.employee-payslips-col-period {
+  width: 20%;
+}
+
+.payrun-table.data-table.employee-payslips-table col.employee-payslips-col-status {
+  width: 16%;
+}
+
+.payrun-table.data-table.employee-payslips-table col.employee-payslips-col-gross {
+  width: 18%;
+}
+
+.payrun-table.data-table.employee-payslips-table col.employee-payslips-col-deductions {
+  width: 17%;
+}
+
+.payrun-table.data-table.employee-payslips-table col.employee-payslips-col-net {
+  width: 17%;
+}
+
+.payrun-table.data-table.employee-payslips-table col.employee-payslips-col-action {
+  width: 12%;
+}
+
+.payrun-table.data-table.employee-payslips-table thead th,
+.payrun-table.data-table.employee-payslips-table tbody td {
+  overflow-wrap: break-word;
+}
+
+body:has(.workspace) .payrun-table.data-table.employee-payslips-table thead th.num,
+.payrun-table.data-table.employee-payslips-table thead th.num,
+.payrun-table.data-table.employee-payslips-table tbody td.num {
+  text-align: left !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.payrun-table.data-table.employee-payslips-table th.employee-payslips-col-action,
+.payrun-table.data-table.employee-payslips-table td.employee-payslips-col-action {
+  text-align: right !important;
+  white-space: nowrap;
+}
+
+.payrun-table.data-table.employee-payslips-table td.employee-payslips-col-action .btn.ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
 }
 
 @media (max-width: 640px) {

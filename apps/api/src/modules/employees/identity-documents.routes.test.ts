@@ -55,12 +55,26 @@ const mocks = vi.hoisted(() => {
     },
     employeeIdentityDocument: {
       findMany: vi.fn().mockResolvedValue([]),
+      findFirst: vi.fn().mockResolvedValue(null),
+      count: vi.fn().mockResolvedValue(1),
       create: vi.fn().mockResolvedValue(mockIdentityRow),
+    },
+    employeeProfile: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      upsert: vi.fn().mockResolvedValue({}),
+    },
+    user: {
+      findUnique: vi.fn().mockResolvedValue({ phone: "+91 9000000000" }),
     },
     employeeDocument: {
       delete: vi.fn().mockResolvedValue(mockIdentityRow.document),
     },
   };
+
+  (mockPrisma.membership as Record<string, unknown>).findUnique = vi
+    .fn()
+    .mockResolvedValue({ id: "mem-1", userId: "user-1", roleSlug: "employee" });
+  (mockPrisma.membership as Record<string, unknown>).update = vi.fn().mockResolvedValue({});
 
   return { mockDeleteDocumentFile, mockIdentityRow, mockMembership, mockPrisma, mockSaveDocument };
 });
@@ -212,7 +226,7 @@ describe("POST /identity-documents error classification", () => {
     mocks.mockDeleteDocumentFile.mockReset().mockResolvedValue(undefined);
   });
 
-  const callPost = async () => {
+  const callPost = async (uploadOverrides: Record<string, unknown> = {}) => {
     const res = {
       statusCode: 200,
       body: null as unknown,
@@ -234,6 +248,7 @@ describe("POST /identity-documents error classification", () => {
         user: { id: "user-1", firstName: "Pavan", lastName: "Daravath" },
         documentUpload: {
           identityDocumentType: "aadhaar",
+          otherDocumentType: "",
           documentType: "aadhaar",
           documentNumber: "123456789012",
           issuingCountry: "IN",
@@ -241,6 +256,7 @@ describe("POST /identity-documents error classification", () => {
           fileName: "aadhaar.png",
           mime: "image/png",
           buffer: Buffer.alloc(2048),
+          ...uploadOverrides,
         },
       } as never,
       res as never,
@@ -268,6 +284,53 @@ describe("POST /identity-documents error classification", () => {
     expect(mocks.mockDeleteDocumentFile).toHaveBeenCalledTimes(1);
     expect(mocks.mockPrisma.employeeDocument.delete).toHaveBeenCalledWith({
       where: { id: mocks.mockIdentityRow.document.id },
+    });
+  });
+
+  it("allows empty documentNumber and optional custom document name when type is other", async () => {
+    mocks.mockPrisma.employeeIdentityDocument.create.mockResolvedValueOnce({
+      ...mocks.mockIdentityRow,
+      documentType: "other",
+      documentNumber: null,
+    } as never);
+
+    const blankOtherRes = await callPost({
+      identityDocumentType: "other",
+      documentType: "other",
+      otherDocumentType: " ",
+      documentNumber: "",
+    });
+    expect(blankOtherRes.statusCode).toBe(201);
+    const blankArgs = mocks.mockPrisma.employeeIdentityDocument.create.mock.calls.at(-1)?.[0] as {
+      data: { documentType: string; documentNumber: string | null };
+    };
+    expect(blankArgs.data).toMatchObject({
+      documentType: "other",
+      documentNumber: null,
+    });
+
+    mocks.mockPrisma.employeeIdentityDocument.create.mockResolvedValueOnce({
+      ...mocks.mockIdentityRow,
+      documentType: "OCI Card",
+      documentNumber: null,
+    } as never);
+
+    const okRes = await callPost({
+      identityDocumentType: "other",
+      documentType: "other",
+      otherDocumentType: "OCI Card",
+      documentNumber: "",
+    });
+    expect(okRes.statusCode).toBe(201);
+    const createdArgs = mocks.mockPrisma.employeeIdentityDocument.create.mock.calls.at(-1)?.[0] as {
+      data: {
+        documentType: string;
+        documentNumber: string | null;
+      };
+    };
+    expect(createdArgs.data).toMatchObject({
+      documentType: "OCI Card",
+      documentNumber: null,
     });
   });
 });
