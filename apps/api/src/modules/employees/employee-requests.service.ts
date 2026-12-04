@@ -1529,6 +1529,64 @@ export const withdrawServiceRequest = async (
   return updated;
 };
 
+/**
+ * Withdraws a pending profile change request owned by the employee without modifying
+ * their actual user or employee profile fields.
+ */
+export const withdrawProfileChangeRequest = async (
+  organizationId: string,
+  membershipId: string,
+  userId: string,
+  requestId: string,
+) => {
+  const existing = await prisma.profileChangeRequest.findFirst({
+    where: { id: requestId, organizationId, membershipId },
+  });
+
+  if (!existing) throw notFound();
+
+  const withdrawnError = () => {
+    const error = new Error("Requests can only be withdrawn while Pending.");
+    (error as unknown as { status: number }).status = 400;
+    return error;
+  };
+  if (existing.status !== "pending") throw withdrawnError();
+
+  // Re-check status in the write so a concurrent reviewer decision or duplicate withdrawal fails cleanly.
+  const claimed = await prisma.profileChangeRequest.updateMany({
+    where: { id: requestId, organizationId, membershipId, status: "pending" },
+    data: { status: "cancelled", decidedAt: new Date() },
+  });
+  if (claimed.count === 0) throw withdrawnError();
+
+  await reindexRequestSources(organizationId, "profile_change", [requestId]);
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { firstName: true, lastName: true },
+  });
+  const actorName = user ? `${user.firstName} ${user.lastName}`.trim() : "Employee";
+
+  await writeAuditLog(prisma, {
+    organizationId,
+    actorUserId: userId,
+    actorName,
+    action: "UPDATE",
+    entityType: "profile_change_request",
+    entityId: requestId,
+    module: "people_structure",
+    feature: "profile_changes",
+    description: `Withdrew ${existing.section} profile change request.`,
+    metadata: { membershipId, section: existing.section },
+  });
+
+  return {
+    id: existing.id,
+    reference: `PROF-${existing.id.slice(0, 8).toUpperCase()}`,
+    status: "withdrawn" as const,
+  };
+};
+
 type ServiceRequestWithType = Prisma.EmployeeRequestGetPayload<{
   include: { requestType: true };
 }>;

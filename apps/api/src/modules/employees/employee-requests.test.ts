@@ -165,6 +165,8 @@ const mocks = vi.hoisted(() => {
     },
     profileChangeRequest: {
       findMany: vi.fn().mockResolvedValue([]),
+      findFirst: vi.fn().mockResolvedValue(null),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
     },
     reimbursementClaim: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -253,6 +255,7 @@ import {
   getNextReferenceNumber,
   getActiveRequestTypes,
   getUnifiedMyRequests,
+  withdrawProfileChangeRequest,
   withdrawServiceRequest,
   addServiceRequestComment,
   seedDefaultRequestTypes,
@@ -869,6 +872,81 @@ describe("employee-requests.service", () => {
         "Requests can only be withdrawn while Pending.",
       );
       expect(mocks.mockPrisma.employeeRequestEvent.create).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("withdrawProfileChangeRequest", () => {
+    const pendingProfileChange = {
+      id: "pc-1",
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      section: "personal",
+      payload: { phone: "9123456780", city: "Bangalore" },
+      status: "pending",
+      createdAt: new Date("2026-12-01T10:00:00Z"),
+      decidedAt: null,
+      decisionReason: null,
+    };
+
+    it("successfully withdraws a pending profile change request without touching profile data", async () => {
+      mocks.mockPrisma.profileChangeRequest.findFirst.mockResolvedValueOnce(pendingProfileChange);
+
+      const updated = await withdrawProfileChangeRequest("org-1", "mem-1", "u-1", "pc-1");
+
+      expect(updated).toEqual({
+        id: "pc-1",
+        reference: "PROF-PC-1",
+        status: "withdrawn",
+      });
+      expect(mocks.mockPrisma.profileChangeRequest.findFirst).toHaveBeenCalledWith({
+        where: { id: "pc-1", organizationId: "org-1", membershipId: "mem-1" },
+      });
+      expect(mocks.mockPrisma.profileChangeRequest.updateMany).toHaveBeenCalledWith({
+        where: { id: "pc-1", organizationId: "org-1", membershipId: "mem-1", status: "pending" },
+        data: { status: "cancelled", decidedAt: expect.any(Date) },
+      });
+    });
+
+    it("throws Request not found when missing or owned by another employee", async () => {
+      mocks.mockPrisma.profileChangeRequest.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        withdrawProfileChangeRequest("org-1", "mem-other", "u-other", "pc-1"),
+      ).rejects.toMatchObject({
+        message: "Request not found.",
+        status: 404,
+      });
+      expect(mocks.mockPrisma.profileChangeRequest.updateMany).not.toHaveBeenCalled();
+    });
+
+    it.each(["approved", "rejected", "cancelled"])(
+      "blocks withdrawal when profile change request is already %s",
+      async (status) => {
+        mocks.mockPrisma.profileChangeRequest.findFirst.mockResolvedValueOnce({
+          ...pendingProfileChange,
+          status,
+        });
+
+        await expect(
+          withdrawProfileChangeRequest("org-1", "mem-1", "u-1", "pc-1"),
+        ).rejects.toMatchObject({
+          message: "Requests can only be withdrawn while Pending.",
+          status: 400,
+        });
+        expect(mocks.mockPrisma.profileChangeRequest.updateMany).not.toHaveBeenCalled();
+      },
+    );
+
+    it("fails cleanly when a reviewer decides the request concurrently", async () => {
+      mocks.mockPrisma.profileChangeRequest.findFirst.mockResolvedValueOnce(pendingProfileChange);
+      mocks.mockPrisma.profileChangeRequest.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(
+        withdrawProfileChangeRequest("org-1", "mem-1", "u-1", "pc-1"),
+      ).rejects.toMatchObject({
+        message: "Requests can only be withdrawn while Pending.",
+        status: 400,
+      });
     });
   });
 
