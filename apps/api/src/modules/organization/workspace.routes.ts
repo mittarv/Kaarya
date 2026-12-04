@@ -604,7 +604,11 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     }),
     loadCurrentMemberCenters(req.organizationId!, membership.id),
     prisma.profileChangeRequest.findMany({
-      where: { membershipId: membership.id, status: "pending" },
+      where: {
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        status: "pending",
+      },
       select: { id: true, section: true, payload: true, createdAt: true },
       orderBy: { createdAt: "asc" },
     }),
@@ -632,14 +636,14 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     customFields,
   );
   const missingFields = missingEmployeeProfileFieldLabels({
-    phone: membership.user.phone,
-    dateOfBirth: membership.profile?.dateOfBirth,
-    gender: membership.profile?.gender,
-    addressLine1: membership.profile?.addressLine1,
-    city: membership.profile?.city,
-    country: membership.profile?.country,
-    emergencyContactName: membership.profile?.emergencyContactName,
-    emergencyContactPhone: membership.profile?.emergencyContactPhone,
+    phone: overlaid.user.phone,
+    dateOfBirth: record.profile.dateOfBirth,
+    gender: record.profile.gender,
+    addressLine1: record.profile.addressLine1,
+    city: record.profile.city,
+    country: record.profile.country,
+    emergencyContactName: record.profile.emergencyContactName,
+    emergencyContactPhone: record.profile.emergencyContactPhone,
   });
   const pendingProfileChanges = [...pendingRows]
     .reverse()
@@ -1039,7 +1043,10 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
       });
       if (existing.length > 0) {
         await prisma.profileChangeRequest.updateMany({
-          where: { id: { in: existing.map((row) => row.id) } },
+          where: {
+            organizationId: req.organizationId!,
+            id: { in: existing.map((row) => row.id) },
+          },
           data: { status: "cancelled", decidedAt: new Date() },
         });
         void reindexRequestSources(
