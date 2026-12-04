@@ -253,15 +253,16 @@ Use `.data-table` inside `.table-wrap`.
 The shared implementation is at the end of `apps/web/src/index.css`. Keep the
 specific header colors above even when other page-level color tokens differ.
 Do not add per-table zebra striping, bold body defaults, or different cell
-padding. Column headers stay visible in a bounded table viewport: the header
-and body are one table, the header background is opaque (`#f7f9fc`), and
-pagination sits outside the scrolling rows. Preserve semantic emphasis on
-individual values only when the data calls for it. Keep empty-state text
-centered and muted.
+padding. On full Karya pages, the workspace scrolls and column headers stick
+to its top while the table is in view. In bounded dialogs and editors, the
+headers stick to the table viewport. Keep the header and body in one table,
+use an opaque header background (`#f7f9fc`), and place pagination below the
+rows. Preserve semantic emphasis on individual values only when the data
+calls for it. Keep empty-state text centered and muted.
 
 `.data-table` currently has a `44rem` minimum width for tables without
-pagination. Paginated tables keep the footer below the rows. Wide tables may
-retain horizontal overflow when that is needed to keep their columns readable.
+pagination. Wide tables can scroll horizontally in the same container as the
+sticky header when that is needed to keep their columns readable.
 
 ### Table pagination
 
