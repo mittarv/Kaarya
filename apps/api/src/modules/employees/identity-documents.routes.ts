@@ -153,6 +153,7 @@ const loadTarget = async (req: AuthedRequest, res: import("express").Response) =
       select: {
         id: true,
         userId: true,
+        roleSlug: true,
         departmentId: true,
         reportsToMembershipId: true,
       },
@@ -175,7 +176,13 @@ const loadTarget = async (req: AuthedRequest, res: import("express").Response) =
   }
   const membership = await prisma.membership.findFirst({
     where: { id: req.membershipId, organizationId: req.organizationId },
-    select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
+    select: {
+      id: true,
+      userId: true,
+      roleSlug: true,
+      departmentId: true,
+      reportsToMembershipId: true,
+    },
   });
   if (!membership) {
     res.status(404).json({ success: false, message: "Employee profile not found." });

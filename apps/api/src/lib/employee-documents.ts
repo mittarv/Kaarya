@@ -283,7 +283,7 @@ export const supersedeEmployeeDocument = withRequestIndex(
     mimeType: string;
     buffer: Buffer;
     expiresOn?: Date | null;
-    verificationStatus?: string;
+    verificationStatus?: "pending" | "unverified" | "verified";
   }) => {
     const mime = assertValidDocumentUpload(input.mimeType, input.buffer);
     const ext = DOC_TYPES[mime]!;

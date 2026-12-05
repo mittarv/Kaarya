@@ -24,7 +24,7 @@ import {
   parseDocumentUpload,
   type DocumentUploadRequest,
 } from "../../middleware/parse-document-upload.js";
-import { canSelfDecideRequest } from "../../lib/approval-policy.js";
+import { canSelfDecideRequest, shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import { ensureMemberAccessible } from "../../lib/employee-access.js";
 import { syncProfileIdentity } from "./identity-documents.routes.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -43,10 +43,28 @@ const loadMembership = async (organizationId: string, idOrUserId: string) =>
     select: {
       id: true,
       userId: true,
+      roleSlug: true,
       departmentId: true,
       reportsToMembershipId: true,
     },
   });
+
+const resolveUploadVerificationStatus = async (
+  req: AuthedRequest,
+  membership: { id: string; userId: string },
+  fallbackStatus: string,
+) => {
+  const isOwner = membership.userId === req.user!.id;
+  const selfUpload = !(req.permissions || []).includes("people.edit") || isOwner;
+  const autoVerify = selfUpload && (await shouldAutoApproveSelfRequest(prisma, req, membership.id));
+  const requiresApproval = selfUpload && !autoVerify;
+  const verificationStatus = requiresApproval
+    ? "pending"
+    : autoVerify
+      ? "verified"
+      : fallbackStatus;
+  return { isOwner, requiresApproval, verificationStatus };
+};
 
 const scopePermissionFor = (req: AuthedRequest, preferred: string, fallback: string) =>
   (req.permissions || []).includes(preferred) ? preferred : fallback;
@@ -130,8 +148,11 @@ router.post(
     }
     const expiresOn =
       needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
-    const isOwner = membership.userId === req.user!.id;
-    const selfUpload = !(req.permissions || []).includes("people.edit") || isOwner;
+    const {
+      isOwner,
+      requiresApproval,
+      verificationStatus: initialStatus,
+    } = await resolveUploadVerificationStatus(req, membership, upload.verificationStatus);
 
     // Check for replacement of required document types
     const isRequiredType = isRequiredDocumentType(meta.documentType);
@@ -176,6 +197,7 @@ router.post(
             mimeType: upload.mime,
             buffer: upload.buffer,
             expiresOn,
+            verificationStatus: requiresApproval ? "pending" : "verified",
           })
         : await saveEmployeeDocument({
             organizationId: req.organizationId!,
@@ -187,7 +209,7 @@ router.post(
             mimeType: upload.mime,
             buffer: upload.buffer,
             expiresOn,
-            verificationStatus: selfUpload ? "pending" : upload.verificationStatus,
+            verificationStatus: initialStatus,
           });
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
@@ -208,7 +230,7 @@ router.post(
           superseded: Boolean(existingRequired),
         },
       });
-      if (selfUpload) {
+      if (requiresApproval) {
         await notifyDocumentUploaded(row, {
           membershipId: membership.id,
           name: actorDisplayName(req.user!),
@@ -450,11 +472,11 @@ router.post(
     }
     const expiresOn =
       needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
-    const isOwner = membership.userId === req.user!.id;
-    const selfUpload = !(req.permissions || []).includes("people.edit") || isOwner;
-    const verificationStatus = selfUpload
-      ? "pending"
-      : upload.verificationStatus || row.verificationStatus;
+    const { requiresApproval, verificationStatus } = await resolveUploadVerificationStatus(
+      req,
+      membership,
+      upload.verificationStatus || row.verificationStatus,
+    );
 
     try {
       const updated = await replaceEmployeeDocumentFile({
@@ -487,7 +509,7 @@ router.post(
         },
       });
 
-      if (selfUpload) {
+      if (requiresApproval) {
         await notifyDocumentUploaded(updated, {
           membershipId: membership.id,
           name: actorDisplayName(req.user!),

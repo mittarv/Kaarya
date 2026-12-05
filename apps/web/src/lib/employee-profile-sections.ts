@@ -702,26 +702,31 @@ export const profileChangeStatusClass = (status: DocumentHighlightStatus): strin
 
 const normalizeDocumentHighlight = (
   raw: string | null | undefined,
+  options?: { includeRejected?: boolean },
 ): "pending" | "rejected" | null => {
   const status = raw?.trim().toLowerCase();
   if (status === "pending") return "pending";
-  if (status === "rejected") return "rejected";
+  if (options?.includeRejected !== false && status === "rejected") return "rejected";
   return null;
 };
 
-/** Returns `"pending"` or `"rejected"` when an uploaded document row requires highlight. */
-export const documentRowHighlightStatus = (row: {
-  verificationStatus?: string | null;
-  file?: { verificationStatus?: string | null } | null;
-}): "pending" | "rejected" | null =>
-  normalizeDocumentHighlight(row.verificationStatus ?? row.file?.verificationStatus);
+/** Returns `"pending"` or `"rejected"` when an uploaded document row awaits review or was rejected. */
+export const documentRowHighlightStatus = (
+  row: {
+    verificationStatus?: string | null;
+    file?: { verificationStatus?: string | null } | null;
+  },
+  options?: { includeRejected?: boolean },
+): "pending" | "rejected" | null =>
+  normalizeDocumentHighlight(row.verificationStatus ?? row.file?.verificationStatus, options);
 
-/**
- * Computes highlight status for a named quick-upload slot (e.g. Aadhaar, PAN):
- * staged selection in edit mode takes precedence, otherwise mirrors the newest
- * matching uploaded document's pending/rejected verification state.
- */
-export const quickSlotHighlightStatus = (input: {
+/** Filters profile change statuses to items actively awaiting admin approval. */
+export const pendingOnlyProfileStatuses = <T extends { status?: string | null }>(
+  statuses: ReadonlyArray<T> | null | undefined,
+): T[] => (statuses ?? []).filter((entry) => entry.status?.trim().toLowerCase() === "pending");
+
+/** Quick-upload slots do not receive field approval highlights. */
+export const quickSlotHighlightStatus = (_input: {
   slotTitle: string;
   documents: ReadonlyArray<{
     title?: string | null;
@@ -730,30 +735,17 @@ export const quickSlotHighlightStatus = (input: {
   }>;
   stagedFile?: unknown;
   editing?: boolean;
-}): DocumentHighlightStatus => {
-  if (input.editing && Boolean(input.stagedFile)) return "staged";
-  const matched = input.documents.find(
-    (doc) =>
-      (!doc.documentType || REQUIRED_BANK_DOC_TYPES.has(doc.documentType)) &&
-      matchesRequiredTitle(doc.title, input.slotTitle),
-  );
-  return matched ? normalizeDocumentHighlight(matched.verificationStatus) : null;
-};
+}): DocumentHighlightStatus => null;
 
-/** Computes highlight status for the identity document upload box. */
-export const identityUploadHighlightStatus = (input: {
+/** Identity upload containers do not receive field approval highlights. */
+export const identityUploadHighlightStatus = (_input: {
   rows: ReadonlyArray<{
     verificationStatus?: string | null;
     file?: { verificationStatus?: string | null } | null;
   }>;
   stagedFile?: unknown;
   editing?: boolean;
-}): DocumentHighlightStatus => {
-  if (input.editing && Boolean(input.stagedFile)) return "staged";
-  if (input.rows.some((row) => documentRowHighlightStatus(row) === "pending")) return "pending";
-  if (input.rows.some((row) => documentRowHighlightStatus(row) === "rejected")) return "rejected";
-  return null;
-};
+}): DocumentHighlightStatus => null;
 
 /**
  * Ensures the section header shows `"Awaiting Admin Approval"` whenever an upload
@@ -790,8 +782,12 @@ export const mergePendingDocumentBadges = (
         )
       : activeSection === "identity"
         ? Boolean(
-            input.identityDocuments?.some((row) => documentRowHighlightStatus(row) === "pending") ||
-            normalizeDocumentHighlight(input.identityVerificationStatus) === "pending",
+            input.identityDocuments?.some(
+              (row) =>
+                normalizeDocumentHighlight(
+                  row.verificationStatus ?? row.file?.verificationStatus,
+                ) === "pending",
+            ) || normalizeDocumentHighlight(input.identityVerificationStatus) === "pending",
           )
         : false;
 

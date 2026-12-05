@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { CalendarPlus, Info } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import type { LeaveBalance, LeaveType, PeopleDirectory, PersonSummary } from "../lib/types";
@@ -61,20 +60,26 @@ export default function RecordLeaveModal({
   onClose,
   onRecorded,
   initialMembershipId = "",
+  initialEmployee,
   initialDate = "",
 }: {
   open: boolean;
   onClose: () => void;
   onRecorded?: () => void;
   initialMembershipId?: string;
+  initialEmployee?: { membershipId: string; label: string };
   initialDate?: string;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [form, setForm] = useState<RecordForm>(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [submitError, setSubmitError] = useState("");
   const [employees, setEmployees] = useState<PersonSummary[] | null>(null);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
+
+  const initialEmployeeId = initialEmployee?.membershipId ?? "";
+  const initialEmployeeLabel = initialEmployee?.label ?? "";
 
   useEffect(() => {
     if (!open) return;
@@ -84,26 +89,41 @@ export default function RecordLeaveModal({
       startDate: initialDate,
       endDate: initialDate,
     });
+    setSubmitError("");
     setBalances(null);
     let cancelled = false;
-    void Promise.all([
+    void Promise.allSettled([
       loadEmployees(),
       api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
-    ])
-      .then(([people, types]) => {
-        if (cancelled) return;
-        setEmployees(people);
-        setLeaveTypes(types.data.filter((row) => row.status === "active"));
-      })
-      .catch((err) => {
-        if (!cancelled) {
-          showError(err instanceof Error ? err.message : "Could not load employees.");
+    ]).then(([peopleResult, typesResult]) => {
+      if (cancelled) return;
+      if (peopleResult.status === "fulfilled") {
+        setEmployees(peopleResult.value);
+      } else {
+        setEmployees([]);
+        if (!initialEmployeeId) {
+          showError(
+            peopleResult.reason instanceof Error
+              ? peopleResult.reason.message
+              : "Could not load employees.",
+          );
         }
-      });
+      }
+      if (typesResult.status === "fulfilled") {
+        setLeaveTypes(typesResult.value.data.filter((row) => row.status === "active"));
+      } else {
+        setLeaveTypes([]);
+        showError(
+          typesResult.reason instanceof Error
+            ? typesResult.reason.message
+            : "Could not load leave types.",
+        );
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [open, initialMembershipId, initialDate, showError]);
+  }, [open, initialMembershipId, initialEmployeeId, initialDate, showError]);
 
   useEffect(() => {
     if (!form.membershipId) {
@@ -118,23 +138,26 @@ export default function RecordLeaveModal({
         if (!cancelled) setBalances(body.data);
       })
       .catch(() => {
-        if (!cancelled) setBalances([]);
+        if (!cancelled) setBalances(null);
       });
     return () => {
       cancelled = true;
     };
   }, [form.membershipId]);
 
-  const employeeOptions = useMemo(
-    () =>
-      (employees ?? []).map((person) => ({
-        value: person.membershipId ?? person.id,
-        label: personLabel(person),
-      })),
-    [employees],
-  );
+  const employeeOptions = useMemo(() => {
+    const base = (employees ?? []).map((person) => ({
+      value: person.membershipId ?? person.id,
+      label: personLabel(person),
+    }));
+    if (initialEmployeeId && !base.some((o) => o.value === initialEmployeeId)) {
+      return [{ value: initialEmployeeId, label: initialEmployeeLabel }, ...base];
+    }
+    return base;
+  }, [employees, initialEmployeeId, initialEmployeeLabel]);
   const allowedTypeIds = useMemo(
-    () => (balances ? new Set(balances.map((row) => row.leaveTypeId)) : null),
+    () =>
+      balances && balances.length > 0 ? new Set(balances.map((row) => row.leaveTypeId)) : null,
     [balances],
   );
   const availableLeaveTypes = useMemo(
@@ -157,15 +180,23 @@ export default function RecordLeaveModal({
   const availableDays = selectedBalance?.available ?? selectedBalance?.balance;
   const singleDay = Boolean(form.startDate && form.startDate === form.endDate);
 
-  const update = (patch: Partial<RecordForm>) => setForm((current) => ({ ...current, ...patch }));
+  const update = (patch: Partial<RecordForm>) => {
+    setSubmitError("");
+    setForm((current) => ({ ...current, ...patch }));
+  };
 
   const submit = async () => {
+    setSubmitError("");
     if (!form.membershipId || !form.leaveTypeId || !form.startDate || !form.endDate) {
-      showError("Employee, leave type, and dates are required.");
+      const msg = "Employee, leave type, and dates are required.";
+      setSubmitError(msg);
+      showError(msg);
       return;
     }
     if (form.endDate < form.startDate) {
-      showError("End date cannot be before the start date.");
+      const msg = "End date cannot be before the start date.";
+      setSubmitError(msg);
+      showError(msg);
       return;
     }
     setSaving(true);
@@ -189,7 +220,9 @@ export default function RecordLeaveModal({
       onRecorded?.();
       onClose();
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not record leave.");
+      const msg = err instanceof Error ? err.message : "Could not record leave.";
+      setSubmitError(msg);
+      showError(msg);
     } finally {
       setSaving(false);
     }
@@ -198,43 +231,49 @@ export default function RecordLeaveModal({
   return (
     <FormModal
       open={open}
+      portal
+      className="record-leave-modal"
       title="Record leave"
-      titleAside={
-        <span className="form-modal-hint">
-          <Info size={14} aria-hidden />
-          <span className="form-modal-hint-pop" role="tooltip">
-            Add leave on an employee&apos;s behalf, such as leave they missed applying for. It is
-            approved immediately and the employee is notified.
-          </span>
-        </span>
-      }
-      icon={<CalendarPlus size={18} aria-hidden />}
       busy={saving}
       submitLabel="Record leave"
       onClose={() => !saving && onClose()}
       onSubmit={submit}
     >
       <label>
-        Employee
+        <span className="field-label">
+          Employee{" "}
+          <span className="req" aria-hidden="true">
+            *
+          </span>
+        </span>
         <Select
           value={form.membershipId}
           onChange={(membershipId) => update({ membershipId })}
           options={employeeOptions}
-          placeholder={employees === null ? "Loading employees…" : "Select employee"}
-          disabled={employees === null}
+          placeholder={
+            employees === null && !employeeOptions.length ? "Loading employees…" : "Select employee"
+          }
+          disabled={employees === null && !employeeOptions.length}
           searchable
           required
+          menuClassName="record-leave-select-menu"
           aria-label="Employee"
         />
       </label>
       <label>
-        Leave type
+        <span className="field-label">
+          Leave type{" "}
+          <span className="req" aria-hidden="true">
+            *
+          </span>
+        </span>
         <Select
           value={form.leaveTypeId}
           onChange={(leaveTypeId) => update({ leaveTypeId })}
           options={leaveTypeOptions}
           placeholder="Select leave type"
           required
+          menuClassName="record-leave-select-menu"
           aria-label="Leave type"
         />
         {form.membershipId && form.leaveTypeId && availableDays !== undefined ? (
@@ -243,7 +282,12 @@ export default function RecordLeaveModal({
       </label>
       <div className="grid-2">
         <label>
-          Start date
+          <span className="field-label">
+            Start date{" "}
+            <span className="req" aria-hidden="true">
+              *
+            </span>
+          </span>
           <input
             type="date"
             value={form.startDate}
@@ -260,7 +304,12 @@ export default function RecordLeaveModal({
           />
         </label>
         <label>
-          End date
+          <span className="field-label">
+            End date{" "}
+            <span className="req" aria-hidden="true">
+              *
+            </span>
+          </span>
           <input
             type="date"
             value={form.endDate}
@@ -304,6 +353,11 @@ export default function RecordLeaveModal({
           placeholder="For example: employee was unwell and could not apply in time"
         />
       </label>
+      {submitError ? (
+        <p className="field-error" role="alert">
+          {submitError}
+        </p>
+      ) : null}
     </FormModal>
   );
 }

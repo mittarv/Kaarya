@@ -31,6 +31,7 @@ import {
   fieldChangeHighlightStatus,
   isSectionEditable,
   mergePendingDocumentBadges,
+  pendingOnlyProfileStatuses,
   sectionFormKeys,
   toDateOnly,
   validateProfileSection,
@@ -491,18 +492,14 @@ export default function OrgEmployeePage({
       person.email,
     ) || person.email;
   const completionSections = employeeCompletionSections(person);
-  const completedSectionCount = completionSections.filter((row) => row.complete).length;
-  const completionPercent = completionSections.length
-    ? Math.round((completedSectionCount / completionSections.length) * 100)
-    : 0;
-  const remainingCount = completionSections.length - completedSectionCount;
   const sectionMeta = groups
     .flatMap((group) => group.items)
     .find((item) => item.id === activeSection);
   const sectionTitle = sectionMeta?.label || "Job Details";
+  const adminPendingStatuses = pendingOnlyProfileStatuses(person.profileChangeStatuses);
   const sectionPendingBadges = pending
     ? []
-    : mergePendingDocumentBadges(person.profileChangeStatuses, activeSection, {
+    : mergePendingDocumentBadges(adminPendingStatuses, activeSection, {
         documents: personDocuments,
         identityDocuments,
         identityVerificationStatus: person.profile.identityVerificationStatus,
@@ -536,7 +533,7 @@ export default function OrgEmployeePage({
     highlightedFieldStatus: (formKey) =>
       pending
         ? null
-        : fieldChangeHighlightStatus(person.profileChangeStatuses, activeSection, formKey, form),
+        : fieldChangeHighlightStatus(adminPendingStatuses, activeSection, formKey, form),
   };
 
   const onResendInvite = async () => {
@@ -652,9 +649,6 @@ export default function OrgEmployeePage({
         employmentType={person.employmentType}
         reportsToName={person.reportsTo?.name}
         completionSections={completionSections}
-        completedSectionCount={completedSectionCount}
-        remainingCount={remainingCount}
-        completionPercent={completionPercent}
       />
 
       <div className="profile-tabs-card">
@@ -750,6 +744,7 @@ export default function OrgEmployeePage({
                       expiresOn: form.identityExpiresOn,
                     }}
                     onChanged={() => void refreshIdentitySection()}
+                    showRejectedHighlight={false}
                   />
                 ) : null}
                 {activeSection === "bank" && !pending && personId ? (
@@ -768,6 +763,7 @@ export default function OrgEmployeePage({
                       onLoaded={setPersonDocuments}
                       onPendingChange={setHasPendingUploadFiles}
                       title="Related Documents"
+                      showRejectedHighlight={false}
                       quickDocuments={[
                         { title: "Aadhaar", required: true },
                         { title: "PAN", required: true },
