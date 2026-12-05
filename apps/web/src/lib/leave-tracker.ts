@@ -120,10 +120,34 @@ export const halfNote = (
   return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) : null;
 };
 
+export const LEAVE_TRACKER_STATUSES = ["approved", "pending", "rejected"] as const;
+export type LeaveTrackerStatus = (typeof LEAVE_TRACKER_STATUSES)[number];
+
+/** Leave Tracker only displays approved, pending, and rejected requests (excluding cancelled rows). */
+export const isLeaveTrackerVisibleStatus = (status: string): status is LeaveTrackerStatus =>
+  status === "approved" || status === "pending" || status === "rejected";
+
 export const statusLabel = (status: string) => status.charAt(0).toUpperCase() + status.slice(1);
 
 export const statusClass = (status: string) =>
   status === "cancelled" ? "is-muted" : `is-${status}`;
+
+/** Returns `"review"` only for pending team requests an approver can act on, else `"view"`. */
+export const leaveTrackerRowAction = (input: {
+  canApprove: boolean;
+  status: string;
+  membershipId: string;
+  currentMembershipId: string | null;
+}): "review" | "view" =>
+  input.canApprove && input.status === "pending" && input.membershipId !== input.currentMembershipId
+    ? "review"
+    : "view";
+
+/** Record leave stays available in Leave Request modals across review, approved, and rejected views. */
+export const canRecordLeaveInRequestModal = (
+  canRecord: boolean,
+  status: string | null | undefined,
+): boolean => Boolean(canRecord && status !== "cancelled");
 
 export const personName = (row: LeaveRequest) => row.membership?.name || "Employee";
 

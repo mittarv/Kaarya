@@ -577,6 +577,16 @@ const TAB_SECTION_BY_REQUEST_SECTION: Record<string, ProfileTabSectionId> = {
   statutory: "bank",
 };
 
+/** Returns every ProfileChangeRequest section belonging to the same profile tab. */
+export const sectionsForProfileTab = (section: string): string[] => {
+  const normalized = section.trim();
+  const tabSection = TAB_SECTION_BY_REQUEST_SECTION[normalized];
+  if (!tabSection) return normalized ? [normalized] : [];
+  return Object.entries(TAB_SECTION_BY_REQUEST_SECTION)
+    .filter(([, mapped]) => mapped === tabSection)
+    .map(([key]) => key);
+};
+
 const TAB_SECTION_ORDER: readonly ProfileTabSectionId[] = ["job", "personal", "identity", "bank"];
 
 const extractModifiedFieldKeys = (payload: unknown): string[] => {
@@ -626,7 +636,9 @@ export const summarizeProfileChangeStatuses = (
     const pendingRows = sectionRows.filter((row) => row.status === "pending");
     if (pendingRows.length > 0) {
       const sortedPending = [...pendingRows].toSorted(
-        (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
+          b.id.localeCompare(a.id),
       );
       const latest = sortedPending[0]!;
       const fieldSet = new Set<string>();
@@ -651,7 +663,12 @@ export const summarizeProfileChangeStatuses = (
 
     const decidedRows = sectionRows
       .filter((row) => row.status === "approved" || row.status === "rejected")
-      .toSorted((a, b) => timestampMs(b) - timestampMs(a));
+      .toSorted(
+        (a, b) =>
+          timestampMs(b) - timestampMs(a) ||
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
+          b.id.localeCompare(a.id),
+      );
     const latestDecided = decidedRows[0];
     if (!latestDecided) continue;
 

@@ -11,6 +11,7 @@ import {
   mergePendingDocumentBadges,
   missingRequiredDocuments,
   pendingApprovalPillsForSection,
+  pendingOnlyProfileStatuses,
   profileChangeStatusClass,
   profileChangeStatusPillsForSection,
   profileNavGroups,
@@ -630,7 +631,7 @@ describe("employee profile sections", () => {
     );
   });
 
-  it("highlights upload rows, quick slots, identity upload picker, and pending upload badges", () => {
+  it("highlights uploaded document rows until approved while keeping upload boxes unhighlighted", () => {
     const bankDocs = [
       { title: "Aadhaar", documentType: "bank_statutory", verificationStatus: "pending" },
       { title: "PAN", documentType: "bank_statutory", verificationStatus: "rejected" },
@@ -643,11 +644,11 @@ describe("employee profile sections", () => {
 
     assert.equal(
       quickSlotHighlightStatus({ slotTitle: "Aadhaar", documents: bankDocs, editing: false }),
-      "pending",
+      null,
     );
     assert.equal(
       quickSlotHighlightStatus({ slotTitle: "PAN", documents: bankDocs, editing: false }),
-      "rejected",
+      null,
     );
     assert.equal(
       quickSlotHighlightStatus({
@@ -656,7 +657,7 @@ describe("employee profile sections", () => {
         stagedFile: { name: "pan-new.pdf" },
         editing: true,
       }),
-      "staged",
+      null,
     );
 
     assert.equal(profileChangeStatusClass("pending"), "is-change-pending");
@@ -669,7 +670,7 @@ describe("employee profile sections", () => {
         rows: [{ verificationStatus: "pending" }],
         editing: true,
       }),
-      "pending",
+      null,
     );
     assert.equal(
       identityUploadHighlightStatus({
@@ -677,7 +678,7 @@ describe("employee profile sections", () => {
         stagedFile: { name: "id.png" },
         editing: true,
       }),
-      "staged",
+      null,
     );
 
     const bankBadges = mergePendingDocumentBadges(undefined, "bank", { documents: bankDocs });
@@ -689,5 +690,30 @@ describe("employee profile sections", () => {
     });
     assert.equal(identityBadges.length, 1);
     assert.equal(identityBadges[0]?.label, "Awaiting Admin Approval");
+
+    assert.equal(documentRowHighlightStatus(bankDocs[0]!, { includeRejected: false }), "pending");
+    assert.equal(documentRowHighlightStatus(bankDocs[1]!, { includeRejected: false }), null);
+
+    const adminFilteredStatuses = pendingOnlyProfileStatuses([
+      { id: "r1", section: "personal", status: "pending", fields: ["phone"], decisionReason: null },
+      {
+        id: "r2",
+        section: "identity",
+        status: "approved",
+        fields: ["profile.governmentId"],
+        decisionReason: null,
+      },
+      {
+        id: "r3",
+        section: "bank",
+        status: "rejected",
+        fields: ["profile.bankName"],
+        decisionReason: "Mismatch",
+      },
+    ]);
+    assert.deepEqual(
+      adminFilteredStatuses.map((item) => item.id),
+      ["r1"],
+    );
   });
 });

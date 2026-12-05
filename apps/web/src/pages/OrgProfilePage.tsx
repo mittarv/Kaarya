@@ -1,7 +1,7 @@
 import Select from "../ui/Select";
 import { Link } from "react-router-dom";
 import { formatDmy } from "../lib/dates";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { FileText, Send, X } from "lucide-react";
 import { EXIT_TYPE_LABELS, REQUEST_VOLUNTARY_EXIT_LABEL } from "../lib/exit-pipeline";
 import { api } from "../lib/api";
@@ -153,7 +153,11 @@ export default function OrgProfilePage({
   const formRef = useRef<Record<string, string>>({});
   const [revealedFields, setRevealedFields] = useState<Set<string>>(new Set());
   const autoAckPostedRef = useRef<Set<string>>(new Set());
+  const confirmedAckIdsRef = useRef<Set<string>>(new Set());
   const viewedDecidedRef = useRef<Set<string>>(new Set());
+  const dismissedIdsRef = useRef<Set<string>>(new Set());
+  const ackRetryTimersRef = useRef<Map<string, number>>(new Map());
+  const autoDismissTimersRef = useRef<Map<string, number>>(new Map());
   const user = readUser();
   const slug = orgSlugFromUser(user);
   const orgName = user?.memberships?.[0]?.organization.name;
@@ -286,6 +290,17 @@ export default function OrgProfilePage({
     }
   };
 
+  const mergeDismissedStatuses = (data: SelfProfile): SelfProfile => {
+    const hidden = dismissedIdsRef.current;
+    if (hidden.size === 0 || !data.profileChangeStatuses?.length) return data;
+    return {
+      ...data,
+      profileChangeStatuses: data.profileChangeStatuses.map((item) =>
+        hidden.has(item.id) ? { ...item, acknowledged: true } : item,
+      ),
+    };
+  };
+
   const applyProfile = (data: SelfProfile) => {
     const next = {
       email: data.email || "",
@@ -346,7 +361,7 @@ export default function OrgProfilePage({
       pfNumber: data.profile.pfNumber || "",
       esicNumber: data.profile.esicNumber || "",
     };
-    setMeta(data);
+    setMeta(mergeDismissedStatuses(data));
     setProfileDocuments(data.documents ?? null);
     setForm(next);
     setSnapshot(next);
@@ -367,7 +382,7 @@ export default function OrgProfilePage({
       identityVerificationStatus: data.profile.identityVerificationStatus || "",
       governmentId: data.profile.governmentId || "",
     };
-    setMeta(data);
+    setMeta(mergeDismissedStatuses(data));
     setForm((current) => ({ ...current, ...identityFields }));
     setSnapshot((current) => ({ ...current, ...identityFields }));
   };
@@ -679,21 +694,70 @@ export default function OrgProfilePage({
     setShowSaveConfirmModal(false);
   };
 
-  const flushViewedDecidedStatuses = () => {
-    if (viewedDecidedRef.current.size === 0) return;
-    const viewedIds = new Set(viewedDecidedRef.current);
-    viewedDecidedRef.current.clear();
+  const dismissDecidedStatusIds = useCallback((ids: ReadonlySet<string>) => {
+    if (ids.size === 0) return;
+    for (const id of ids) {
+      dismissedIdsRef.current.add(id);
+      viewedDecidedRef.current.delete(id);
+      const timer = autoDismissTimersRef.current.get(id);
+      if (timer !== undefined) {
+        window.clearTimeout(timer);
+        autoDismissTimersRef.current.delete(id);
+      }
+    }
     setMeta((current) =>
       current?.profileChangeStatuses
         ? {
             ...current,
             profileChangeStatuses: current.profileChangeStatuses.map((item) =>
-              viewedIds.has(item.id) ? { ...item, acknowledged: true } : item,
+              ids.has(item.id) ? { ...item, acknowledged: true } : item,
             ),
           }
         : current,
     );
-  };
+  }, []);
+
+  const flushViewedDecidedStatuses = useCallback(() => {
+    if (viewedDecidedRef.current.size === 0) return;
+    dismissDecidedStatusIds(new Set(viewedDecidedRef.current));
+  }, [dismissDecidedStatusIds]);
+
+  const postAcknowledge = useCallback((requestId: string, attempt = 0) => {
+    if (confirmedAckIdsRef.current.has(requestId) || autoAckPostedRef.current.has(requestId)) {
+      return;
+    }
+    autoAckPostedRef.current.add(requestId);
+    void api<{
+      success: true;
+      data?: { profileChangeStatuses?: SelfProfile["profileChangeStatuses"] };
+    }>(`/api/org/me/profile/changes/${encodeURIComponent(requestId)}/acknowledge`, {
+      method: "POST",
+      keepalive: true,
+    })
+      .then(() => {
+        confirmedAckIdsRef.current.add(requestId);
+        const retryTimer = ackRetryTimersRef.current.get(requestId);
+        if (retryTimer !== undefined) {
+          window.clearTimeout(retryTimer);
+          ackRetryTimersRef.current.delete(requestId);
+        }
+      })
+      .catch(() => {
+        autoAckPostedRef.current.delete(requestId);
+        if (attempt < 3) {
+          const existingTimer = ackRetryTimersRef.current.get(requestId);
+          if (existingTimer !== undefined) window.clearTimeout(existingTimer);
+          const retryTimer = window.setTimeout(
+            () => {
+              ackRetryTimersRef.current.delete(requestId);
+              postAcknowledge(requestId, attempt + 1);
+            },
+            1500 * (attempt + 1),
+          );
+          ackRetryTimersRef.current.set(requestId, retryTimer);
+        }
+      });
+  }, []);
 
   const requestSection = (id: string) => {
     if (id === section) return;
@@ -733,15 +797,41 @@ export default function OrgProfilePage({
     if (!statusItem) return;
     if (statusItem.status !== "approved" && statusItem.status !== "rejected") return;
     if (statusItem.acknowledged) return;
+    if (dismissedIdsRef.current.has(statusItem.id)) {
+      dismissDecidedStatusIds(new Set([statusItem.id]));
+      return;
+    }
     viewedDecidedRef.current.add(statusItem.id);
-    if (autoAckPostedRef.current.has(statusItem.id)) return;
-    autoAckPostedRef.current.add(statusItem.id);
-    void api(`/api/org/me/profile/changes/${encodeURIComponent(statusItem.id)}/acknowledge`, {
-      method: "POST",
-    }).catch(() => {
-      autoAckPostedRef.current.delete(statusItem.id);
-    });
-  }, [meta?.profileChangeStatuses, section]);
+    postAcknowledge(statusItem.id);
+    if (!autoDismissTimersRef.current.has(statusItem.id)) {
+      const statusId = statusItem.id;
+      const timer = window.setTimeout(() => {
+        autoDismissTimersRef.current.delete(statusId);
+        dismissDecidedStatusIds(new Set([statusId]));
+      }, 5000);
+      autoDismissTimersRef.current.set(statusId, timer);
+    }
+  }, [meta?.profileChangeStatuses, section, postAcknowledge, dismissDecidedStatusIds]);
+
+  useEffect(() => {
+    const flushPendingAckOnLeave = () => {
+      for (const id of viewedDecidedRef.current) {
+        postAcknowledge(id);
+      }
+    };
+    window.addEventListener("pagehide", flushPendingAckOnLeave);
+    return () => {
+      window.removeEventListener("pagehide", flushPendingAckOnLeave);
+      for (const timer of ackRetryTimersRef.current.values()) {
+        window.clearTimeout(timer);
+      }
+      ackRetryTimersRef.current.clear();
+      for (const timer of autoDismissTimersRef.current.values()) {
+        window.clearTimeout(timer);
+      }
+      autoDismissTimersRef.current.clear();
+    };
+  }, [postAcknowledge]);
 
   useEffect(() => {
     if (!sameAsResidential || editingSection !== "personal") return;
@@ -794,6 +884,7 @@ export default function OrgProfilePage({
   const editing = editingSection === activeSection;
   const startEdit = () => {
     if (!canEditActive) return;
+    flushViewedDecidedStatuses();
     setEditingSection(activeSection);
   };
   const sectionTitle =
@@ -812,11 +903,6 @@ export default function OrgProfilePage({
     },
   );
   const completionSections = employeeCompletionSections(meta);
-  const completedSectionCount = completionSections.filter((row) => row.complete).length;
-  const remainingCount = Math.max(completionSections.length - completedSectionCount, 0);
-  const completionPercent = completionSections.length
-    ? Math.round((completedSectionCount / completionSections.length) * 100)
-    : 0;
   const editor: ProfileEditor = {
     editing,
     pending: false,
@@ -863,9 +949,6 @@ export default function OrgProfilePage({
         employmentType={meta.employmentType}
         reportsToName={meta.reportsTo?.name}
         completionSections={completionSections}
-        completedSectionCount={completedSectionCount}
-        remainingCount={remainingCount}
-        completionPercent={completionPercent}
       />
 
       <div className="profile-tabs-card">

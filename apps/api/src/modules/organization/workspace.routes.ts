@@ -75,6 +75,7 @@ import {
   applyPendingProfileOverlay,
   loadProfileSectionStatuses,
   memberInclude,
+  sectionsForProfileTab,
   SELF_PROFILE_MASK_KEYS,
   serializeMember,
 } from "../employees/serialize-member.js";
@@ -579,6 +580,7 @@ export const changedSelfProfileFields = (
 };
 
 workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
   if (rejectWithoutMembership(req, res)) return;
   const membership = await prisma.membership.findUnique({
     where: { id: req.membershipId },
@@ -1200,6 +1202,7 @@ workspaceRouter.post(
   "/me/profile/changes/:requestId/acknowledge",
   ...member,
   async (req: AuthedRequest, res) => {
+    res.setHeader("Cache-Control", "private, no-store");
     if (rejectWithoutMembership(req, res)) return;
     const requestId = String(req.params.requestId ?? "").trim();
     if (!requestId) {
@@ -1219,28 +1222,47 @@ workspaceRouter.post(
       res.status(404).json({ success: false, message: "Profile update decision not found." });
       return;
     }
-    const existingAck = await prisma.auditLog.findFirst({
+    const tabSections = sectionsForProfileTab(changeRequest.section);
+    const decidedInTab = await prisma.profileChangeRequest.findMany({
+      where: {
+        organizationId: req.organizationId!,
+        membershipId: req.membershipId!,
+        section: { in: tabSections.length ? tabSections : [changeRequest.section] },
+        status: { in: ["approved", "rejected"] },
+      },
+      select: { id: true, section: true, status: true },
+    });
+    const toAcknowledge = decidedInTab.some((row) => row.id === changeRequest.id)
+      ? decidedInTab
+      : [changeRequest, ...decidedInTab];
+    const targetIds = toAcknowledge.map((row) => row.id);
+    const existingAcks = await prisma.auditLog.findMany({
       where: {
         organizationId: req.organizationId!,
         resourceType: "profile_change_ack",
-        resourceId: changeRequest.id,
+        resourceId: { in: targetIds },
       },
-      select: { id: true },
+      select: { resourceId: true },
     });
-    if (!existingAck) {
-      await writeAuditLog(prisma, {
-        organizationId: req.organizationId!,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user),
-        action: "ACKNOWLEDGE",
-        entityType: "profile_change_ack",
-        entityId: changeRequest.id,
-        module: "my_space",
-        feature: "my_profile",
-        source: "profile",
-        description: `Acknowledged ${changeRequest.status} ${changeRequest.section} profile changes.`,
-      });
-    }
+    const existingSet = new Set(existingAcks.map((row) => row.resourceId));
+    await Promise.all(
+      toAcknowledge
+        .filter((item) => !existingSet.has(item.id))
+        .map((item) =>
+          writeAuditLog(prisma, {
+            organizationId: req.organizationId!,
+            actorUserId: req.user!.id,
+            actorName: actorDisplayName(req.user),
+            action: "ACKNOWLEDGE",
+            entityType: "profile_change_ack",
+            entityId: item.id,
+            module: "my_space",
+            feature: "my_profile",
+            source: "profile",
+            description: `Acknowledged ${item.status} ${item.section} profile changes.`,
+          }),
+        ),
+    );
     const profileChangeStatuses = await loadProfileSectionStatuses(
       prisma,
       req.organizationId!,

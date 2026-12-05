@@ -3,6 +3,7 @@ import { changedSelfProfileFields, employeeSelfProfileSchema } from "./workspace
 import {
   applyPendingProfileOverlay,
   loadProfileSectionStatuses,
+  sectionsForProfileTab,
   serializeMember,
   summarizeProfileChangeStatuses,
 } from "../employees/serialize-member.js";
@@ -527,5 +528,39 @@ describe("profile completion after approval", () => {
         emergencyContactPhone: overlaid.profile.emergencyContactPhone as string,
       }),
     ).toEqual([]);
+  });
+
+  it("groups related profile change sections per tab and breaks decided-row ties deterministically", () => {
+    expect(sectionsForProfileTab("bank").toSorted()).toEqual(["bank", "statutory"]);
+    expect(sectionsForProfileTab("statutory").toSorted()).toEqual(["bank", "statutory"]);
+    expect(sectionsForProfileTab("personal")).toEqual(["personal"]);
+
+    const sameTime = new Date("2026-06-02T10:00:00.000Z");
+    const summarized = summarizeProfileChangeStatuses(
+      [
+        {
+          id: "req-a",
+          section: "statutory",
+          status: "approved",
+          payload: { taxIdentifier: "ABCDE1234F" },
+          decisionReason: null,
+          createdAt: sameTime,
+          decidedAt: sameTime,
+        },
+        {
+          id: "req-b",
+          section: "bank",
+          status: "rejected",
+          payload: { bankName: "HDFC" },
+          decisionReason: "Bad IFSC",
+          createdAt: sameTime,
+          decidedAt: sameTime,
+        },
+      ],
+      new Set(["req-b"]),
+    );
+    expect(summarized).toHaveLength(1);
+    expect(summarized[0]?.id).toBe("req-b");
+    expect(summarized[0]?.acknowledged).toBe(true);
   });
 });

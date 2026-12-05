@@ -16,6 +16,7 @@ import {
   EmployeeProfileHero,
   EmployeeProfileNav,
   NonEmployeeOnboardingCard,
+  ProfileCompletionSummary,
   ProfilePanelHead,
   ReadOnlyProfileInput,
   showNonEmployeeOnboarding,
@@ -31,6 +32,7 @@ import PhoneDialField from "./PhoneDialField.tsx";
 import Select, { computeSelectScrollTop, shouldScrollSelectHighlight } from "./Select.tsx";
 import FilePicker from "./FilePicker.tsx";
 import FieldLabel from "./FieldLabel.tsx";
+import FormModal from "./FormModal.tsx";
 import {
   GENDER_LABELS,
   IDENTITY_DOCUMENT_OPTIONS,
@@ -505,11 +507,16 @@ describe("document load error handling and cached profile sections", () => {
 
     const completedHeroHtml = renderToStaticMarkup(
       createElement(EmployeeProfileHero, {
-        firstName: "Pavan",
-        lastName: "Daravath",
-        email: "pavan@example.com",
-        displayName: "Pavan Daravath",
-        jobTitle: "Intern",
+        firstName: "AAARAV",
+        lastName: "Mehta",
+        email: "aarav@example.com",
+        displayName: "AAARAV Mehta",
+        jobTitle: "Senior Software Engineer",
+        employeeNumber: "DEMO-CLONE-012",
+        departmentName: "Engineering",
+        workLocation: "Bengaluru Office",
+        employmentType: "Full-time",
+        reportsToName: "Nandita PeopleOps",
         completionSections: [
           { label: "Job Details", complete: true },
           { label: "Personal Details", complete: true },
@@ -522,7 +529,49 @@ describe("document load error handling and cached profile sections", () => {
       }),
     );
     assert.match(completedHeroHtml, />Completed</);
+    assert.match(completedHeroHtml, /<strong>All 4<\/strong> sections completed/);
     assert.equal(completedHeroHtml.includes("All profile sections complete"), false);
+    assert.match(
+      completedHeroHtml,
+      /title="DEMO-CLONE-012"><span class="preview-bar-val-text">DEMO-CLONE-012<\/span>/,
+    );
+    assert.match(
+      completedHeroHtml,
+      /title="Engineering"><span class="preview-bar-val-text">Engineering<\/span>/,
+    );
+    assert.match(
+      completedHeroHtml,
+      /title="Bengaluru Office"><span class="preview-bar-val-text">Bengaluru Office<\/span>/,
+    );
+    assert.match(
+      completedHeroHtml,
+      /title="Full-time"><span class="preview-bar-val-text">Full-time<\/span>/,
+    );
+    assert.match(
+      completedHeroHtml,
+      /title="Nandita PeopleOps"><span class="preview-bar-val-text">Nandita PeopleOps<\/span>/,
+    );
+
+    for (const [count, expectedPercent, expectedBadge] of [
+      [1, "25%", "• 3 left"],
+      [2, "50%", "• 2 left"],
+      [3, "75%", "• 1 left"],
+    ] as const) {
+      const partialHtml = renderToStaticMarkup(
+        createElement(ProfileCompletionSummary, {
+          sections: [
+            { label: "Job Details", complete: count >= 1 },
+            { label: "Personal Details", complete: count >= 2 },
+            { label: "Identity Details", complete: count >= 3 },
+            { label: "Bank & Statutory", complete: false },
+          ],
+        }),
+      );
+      assert.match(partialHtml, new RegExp(`>${expectedPercent}<`));
+      assert.match(partialHtml, new RegExp(`>${expectedBadge}<`));
+      assert.match(partialHtml, new RegExp(`<strong>${count}</strong> of 4 sections completed`));
+      assert.equal(partialHtml.match(/progress-step-pill is-filled/g)?.length ?? 0, count);
+    }
     assert.equal(
       IDENTITY_DOCUMENT_OPTIONS.some((option) => option.value === "aadhaar"),
       false,
@@ -604,5 +653,22 @@ describe("document load error handling and cached profile sections", () => {
     assert.match(rejectedHeadHtml, /employee-status-badge is-rejected/);
     assert.match(rejectedHeadHtml, /Changes Rejected/);
     assert.equal(rejectedHeadHtml.includes("Acknowledge"), false);
+  });
+
+  it("wraps FormModal fields inside a scrollable container above footer actions", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        FormModal,
+        {
+          open: true,
+          className: "record-leave-modal",
+          title: "Record leave",
+          onClose: () => {},
+          onSubmit: () => {},
+        },
+        createElement("input", { type: "text", name: "sample" }),
+      ),
+    );
+    assert.match(html, /<div class="policy-form-scroll"><fieldset class="policy-form-fields">/);
   });
 });

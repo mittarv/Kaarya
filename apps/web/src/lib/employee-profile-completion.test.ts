@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { employeeCompletionSections } from "./employee-profile-completion.ts";
+import {
+  employeeCompletionSections,
+  summarizeProfileCompletion,
+} from "./employee-profile-completion.ts";
 
 describe("employee profile completion", () => {
   it("counts the same required personal profile fields as the backend gate", () => {
@@ -125,5 +128,13 @@ describe("employee profile completion", () => {
         ["Bank & Statutory", false],
       ],
     );
+
+    const summary = summarizeProfileCompletion(fallbackSections);
+    assert.equal(summary.totalCount, 4);
+    assert.equal(summary.completedCount, 2);
+    assert.equal(summary.remainingCount, 2);
+    assert.equal(summary.percent, 50);
+    assert.equal(summary.allCompleted, false);
+    assert.equal(summary.badgeLabel, "• 2 left");
   });
 });
