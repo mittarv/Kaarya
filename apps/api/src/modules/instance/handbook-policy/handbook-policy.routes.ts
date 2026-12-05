@@ -160,13 +160,92 @@ router.get(
             }
           : {}),
       },
-      include: versionInclude,
+      include: {
+        ...versionInclude,
+        organizationAttachments: {
+          select: {
+            organizationId: true,
+            companyPolicy: {
+              select: {
+                currentVersionId: true,
+                deletedAt: true,
+              },
+            },
+          },
+        },
+      },
       orderBy: [{ category: "asc" }, { title: "asc" }],
     });
 
+    const orgIds = Array.from(
+      new Set(
+        rows.flatMap((row) =>
+          row.organizationAttachments
+            .filter((att) => att.companyPolicy && !att.companyPolicy.deletedAt)
+            .map((att) => att.organizationId),
+        ),
+      ),
+    );
+    const versionIds = Array.from(
+      new Set(
+        rows.flatMap((row) =>
+          row.organizationAttachments
+            .filter((att) => att.companyPolicy && !att.companyPolicy.deletedAt)
+            .map((att) => att.companyPolicy?.currentVersionId)
+            .filter((id): id is string => Boolean(id)),
+        ),
+      ),
+    );
+
+    const [memberCounts, ackCounts] = await Promise.all([
+      orgIds.length
+        ? prisma.membership.groupBy({
+            by: ["organizationId"],
+            where: {
+              organizationId: { in: orgIds },
+              isEmployed: true,
+              employmentStatus: { not: "exited" },
+            },
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
+      versionIds.length
+        ? prisma.companyPolicyAcknowledgement.groupBy({
+            by: ["policyVersionId"],
+            where: {
+              policyVersionId: { in: versionIds },
+              status: "acknowledged",
+            },
+            _count: { _all: true },
+          })
+        : Promise.resolve([]),
+    ]);
+
+    const employeesByOrg = new Map(memberCounts.map((m) => [m.organizationId, m._count._all]));
+    const acksByVersion = new Map(ackCounts.map((a) => [a.policyVersionId, a._count._all]));
+
     res.json({
       success: true,
-      data: rows.map(serializeHandbookTemplate),
+      data: rows.map((row) => {
+        let targetEmployeeCount = 0;
+        let acknowledgedCount = 0;
+        for (const att of row.organizationAttachments) {
+          if (!att.companyPolicy || att.companyPolicy.deletedAt) continue;
+          targetEmployeeCount += employeesByOrg.get(att.organizationId) ?? 0;
+          if (att.companyPolicy.currentVersionId) {
+            acknowledgedCount += acksByVersion.get(att.companyPolicy.currentVersionId) ?? 0;
+          }
+        }
+        const acknowledgedPercent =
+          targetEmployeeCount > 0
+            ? Math.min(100, Math.round((acknowledgedCount / targetEmployeeCount) * 100))
+            : 0;
+        return serializeHandbookTemplate(row, {
+          acknowledgedCount,
+          targetEmployeeCount,
+          acknowledgedPercent,
+        });
+      }),
     });
   }),
 );

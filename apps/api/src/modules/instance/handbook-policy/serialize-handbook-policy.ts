@@ -50,7 +50,16 @@ export const serializeHandbookVersion = (row: VersionRow) => ({
   createdAt: iso(row.createdAt),
 });
 
-export const serializeHandbookTemplate = (row: TemplateRow) => {
+export type HandbookAcknowledgementStats = {
+  acknowledgedCount: number;
+  targetEmployeeCount: number;
+  acknowledgedPercent: number;
+};
+
+export const serializeHandbookTemplate = (
+  row: TemplateRow,
+  ackStats?: HandbookAcknowledgementStats,
+) => {
   const versions = row.versions ?? [];
   const current = versions.find((version) => version.id === row.currentVersionId) ?? null;
   return {
@@ -64,5 +73,8 @@ export const serializeHandbookTemplate = (row: TemplateRow) => {
     currentVersion: current ? serializeHandbookVersion(current) : null,
     versions: versions.map(serializeHandbookVersion),
     attachedEntityCount: row._count?.organizationAttachments ?? 0,
+    acknowledgedCount: ackStats?.acknowledgedCount ?? 0,
+    targetEmployeeCount: ackStats?.targetEmployeeCount ?? 0,
+    acknowledgedPercent: ackStats?.acknowledgedPercent ?? 0,
   };
 };
