@@ -688,7 +688,11 @@ describe("bulkCorrect multi-segment & payroll-lock preservation", () => {
         data: expect.objectContaining({
           beforeValues: expect.objectContaining({
             segments: [
-              { id: "seg-1", checkIn: seg1.checkIn.toISOString(), checkOut: seg1.checkOut.toISOString() },
+              {
+                id: "seg-1",
+                checkIn: seg1.checkIn.toISOString(),
+                checkOut: seg1.checkOut.toISOString(),
+              },
               {
                 id: "seg-2",
                 checkIn: seg2Closed.checkIn.toISOString(),
@@ -698,7 +702,11 @@ describe("bulkCorrect multi-segment & payroll-lock preservation", () => {
           }),
           afterValues: expect.objectContaining({
             segments: [
-              { id: "seg-1", checkIn: seg1.checkIn.toISOString(), checkOut: seg1.checkOut.toISOString() },
+              {
+                id: "seg-1",
+                checkIn: seg1.checkIn.toISOString(),
+                checkOut: seg1.checkOut.toISOString(),
+              },
               {
                 id: "seg-2",
                 checkIn: seg2Closed.checkIn.toISOString(),
@@ -743,9 +751,7 @@ describe("bulkCorrect multi-segment & payroll-lock preservation", () => {
     };
     const rec2Locked = { ...rec1, id: "rec-2", locked: true };
 
-    db.attendanceRecord.findFirst
-      .mockResolvedValueOnce(rec1)
-      .mockResolvedValueOnce(rec2Locked);
+    db.attendanceRecord.findFirst.mockResolvedValueOnce(rec1).mockResolvedValueOnce(rec2Locked);
     db.attendanceRecord.update.mockResolvedValueOnce({ ...rec1, status: "present" });
     db.attendanceSegment.findMany.mockResolvedValueOnce([seg1]);
 
