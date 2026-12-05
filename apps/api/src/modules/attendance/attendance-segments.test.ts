@@ -23,6 +23,18 @@ describe("segmentWorkedMinutes", () => {
     );
     expect(minutes).toBe(5 * 60);
   });
+
+  it("excludes open segments when includeOpen is false (historical incomplete records)", () => {
+    const minutes = segmentWorkedMinutes(
+      [
+        { checkIn: "2026-10-01T03:30:00.000Z", checkOut: "2026-10-01T07:30:00.000Z" },
+        { checkIn: "2026-10-01T08:30:00.000Z", checkOut: null },
+      ],
+      Date.parse("2026-10-03T09:30:00.000Z"),
+      false,
+    );
+    expect(minutes).toBe(4 * 60);
+  });
 });
 
 describe("parentClocksFromSegments", () => {
