@@ -4,6 +4,8 @@ export type AttendanceSegmentSpan = {
 };
 
 type AttendanceClockSource = {
+  workDate?: string | null;
+  shiftType?: { startTime?: string | null; endTime?: string | null } | null;
   segments?: readonly AttendanceSegmentSpan[] | null;
   checkIn: string | null;
   checkOut: string | null;
@@ -37,15 +39,57 @@ export const todayInTimeZone = (timeZone?: string | null, now: Date = new Date()
   }
 };
 
-/** Minutes on the clock, excluding gaps between sessions. An open session runs until `nowMs`. */
+const shiftIsoDate = (iso: string, days: number) => {
+  const date = new Date(`${iso}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+};
+
+const isLiveAttendanceClock = (
+  record: AttendanceClockSource,
+  nowMs: number,
+  timeZone?: string | null,
+) => {
+  const workDate = record.workDate?.slice(0, 10);
+  if (!workDate) return true;
+  const now = new Date(nowMs);
+  const today = todayInTimeZone(timeZone, now);
+  if (workDate >= today) return true;
+  const startTime = record.shiftType?.startTime;
+  const endTime = record.shiftType?.endTime;
+  if (startTime && endTime && endTime < startTime && workDate === shiftIsoDate(today, -1)) {
+    const [endH, endM] = endTime.slice(0, 5).split(":").map(Number);
+    try {
+      const parts = new Intl.DateTimeFormat("en-US", {
+        timeZone: timeZone?.trim() || undefined,
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(now);
+      const nowH = Number(parts.find((p) => p.type === "hour")?.value ?? "0");
+      const nowM = Number(parts.find((p) => p.type === "minute")?.value ?? "0");
+      return nowH * 60 + nowM < (endH ?? 0) * 60 + (endM ?? 0);
+    } catch {
+      return now.getHours() * 60 + now.getMinutes() < (endH ?? 0) * 60 + (endM ?? 0);
+    }
+  }
+  return false;
+};
+
+/** Minutes on the clock, excluding gaps between sessions. An open session runs until `nowMs` only while live. */
 export const attendanceWorkedMinutes = (
   record: AttendanceClockSource | null | undefined,
   nowMs = Date.now(),
+  timeZone?: string | null,
 ) => {
   const segments = attendanceSegments(record);
-  if (!segments.length) return null;
+  if (!segments.length || !record) return null;
+  const includeOpen = isLiveAttendanceClock(record, nowMs, timeZone);
+  const hasClosed = segments.some((segment) => Boolean(segment.checkOut));
+  if (!includeOpen && !hasClosed) return null;
   let total = 0;
   for (const segment of segments) {
+    if (!segment.checkOut && !includeOpen) continue;
     const start = new Date(segment.checkIn).getTime();
     const end = segment.checkOut ? new Date(segment.checkOut).getTime() : nowMs;
     if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;
@@ -57,8 +101,9 @@ export const attendanceWorkedMinutes = (
 export const formatAttendanceHours = (
   record: AttendanceClockSource | null | undefined,
   nowMs = Date.now(),
+  timeZone?: string | null,
 ) => {
-  const minutes = attendanceWorkedMinutes(record, nowMs);
+  const minutes = attendanceWorkedMinutes(record, nowMs, timeZone);
   if (minutes === null) return "—";
   return `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
 };
