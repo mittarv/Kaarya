@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
-import { api } from "../../lib/api";
+import { api, getToken } from "../../lib/api";
 import { getPaginationBounds } from "../../lib/pagination-utils";
 import Button from "../../ui/Button";
 import Drawer from "../../ui/Drawer";
@@ -19,6 +19,7 @@ import {
   IconX,
 } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
+import PolicyDocumentModal, { type PolicyDocumentPreview } from "./PolicyDocumentModal";
 
 type HandbookVersion = {
   id: string;
@@ -54,17 +55,20 @@ const fileWithinRange = (file: File | null) => {
   return file.size >= 1024 && file.size <= 10 * 1024 * 1024;
 };
 
+type VersionContentType = "file" | "link" | "text";
+
 const emptyForm = () => ({
   title: "",
   category: "",
+  customCategory: "",
+  contentType: "file" as VersionContentType,
   body: "",
   externalUrl: "",
   effectiveOn: "",
   requiresAcknowledgement: true,
+  changeSummary: "",
   file: null as File | null,
 });
-
-type VersionContentType = "file" | "link" | "text";
 
 const emptyVersionForm = (requiresAcknowledgement = true) => ({
   contentType: "file" as VersionContentType,
@@ -102,7 +106,7 @@ const appendPolicyFields = (
 };
 
 export default function HandbookPoliciesPage() {
-  const { setNotice, setError } = usePlatform();
+  const { setError } = usePlatform();
   const [statusToast, setStatusToast] = useState<{ title: string; description: string } | null>(
     null,
   );
@@ -122,10 +126,17 @@ export default function HandbookPoliciesPage() {
   const detailSeqRef = useRef(0);
   const [versionTarget, setVersionTarget] = useState<HandbookPolicy | null>(null);
   const [showVersion, setShowVersion] = useState(false);
+  const [versionError, setVersionError] = useState("");
+  const [createError, setCreateError] = useState("");
+  const createSubmittingRef = useRef(false);
+  const versionSubmittingRef = useRef(false);
+  const [createDragging, setCreateDragging] = useState(false);
+  const createFileInputRef = useRef<HTMLInputElement>(null);
   const [versionDragging, setVersionDragging] = useState(false);
   const versionFileInputRef = useRef<HTMLInputElement>(null);
   const [form, setForm] = useState(emptyForm);
   const [versionForm, setVersionForm] = useState(() => emptyVersionForm());
+  const [documentPreview, setDocumentPreview] = useState<PolicyDocumentPreview | null>(null);
   const [pendingDelete, setPendingDelete] = useState<HandbookPolicy | null>(null);
   const [pendingStatus, setPendingStatus] = useState<HandbookPolicy | null>(null);
 
@@ -161,70 +172,147 @@ export default function HandbookPoliciesPage() {
 
   const onCreate = async (event: FormEvent) => {
     event.preventDefault();
-    if (!form.file && !form.body.trim() && !form.externalUrl.trim()) {
-      setError("Add a file, a link, or a description before publishing.");
+    if (busy || createSubmittingRef.current) return;
+    setCreateError("");
+    const resolvedTitle = form.title.trim();
+    const resolvedCategory =
+      form.category === "__custom__" ? form.customCategory.trim() : form.category.trim();
+    if (!resolvedTitle) {
+      const msg = "Policy title is required.";
+      setCreateError(msg);
+      setError(msg);
       return;
     }
-    if (!fileWithinRange(form.file)) {
-      setError(`File must be ${POLICY_FILE_RANGE}.`);
+    if (!resolvedCategory) {
+      const msg = "Category is required.";
+      setCreateError(msg);
+      setError(msg);
       return;
     }
+    if (!form.effectiveOn) {
+      const msg = "Effective date is required.";
+      setCreateError(msg);
+      setError(msg);
+      return;
+    }
+    const activeBody = form.contentType === "text" ? form.body : "";
+    const activeUrl = form.contentType === "link" ? form.externalUrl : "";
+    const activeFile = form.contentType === "file" ? form.file : null;
+    if (!activeFile && !activeBody.trim() && !activeUrl.trim()) {
+      const msg = "Add a file, a link, or a description before publishing.";
+      setCreateError(msg);
+      setError(msg);
+      return;
+    }
+    if (!fileWithinRange(activeFile)) {
+      const msg = `File must be ${POLICY_FILE_RANGE}.`;
+      setCreateError(msg);
+      setError(msg);
+      return;
+    }
+    createSubmittingRef.current = true;
     setBusy(true);
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 60_000);
     try {
       const payload = new FormData();
       appendPolicyFields(payload, {
-        title: form.title.trim(),
-        category: form.category.trim(),
-        body: form.body,
-        externalUrl: form.externalUrl,
+        title: resolvedTitle,
+        category: resolvedCategory,
+        body: activeBody,
+        externalUrl: activeUrl,
         effectiveOn: form.effectiveOn,
         requiresAcknowledgement: form.requiresAcknowledgement,
-        file: form.file,
+        file: activeFile,
       });
-      const body = await api<{ success: true; message: string }>(
+      await api<{ success: true; message: string }>(
         "/api/platform/handbook-policies",
-        { method: "POST", body: payload },
+        { method: "POST", body: payload, signal: controller.signal },
       );
-      setShowCreate(false);
-      setForm(emptyForm());
-      setNotice(body.message);
+    } catch (err) {
+      const msg =
+        err instanceof DOMException && err.name === "AbortError"
+          ? "Publishing timed out. Please refresh or check the policies list before retrying."
+          : err instanceof Error
+            ? err.message
+            : "Could not create organization policy.";
+      setCreateError(msg);
+      setError(msg);
+      createSubmittingRef.current = false;
+      setBusy(false);
+      return;
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+
+    setShowCreate(false);
+    setForm(emptyForm());
+    setCreateError("");
+    setCreateDragging(false);
+    if (createFileInputRef.current) createFileInputRef.current.value = "";
+    createSubmittingRef.current = false;
+    setBusy(false);
+
+    setStatusToast({
+      title: "Policy published successfully",
+      description: `${resolvedTitle} is now active.`,
+    });
+
+    try {
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not create organization policy.");
-    } finally {
-      setBusy(false);
+      setError(
+        err instanceof Error
+          ? `Policy published, but could not refresh list: ${err.message}`
+          : "Policy published, but could not refresh list.",
+      );
     }
   };
 
   const openVersionModal = (policy: HandbookPolicy) => {
     closeDetail();
+    setVersionError("");
     setVersionTarget(policy);
     setVersionForm(
       emptyVersionForm(policy.currentVersion?.requiresAcknowledgement ?? true),
     );
     setVersionDragging(false);
+    if (versionFileInputRef.current) versionFileInputRef.current.value = "";
     setShowVersion(true);
   };
 
   const onAddVersion = async (event: FormEvent) => {
     event.preventDefault();
-    if (!versionTarget) return;
+    if (!versionTarget || busy || versionSubmittingRef.current) return;
+    setVersionError("");
     if (!versionForm.effectiveOn) {
-      setError("Effective date is required.");
+      const msg = "Effective date is required.";
+      setVersionError(msg);
+      setError(msg);
       return;
     }
     const activeBody = versionForm.contentType === "text" ? versionForm.body : "";
     const activeUrl = versionForm.contentType === "link" ? versionForm.externalUrl : "";
     const activeFile = versionForm.contentType === "file" ? versionForm.file : null;
     if (!activeFile && !activeBody.trim() && !activeUrl.trim()) {
-      setError("Add a file, a link, or a description before publishing.");
+      const msg = "Add a file, a link, or a description before publishing.";
+      setVersionError(msg);
+      setError(msg);
       return;
     }
     if (!fileWithinRange(activeFile)) {
-      setError(`File must be ${POLICY_FILE_RANGE}.`);
+      const msg = `File must be ${POLICY_FILE_RANGE}.`;
+      setVersionError(msg);
+      setError(msg);
       return;
     }
+    versionSubmittingRef.current = true;
     setBusy(true);
+    const targetId = versionTarget.id;
+    const targetTitle = versionTarget.title;
+    let createdVersion: HandbookVersion | null = null;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), 60_000);
     try {
       const payload = new FormData();
       appendPolicyFields(payload, {
@@ -235,15 +323,43 @@ export default function HandbookPoliciesPage() {
         requiresAcknowledgement: versionForm.requiresAcknowledgement,
         file: activeFile,
       });
-      const targetId = versionTarget.id;
-      const body = await api<{ success: true; message: string }>(
+      const body = await api<{ success: true; message: string; data: HandbookVersion }>(
         `/api/platform/handbook-policies/${targetId}/versions`,
-        { method: "POST", body: payload },
+        { method: "POST", body: payload, signal: controller.signal },
       );
-      setShowVersion(false);
-      setVersionTarget(null);
-      setVersionForm(emptyVersionForm());
-      setNotice(body.message);
+      createdVersion = body.data;
+    } catch (err) {
+      const msg =
+        err instanceof DOMException && err.name === "AbortError"
+          ? "Publishing timed out. Please refresh or check the policies list before retrying."
+          : err instanceof Error
+            ? err.message
+            : "Could not publish new version.";
+      setVersionError(msg);
+      setError(msg);
+      versionSubmittingRef.current = false;
+      setBusy(false);
+      return;
+    } finally {
+      window.clearTimeout(timeoutId);
+    }
+
+    // Version creation succeeded — close modal and show success immediately.
+    setShowVersion(false);
+    setVersionTarget(null);
+    setVersionForm(emptyVersionForm());
+    setVersionError("");
+    setVersionDragging(false);
+    if (versionFileInputRef.current) versionFileInputRef.current.value = "";
+    versionSubmittingRef.current = false;
+    setBusy(false);
+
+    setStatusToast({
+      title: "New policy version published successfully.",
+      description: `${targetTitle} is now on v${createdVersion.versionLabel}.`,
+    });
+
+    try {
       await load();
       if (detail?.id === targetId) {
         const refreshed = await api<{ success: true; data: HandbookPolicy }>(
@@ -252,9 +368,11 @@ export default function HandbookPoliciesPage() {
         setDetail(refreshed.data);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not add version.");
-    } finally {
-      setBusy(false);
+      setError(
+        err instanceof Error
+          ? `Version published, but could not refresh list: ${err.message}`
+          : "Version published, but could not refresh list.",
+      );
     }
   };
 
@@ -357,6 +475,94 @@ export default function HandbookPoliciesPage() {
     const timer = window.setTimeout(() => setStatusToast(null), 5000);
     return () => window.clearTimeout(timer);
   }, [statusToast]);
+
+  const closeDocumentPreview = () => {
+    setDocumentPreview((current) => {
+      if (current?.blobUrl) URL.revokeObjectURL(current.blobUrl);
+      return null;
+    });
+  };
+
+  const downloadPreviewFile = () => {
+    if (!documentPreview?.blobUrl) return;
+    const link = document.createElement("a");
+    link.href = documentPreview.blobUrl;
+    link.download = documentPreview.fileName || "policy";
+    link.click();
+  };
+
+  const openVersionDocument = async (policy: HandbookPolicy, version: HandbookVersion) => {
+    try {
+      if (version.externalUrl && !version.hasFile) {
+        setDocumentPreview({
+          title: `${policy.title} (v${version.versionLabel})`,
+          fileName: null,
+          mimeType: null,
+          blobUrl: null,
+          externalUrl: version.externalUrl,
+          bodyText: null,
+        });
+        return;
+      }
+      if (version.body && !version.hasFile && !version.externalUrl) {
+        setDocumentPreview({
+          title: `${policy.title} (v${version.versionLabel})`,
+          fileName: null,
+          mimeType: "text/plain",
+          blobUrl: null,
+          externalUrl: null,
+          bodyText: version.body,
+        });
+        return;
+      }
+
+      const token = getToken();
+      const res = await fetch(
+        `/api/platform/handbook-policies/${policy.id}/versions/${version.id}/download`,
+        {
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        },
+      );
+      const contentType = res.headers.get("content-type") || "";
+      if (!res.ok) {
+        const body = (await res.json().catch(() => null)) as { message?: string } | null;
+        throw new Error(body?.message || "Could not open policy document.");
+      }
+      if (contentType.includes("application/json")) {
+        const body = (await res.json()) as { data?: { kind?: string; url?: string } };
+        if (body.data?.url) {
+          setDocumentPreview({
+            title: `${policy.title} (v${version.versionLabel})`,
+            fileName: null,
+            mimeType: null,
+            blobUrl: null,
+            externalUrl: body.data.url,
+            bodyText: null,
+          });
+          return;
+        }
+        throw new Error("No downloadable file for this policy.");
+      }
+      const blob = await res.blob();
+      const disposition = res.headers.get("content-disposition") || "";
+      const matched = /filename="([^"]+)"/.exec(disposition);
+      const fileName = matched?.[1] || version.fileName || "policy";
+      const blobUrl = URL.createObjectURL(blob);
+      setDocumentPreview((current) => {
+        if (current?.blobUrl) URL.revokeObjectURL(current.blobUrl);
+        return {
+          title: `${policy.title} (v${version.versionLabel})`,
+          fileName,
+          mimeType: version.mimeType || contentType || blob.type || null,
+          blobUrl,
+          externalUrl: null,
+          bodyText: null,
+        };
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not open policy document.");
+    }
+  };
 
   const drawerOpen = Boolean(drawerSummary || detail || detailLoading || detailError);
 
@@ -848,6 +1054,92 @@ export default function HandbookPoliciesPage() {
                         </div>
                       </div>
                     </section>
+
+                    {detail.currentVersion ? (
+                      <section className="handbook-drawer-card" aria-label="Current document">
+                        <h3 className="handbook-drawer-card-title">Current document</h3>
+                        {detail.currentVersion.hasFile || detail.currentVersion.fileName ? (
+                          <div className="handbook-file-row">
+                            <span>{detail.currentVersion.fileName || "Uploaded file"}</span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() =>
+                                detail.currentVersion &&
+                                void openVersionDocument(detail, detail.currentVersion)
+                              }
+                            >
+                              Preview / download
+                            </Button>
+                          </div>
+                        ) : detail.currentVersion.externalUrl ? (
+                          <div className="handbook-file-row">
+                            <span>{detail.currentVersion.externalUrl}</span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() =>
+                                detail.currentVersion &&
+                                void openVersionDocument(detail, detail.currentVersion)
+                              }
+                            >
+                              Open link
+                            </Button>
+                          </div>
+                        ) : detail.currentVersion.body ? (
+                          <div className="handbook-file-row">
+                            <span>Text policy</span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              onClick={() =>
+                                detail.currentVersion &&
+                                void openVersionDocument(detail, detail.currentVersion)
+                              }
+                            >
+                              View text
+                            </Button>
+                          </div>
+                        ) : (
+                          <p className="hint">No document attached to this version.</p>
+                        )}
+                      </section>
+                    ) : null}
+
+                    {detail.versions?.length ? (
+                      <section className="handbook-drawer-card" aria-label="Version history">
+                        <h3 className="handbook-drawer-card-title">Version history</h3>
+                        <ul className="handbook-drawer-version-list">
+                          {detail.versions.map((version) => (
+                            <li key={version.id} className="handbook-drawer-version-item">
+                              <div className="handbook-drawer-version-meta">
+                                <strong>v{version.versionLabel}</strong>
+                                <span>
+                                  {version.status}
+                                  {version.effectiveOn ? ` · ${version.effectiveOn}` : ""}
+                                  {version.hasFile
+                                    ? ` · ${version.fileName || "File"}`
+                                    : version.hasLink
+                                      ? " · Link"
+                                      : version.body
+                                        ? " · Text"
+                                        : ""}
+                                </span>
+                              </div>
+                              {version.hasFile || version.hasLink || version.body ? (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  onClick={() => void openVersionDocument(detail, version)}
+                                >
+                                  Preview / download
+                                </Button>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    ) : null}
                   </>
                 );
               })()
@@ -858,12 +1150,13 @@ export default function HandbookPoliciesPage() {
 
       {showCreate ? (
         <AdminModal
-          title="Add organization policy"
-          subtitle="Publishes to every active entity. Entities can customize later for local rules only."
+          title="Add Policy"
+          subtitle="Save as a draft, or publish the policy for the selected entities."
           size="lg"
           onClose={() => {
             if (!busy) {
               setError("");
+              setCreateDragging(false);
               setShowCreate(false);
             }
           }}
@@ -875,6 +1168,7 @@ export default function HandbookPoliciesPage() {
                 disabled={busy}
                 onClick={() => {
                   setError("");
+                  setCreateDragging(false);
                   setShowCreate(false);
                 }}
               >
@@ -886,106 +1180,343 @@ export default function HandbookPoliciesPage() {
                 className="admin-btn-primary"
                 disabled={busy}
               >
-                {busy ? "Publishing…" : "Publish"}
+                {busy ? "Publishing…" : "Publish Policy"}
               </Button>
             </>
           }
         >
           <form
             id="handbook-create-form"
-            className="handbook-modal-form"
+            className="handbook-version-form"
+            noValidate
             onSubmit={(event) => void onCreate(event)}
           >
-            <div className="handbook-modal-section">
-              <h3 className="handbook-modal-section-title">Basics</h3>
-              <div className="admin-field-grid">
-                <label className="admin-field is-required">
-                  <span>Title</span>
+            {createError ? (
+              <div className="handbook-modal-error" role="alert">
+                {createError}
+              </div>
+            ) : null}
+            <section className="handbook-version-card">
+              <h3 className="handbook-version-card-title">Policy details</h3>
+              <div className="handbook-version-field">
+                <label className="handbook-version-label" htmlFor="create-policy-title">
+                  Policy title <span className="handbook-version-req">*</span>
+                </label>
+                <input
+                  id="create-policy-title"
+                  type="text"
+                  className="handbook-version-input"
+                  value={form.title}
+                  onChange={(event) => setForm({ ...form, title: event.target.value })}
+                  required
+                  maxLength={191}
+                  placeholder="Enter policy title"
+                  autoFocus
+                />
+              </div>
+              <div className="handbook-version-row-2">
+                <div className="handbook-version-field">
+                  <label
+                    className="handbook-version-label"
+                    htmlFor={
+                      form.category === "__custom__"
+                        ? "create-custom-category"
+                        : "create-policy-category"
+                    }
+                  >
+                    Category <span className="handbook-version-req">*</span>
+                  </label>
+                  {form.category === "__custom__" ? (
+                    <div className="handbook-category-custom-wrap">
+                      <input
+                        id="create-custom-category"
+                        type="text"
+                        className="handbook-version-input"
+                        required
+                        autoFocus
+                        maxLength={120}
+                        value={form.customCategory}
+                        onChange={(event) =>
+                          setForm({ ...form, customCategory: event.target.value })
+                        }
+                        placeholder="Enter new category"
+                      />
+                      <button
+                        type="button"
+                        className="handbook-category-custom-clear"
+                        aria-label="Choose existing category"
+                        title="Choose existing category"
+                        onClick={() =>
+                          setForm({ ...form, category: "", customCategory: "" })
+                        }
+                      >
+                        <IconX width={14} height={14} />
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="handbook-filter-select">
+                      <select
+                        id="create-policy-category"
+                        className="handbook-filter-native-select"
+                        required
+                        value={form.category}
+                        onChange={(event) =>
+                          setForm({ ...form, category: event.target.value })
+                        }
+                      >
+                        <option value="">Select category</option>
+                        {categoryOptions
+                          .filter((opt) => opt.value !== "all")
+                          .map((opt) => (
+                            <option key={opt.value} value={opt.value}>
+                              {opt.label}
+                            </option>
+                          ))}
+                        <option value="__custom__">+ New category…</option>
+                      </select>
+                      <IconChevronDown
+                        width={16}
+                        height={16}
+                        className="handbook-filter-chevron"
+                        aria-hidden
+                      />
+                    </div>
+                  )}
+                </div>
+                <div className="handbook-version-field">
+                  <label className="handbook-version-label" htmlFor="create-effective-date">
+                    Effective date <span className="handbook-version-req">*</span>
+                  </label>
                   <input
-                    value={form.title}
-                    onChange={(event) => setForm({ ...form, title: event.target.value })}
+                    id="create-effective-date"
+                    type="date"
+                    className="handbook-version-input"
                     required
-                    maxLength={191}
-                    placeholder="Policy title"
-                    autoFocus
-                  />
-                </label>
-                <label className="admin-field">
-                  <span>Category</span>
-                  <input
-                    value={form.category}
-                    onChange={(event) => setForm({ ...form, category: event.target.value })}
-                    maxLength={120}
-                    placeholder="Optional"
-                  />
-                </label>
-              </div>
-              <label className="admin-field">
-                <span>Effective date</span>
-                <input
-                  type="date"
-                  value={form.effectiveOn}
-                  onChange={(event) => setForm({ ...form, effectiveOn: event.target.value })}
-                />
-              </label>
-            </div>
-
-            <div className="handbook-modal-section">
-              <h3 className="handbook-modal-section-title">Content</h3>
-              <p className="hint">
-                Upload a file, paste a link, add a description, or combine them.
-              </p>
-              <div className="admin-field">
-                <span>Upload file</span>
-                <input
-                  className="policy-file-input"
-                  type="file"
-                  accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-                  onChange={(event) => setForm({ ...form, file: event.target.files?.[0] ?? null })}
-                />
-                <small>Minimum 1 KB. Maximum 10 MB.</small>
-                {form.file ? <small>{form.file.name}</small> : null}
-              </div>
-              <label className="admin-field">
-                <span>Description</span>
-                <textarea
-                  value={form.body}
-                  onChange={(event) => setForm({ ...form, body: event.target.value })}
-                  rows={7}
-                  placeholder="Paste the policy text employees should read…"
-                />
-              </label>
-              <label className="admin-field">
-                <span>External link</span>
-                <input
-                  type="url"
-                  value={form.externalUrl}
-                  onChange={(event) => setForm({ ...form, externalUrl: event.target.value })}
-                  placeholder="https://docs.google.com/…"
-                  maxLength={2000}
-                />
-                <small>Optional. Can be used with or instead of a description.</small>
-              </label>
-            </div>
-
-            <div className="handbook-modal-section">
-              <h3 className="handbook-modal-section-title">Publishing</h3>
-              <div className="handbook-modal-toggles">
-                <label className="checkbox-row">
-                  <input
-                    type="checkbox"
-                    checked={form.requiresAcknowledgement}
+                    value={form.effectiveOn}
                     onChange={(event) =>
-                      setForm({ ...form, requiresAcknowledgement: event.target.checked })
+                      setForm({ ...form, effectiveOn: event.target.value })
                     }
                   />
-                  <span>
-                    <strong>Requires acknowledgement</strong>
-                    <em>Employees must acknowledge this policy.</em>
-                  </span>
-                </label>
+                </div>
               </div>
-            </div>
+            </section>
+
+            <section className="handbook-version-card">
+              <h3 className="handbook-version-card-title">Policy document</h3>
+              <div className="handbook-version-field">
+                <span className="handbook-version-label">
+                  Content type <span className="handbook-version-req">*</span>
+                </span>
+                <div className="handbook-content-tabs" role="tablist" aria-label="Content type">
+                  {(
+                    [
+                      { id: "file", label: "File" },
+                      { id: "link", label: "Link" },
+                      { id: "text", label: "Text" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={form.contentType === tab.id}
+                      className={`handbook-content-tab${
+                        form.contentType === tab.id ? " is-active" : ""
+                      }`}
+                      onClick={() => setForm({ ...form, contentType: tab.id })}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {form.contentType === "file" ? (
+                <div
+                  className={`handbook-dropzone${createDragging ? " is-dragging" : ""}`}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => createFileInputRef.current?.click()}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      createFileInputRef.current?.click();
+                    }
+                  }}
+                  onDragOver={(event) => {
+                    event.preventDefault();
+                    setCreateDragging(true);
+                  }}
+                  onDragLeave={() => setCreateDragging(false)}
+                  onDrop={(event) => {
+                    event.preventDefault();
+                    setCreateDragging(false);
+                    const dropped = event.dataTransfer.files?.[0] ?? null;
+                    if (dropped) setForm({ ...form, file: dropped });
+                  }}
+                >
+                  <input
+                    ref={createFileInputRef}
+                    className="handbook-dropzone-input"
+                    type="file"
+                    accept=".pdf,.docx,.png,.jpg,.jpeg,application/pdf,image/png,image/jpeg,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        file: event.target.files?.[0] ?? null,
+                      })
+                    }
+                  />
+                  <IconArrowUpRight width={20} height={20} aria-hidden />
+                  <span className="handbook-dropzone-title">
+                    Drag and drop a file here or browse
+                  </span>
+                  <span className="handbook-dropzone-sub">
+                    Supports PDF, DOCX, PNG, JPG · {POLICY_FILE_RANGE}
+                  </span>
+                  {form.file ? (
+                    <span className="handbook-dropzone-file">
+                      <span className="handbook-dropzone-file-name" title={form.file.name}>
+                        {form.file.name}
+                      </span>
+                      <button
+                        type="button"
+                        className="handbook-dropzone-remove"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (createFileInputRef.current) createFileInputRef.current.value = "";
+                          setCreateError("");
+                          setError("");
+                          setForm({ ...form, file: null });
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </span>
+                  ) : null}
+                </div>
+              ) : null}
+
+              {form.contentType === "link" ? (
+                <div className="handbook-version-field">
+                  <label className="handbook-version-label" htmlFor="create-external-link">
+                    External link
+                  </label>
+                  <input
+                    id="create-external-link"
+                    type="url"
+                    className="handbook-version-input"
+                    value={form.externalUrl}
+                    onChange={(event) =>
+                      setForm({ ...form, externalUrl: event.target.value })
+                    }
+                    placeholder="https://…"
+                    maxLength={2000}
+                  />
+                </div>
+              ) : null}
+
+              {form.contentType === "text" ? (
+                <div className="handbook-version-field">
+                  <label className="handbook-version-label" htmlFor="create-policy-body">
+                    Policy text
+                  </label>
+                  <textarea
+                    id="create-policy-body"
+                    className="handbook-version-textarea"
+                    rows={5}
+                    value={form.body}
+                    onChange={(event) => setForm({ ...form, body: event.target.value })}
+                    placeholder="Paste the policy text employees should read…"
+                  />
+                </div>
+              ) : null}
+            </section>
+
+            <section className="handbook-version-card">
+              <h3 className="handbook-version-card-title">Policy settings</h3>
+              <div className="handbook-version-field">
+                <span className="handbook-version-label">
+                  Applicability <span className="handbook-version-req">*</span>
+                </span>
+                <div className="handbook-applicability-grid">
+                  <button
+                    type="button"
+                    className={`handbook-radio-card${
+                      form.requiresAcknowledgement ? " is-selected" : ""
+                    }`}
+                    onClick={() =>
+                      setForm({ ...form, requiresAcknowledgement: true })
+                    }
+                  >
+                    <span className="handbook-radio-dot" aria-hidden />
+                    <span className="handbook-radio-copy">
+                      <span className="handbook-radio-title">Mandatory</span>
+                      <span className="handbook-radio-desc">
+                        Employees must acknowledge this policy.
+                      </span>
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    className={`handbook-radio-card${
+                      !form.requiresAcknowledgement ? " is-selected" : ""
+                    }`}
+                    onClick={() =>
+                      setForm({ ...form, requiresAcknowledgement: false })
+                    }
+                  >
+                    <span className="handbook-radio-dot" aria-hidden />
+                    <span className="handbook-radio-copy">
+                      <span className="handbook-radio-title">Optional</span>
+                      <span className="handbook-radio-desc">
+                        Employees can view without acknowledgement.
+                      </span>
+                    </span>
+                  </button>
+                </div>
+              </div>
+
+              <label className="handbook-ack-check">
+                <input
+                  type="checkbox"
+                  checked={form.requiresAcknowledgement}
+                  onChange={(event) =>
+                    setForm({
+                      ...form,
+                      requiresAcknowledgement: event.target.checked,
+                    })
+                  }
+                />
+                <span className="handbook-radio-copy">
+                  <span className="handbook-radio-title">Require acknowledgement</span>
+                  <span className="handbook-radio-desc">
+                    Employees confirm they've read and understood the policy.
+                  </span>
+                </span>
+              </label>
+
+              <div className="handbook-version-field">
+                <label className="handbook-version-label" htmlFor="create-change-summary">
+                  Change summary
+                </label>
+                <div className="handbook-summary-wrap">
+                  <textarea
+                    id="create-change-summary"
+                    className="handbook-version-textarea has-counter"
+                    maxLength={300}
+                    value={form.changeSummary}
+                    onChange={(event) =>
+                      setForm({ ...form, changeSummary: event.target.value })
+                    }
+                    placeholder="Describe what's updated in this version."
+                  />
+                  <span className="handbook-summary-count">
+                    {form.changeSummary.length} / 300
+                  </span>
+                </div>
+              </div>
+            </section>
           </form>
         </AdminModal>
       ) : null}
@@ -1034,8 +1565,14 @@ export default function HandbookPoliciesPage() {
           <form
             id="handbook-version-form"
             className="handbook-version-form"
+            noValidate
             onSubmit={(event) => void onAddVersion(event)}
           >
+            {versionError ? (
+              <div className="handbook-modal-error" role="alert">
+                {versionError}
+              </div>
+            ) : null}
             <section className="handbook-version-card">
               <h3 className="handbook-version-card-title">Policy details</h3>
               <div className="handbook-version-field">
@@ -1168,7 +1705,27 @@ export default function HandbookPoliciesPage() {
                     Supports PDF, DOCX, PNG, JPG · {POLICY_FILE_RANGE}
                   </span>
                   {versionForm.file ? (
-                    <span className="handbook-dropzone-file">{versionForm.file.name}</span>
+                    <span className="handbook-dropzone-file">
+                      <span
+                        className="handbook-dropzone-file-name"
+                        title={versionForm.file.name}
+                      >
+                        {versionForm.file.name}
+                      </span>
+                      <button
+                        type="button"
+                        className="handbook-dropzone-remove"
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          if (versionFileInputRef.current) versionFileInputRef.current.value = "";
+                          setVersionError("");
+                          setError("");
+                          setVersionForm({ ...versionForm, file: null });
+                        }}
+                      >
+                        Remove
+                      </button>
+                    </span>
                   ) : null}
                 </div>
               ) : null}
@@ -1420,6 +1977,14 @@ export default function HandbookPoliciesPage() {
             </p>
           </div>
         </AdminModal>
+      ) : null}
+
+      {documentPreview ? (
+        <PolicyDocumentModal
+          document={documentPreview}
+          onClose={closeDocumentPreview}
+          onDownload={downloadPreviewFile}
+        />
       ) : null}
     </div>
   );

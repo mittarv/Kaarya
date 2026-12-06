@@ -19,7 +19,6 @@ import {
 } from "../../middleware/parse-policy-upload.js";
 import { audienceApplies, isTargetType, type AudienceTarget } from "./applicability.js";
 import {
-  isEmployeeVisibleVersion,
   isLivePolicy,
   nextVersionLabel,
   promoteDuePolicyVersions,
@@ -316,11 +315,9 @@ router.get(
         })
         .map((policy) => {
           const current = policy.versions.find((v) => v.id === policy.currentVersionId);
-          const publishedVersions = policy.versions.filter((v) =>
-            isEmployeeVisibleVersion(v.status),
-          );
+          const latestVersions = current ? [current] : [];
           return {
-            ...serializePolicy({ ...policy, versions: publishedVersions }),
+            ...serializePolicy({ ...policy, versions: latestVersions }),
             canAcknowledge: Boolean(
               canSelfAck && current?.status === "published" && current.requiresAcknowledgement,
             ),
@@ -464,11 +461,11 @@ router.get(
             },
           })
         : null;
-      const publishedVersions = policy.versions.filter((v) => isEmployeeVisibleVersion(v.status));
+      const latestVersions = current ? [current] : [];
       res.json({
         success: true,
         data: {
-          ...serializePolicy({ ...policy, versions: publishedVersions }),
+          ...serializePolicy({ ...policy, versions: latestVersions }),
           acknowledged: ack?.status === "acknowledged",
           canAcknowledge: true,
         },
@@ -1213,9 +1210,9 @@ router.get(
     }
     if (!canManage(req)) {
       if (
-        version.policy.status === "draft" ||
-        version.policy.status === "archived" ||
-        !isEmployeeVisibleVersion(version.status)
+        !isLivePolicy(version.policy.status) ||
+        version.id !== version.policy.currentVersionId ||
+        version.status !== "published"
       ) {
         res.status(404).json({ success: false, message: "Version not found." });
         return;
