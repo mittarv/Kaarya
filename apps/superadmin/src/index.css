@@ -9503,6 +9503,39 @@ body select.handbook-filter-native-select::picker-icon {
   color: var(--admin-muted);
 }
 
+.handbook-category-custom-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+}
+
+.handbook-category-custom-wrap .handbook-version-input {
+  padding-right: 2.25rem;
+}
+
+.handbook-category-custom-clear {
+  position: absolute;
+  right: 0.55rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #455775;
+  cursor: pointer;
+}
+
+.handbook-category-custom-clear:hover {
+  background: #f1f5f9;
+  color: #0f172e;
+}
+
 .handbook-filter-native-select:focus-visible {
   outline: 2px solid var(--admin-primary);
   outline-offset: 2px;
@@ -9763,7 +9796,8 @@ body select.handbook-filter-native-select::picker-icon {
   color: #991b1b;
 }
 
-.admin-modal-overlay:has(#handbook-version-form) {
+.admin-modal-overlay:has(#handbook-version-form),
+.admin-modal-overlay:has(#handbook-create-form) {
   position: fixed;
   inset: 0;
   z-index: var(--z-overlay, 1000);
@@ -9771,20 +9805,24 @@ body select.handbook-filter-native-select::picker-icon {
   place-items: center;
   padding: 1.25rem;
   background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
 }
 
-.admin-modal:has(#handbook-version-form) {
+.admin-modal:has(#handbook-version-form),
+.admin-modal:has(#handbook-create-form) {
   width: min(100%, 42rem);
   max-height: min(92svh, 52rem);
   border-radius: 16px;
 }
 
-.admin-modal:has(#handbook-version-form) .admin-modal-header {
+.admin-modal:has(#handbook-version-form) .admin-modal-header,
+.admin-modal:has(#handbook-create-form) .admin-modal-header {
   border-bottom: 0;
   padding: 1.35rem 1.5rem 0.45rem;
 }
 
-.admin-modal:has(#handbook-version-form) .admin-modal-title-row h2 {
+.admin-modal:has(#handbook-version-form) .admin-modal-title-row h2,
+.admin-modal:has(#handbook-create-form) .admin-modal-title-row h2 {
   font-size: 1.25rem;
   font-weight: 700;
   line-height: 1.3;
@@ -9792,7 +9830,9 @@ body select.handbook-filter-native-select::picker-icon {
 }
 
 body.is-instance-admin .admin-modal:has(#handbook-version-form) .admin-modal-subtitle,
-.admin-modal:has(#handbook-version-form) .admin-modal-subtitle {
+.admin-modal:has(#handbook-version-form) .admin-modal-subtitle,
+body.is-instance-admin .admin-modal:has(#handbook-create-form) .admin-modal-subtitle,
+.admin-modal:has(#handbook-create-form) .admin-modal-subtitle {
   max-width: 32rem;
   margin: 0.35rem 0 0;
   font-size: 0.875rem;
@@ -9801,13 +9841,62 @@ body.is-instance-admin .admin-modal:has(#handbook-version-form) .admin-modal-sub
   color: #455775;
 }
 
-.admin-modal:has(#handbook-version-form) .admin-modal-body {
+.admin-modal:has(#handbook-version-form) .admin-modal-body,
+.admin-modal:has(#handbook-create-form) .admin-modal-body {
   padding: 0.75rem 1.5rem 1rem;
 }
 
-.admin-modal:has(#handbook-version-form) .admin-modal-footer {
+.admin-modal:has(#handbook-version-form) .admin-modal-footer,
+.admin-modal:has(#handbook-create-form) .admin-modal-footer {
   border-top: 0;
   padding: 0.5rem 1.5rem 1.25rem;
+}
+
+.handbook-modal-error {
+  padding: 0.7rem 0.9rem;
+  border: 1px solid #fca5a5;
+  border-radius: 9px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.handbook-drawer-version-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+}
+
+.handbook-drawer-version-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 0;
+  border-bottom: 1px solid #e9edf2;
+}
+
+.handbook-drawer-version-item:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.handbook-drawer-version-meta {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.handbook-drawer-version-meta strong {
+  font-size: 0.875rem;
+  color: var(--admin-text);
+}
+
+.handbook-drawer-version-meta span {
+  font-size: 0.75rem;
+  color: var(--admin-muted);
 }
 
 .handbook-version-form {
@@ -9958,11 +10047,38 @@ label.handbook-version-label,
 .handbook-dropzone-file {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 0.5rem;
+  max-width: 100%;
   margin-top: 0.25rem;
   font-size: 0.8125rem;
   font-weight: 600;
   color: #4255cb;
+}
+
+.handbook-dropzone-file-name {
+  min-width: 0;
+  max-width: min(100%, 24rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.handbook-dropzone-remove {
+  border: 0;
+  background: transparent;
+  color: #af0826;
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.handbook-dropzone-remove:hover {
+  background: #fce5e7;
 }
 
 .handbook-applicability-grid {
