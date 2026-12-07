@@ -4,9 +4,14 @@ export type SegmentClock = {
 };
 
 /** Milliseconds worked across sessions. Gaps between a checkout and the next check-in are excluded. */
-export const segmentWorkedMs = (segments: readonly SegmentClock[], nowMs = Date.now()) => {
+export const segmentWorkedMs = (
+  segments: readonly SegmentClock[],
+  nowMs = Date.now(),
+  includeOpen = true,
+) => {
   let total = 0;
   for (const segment of segments) {
+    if (segment.checkOut === null && !includeOpen) continue;
     const start = new Date(segment.checkIn).getTime();
     const end = segment.checkOut === null ? nowMs : new Date(segment.checkOut).getTime();
     if (!Number.isFinite(start) || !Number.isFinite(end) || end < start) continue;
@@ -15,8 +20,11 @@ export const segmentWorkedMs = (segments: readonly SegmentClock[], nowMs = Date.
   return total;
 };
 
-export const segmentWorkedMinutes = (segments: readonly SegmentClock[], nowMs = Date.now()) =>
-  Math.floor(segmentWorkedMs(segments, nowMs) / 60_000);
+export const segmentWorkedMinutes = (
+  segments: readonly SegmentClock[],
+  nowMs = Date.now(),
+  includeOpen = true,
+) => Math.floor(segmentWorkedMs(segments, nowMs, includeOpen) / 60_000);
 
 /**
  * Day-level clocks derived from segments.

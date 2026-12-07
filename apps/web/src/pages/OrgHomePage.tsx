@@ -32,13 +32,20 @@ import { ORG_DATA_EVENT } from "../lib/org-events";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { membershipBySlug, SELECT_ENTITY_PATH, writeStoredOrganizationId } from "../lib/org-routes";
-import type { PeopleDirectory, PeopleOptions, OrgSetupProgress, Workspace } from "../lib/types";
+import type {
+  MissedCheckoutPrompt,
+  OrgSetupProgress,
+  PeopleDirectory,
+  PeopleOptions,
+  Workspace,
+} from "../lib/types";
 import Button from "../ui/Button";
 import SearchField from "../ui/SearchField";
 import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import OnboardAsEmployee from "../ui/OnboardAsEmployee";
 import OrgShell from "../ui/OrgShell";
+import MissedCheckoutModal from "../ui/MissedCheckoutModal";
 import AdjustLeaveBalanceModal from "../ui/AdjustLeaveBalanceModal";
 import BulkOnboardModal from "../ui/BulkOnboardModal";
 import RecordLeaveModal from "../ui/RecordLeaveModal";
@@ -65,6 +72,7 @@ import OrgSettingsPage from "./OrgSettingsPage";
 import OrgKnowledgePage from "./OrgKnowledgePage";
 import OrgNotificationsPage from "./OrgNotificationsPage";
 import LoadingMark from "../ui/LoadingMark";
+import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
@@ -179,6 +187,7 @@ export default function OrgHomePage() {
   const [profileDirty, setProfileDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | undefined>(undefined);
+  const [missedCheckout, setMissedCheckout] = useState<MissedCheckoutPrompt | null>(null);
   const orgId = membership?.organization.id ?? "";
   const showErrorRef = useRef(showError);
   showErrorRef.current = showError;
@@ -189,6 +198,17 @@ export default function OrgHomePage() {
     applyColorScheme(body.data.organization.colorScheme);
     return body.data;
   };
+
+  const loadMissedCheckout = useCallback(async () => {
+    try {
+      const body = await api<{ success: true; data: MissedCheckoutPrompt | null }>(
+        "/api/org/attendance/missed-checkout",
+      );
+      setMissedCheckout(body.data ?? null);
+    } catch {
+      /* keep current prompt state if check fails */
+    }
+  }, []);
 
   useEffect(() => {
     if (!orgId) {
@@ -219,6 +239,21 @@ export default function OrgHomePage() {
     window.addEventListener(ORG_DATA_EVENT, onOrgData);
     return () => window.removeEventListener(ORG_DATA_EVENT, onOrgData);
   }, []);
+
+  const canPromptMissedCheckout = Boolean(
+    workspace &&
+    workspace.isEmployed !== false &&
+    isModuleEnabled(workspace.modules, "attendance") &&
+    section !== "complete-profile",
+  );
+
+  useEffect(() => {
+    if (!canPromptMissedCheckout) {
+      setMissedCheckout(null);
+      return;
+    }
+    void loadMissedCheckout();
+  }, [canPromptMissedCheckout, loadMissedCheckout, orgId]);
 
   const allowNav = useCallback(
     (to: string) => {
@@ -462,6 +497,13 @@ export default function OrgHomePage() {
       }
       onNavigate={allowNav}
     >
+      <MissedCheckoutModal
+        prompt={missedCheckout}
+        onSubmitted={async () => {
+          await loadMissedCheckout();
+          window.dispatchEvent(new Event(ORG_DATA_EVENT));
+        }}
+      />
       {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
       {section === "my-requests" ? (
         workspace.isEmployed !== false ? (
@@ -1000,7 +1042,6 @@ function LeaveSection({
 
 type PeopleRoster = "onboarded" | "onboarding" | "offboarding" | "offboarded";
 type PeopleModuleTab = "employees" | "exit";
-const PEOPLE_PAGE_SIZE = 10;
 
 const parsePeopleRoster = (value: string | null): PeopleRoster => {
   if (value === "deactivated" || value === "offboarded") return "offboarded";
@@ -1070,7 +1111,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">(() =>
     searchParams.get("sortOrder") === "desc" ? "desc" : "asc",
   );
-  const [page, setPage] = useState(() =>
+  const { page, setPage, pageSize, tableRef } = useResponsiveTablePagination(() =>
     Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1),
   );
   const [roster, setRoster] = useState<PeopleRoster>(() =>
@@ -1299,7 +1340,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     params.set("sortOrder", sortOrder);
     params.set("roster", roster);
     params.set("page", String(page));
-    params.set("perPage", String(PEOPLE_PAGE_SIZE));
+    params.set("perPage", String(pageSize));
     if (highlightId) params.set("membershipId", highlightId);
     const query = params.toString();
 
@@ -1395,6 +1436,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     sortBy,
     sortOrder,
     page,
+    pageSize,
     roster,
     highlightId,
   ]);
@@ -1841,7 +1883,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <>
                     {roster === "onboarding" && people?.pendingInvites.length ? (
                       <div className="people-group">
-                        <div className="data-table-wrap">
+                        <div ref={tableRef} className="data-table-wrap" data-paginated-table>
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
@@ -2001,7 +2043,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             </Button>
                           </div>
                         ) : null}
-                        <div className="data-table-wrap">
+                        <div ref={tableRef} className="data-table-wrap" data-paginated-table>
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
@@ -2167,8 +2209,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     ) : null}
 
                     <TablePagination
-                      page={page}
-                      pageSize={PEOPLE_PAGE_SIZE}
+                      page={people?.pagination?.page ?? page}
+                      pageSize={people?.pagination?.perPage ?? pageSize}
                       totalItems={resultTotal}
                       totalPages={totalPages}
                       onPageChange={setPage}

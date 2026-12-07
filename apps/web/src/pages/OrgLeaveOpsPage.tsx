@@ -48,6 +48,7 @@ import FormModal from "../ui/FormModal";
 import { ProfileChangeReviewModal, getProfileChangeSummary } from "../ui/ProfileChangeReviewModal";
 import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
+import { useResponsivePageSize, useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
@@ -218,7 +219,8 @@ function PendingVerificationsTable({
   onApprove: (row: PendingDocumentVerification) => void;
   onReject: (row: PendingDocumentVerification) => void;
 }) {
-  const pageSize = 10;
+  const resetPage = useCallback(() => onPageChange(1), [onPageChange]);
+  const { pageSize, tableRef } = useResponsivePageSize(resetPage);
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return rows;
@@ -256,7 +258,7 @@ function PendingVerificationsTable({
         />
       </div>
       {visible.length ? (
-        <div className="data-table-wrap">
+        <div ref={tableRef} className="data-table-wrap" data-paginated-table>
           <table className="data-table la-table">
             <thead>
               <tr>
@@ -394,7 +396,8 @@ function PendingProfileChangesTable({
   onApprove: (row: PendingProfileChangeRequest) => void;
   onReject: (row: PendingProfileChangeRequest) => void;
 }) {
-  const pageSize = 10;
+  const resetPage = useCallback(() => onPageChange(1), [onPageChange]);
+  const { pageSize, tableRef } = useResponsivePageSize(resetPage);
   const filtered = useMemo(() => {
     const needle = query.trim().toLowerCase();
     if (!needle) return rows;
@@ -434,7 +437,7 @@ function PendingProfileChangesTable({
         />
       </div>
       {visible.length ? (
-        <div className="data-table-wrap">
+        <div ref={tableRef} className="data-table-wrap" data-paginated-table>
           <table className="data-table la-table">
             <thead>
               <tr>
@@ -756,7 +759,12 @@ export default function OrgLeaveOpsPage({
   >(null);
   const [rejectReason, setRejectReason] = useState("");
   const [rejecting, setRejecting] = useState(false);
-  const [approvalPage, setApprovalPage] = useState(1);
+  const {
+    page: approvalPage,
+    setPage: setApprovalPage,
+    pageSize: approvalPageSize,
+    tableRef: approvalTableRef,
+  } = useResponsiveTablePagination();
   const [leavePane, setLeavePane] = useState<"calendar" | "balances">("calendar");
   const [leaveView, setLeaveView] = useState<"month" | "week" | "list">("month");
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
@@ -1411,7 +1419,6 @@ export default function OrgLeaveOpsPage({
     getEmployeeDepartment,
   ]);
 
-  const approvalPageSize = 10;
   const activeSource = approvalPane === "leave" ? sortedLeave : sortedRegs;
   const totalApprovalPages = Math.max(1, Math.ceil(activeSource.length / approvalPageSize));
   const approvalPageSafe = Math.min(approvalPage, totalApprovalPages);
@@ -2025,7 +2032,7 @@ export default function OrgLeaveOpsPage({
 
                 {approvalPane === "leave" && canApproveLeave ? (
                   paginatedLeave.length ? (
-                    <div className="data-table-wrap">
+                    <div ref={approvalTableRef} className="data-table-wrap" data-paginated-table>
                       <table className="data-table la-table">
                         <thead>
                           <tr>
@@ -2175,7 +2182,7 @@ export default function OrgLeaveOpsPage({
 
                 {approvalPane === "regularization" && canApproveAttendance ? (
                   paginatedRegs.length ? (
-                    <div className="data-table-wrap">
+                    <div ref={approvalTableRef} className="data-table-wrap" data-paginated-table>
                       <table className="data-table la-table">
                         <thead>
                           <tr>

@@ -37,6 +37,7 @@ import {
 } from "../ui/PolicyAckViews";
 import PolicyDocumentModal, { type PolicyDocumentPreview } from "../ui/PolicyDocumentModal";
 import Select from "../ui/Select";
+import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import { useBodyScrollLock } from "../lib/useBodyScrollLock";
 import SearchField from "../ui/SearchField";
@@ -388,7 +389,7 @@ export default function OrgKnowledgePage({
   const [categoryFilter, setCategoryFilter] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [page, setPage] = useState(1);
+  const { page, setPage, pageSize, tableRef } = useResponsiveTablePagination();
   const [backendPagination, setBackendPagination] = useState<PolicyPagination>({
     page: 1,
     pageSize: 10,
@@ -425,7 +426,12 @@ export default function OrgKnowledgePage({
   const [showComplianceModal, setShowComplianceModal] = useState(false);
   const [breakdownPolicy, setBreakdownPolicy] = useState<Policy | null>(null);
   const [loadingCompliance, setLoadingCompliance] = useState(false);
-  const [compliancePage, setCompliancePage] = useState(1);
+  const {
+    page: compliancePage,
+    setPage: setCompliancePage,
+    pageSize: compliancePageSize,
+    tableRef: complianceTableRef,
+  } = useResponsiveTablePagination();
   const [complianceSearch, setComplianceSearch] = useState("");
   const [debouncedComplianceSearch, setDebouncedComplianceSearch] = useState("");
   const [complianceStatusFilter, setComplianceStatusFilter] = useState<
@@ -451,6 +457,7 @@ export default function OrgKnowledgePage({
   const ackFetchRef = useRef<string | null>(null);
   const prevFiltersRef = useRef({
     page,
+    pageSize,
     debouncedSearch,
     statusFilter,
     categoryFilter,
@@ -577,7 +584,7 @@ export default function OrgKnowledgePage({
         const params = new URLSearchParams();
         if (!all) {
           params.set("page", String(page));
-          params.set("pageSize", "10");
+          params.set("pageSize", String(pageSize));
           if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
           if (isAdminView) {
             params.set("view", "admin");
@@ -625,7 +632,7 @@ export default function OrgKnowledgePage({
         }
       }
     },
-    [canViewPolicies, page, debouncedSearch, statusFilter, categoryFilter, isAdminView],
+    [canViewPolicies, page, pageSize, debouncedSearch, statusFilter, categoryFilter, isAdminView],
   );
 
   loadPoliciesRef.current = loadPolicies;
@@ -686,6 +693,7 @@ export default function OrgKnowledgePage({
       setPage(1);
       prevFiltersRef.current = {
         page: 1,
+        pageSize,
         debouncedSearch: "",
         statusFilter: "all",
         categoryFilter: "",
@@ -702,7 +710,7 @@ export default function OrgKnowledgePage({
         setLoading(false);
       }
     })();
-  }, [viewParam, canViewPolicies, loadPolicies, closeDetail, showError, tab]);
+  }, [viewParam, canViewPolicies, loadPolicies, closeDetail, showError, tab, pageSize]);
 
   // When pagination or filters change within the same view, refresh the policies table smoothly
   useEffect(() => {
@@ -710,18 +718,19 @@ export default function OrgKnowledgePage({
     const prev = prevFiltersRef.current;
     const hasChanged =
       prev.page !== page ||
+      prev.pageSize !== pageSize ||
       prev.debouncedSearch !== debouncedSearch ||
       prev.statusFilter !== statusFilter ||
       prev.categoryFilter !== categoryFilter ||
       prev.tab !== tab;
 
-    prevFiltersRef.current = { page, debouncedSearch, statusFilter, categoryFilter, tab };
+    prevFiltersRef.current = { page, pageSize, debouncedSearch, statusFilter, categoryFilter, tab };
 
     if (!hasChanged || loading) return;
     if (tab === "policies") {
       void loadPolicies(false, true);
     }
-  }, [page, debouncedSearch, statusFilter, categoryFilter, tab, loading, loadPolicies]);
+  }, [page, pageSize, debouncedSearch, statusFilter, categoryFilter, tab, loading, loadPolicies]);
 
   useBodyScrollLock(Boolean(selectedPolicy));
   useBodyScrollLock(showCreatePolicy);
@@ -1285,7 +1294,7 @@ export default function OrgKnowledgePage({
       try {
         const q = encodeURIComponent(search.trim());
         const res = await api<{ success: true; data: Compliance }>(
-          `/api/org/company-policies/versions/${versionId}/compliance?page=${pageNum}&pageSize=10&search=${q}&status=${status}`,
+          `/api/org/company-policies/versions/${versionId}/compliance?page=${pageNum}&pageSize=${compliancePageSize}&search=${q}&status=${status}`,
         );
         if (requestId === complianceRequestRef.current && res?.data) {
           setCompliance(res.data);
@@ -1300,7 +1309,7 @@ export default function OrgKnowledgePage({
         }
       }
     },
-    [showError],
+    [compliancePageSize, showError],
   );
 
   useEffect(() => {
@@ -1819,7 +1828,11 @@ export default function OrgKnowledgePage({
                       </div>
                     </div>
 
-                    <div className={`ep-table-wrap${tableLoading ? " is-loading" : ""}`}>
+                    <div
+                      ref={tableRef}
+                      className={`ep-table-wrap${tableLoading ? " is-loading" : ""}`}
+                      data-paginated-table
+                    >
                       {!policies.length ? (
                         <div
                           className="ep-empty-state"
@@ -1988,8 +2001,8 @@ export default function OrgKnowledgePage({
 
                     {backendPagination.total > 0 ? (
                       <TablePagination
-                        page={page}
-                        pageSize={10}
+                        page={backendPagination.page}
+                        pageSize={backendPagination.pageSize}
                         totalItems={backendPagination.total}
                         totalPages={backendPagination.totalPages}
                         onPageChange={setPage}
@@ -3006,7 +3019,11 @@ export default function OrgKnowledgePage({
                       />
                     </div>
 
-                    <div className="ep-compliance-table-container">
+                    <div
+                      ref={complianceTableRef}
+                      className="ep-compliance-table-container"
+                      data-paginated-table
+                    >
                       {loadingCompliance ? (
                         <div className="ep-compliance-loading-box">
                           <Loader2
@@ -3062,8 +3079,8 @@ export default function OrgKnowledgePage({
                       </footer>
                     ) : (
                       <TablePagination
-                        page={compliancePage}
-                        pageSize={10}
+                        page={compliance.pagination.page}
+                        pageSize={compliance.pagination.pageSize}
                         totalItems={compliance.pagination.total}
                         totalPages={compliance.pagination.totalPages}
                         onPageChange={(next) => {

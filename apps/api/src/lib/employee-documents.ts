@@ -64,6 +64,7 @@ export const DOCUMENT_VERIFICATION_STATUSES = [
   "pending",
   "verified",
   "rejected",
+  "withdrawn",
 ] as const;
 
 export const normalizeVerificationStatus = (value?: string | null) => {

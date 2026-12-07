@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pendingVerificationWhere } from "./employee-documents.js";
+import { normalizeVerificationStatus, pendingVerificationWhere } from "./employee-documents.js";
 
 describe("pendingVerificationWhere", () => {
   it("limits the queue to in-scope memberships and excludes the reviewer", () => {
@@ -35,5 +35,11 @@ describe("pendingVerificationWhere", () => {
         viewerUserId: null,
       }).membershipId,
     ).toEqual({ in: [] });
+  });
+
+  it("preserves withdrawn in normalizeVerificationStatus", () => {
+    expect(normalizeVerificationStatus("withdrawn")).toBe("withdrawn");
+    expect(normalizeVerificationStatus("WITHDRAWN")).toBe("withdrawn");
+    expect(normalizeVerificationStatus("unknown")).toBe("unverified");
   });
 });

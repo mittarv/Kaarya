@@ -43,7 +43,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import PagedTable from "../ui/PagedTable";
-import PayslipView from "../ui/PayslipView";
+import PayslipView, { PayslipDrawerHeader } from "../ui/PayslipView";
 import Select from "../ui/Select";
 import SearchField from "../ui/SearchField";
 
@@ -1197,31 +1197,15 @@ export default function OrgPayrollPage({ permissions }: Props) {
                 className="payrun-drawer is-payslip-sheet"
                 role="dialog"
                 aria-modal="true"
-                aria-label={`Payslip for ${slip.employee.name}`}
+                aria-label={`${slip.documentTitle} for ${slip.employee.name}`}
                 onClick={(event) => event.stopPropagation()}
               >
-                <header className="payrun-drawer-head">
-                  <strong>Payslip</strong>
-                  <div className="payrun-drawer-actions">
-                    <button
-                      type="button"
-                      className="payrun-download-btn"
-                      onClick={() => void downloadSlip(slip.id)}
-                      disabled={downloading === slip.id}
-                    >
-                      <Download size={15} aria-hidden />
-                      {downloading === slip.id ? "Downloading" : "download"}
-                    </button>
-                    <button
-                      type="button"
-                      className="payrun-icon-btn"
-                      onClick={closeSlip}
-                      aria-label="Close"
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
-                </header>
+                <PayslipDrawerHeader
+                  slip={slip}
+                  onDownload={() => void downloadSlip(slip.id)}
+                  downloading={downloading === slip.id}
+                  onClose={closeSlip}
+                />
 
                 <div className="payrun-drawer-body">
                   {slip.status === "skipped" && slip.skipReason ? (
@@ -1331,7 +1315,6 @@ export default function OrgPayrollPage({ permissions }: Props) {
                   <PayslipView
                     slip={slip}
                     reviewer
-                    variant="sheet"
                     onClose={closeSlip}
                     rowAction={
                       slipEditable
