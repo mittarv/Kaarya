@@ -308,10 +308,13 @@ export const submitMissedCheckout = async (args: {
       const updated = await tx.attendanceSegment.updateMany({
         where: {
           id: eligibility.openTarget.segment.id,
-          organizationId: args.organizationId,
+          attendanceRecordId: record.id,
           checkOut: null,
         },
-        data: { checkOut: checkOutDate },
+        data: {
+          checkOut: checkOutDate,
+          organizationId: record.organizationId,
+        },
       });
       if (updated.count === 0) {
         throw new HttpError(409, "This missed check-out has already been submitted.");
@@ -329,7 +332,7 @@ export const submitMissedCheckout = async (args: {
     }
 
     const segments = await tx.attendanceSegment.findMany({
-      where: { attendanceRecordId: record.id, organizationId: args.organizationId },
+      where: { attendanceRecordId: record.id },
       orderBy: { checkIn: "asc" },
     });
     const clocks = parentClocksFromSegments(segments);
