@@ -13,6 +13,11 @@ const { db } = vi.hoisted(() => ({
     },
     employeeRequestEvent: { create: vi.fn() },
     employeeRequestComment: { create: vi.fn() },
+    leaveRequest: { findFirst: vi.fn() },
+    profileChangeRequest: { findFirst: vi.fn(), updateMany: vi.fn() },
+    employeeDocument: { findFirst: vi.fn(), updateMany: vi.fn() },
+    employeeIdentityDocument: { updateMany: vi.fn(), findFirst: vi.fn() },
+    employeeProfile: { upsert: vi.fn() },
     user: { findUnique: vi.fn() },
     $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(db)),
   },
@@ -314,5 +319,132 @@ describe("POST /api/org/my-requests end-to-end approval policy & responseDocumen
     });
     expect(res.statusCode).toBe(201);
     expect(res.payload?.data?.membershipId).toBe("mem-1");
+  });
+});
+
+describe("POST /api/org/my-requests/:id/withdraw", () => {
+  const withdrawHandler = () => {
+    const layers = (employeeRequestsRouter as unknown as { stack: Layer[] }).stack;
+    const layer = layers.find(
+      (entry) => entry.route?.path === "/:id/withdraw" && entry.route?.methods?.post,
+    );
+    if (!layer?.route?.stack?.length) {
+      throw new Error("POST /:id/withdraw route not found");
+    }
+    return layer.route.stack[layer.route.stack.length - 1]!.handle;
+  };
+
+  const callWithdraw = async (id: string) => {
+    const req = {
+      params: { id },
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      user: { id: "user-1", firstName: "Test", lastName: "User" },
+    } as unknown as Request;
+
+    let statusCode = 200;
+    let payload: Record<string, unknown> | undefined;
+    const res = {
+      status(code: number) {
+        statusCode = code;
+        return this;
+      },
+      json(body: Record<string, unknown>) {
+        payload = body;
+        return this;
+      },
+    } as unknown as Response;
+
+    await withdrawHandler()(req, res);
+    return { statusCode, payload };
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    db.employeeRequest.findFirst.mockResolvedValue(null);
+    db.leaveRequest.findFirst.mockResolvedValue(null);
+    db.profileChangeRequest.findFirst.mockResolvedValue(null);
+    db.employeeDocument.findFirst.mockResolvedValue(null);
+    db.employeeDocument.updateMany.mockResolvedValue({ count: 1 });
+    db.employeeIdentityDocument.updateMany.mockResolvedValue({ count: 1 });
+    db.employeeIdentityDocument.findFirst.mockResolvedValue(null);
+    db.employeeProfile.upsert.mockResolvedValue({});
+    db.user.findUnique.mockResolvedValue({ firstName: "Test", lastName: "User" });
+  });
+
+  it("withdraws a pending document verification request by bare documentId", async () => {
+    db.employeeDocument.findFirst.mockResolvedValueOnce({
+      id: "doc-12345678",
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      documentType: "bank_statutory",
+      title: "PAN",
+      verificationStatus: "pending",
+    });
+
+    const res = await callWithdraw("doc-12345678");
+    expect(res.statusCode).toBe(200);
+    expect(res.payload).toMatchObject({
+      success: true,
+      data: { id: "doc-12345678", status: "withdrawn" },
+    });
+  });
+
+  it("withdraws a pending document verification request with doc_ prefix", async () => {
+    db.employeeDocument.findFirst.mockResolvedValueOnce({
+      id: "12345678-uuid",
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      documentType: "identity_document",
+      title: "Passport",
+      verificationStatus: "pending",
+    });
+
+    const res = await callWithdraw("doc_12345678-uuid");
+    expect(res.statusCode).toBe(200);
+    expect(db.employeeDocument.findFirst).toHaveBeenCalledWith({
+      where: { id: "12345678-uuid", organizationId: "org-1", membershipId: "mem-1" },
+    });
+    expect(res.payload).toMatchObject({
+      success: true,
+      data: { id: "12345678-uuid", status: "withdrawn" },
+    });
+  });
+
+  it("returns 404 when document does not exist or belongs to another employee", async () => {
+    const res = await callWithdraw("doc_other-emp");
+    expect(res.statusCode).toBe(404);
+  });
+
+  it("returns 400 when document is already withdrawn", async () => {
+    db.employeeDocument.findFirst.mockResolvedValueOnce({
+      id: "doc-withdrawn",
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      documentType: "bank_statutory",
+      title: "Aadhaar",
+      verificationStatus: "withdrawn",
+    });
+
+    const res = await callWithdraw("doc-withdrawn");
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("preserves existing profile change withdrawal", async () => {
+    db.profileChangeRequest.findFirst.mockResolvedValueOnce({
+      id: "pc-1",
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      section: "personal",
+      status: "pending",
+    });
+    db.profileChangeRequest.updateMany.mockResolvedValueOnce({ count: 1 });
+
+    const res = await callWithdraw("prof_pc-1");
+    expect(res.statusCode).toBe(200);
+    expect(res.payload).toMatchObject({
+      success: true,
+      data: { id: "pc-1", status: "withdrawn" },
+    });
   });
 });
