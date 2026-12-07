@@ -238,10 +238,7 @@ const computeHandbookAckStats = async (
     statsByTemplate.set(row.id, {
       acknowledgedCount,
       targetEmployeeCount,
-      acknowledgedPercent: calculateAcknowledgementPercent(
-        acknowledgedCount,
-        targetEmployeeCount,
-      ),
+      acknowledgedPercent: calculateAcknowledgementPercent(acknowledgedCount, targetEmployeeCount),
     });
   }
 
