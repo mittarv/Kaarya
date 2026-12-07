@@ -25,7 +25,6 @@ import { formatDmy } from "../lib/dates";
 import { downloadFromApi } from "../lib/payroll";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
-import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
@@ -190,8 +189,9 @@ export default function ServiceRequestsApprovalsPanel({
     requestTypes: Array<{ id: string; name: string }>;
     departments: Array<{ id: string; name: string }>;
   }>({ requestTypes: [], departments: [] });
-  const { page, setPage, pageSize: limit, tableRef } = useResponsiveTablePagination();
+  const [page, setPage] = useState(1);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const limit = 10;
   const listRequestId = useRef(0);
 
   // Data
@@ -660,7 +660,7 @@ export default function ServiceRequestsApprovalsPanel({
         {loading ? (
           <LoadingMark label="Loading service requests..." />
         ) : items.length ? (
-          <div ref={tableRef} className="data-table-wrap sra-table-wrap" data-paginated-table>
+          <div className="data-table-wrap sra-table-wrap" data-paginated-table>
             <table className="data-table la-table sra-table">
               <thead>
                 <tr>

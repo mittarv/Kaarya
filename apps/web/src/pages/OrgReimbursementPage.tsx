@@ -40,7 +40,6 @@ import { orgPath } from "../lib/paths";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
-import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
@@ -194,6 +193,7 @@ const getApprovedDate = (claim: Claim) => {
 };
 
 const EXTERNAL_REIMBURSEMENT_EXAMPLE = EXTERNAL_REIMBURSEMENT_EXAMPLE_JSON;
+const PAGE_SIZE = 10;
 
 function DisbursementMenu({
   anchorRef,
@@ -295,34 +295,19 @@ export default function OrgReimbursementPage({
 
   // Search & Pagination States
   const [categorySearch, setCategorySearch] = useState("");
-  const {
-    page: categoryPage,
-    setPage: setCategoryPage,
-    pageSize: categoryPageSize,
-    tableRef: categoryTableRef,
-  } = useResponsiveTablePagination();
+  const [categoryPage, setCategoryPage] = useState(1);
 
   const [reviewSearch, setReviewSearch] = useState("");
   const [reviewCategoryFilter, setReviewCategoryFilter] = useState("all");
   const [reviewStatusFilter, setReviewStatusFilter] = useState("all");
   const [reviewDateFilter, setReviewDateFilter] = useState("all");
-  const {
-    page: reviewPage,
-    setPage: setReviewPage,
-    pageSize: reviewPageSize,
-    tableRef: reviewTableRef,
-  } = useResponsiveTablePagination();
+  const [reviewPage, setReviewPage] = useState(1);
 
   const [disburseSearch, setDisburseSearch] = useState("");
   const [disburseCategoryFilter, setDisburseCategoryFilter] = useState("all");
   const [disburseStatusFilter, setDisburseStatusFilter] = useState("all");
   const [disburseCycleFilter, setDisburseCycleFilter] = useState("all");
-  const {
-    page: disbursePage,
-    setPage: setDisbursePage,
-    pageSize: disbursePageSize,
-    tableRef: disburseTableRef,
-  } = useResponsiveTablePagination();
+  const [disbursePage, setDisbursePage] = useState(1);
 
   // Modals & Menu
   const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -475,11 +460,49 @@ export default function OrgReimbursementPage({
     );
   }, [categories, categorySearch]);
 
-  const totalCategoryPages = Math.max(1, Math.ceil(filteredCategories.length / categoryPageSize));
+  const totalCategoryPages = Math.max(1, Math.ceil(filteredCategories.length / PAGE_SIZE));
   const paginatedCategories = useMemo(() => {
-    const start = (categoryPage - 1) * categoryPageSize;
-    return filteredCategories.slice(start, start + categoryPageSize);
-  }, [filteredCategories, categoryPage, categoryPageSize]);
+    const start = (categoryPage - 1) * PAGE_SIZE;
+    return filteredCategories.slice(start, start + PAGE_SIZE);
+  }, [filteredCategories, categoryPage]);
+
+  const categoryDetailColumns: { label: string; render: (category: Category) => ReactNode }[] = [
+    {
+      label: "Policy Limit",
+      render: (row) => (row.policyLimit ? money(row.policyLimit, orgCurrency) : "—"),
+    },
+    {
+      label: "Limit Type",
+      render: (row) => (row.limitType === "per_month" ? "Per Month" : "Per Claim"),
+    },
+    {
+      label: "Receipt",
+      render: (row) => (
+        <span className={`reim-badge ${row.receiptRequired ? "is-green" : "is-blue"}`}>
+          {row.receiptRequired ? "Expected" : "Optional"}
+        </span>
+      ),
+    },
+    {
+      label: "Taxable",
+      render: (row) => (
+        <span className={`reim-badge ${row.taxable ? "is-amber" : "is-gray"}`}>
+          {row.taxable ? "Yes" : "No"}
+        </span>
+      ),
+    },
+    {
+      label: "Status",
+      render: (row) => (
+        <span
+          className={`reim-badge ${row.status === "active" ? "is-status-active" : "is-status-inactive"}`}
+        >
+          <span className="reim-status-dot" />
+          {row.status.toUpperCase()}
+        </span>
+      ),
+    },
+  ];
 
   const filteredReviewClaims = useMemo(() => {
     let list = reviewQueue;
@@ -521,11 +544,11 @@ export default function OrgReimbursementPage({
     return list;
   }, [reviewQueue, reviewSearch, reviewCategoryFilter, reviewStatusFilter, reviewDateFilter]);
 
-  const totalReviewPages = Math.max(1, Math.ceil(filteredReviewClaims.length / reviewPageSize));
+  const totalReviewPages = Math.max(1, Math.ceil(filteredReviewClaims.length / PAGE_SIZE));
   const paginatedReviewClaims = useMemo(() => {
-    const start = (reviewPage - 1) * reviewPageSize;
-    return filteredReviewClaims.slice(start, start + reviewPageSize);
-  }, [filteredReviewClaims, reviewPage, reviewPageSize]);
+    const start = (reviewPage - 1) * PAGE_SIZE;
+    return filteredReviewClaims.slice(start, start + PAGE_SIZE);
+  }, [filteredReviewClaims, reviewPage]);
 
   const cycleOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -586,14 +609,11 @@ export default function OrgReimbursementPage({
     disburseCycleFilter,
   ]);
 
-  const totalDisbursePages = Math.max(
-    1,
-    Math.ceil(filteredDisbursementClaims.length / disbursePageSize),
-  );
+  const totalDisbursePages = Math.max(1, Math.ceil(filteredDisbursementClaims.length / PAGE_SIZE));
   const paginatedDisbursementClaims = useMemo(() => {
-    const start = (disbursePage - 1) * disbursePageSize;
-    return filteredDisbursementClaims.slice(start, start + disbursePageSize);
-  }, [filteredDisbursementClaims, disbursePage, disbursePageSize]);
+    const start = (disbursePage - 1) * PAGE_SIZE;
+    return filteredDisbursementClaims.slice(start, start + PAGE_SIZE);
+  }, [filteredDisbursementClaims, disbursePage]);
   const openDisburseClaim =
     paginatedDisbursementClaims.find((row) => row.id === openMenuClaimId) ?? null;
 
@@ -1366,47 +1386,38 @@ export default function OrgReimbursementPage({
               </p>
             </div>
           ) : (
-            <div ref={categoryTableRef} className="reim-table-wrap" data-paginated-table>
-              <table className="reim-table">
+            <div className="reim-table-wrap reim-categories-table-wrap" data-paginated-table>
+              <table className="reim-table reim-categories-table">
                 <thead>
                   <tr>
                     <th>Category</th>
-                    <th>Policy Limit</th>
-                    <th>Limit Type</th>
-                    <th>Receipt</th>
-                    <th>Taxable</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    {categoryDetailColumns.map(({ label }) => (
+                      <th className="reim-category-detail-col" key={label}>
+                        {label}
+                      </th>
+                    ))}
+                    <th className="reim-categories-col-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginatedCategories.map((row) => (
                     <tr key={row.id}>
-                      <td className="reim-cell-bold">{row.name}</td>
-                      <td>{row.policyLimit ? money(row.policyLimit, orgCurrency) : "—"}</td>
-                      <td>{row.limitType === "per_month" ? "Per Month" : "Per Claim"}</td>
                       <td>
-                        <span
-                          className={`reim-badge ${row.receiptRequired ? "is-green" : "is-blue"}`}
-                        >
-                          {row.receiptRequired ? "Expected" : "Optional"}
-                        </span>
+                        <span className="reim-cell-bold">{row.name}</span>
+                        <dl className="reim-category-details">
+                          {categoryDetailColumns.map(({ label, render }) => (
+                            <div key={label}>
+                              <dt>{label}</dt>
+                              <dd>{render(row)}</dd>
+                            </div>
+                          ))}
+                        </dl>
                       </td>
-                      <td>
-                        <span className={`reim-badge ${row.taxable ? "is-amber" : "is-gray"}`}>
-                          {row.taxable ? "Yes" : "No"}
-                        </span>
-                      </td>
-                      <td>
-                        <span
-                          className={`reim-badge ${
-                            row.status === "active" ? "is-status-active" : "is-status-inactive"
-                          }`}
-                        >
-                          <span className="reim-status-dot" />
-                          {row.status.toUpperCase()}
-                        </span>
-                      </td>
+                      {categoryDetailColumns.map(({ label, render }) => (
+                        <td className="reim-category-detail-col" key={label}>
+                          {render(row)}
+                        </td>
+                      ))}
                       <td>
                         <div className="reim-actions-row">
                           <button
@@ -1455,7 +1466,7 @@ export default function OrgReimbursementPage({
 
           <TablePagination
             page={categoryPage}
-            pageSize={categoryPageSize}
+            pageSize={PAGE_SIZE}
             totalItems={filteredCategories.length}
             totalPages={totalCategoryPages}
             onPageChange={setCategoryPage}
@@ -1551,11 +1562,7 @@ export default function OrgReimbursementPage({
               <p>Submitted reimbursements from your team will appear here.</p>
             </div>
           ) : (
-            <div
-              ref={reviewTableRef}
-              className="reim-table-wrap reim-review-table-wrap"
-              data-paginated-table
-            >
+            <div className="reim-table-wrap reim-review-table-wrap" data-paginated-table>
               <table className="reim-table reim-review-table">
                 <thead>
                   <tr>
@@ -1654,7 +1661,7 @@ export default function OrgReimbursementPage({
 
           <TablePagination
             page={reviewPage}
-            pageSize={reviewPageSize}
+            pageSize={PAGE_SIZE}
             totalItems={filteredReviewClaims.length}
             totalPages={totalReviewPages}
             onPageChange={setReviewPage}
@@ -1807,11 +1814,7 @@ export default function OrgReimbursementPage({
               <p>Approved claims ready for payroll will show here.</p>
             </div>
           ) : (
-            <div
-              ref={disburseTableRef}
-              className="reim-table-wrap reim-payout-table-wrap"
-              data-paginated-table
-            >
+            <div className="reim-table-wrap reim-payout-table-wrap" data-paginated-table>
               <table className="reim-table reim-payout-table">
                 <thead>
                   <tr>
@@ -1932,7 +1935,7 @@ export default function OrgReimbursementPage({
 
           <TablePagination
             page={disbursePage}
-            pageSize={disbursePageSize}
+            pageSize={PAGE_SIZE}
             totalItems={filteredDisbursementClaims.length}
             totalPages={totalDisbursePages}
             onPageChange={setDisbursePage}

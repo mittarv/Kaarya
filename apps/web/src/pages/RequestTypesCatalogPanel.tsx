@@ -5,7 +5,6 @@ import { FileCheck2, Paperclip, Plus, Settings, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import LoadingMark from "../ui/LoadingMark";
-import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
@@ -47,7 +46,8 @@ export default function RequestTypesCatalogPanel(_props: { onClose?: () => void 
   const [statusFilter, setStatusFilter] = useState("all");
 
   // Pagination
-  const { page, setPage, pageSize, tableRef } = useResponsiveTablePagination();
+  const [page, setPage] = useState(1);
+  const pageSize = 10;
 
   // Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -281,7 +281,7 @@ export default function RequestTypesCatalogPanel(_props: { onClose?: () => void 
       {loading ? (
         <LoadingMark label="Loading request types..." />
       ) : paginatedTypes.length ? (
-        <div ref={tableRef} className="data-table-wrap rtc-table-wrap" data-paginated-table>
+        <div className="data-table-wrap rtc-table-wrap" data-paginated-table>
           <table className="data-table la-table rtc-table">
             <thead>
               <tr>
