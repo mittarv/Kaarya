@@ -27,7 +27,6 @@ import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import Select from "../ui/Select";
-import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
@@ -182,7 +181,8 @@ export default function OrgMyLeavePage({
     "leaveType" | "dates" | "duration" | "reason" | "status" | ""
   >("");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const { page, setPage, pageSize: perPage, tableRef } = useResponsiveTablePagination();
+  const [page, setPage] = useState(1);
+  const perPage = 10;
 
   const [calMonth] = useState(() => {
     const now = new Date();
@@ -686,7 +686,7 @@ export default function OrgMyLeavePage({
             </div>
 
             {totalRequestsCount > 0 ? (
-              <div ref={tableRef} className="att-table-container" data-paginated-table>
+              <div className="att-table-container" data-paginated-table>
                 <table className="att-custom-table">
                   <thead>
                     <tr>

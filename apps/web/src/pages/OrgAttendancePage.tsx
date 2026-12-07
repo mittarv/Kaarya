@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, Download, Info, LogIn, Upload, UserCheck, UserX, X } from "lucide-react";
 import { api } from "../lib/api";
 import { attendanceWorkedMinutes } from "../lib/attendance-time";
@@ -28,10 +28,10 @@ import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
 import UploadAttendanceModal from "../ui/UploadAttendanceModal";
 import BiometricAttendancePanel from "../ui/BiometricAttendancePanel";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import { biometricModuleEnabled, type ModuleLike } from "../lib/module-access";
 import SearchField from "../ui/SearchField";
+import CompactTableDetails from "../ui/CompactTableDetails";
 
 type Tab = "team" | "regularizations" | "biometric";
 
@@ -188,7 +188,6 @@ export default function OrgAttendancePage({
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
   const teamRequestSeq = useRef(0);
-  const { pageSize, tableRef } = useResponsivePageSize();
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
     perPage: MAX_TABLE_PAGE_SIZE,
@@ -235,15 +234,15 @@ export default function OrgAttendancePage({
     setShifts(shiftBody.data.filter((row) => row.status === "active"));
   }, []);
 
-  const teamQuery = useRef({ filters, pageSize });
-  teamQuery.current = { filters, pageSize };
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
 
   const loadTeam = useCallback(async (page = 1) => {
-    const { filters: current, pageSize } = teamQuery.current;
+    const current = filtersRef.current;
     const seq = ++teamRequestSeq.current;
     const params = new URLSearchParams({
       page: String(page),
-      perPage: String(pageSize),
+      perPage: String(MAX_TABLE_PAGE_SIZE),
     });
     if (current.from) params.set("from", current.from);
     if (current.to) params.set("to", current.to);
@@ -310,7 +309,7 @@ export default function OrgAttendancePage({
     return () => {
       cancelled = true;
     };
-  }, [filterKey, pageSize, canView, loadTeam, showError]);
+  }, [filterKey, canView, loadTeam, showError]);
 
   const openDecision = (reg: AttendanceRegularization, action: "approve" | "reject") => {
     setDecisionNote("");
@@ -414,6 +413,45 @@ export default function OrgAttendancePage({
     });
   }, [recordQuery, records]);
 
+  const attendanceDetails: { label: string; render: (row: AttendanceRecord) => ReactNode }[] = [
+    { label: "Employee ID", render: (row) => row.membership?.employeeNumber ?? "—" },
+    ...(filters.from && filters.from === filters.to
+      ? []
+      : [
+          {
+            label: "Date",
+            render: (row: AttendanceRecord) => (
+              <span className="att-work-date">{formatWorkDate(row.workDate)}</span>
+            ),
+          },
+        ]),
+    {
+      label: "Check In",
+      render: (row) => <span className="att-clock">{formatClock(row.checkIn)}</span>,
+    },
+    {
+      label: "Check Out",
+      render: (row) => <span className="att-clock">{formatClock(row.checkOut)}</span>,
+    },
+    {
+      label: "Clock-ins",
+      render: (row) => {
+        const segments = row.segments?.length ?? 0;
+        if (segments < 2 && !row.checkIn) return <span className="muted">—</span>;
+        return (
+          <button
+            type="button"
+            className="text-btn"
+            style={segments > 1 ? { fontWeight: 600 } : undefined}
+            onClick={() => setSelectedRecord(row)}
+          >
+            {segments > 1 ? `${segments} clock-ins (View)` : "1 clock-in (View)"}
+          </button>
+        );
+      },
+    },
+    { label: "Total Hours", render: formatHours },
+  ];
   const pageStatCounts = useMemo(() => {
     const count = (key: AttendanceStatKey) =>
       visibleRecords.filter((row) => matchesStat(row, key)).length;
@@ -701,66 +739,49 @@ export default function OrgAttendancePage({
               ) : null}
             </div>
             {visibleRecords.length ? (
-              <div
-                ref={tableRef}
-                className="data-table-wrap att-history-table-wrap"
-                data-paginated-table
-              >
+              <div className="data-table-wrap att-history-table-wrap" data-paginated-table>
                 <table className="data-table la-table att-history-table">
                   <thead>
                     <tr>
                       <th>Employee</th>
-                      <th>Employee ID</th>
-                      {filters.from && filters.from === filters.to ? null : <th>Date</th>}
-                      <th>Check In</th>
-                      <th>Check Out</th>
-                      <th>Clock-ins</th>
-                      <th>Total Hours</th>
-                      <th>Status</th>
-                      <th>Shift</th>
+                      {attendanceDetails.map(({ label }) => (
+                        <th key={label} className="compact-table-column">
+                          {label}
+                        </th>
+                      ))}
+                      <th className="att-history-status">Status</th>
+                      <th className="compact-table-column">Shift</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleRecords.map((row) => (
-                      <tr key={row.id}>
-                        <td className="is-strong">{row.membership?.name ?? "—"}</td>
-                        <td>{row.membership?.employeeNumber ?? "—"}</td>
-                        {filters.from && filters.from === filters.to ? null : (
-                          <td className="att-work-date">{formatWorkDate(row.workDate)}</td>
-                        )}
-                        <td className="att-clock">{formatClock(row.checkIn)}</td>
-                        <td className="att-clock">{formatClock(row.checkOut)}</td>
-                        <td>
-                          {row.segments && row.segments.length > 1 ? (
-                            <button
-                              type="button"
-                              className="text-btn"
-                              style={{ fontWeight: 600 }}
-                              onClick={() => setSelectedRecord(row)}
-                            >
-                              {row.segments.length} clock-ins (View)
-                            </button>
-                          ) : row.checkIn ? (
-                            <button
-                              type="button"
-                              className="text-btn"
-                              onClick={() => setSelectedRecord(row)}
-                            >
-                              1 clock-in (View)
-                            </button>
-                          ) : (
-                            <span className="muted">—</span>
-                          )}
-                        </td>
-                        <td>{formatHours(row)}</td>
-                        <td>
-                          <span className={`la-status is-${row.status}`}>
-                            {statusLabel(row.status)}
-                          </span>
-                        </td>
-                        <td>{row.shiftType?.code ?? "—"}</td>
-                      </tr>
-                    ))}
+                    {visibleRecords.map((row) => {
+                      const details = attendanceDetails.map(({ label, render }) => ({
+                        label,
+                        value: render(row),
+                      }));
+                      const shift = row.shiftType?.code ?? "—";
+                      return (
+                        <tr key={row.id}>
+                          <td>
+                            <strong>{row.membership?.name ?? "—"}</strong>
+                            <CompactTableDetails
+                              items={[...details, { label: "Shift", value: shift }]}
+                            />
+                          </td>
+                          {details.map(({ label, value }) => (
+                            <td key={label} className="compact-table-column">
+                              {value}
+                            </td>
+                          ))}
+                          <td className="att-history-status">
+                            <span className={`la-status is-${row.status}`}>
+                              {statusLabel(row.status)}
+                            </span>
+                          </td>
+                          <td className="compact-table-column">{shift}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

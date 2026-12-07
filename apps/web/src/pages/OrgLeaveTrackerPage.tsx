@@ -37,7 +37,6 @@ import {
   type Period,
 } from "../lib/leave-tracker";
 import type { LeaveRequest } from "../lib/types";
-import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import Button from "../ui/Button";
 import CsvExportDialog from "../ui/CsvExportDialog";
 import LeaveRequestModal, { LeaveDecisionDialog } from "../ui/LeaveRequestModal";
@@ -47,6 +46,7 @@ import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
 const LIST_LIMIT = 1000;
+const PAGE_SIZE = 10;
 
 type StatusFilter = "all" | LeaveTrackerStatus;
 type Tile = "today" | "soon" | "pending" | "month";
@@ -159,7 +159,7 @@ export default function OrgLeaveTrackerPage({
   const [tile, setTile] = useState<Tile | null>(null);
   const [sortColumn, setSortColumn] = useState<LeaveSortColumn>("applied");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const { page, setPage, pageSize, tableRef } = useResponsiveTablePagination();
+  const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState<LeaveRequest[] | null>(null);
   const [loadingRows, setLoadingRows] = useState(true);
@@ -382,9 +382,9 @@ export default function OrgLeaveTrackerPage({
     });
   }, [baseFiltered, status, sortColumn, sortDir]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
-  const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
   const hasFilters = Boolean(
     tile || period !== "any" || status !== "all" || leaveTypeId || departmentId || query.trim(),
   );
@@ -672,7 +672,6 @@ export default function OrgLeaveTrackerPage({
         ) : filtered.length ? (
           <>
             <div
-              ref={tableRef}
               className={`data-table-wrap${loadingRows ? " lt-refreshing" : ""}`}
               data-paginated-table
             >
@@ -785,7 +784,7 @@ export default function OrgLeaveTrackerPage({
             {filtered.length > 0 ? (
               <TablePagination
                 page={currentPage}
-                pageSize={pageSize}
+                pageSize={PAGE_SIZE}
                 totalItems={filtered.length}
                 totalPages={pageCount}
                 onPageChange={setPage}
