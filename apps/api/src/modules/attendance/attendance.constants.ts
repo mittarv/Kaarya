@@ -1,5 +1,6 @@
 export const ATTENDANCE_SOURCE_MANUAL = "attendance_manual";
 export const ATTENDANCE_SOURCE_PUNCH = "attendance_punch";
+export const ATTENDANCE_SOURCE_MISSED_CHECKOUT = "missed_checkout";
 export const COMP_OFF_SOURCE = "comp_off_credit";
 
 /** Days after a work date that an employee may still request regularization. */

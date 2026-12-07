@@ -24,7 +24,7 @@ import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import MyForm16Panel from "../ui/MyForm16Panel";
 import PagedTable from "../ui/PagedTable";
-import PayslipView from "../ui/PayslipView";
+import PayslipView, { PayslipDrawerHeader } from "../ui/PayslipView";
 import Select from "../ui/Select";
 
 type MyPayslip = PayslipSummary & { period: { year: number; month: number; label: string } };
@@ -229,6 +229,8 @@ export default function OrgMyPayslipsPage() {
     );
   }
 
+  const hasPayslips = data.payslips.length > 0;
+
   return (
     <div className="payrun-page">
       <header className="payrun-header">
@@ -250,30 +252,32 @@ export default function OrgMyPayslipsPage() {
               />
             </div>
           ) : null}
-          {data.payslips.length > 0 ? (
-            <Button
-              variant="ghost"
-              onClick={() => void downloadYear()}
-              disabled={downloading !== null}
-              title={`Download all payslips for ${year}`}
-            >
-              <Download size={15} aria-hidden />{" "}
-              {downloading === "year" ? "Downloading…" : `Download all (${year})`}
-            </Button>
+          {hasPayslips ? (
+            <>
+              <Button
+                variant="ghost"
+                onClick={() => void downloadYear()}
+                disabled={downloading !== null}
+                title={`Download all payslips for ${year}`}
+              >
+                <Download size={15} aria-hidden />{" "}
+                {downloading === "year" ? "Downloading…" : `Download all (${year})`}
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={() => setRangeModalOpen(true)}
+                disabled={downloading !== null}
+              >
+                <Calendar size={15} aria-hidden /> Custom range
+              </Button>
+            </>
           ) : null}
-          <Button
-            variant="ghost"
-            onClick={() => setRangeModalOpen(true)}
-            disabled={downloading !== null}
-          >
-            <Calendar size={15} aria-hidden /> Custom range
-          </Button>
         </div>
       </header>
 
       {tabs}
 
-      {data.payslips.length === 0 ? (
+      {!hasPayslips ? (
         <div className="payrun-empty">
           <FileText size={30} aria-hidden />
           <h3>No payslips yet</h3>
@@ -346,36 +350,20 @@ export default function OrgMyPayslipsPage() {
         ? createPortal(
             <div className="payrun-drawer-overlay" onClick={() => setOpen(null)}>
               <aside
-                className="payrun-drawer"
+                className="payrun-drawer is-payslip-sheet"
                 role="dialog"
                 aria-modal="true"
-                aria-label={`Payslip for ${slip.period.label}`}
+                aria-label={`${slip.documentTitle} for ${slip.period.label}`}
                 onClick={(event) => event.stopPropagation()}
               >
-                <header className="payrun-drawer-head">
-                  <div>
-                    <strong>Payslip</strong>
-                    <span>{slip.period.label}</span>
-                  </div>
-                  <div className="payrun-drawer-actions">
-                    <Button
-                      onClick={() => void download(slip.id)}
-                      disabled={downloading === slip.id}
-                    >
-                      <Download size={15} aria-hidden /> Download PDF
-                    </Button>
-                    <button
-                      type="button"
-                      className="payrun-icon-btn"
-                      onClick={() => setOpen(null)}
-                      aria-label="Close"
-                    >
-                      <X size={18} />
-                    </button>
-                  </div>
-                </header>
+                <PayslipDrawerHeader
+                  slip={slip}
+                  onDownload={() => void download(slip.id)}
+                  downloading={downloading === slip.id}
+                  onClose={() => setOpen(null)}
+                />
                 <div className="payrun-drawer-body">
-                  <PayslipView slip={slip} />
+                  <PayslipView slip={slip} onClose={() => setOpen(null)} />
                 </div>
               </aside>
             </div>,
@@ -383,7 +371,7 @@ export default function OrgMyPayslipsPage() {
           )
         : null}
 
-      {rangeModalOpen
+      {hasPayslips && rangeModalOpen
         ? createPortal(
             <div className="payrun-drawer-overlay" onClick={() => setRangeModalOpen(false)}>
               <div

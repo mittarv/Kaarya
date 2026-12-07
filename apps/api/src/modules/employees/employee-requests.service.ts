@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { writeAuditLog } from "../../lib/audit.js";
-import { allowedDocumentMime, supersedeEmployeeDocument } from "../../lib/employee-documents.js";
+import {
+  allowedDocumentMime,
+  IDENTITY_FILE_TYPE,
+  supersedeEmployeeDocument,
+} from "../../lib/employee-documents.js";
 import type { Prisma } from "../../lib/prisma.js";
 import { prisma } from "../../lib/prisma.js";
 import { todayInTimeZone } from "../../lib/date-only.js";
@@ -1128,7 +1132,9 @@ export const collectUnifiedRequests = async (
         ? "approved"
         : doc.verificationStatus === "rejected"
           ? "rejected"
-          : "pending";
+          : doc.verificationStatus === "withdrawn"
+            ? "withdrawn"
+            : "pending";
 
     allItems.push({
       id: `doc_${doc.id}`,
@@ -1146,12 +1152,14 @@ export const collectUnifiedRequests = async (
           ? "Approved · Verified"
           : doc.verificationStatus === "rejected"
             ? "Rejected"
-            : "Pending Verification",
+            : doc.verificationStatus === "withdrawn"
+              ? "Withdrawn"
+              : "Pending Verification",
       submittedAt: doc.createdAt.toISOString(),
       updatedAt: doc.updatedAt.toISOString(),
       details: `Uploaded document: ${doc.fileName}`,
       decisionReason: doc.rejectionReason,
-      canWithdraw: false,
+      canWithdraw: doc.verificationStatus === "pending",
       canReupload: doc.verificationStatus === "rejected",
       hasResponseDocument: false,
       link: "profile?tab=documents",
@@ -1603,6 +1611,95 @@ export const withdrawProfileChangeRequest = async (
   return {
     id: existing.id,
     reference: `PROF-${existing.id.slice(0, 8).toUpperCase()}`,
+    status: "withdrawn" as const,
+  };
+};
+
+/**
+ * Withdraws a pending document verification request owned by the employee without deleting
+ * the uploaded document record or file.
+ */
+export const withdrawDocumentRequest = async (
+  organizationId: string,
+  membershipId: string,
+  userId: string,
+  documentId: string,
+) => {
+  const existing = await prisma.employeeDocument.findFirst({
+    where: { id: documentId, organizationId, membershipId },
+  });
+
+  if (!existing) throw notFound();
+
+  const withdrawnError = () => {
+    const error = new Error("Requests can only be withdrawn while Pending.");
+    (error as unknown as { status: number }).status = 400;
+    return error;
+  };
+  if (existing.verificationStatus !== "pending") throw withdrawnError();
+
+  await prisma.$transaction(async (tx) => {
+    // Re-check status in the write so a concurrent reviewer decision or duplicate withdrawal fails cleanly.
+    const claimed = await tx.employeeDocument.updateMany({
+      where: { id: documentId, organizationId, membershipId, verificationStatus: "pending" },
+      data: { verificationStatus: "withdrawn" },
+    });
+    if (claimed.count === 0) throw withdrawnError();
+
+    if (existing.documentType === IDENTITY_FILE_TYPE) {
+      await tx.employeeIdentityDocument.updateMany({
+        where: { documentId, organizationId },
+        data: { verificationStatus: "withdrawn" },
+      });
+      const latestActive = await tx.employeeIdentityDocument.findFirst({
+        where: { organizationId, membershipId, verificationStatus: { not: "withdrawn" } },
+        orderBy: { createdAt: "desc" },
+      });
+      await tx.employeeProfile.upsert({
+        where: { membershipId },
+        create: {
+          membershipId,
+          identityDocumentType: latestActive?.documentType ?? null,
+          governmentId: latestActive?.documentNumber ?? null,
+          identityIssuingCountry: latestActive?.issuingCountry ?? null,
+          identityExpiresOn: latestActive?.expiresOn ?? null,
+          identityVerificationStatus: latestActive?.verificationStatus ?? null,
+        },
+        update: {
+          identityDocumentType: latestActive?.documentType ?? null,
+          governmentId: latestActive?.documentNumber ?? null,
+          identityIssuingCountry: latestActive?.issuingCountry ?? null,
+          identityExpiresOn: latestActive?.expiresOn ?? null,
+          identityVerificationStatus: latestActive?.verificationStatus ?? null,
+        },
+      });
+    }
+  });
+
+  await reindexRequestSources(organizationId, "document", [documentId]);
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { firstName: true, lastName: true },
+  });
+  const actorName = user ? `${user.firstName} ${user.lastName}`.trim() : "Employee";
+
+  await writeAuditLog(prisma, {
+    organizationId,
+    actorUserId: userId,
+    actorName,
+    action: "UPDATE",
+    entityType: "employee_document",
+    entityId: documentId,
+    module: "my_space",
+    feature: "my_profile",
+    description: `Withdrew document verification request for ${existing.title}.`,
+    metadata: { membershipId, documentType: existing.documentType, title: existing.title },
+  });
+
+  return {
+    id: existing.id,
+    reference: `DOC-${existing.id.slice(0, 8).toUpperCase()}`,
     status: "withdrawn" as const,
   };
 };

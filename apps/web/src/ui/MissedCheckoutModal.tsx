@@ -1,0 +1,229 @@
+import { useEffect, useState } from "react";
+import { Clock } from "lucide-react";
+import { api } from "../lib/api";
+import { useAppSnackbar } from "../lib/app-snackbar";
+import { formatDmy } from "../lib/dates";
+import type { MissedCheckoutPrompt } from "../lib/types";
+import FormModal from "./FormModal";
+import Select from "./Select";
+
+type Props = {
+  prompt: MissedCheckoutPrompt | null;
+  onSubmitted: () => Promise<void> | void;
+};
+
+const nextIsoDate = (isoDate: string) => {
+  const date = new Date(`${isoDate}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
+
+const zonedWallTimeToIso = (date: string, time: string, timeZone: string): string | null => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return null;
+  const [year, month, day] = date.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  const utc = new Date(Date.UTC(year!, month! - 1, day!, hour!, minute!, 0));
+  if (Number.isNaN(utc.getTime())) return null;
+  try {
+    const parts = new Intl.DateTimeFormat("en-US", {
+      timeZone: timeZone.trim() || "Asia/Kolkata",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(utc);
+    const read = (type: Intl.DateTimeFormatPartTypes) =>
+      Number(parts.find((part) => part.type === type)?.value ?? "0");
+    const zonedAsUtc = Date.UTC(
+      read("year"),
+      read("month") - 1,
+      read("day"),
+      read("hour"),
+      read("minute"),
+      read("second"),
+    );
+    return new Date(utc.getTime() - (zonedAsUtc - utc.getTime())).toISOString();
+  } catch {
+    const local = new Date(`${date}T${time}`);
+    return Number.isNaN(local.getTime()) ? null : local.toISOString();
+  }
+};
+
+const formatClock = (iso: string, timeZone: string) => {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "—";
+  try {
+    return date.toLocaleTimeString("en-US", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: timeZone.trim() || undefined,
+    });
+  } catch {
+    return date.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
+  }
+};
+
+export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
+  const { showError, showSuccess } = useAppSnackbar();
+  const [checkOutDate, setCheckOutDate] = useState("");
+  const [checkOutTime, setCheckOutTime] = useState("");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const recordId = prompt?.record.id ?? "";
+  const workDate = prompt?.record.workDate ?? "";
+  const nextDate = workDate ? nextIsoDate(workDate) : "";
+
+  useEffect(() => {
+    if (!prompt) return;
+    setCheckOutDate(prompt.record.workDate);
+    setCheckOutTime(prompt.record.shiftType?.endTime?.slice(0, 5) || "");
+    setReason("");
+    setError("");
+  }, [prompt, recordId]);
+
+  if (!prompt) {
+    return null;
+  }
+
+  const shiftLabel = prompt.record.shiftType
+    ? `${prompt.record.shiftType.name}${
+        prompt.record.shiftType.startTime && prompt.record.shiftType.endTime
+          ? ` (${prompt.record.shiftType.startTime.slice(0, 5)} – ${prompt.record.shiftType.endTime.slice(0, 5)})`
+          : ""
+      }`
+    : "No shift assigned";
+
+  const onSubmit = async () => {
+    const trimmedReason = reason.trim();
+    if (!checkOutDate || !checkOutTime) {
+      setError("Enter your actual check-out date and time.");
+      return;
+    }
+    if (!trimmedReason) {
+      setError("Enter a reason for the missed check-out.");
+      return;
+    }
+    const iso = zonedWallTimeToIso(checkOutDate, checkOutTime, prompt.timeZone);
+    if (!iso) {
+      setError("Enter a valid check-out date and time.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+    try {
+      await api("/api/org/attendance/missed-checkout", {
+        method: "POST",
+        body: JSON.stringify({
+          attendanceRecordId: prompt.record.id,
+          checkOut: iso,
+          reason: trimmedReason,
+        }),
+      });
+      showSuccess(`Check-out recorded for ${formatDmy(workDate)}.`);
+      await onSubmitted();
+    } catch (err) {
+      const message =
+        err instanceof Error ? err.message : "Could not save missed check-out. Try again.";
+      setError(message);
+      showError(message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <FormModal
+      open
+      title="Complete missed check-out"
+      description={
+        prompt.remainingCount > 1
+          ? `You have ${prompt.remainingCount} missed check-outs to complete before continuing (oldest first).`
+          : "Enter your actual check-out time for the previous working day to continue."
+      }
+      icon={<Clock size={18} aria-hidden />}
+      submitLabel={busy ? "Saving…" : "Save check-out"}
+      busy={busy}
+      hideCancel
+      hideCloseButton
+      pinned
+      portal
+      onClose={() => undefined}
+      onSubmit={onSubmit}
+    >
+      <div className="policy-form-field">
+        <div
+          style={{
+            display: "grid",
+            gap: "0.35rem",
+            padding: "0.75rem 0.9rem",
+            borderRadius: "10px",
+            background: "var(--surface-2, rgba(15, 23, 42, 0.04))",
+            fontSize: "0.9rem",
+          }}
+        >
+          <div>
+            <strong>Work date:</strong> {formatDmy(workDate)}
+          </div>
+          <div>
+            <strong>Check-in:</strong> {formatClock(prompt.openCheckIn, prompt.timeZone)}
+          </div>
+          <div>
+            <strong>Shift:</strong> {shiftLabel}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+        <label className="policy-form-field">
+          <span>Check-out date</span>
+          <Select
+            value={checkOutDate}
+            onChange={setCheckOutDate}
+            options={[
+              { value: workDate, label: `${formatDmy(workDate)} (Same day)` },
+              { value: nextDate, label: `${formatDmy(nextDate)} (Next day)` },
+            ]}
+            required
+          />
+        </label>
+
+        <label className="policy-form-field">
+          <span>Check-out time</span>
+          <input
+            type="time"
+            value={checkOutTime}
+            onChange={(event) => setCheckOutTime(event.target.value)}
+            required
+          />
+        </label>
+      </div>
+
+      <label className="policy-form-field">
+        <span>Reason</span>
+        <textarea
+          rows={3}
+          maxLength={500}
+          placeholder="Explain why you missed checking out…"
+          value={reason}
+          onChange={(event) => setReason(event.target.value)}
+          required
+        />
+      </label>
+
+      {error ? (
+        <p
+          role="alert"
+          style={{ color: "var(--danger, #b91c1c)", fontSize: "0.875rem", margin: 0 }}
+        >
+          {error}
+        </p>
+      ) : null}
+    </FormModal>
+  );
+}

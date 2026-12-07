@@ -1,17 +1,24 @@
 import type { Request, Response, Router } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { db, decideRegularization, listPendingRegularizations, membershipIdsForScope } = vi.hoisted(
-  () => ({
-    db: {
-      attendanceRegularizationRequest: { findFirst: vi.fn() },
-      membership: { count: vi.fn() },
-    },
-    decideRegularization: vi.fn(),
-    listPendingRegularizations: vi.fn(),
-    membershipIdsForScope: vi.fn(),
-  }),
-);
+const {
+  db,
+  decideRegularization,
+  getOldestMissedCheckout,
+  listPendingRegularizations,
+  membershipIdsForScope,
+  submitMissedCheckout,
+} = vi.hoisted(() => ({
+  db: {
+    attendanceRegularizationRequest: { findFirst: vi.fn() },
+    membership: { count: vi.fn() },
+  },
+  decideRegularization: vi.fn(),
+  getOldestMissedCheckout: vi.fn(),
+  listPendingRegularizations: vi.fn(),
+  membershipIdsForScope: vi.fn(),
+  submitMissedCheckout: vi.fn(),
+}));
 
 vi.mock("../../lib/prisma.js", () => ({ prisma: db }));
 vi.mock("../../lib/audit.js", () => ({
@@ -37,7 +44,9 @@ vi.mock("../../lib/employee-access.js", async () => {
 });
 vi.mock("./attendance.service.js", () => ({
   decideRegularization,
+  getOldestMissedCheckout,
   listPendingRegularizations,
+  submitMissedCheckout,
 }));
 
 import attendanceRouter from "./attendance.routes.js";
@@ -233,5 +242,89 @@ describe("attendance regularization self-approval and SuperAdmin routes", () => 
     expect(res.statusCode).toBe(200);
     const data = (res.body as { data: Array<{ id: string }> }).data;
     expect(data.map((r) => r.id)).toEqual(["reg-other"]);
+  });
+});
+
+describe("missed-checkout routes", () => {
+  it("GET /missed-checkout returns null when no eligible record exists", async () => {
+    getOldestMissedCheckout.mockResolvedValueOnce(null);
+    const res = makeRes();
+    const next = vi.fn((err?: unknown) => {
+      if (err) throw err;
+    });
+    handlerFor(attendanceRouter, "get", "/missed-checkout")(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        permissions: ["space.view"],
+      } as never,
+      res as never,
+      next,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toEqual({ success: true, data: null });
+  });
+
+  it("POST /missed-checkout passes authenticated membershipId and actor to submitMissedCheckout", async () => {
+    submitMissedCheckout.mockResolvedValueOnce({
+      timeZone: "Asia/Kolkata",
+      today: "2026-10-06",
+      record: {
+        id: "rec-1",
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        workDate: new Date("2026-10-05T00:00:00.000Z"),
+        shiftTypeId: null,
+        leaveRequestId: null,
+        checkIn: new Date("2026-10-05T03:30:00.000Z"),
+        checkOut: new Date("2026-10-05T12:30:00.000Z"),
+        status: "present",
+        statusNote: null,
+        statusSource: "attendance_punch",
+        locked: false,
+        createdAt: new Date("2026-10-05T03:30:00.000Z"),
+        updatedAt: new Date("2026-10-06T04:00:00.000Z"),
+        segments: [
+          {
+            id: "seg-1",
+            checkIn: new Date("2026-10-05T03:30:00.000Z"),
+            checkOut: new Date("2026-10-05T12:30:00.000Z"),
+            source: "web",
+          },
+        ],
+      },
+    });
+
+    const res = makeRes();
+    const next = vi.fn((err?: unknown) => {
+      if (err) throw err;
+    });
+    handlerFor(attendanceRouter, "post", "/missed-checkout")(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        permissions: ["space.view"],
+        user: { id: "user-1", firstName: "Test", lastName: "Actor" },
+        body: {
+          attendanceRecordId: "rec-1",
+          checkOut: "2026-10-05T12:30:00.000Z",
+          reason: "Forgot to punch out",
+        },
+      } as never,
+      res as never,
+      next,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(res.statusCode).toBe(200);
+    expect(submitMissedCheckout).toHaveBeenCalledWith({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      actorUserId: "user-1",
+      actorName: "Test Actor",
+      attendanceRecordId: "rec-1",
+      checkOut: "2026-10-05T12:30:00.000Z",
+      reason: "Forgot to punch out",
+    });
   });
 });
