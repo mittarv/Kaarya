@@ -45,15 +45,17 @@ export function EmployeeProfileField({
 }: {
   label: string;
   required?: boolean;
-  changeStatus?: "pending" | "rejected" | null;
+  changeStatus?: "pending" | "approved" | "rejected" | null;
   children: ReactNode;
 }) {
   const statusClass =
     changeStatus === "pending"
       ? "is-change-pending"
-      : changeStatus === "rejected"
-        ? "is-change-rejected"
-        : "";
+      : changeStatus === "approved"
+        ? "is-change-approved"
+        : changeStatus === "rejected"
+          ? "is-change-rejected"
+          : "";
   return (
     <label className={`employee-profile-field${statusClass ? ` ${statusClass}` : ""}`}>
       <FieldLabel required={required}>{label}</FieldLabel>

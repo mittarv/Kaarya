@@ -231,6 +231,22 @@ export default function OrgEmployeePage({
   }, [personId, inviteId, showError]);
 
   useEffect(() => {
+    if (pending || !personId) return;
+    const refreshOnFocus = () => {
+      if (document.visibilityState === "hidden" || editingSection || saving) return;
+      void load().catch(() => undefined);
+      setIdentityDocuments(null);
+      setPersonDocuments(null);
+    };
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    return () => {
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
+    };
+  }, [personId, pending, editingSection, saving]);
+
+  useEffect(() => {
     if (pending || !personId) {
       setSensitivityPolicies([]);
       return;

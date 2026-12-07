@@ -511,13 +511,18 @@ const matchesRequiredTitle = (candidate: string | null | undefined, requiredTitl
 };
 
 export const missingRequiredDocuments = (
-  documents: ReadonlyArray<{ title?: string | null; documentType?: string | null }>,
+  documents: ReadonlyArray<{
+    title?: string | null;
+    documentType?: string | null;
+    verificationStatus?: string | null;
+  }>,
   requiredTitles: readonly string[],
   stagedTitles: readonly string[] = [],
 ) =>
   requiredTitles.filter((title) => {
     const uploaded = documents.some(
       (doc) =>
+        doc.verificationStatus?.trim().toLowerCase() !== "rejected" &&
         (!doc.documentType || REQUIRED_BANK_DOC_TYPES.has(doc.documentType)) &&
         matchesRequiredTitle(doc.title, title),
     );
@@ -662,20 +667,21 @@ export const profileChangeStatusPillsForSection = (
 };
 
 /**
- * Returns `"pending"` or `"rejected"` when a specific form field was modified in an active
- * pending submission or an unacknowledged rejected submission for the active section.
+ * Returns `"pending"`, `"approved"`, or `"rejected"` when a specific form field was modified
+ * in an active pending submission or an unacknowledged decided submission for the active section.
  */
 export const fieldChangeHighlightStatus = (
   statuses: ReadonlyArray<ProfileSectionChangeStatus> | null | undefined,
   activeSection: string,
   formKey: string,
   form?: Record<string, string>,
-): "pending" | "rejected" | null => {
+): "pending" | "approved" | "rejected" | null => {
   if (!statuses?.length) return null;
   const matched = statuses.find((item) => item.tabSection === activeSection);
   if (!matched) return null;
-  if (matched.status === "approved") return null;
-  if (matched.status === "rejected" && matched.acknowledged) return null;
+  if ((matched.status === "approved" || matched.status === "rejected") && matched.acknowledged) {
+    return null;
+  }
   const fields = new Set(matched.modifiedFields);
   const directMatch = fields.has(formKey);
   const mappedMatch =
@@ -688,17 +694,19 @@ export const fieldChangeHighlightStatus = (
   return matched.status;
 };
 
-export type DocumentHighlightStatus = "staged" | "pending" | "rejected" | null;
+export type DocumentHighlightStatus = "staged" | "pending" | "approved" | "rejected" | null;
 
 /** Maps a field or document highlight status to its shared profile CSS class. */
 export const profileChangeStatusClass = (status: DocumentHighlightStatus): string =>
   status === "pending"
     ? "is-change-pending"
-    : status === "rejected"
-      ? "is-change-rejected"
-      : status === "staged"
-        ? "is-change-staged"
-        : "";
+    : status === "approved"
+      ? "is-change-approved"
+      : status === "rejected"
+        ? "is-change-rejected"
+        : status === "staged"
+          ? "is-change-staged"
+          : "";
 
 const normalizeDocumentHighlight = (
   raw: string | null | undefined,
