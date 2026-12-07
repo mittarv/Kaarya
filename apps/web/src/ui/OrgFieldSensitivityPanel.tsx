@@ -85,6 +85,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
   };
 
   const onCancel = () => {
+    setCustomModal(false);
     setRows(baselineRows);
     setIsEditing(false);
   };
@@ -136,6 +137,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
   };
 
   const createCustomField = async () => {
+    if (!canManage || !isEditing || saving) return;
+
     if (!customForm.fieldKey.trim() || !customForm.label.trim()) {
       showError("Key and label are required.");
       return;
@@ -159,9 +162,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
           }),
         },
       );
-      setIsEditing(false);
-      await load();
       setCustomModal(false);
+      setIsEditing(false);
       setCustomForm({
         fieldKey: "",
         label: "",
@@ -170,6 +172,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
         maskPattern: "full",
         maskFirstN: "2",
       });
+      await load();
       showSuccess(res.message || "Custom field created.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not create custom field.");
@@ -270,18 +273,20 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
 
           {canManage ? (
             <div className="settings-card-actions">
-              {!isEditing ? (
+              {isEditing ? (
+                <button
+                  type="button"
+                  className="settings-btn-outline"
+                  disabled={saving}
+                  onClick={() => setCustomModal(true)}
+                >
+                  + Add custom field
+                </button>
+              ) : (
                 <button type="button" className="settings-btn-primary" onClick={onStartEdit}>
                   Edit
                 </button>
-              ) : null}
-              <button
-                type="button"
-                className="settings-btn-outline"
-                onClick={() => setCustomModal(true)}
-              >
-                + Add custom field
-              </button>
+              )}
             </div>
           ) : null}
         </div>
@@ -467,7 +472,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
 
       {/* Add Custom Field Modal */}
       <FormModal
-        open={customModal}
+        open={canManage && isEditing && customModal}
         title="Add custom field"
         busy={saving}
         submitLabel="Create field"
@@ -475,7 +480,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
           if (saving) return;
           setCustomModal(false);
         }}
-        onSubmit={() => void createCustomField()}
+        onSubmit={createCustomField}
       >
         <div className="grid-2">
           <label>

@@ -1835,7 +1835,7 @@ export default function OrgKnowledgePage({
                         <table className="ep-table">
                           <thead>
                             <tr>
-                              <th className="ep-th-name">Policy Name</th>
+                              <th>Policy Name</th>
                               <th className="ep-th-date">Last Updated</th>
                               {!isAdminView ? (
                                 <th className="ep-th-status">Acknowledgement Status</th>
@@ -1848,8 +1848,13 @@ export default function OrgKnowledgePage({
                           </thead>
                           <tbody>
                             {paginatedPolicies.map((policy) => {
-                              if (!isAdminView && lifecycleStatus(policy) !== "published")
-                                return null;
+                              const status = lifecycleStatus(policy);
+                              if (!isAdminView && status !== "published") return null;
+                              const lifecycleBadge = isAdminView ? (
+                                <span className={`ep-lifecycle-pill is-${status}`}>
+                                  {lifecycleLabel[status]}
+                                </span>
+                              ) : null;
                               const version = policy.currentVersion;
                               const needsAck = policyNeedsAck(policy, acks, isEmployed);
                               const versionLabel = getVersionLabel(policy);
@@ -1881,6 +1886,11 @@ export default function OrgKnowledgePage({
                                         <span className="ep-policy-meta">
                                           {versionLabel} • Updated on {formatNiceDate(updatedDate)}
                                         </span>
+                                        {isAdminView ? (
+                                          <div className="ep-policy-status-compact">
+                                            {lifecycleBadge}
+                                          </div>
+                                        ) : null}
                                       </div>
                                     </div>
                                   </td>
@@ -1932,13 +1942,7 @@ export default function OrgKnowledgePage({
                                     </td>
                                   )}
                                   {isAdminView ? (
-                                    <td className="ep-td-lifecycle">
-                                      <span
-                                        className={`ep-lifecycle-pill is-${lifecycleStatus(policy)}`}
-                                      >
-                                        {lifecycleLabel[lifecycleStatus(policy)]}
-                                      </span>
-                                    </td>
+                                    <td className="ep-td-lifecycle">{lifecycleBadge}</td>
                                   ) : null}
                                   <td className="ep-td-action">
                                     {isAdminView ? (

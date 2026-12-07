@@ -466,6 +466,44 @@ export default function OrgReimbursementPage({
     return filteredCategories.slice(start, start + PAGE_SIZE);
   }, [filteredCategories, categoryPage]);
 
+  const categoryDetailColumns: { label: string; render: (category: Category) => ReactNode }[] = [
+    {
+      label: "Policy Limit",
+      render: (row) => (row.policyLimit ? money(row.policyLimit, orgCurrency) : "—"),
+    },
+    {
+      label: "Limit Type",
+      render: (row) => (row.limitType === "per_month" ? "Per Month" : "Per Claim"),
+    },
+    {
+      label: "Receipt",
+      render: (row) => (
+        <span className={`reim-badge ${row.receiptRequired ? "is-green" : "is-blue"}`}>
+          {row.receiptRequired ? "Expected" : "Optional"}
+        </span>
+      ),
+    },
+    {
+      label: "Taxable",
+      render: (row) => (
+        <span className={`reim-badge ${row.taxable ? "is-amber" : "is-gray"}`}>
+          {row.taxable ? "Yes" : "No"}
+        </span>
+      ),
+    },
+    {
+      label: "Status",
+      render: (row) => (
+        <span
+          className={`reim-badge ${row.status === "active" ? "is-status-active" : "is-status-inactive"}`}
+        >
+          <span className="reim-status-dot" />
+          {row.status.toUpperCase()}
+        </span>
+      ),
+    },
+  ];
+
   const filteredReviewClaims = useMemo(() => {
     let list = reviewQueue;
     const q = reviewSearch.trim().toLowerCase();
@@ -1348,47 +1386,38 @@ export default function OrgReimbursementPage({
               </p>
             </div>
           ) : (
-            <div className="reim-table-wrap" data-paginated-table>
-              <table className="reim-table">
+            <div className="reim-table-wrap reim-categories-table-wrap" data-paginated-table>
+              <table className="reim-table reim-categories-table">
                 <thead>
                   <tr>
                     <th>Category</th>
-                    <th>Policy Limit</th>
-                    <th>Limit Type</th>
-                    <th>Receipt</th>
-                    <th>Taxable</th>
-                    <th>Status</th>
-                    <th>Actions</th>
+                    {categoryDetailColumns.map(({ label }) => (
+                      <th className="reim-category-detail-col" key={label}>
+                        {label}
+                      </th>
+                    ))}
+                    <th className="reim-categories-col-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {paginatedCategories.map((row) => (
                     <tr key={row.id}>
-                      <td className="reim-cell-bold">{row.name}</td>
-                      <td>{row.policyLimit ? money(row.policyLimit, orgCurrency) : "—"}</td>
-                      <td>{row.limitType === "per_month" ? "Per Month" : "Per Claim"}</td>
                       <td>
-                        <span
-                          className={`reim-badge ${row.receiptRequired ? "is-green" : "is-blue"}`}
-                        >
-                          {row.receiptRequired ? "Expected" : "Optional"}
-                        </span>
+                        <span className="reim-cell-bold">{row.name}</span>
+                        <dl className="reim-category-details">
+                          {categoryDetailColumns.map(({ label, render }) => (
+                            <div key={label}>
+                              <dt>{label}</dt>
+                              <dd>{render(row)}</dd>
+                            </div>
+                          ))}
+                        </dl>
                       </td>
-                      <td>
-                        <span className={`reim-badge ${row.taxable ? "is-amber" : "is-gray"}`}>
-                          {row.taxable ? "Yes" : "No"}
-                        </span>
-                      </td>
-                      <td>
-                        <span
-                          className={`reim-badge ${
-                            row.status === "active" ? "is-status-active" : "is-status-inactive"
-                          }`}
-                        >
-                          <span className="reim-status-dot" />
-                          {row.status.toUpperCase()}
-                        </span>
-                      </td>
+                      {categoryDetailColumns.map(({ label, render }) => (
+                        <td className="reim-category-detail-col" key={label}>
+                          {render(row)}
+                        </td>
+                      ))}
                       <td>
                         <div className="reim-actions-row">
                           <button
