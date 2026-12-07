@@ -1321,6 +1321,7 @@ export default function HandbookPoliciesPage() {
                   tabIndex={0}
                   onClick={() => createFileInputRef.current?.click()}
                   onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return;
                     if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault();
                       createFileInputRef.current?.click();
@@ -1365,6 +1366,7 @@ export default function HandbookPoliciesPage() {
                       <button
                         type="button"
                         className="handbook-dropzone-remove"
+                        onKeyDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           event.stopPropagation();
                           if (createFileInputRef.current) createFileInputRef.current.value = "";
@@ -1639,6 +1641,7 @@ export default function HandbookPoliciesPage() {
                   tabIndex={0}
                   onClick={() => versionFileInputRef.current?.click()}
                   onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return;
                     if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault();
                       versionFileInputRef.current?.click();
@@ -1683,6 +1686,7 @@ export default function HandbookPoliciesPage() {
                       <button
                         type="button"
                         className="handbook-dropzone-remove"
+                        onKeyDown={(event) => event.stopPropagation()}
                         onClick={(event) => {
                           event.stopPropagation();
                           if (versionFileInputRef.current) versionFileInputRef.current.value = "";
