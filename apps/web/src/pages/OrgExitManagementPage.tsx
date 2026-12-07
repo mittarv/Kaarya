@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
+import { MAX_TABLE_PAGE_SIZE } from "../lib/table-page";
 import { currencySelectOptions } from "../lib/country-options";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
 import { formatDmy } from "../lib/dates";
@@ -40,7 +41,6 @@ import type {
 } from "../lib/types";
 import Button from "../ui/Button";
 import PagedTable from "../ui/PagedTable";
-import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import FieldLabel from "../ui/FieldLabel";
 import FormModal from "../ui/FormModal";
@@ -228,12 +228,7 @@ export default function OrgExitManagementPage({
   const [rosterPeopleFor, setRosterPeopleFor] = useState<PeopleExitRoster | null>(null);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [rosterSearch, setRosterSearch] = useState("");
-  const {
-    page: rosterPage,
-    setPage: setRosterPage,
-    pageSize: rosterPageSize,
-    tableRef: rosterTableRef,
-  } = useResponsiveTablePagination();
+  const [rosterPage, setRosterPage] = useState(1);
   const rosterRequestId = useRef(0);
   const [appliedRosterQuery, setAppliedRosterQuery] = useState("offboarding:");
   const [debouncedRosterSearch, setDebouncedRosterSearch] = useState("");
@@ -488,7 +483,7 @@ export default function OrgExitManagementPage({
       try {
         const params = new URLSearchParams({
           roster,
-          perPage: String(rosterPageSize),
+          perPage: String(MAX_TABLE_PAGE_SIZE),
           page: String(page),
           sortBy: "name",
           sortOrder: "asc",
@@ -518,7 +513,7 @@ export default function OrgExitManagementPage({
         if (requestId === rosterRequestId.current) setRosterLoading(false);
       }
     },
-    [debouncedRosterSearch, rosterPageSize, showError],
+    [debouncedRosterSearch, showError],
   );
 
   const rosterQueryKey = `${tab}:${debouncedRosterSearch}`;
@@ -2352,7 +2347,7 @@ export default function OrgExitManagementPage({
                   {rosterPeople?.pagination?.total ?? rosterPeople?.members.length ?? 0}
                 </span>
               </div>
-              <div ref={rosterTableRef} className="data-table-wrap" data-paginated-table>
+              <div className="data-table-wrap" data-paginated-table>
                 <table className="data-table people-directory-table exit-cases-table">
                   <thead>
                     <tr>
@@ -2429,7 +2424,7 @@ export default function OrgExitManagementPage({
               </div>
               <TablePagination
                 page={rosterPeople?.pagination?.page ?? rosterPage}
-                pageSize={rosterPeople?.pagination?.perPage ?? rosterPageSize}
+                pageSize={rosterPeople?.pagination?.perPage ?? MAX_TABLE_PAGE_SIZE}
                 totalItems={rosterPeople?.pagination?.total ?? rosterPeople?.members.length ?? 0}
                 totalPages={rosterPeople?.pagination?.totalPages}
                 onPageChange={setRosterPage}

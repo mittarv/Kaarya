@@ -21,10 +21,11 @@ hardcode a color that already has a token in the app's `src/index.css`.
 - A paginated Karya table fits the workspace width and wraps cell content.
   Keep horizontal overflow for genuinely wide unpaginated tables, in the same
   scroller as the sticky header.
-- Paginated Karya tables use `useResponsivePageSize` and show up to 10 rows
-  per page. Recalculate when the available space changes and use the measured
-  size for server-paginated requests. Keep the displayed range, total pages,
-  current page, and previous/next disabled states in sync.
+- Paginated Karya tables show 10 data rows per page. A table with 10 or fewer
+  matching rows shows every row and no pager. More than 10 matching rows
+  paginate. Request 10 rows for server-paginated data. Keep the displayed
+  range, total pages, current page, and previous/next disabled states in sync.
+  A page never shows more than 10 data rows.
 - Make scrollbar changes through the shared scrollbar tokens and rules. Keep
   them thin and unobtrusive, and do not hide scrollbars when they are needed to
   reach content.

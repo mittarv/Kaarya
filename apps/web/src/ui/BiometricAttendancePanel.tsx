@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
   Check,
@@ -26,9 +26,9 @@ import FormModal from "./FormModal";
 import LoadingMark from "./LoadingMark";
 import Select from "./Select";
 import PagedTable from "./PagedTable";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import TablePagination from "./TablePagination";
 import SearchField from "./SearchField";
+import CompactTableDetails from "./CompactTableDetails";
 
 const MAPPING_HISTORY_DAY_SPAN = 14;
 
@@ -401,19 +401,16 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     to: string;
     deviceId: string;
     q: string;
+    limit: number;
     page: number;
   }>({
     from: "",
     to: "",
     deviceId: "",
     q: "",
+    limit: 10,
     page: 1,
   });
-  const resetPunchPage = useCallback(() => {
-    setPunchFilters((current) => (current.page === 1 ? current : { ...current, page: 1 }));
-  }, []);
-  const { pageSize: punchPageSize, tableRef: punchTableRef } =
-    useResponsivePageSize(resetPunchPage);
 
   // Modal States
   const [addDeviceOpen, setAddDeviceOpen] = useState(false);
@@ -1034,9 +1031,9 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     [punches],
   );
   const visiblePunchSessions = useMemo(() => {
-    const start = (punchFilters.page - 1) * punchPageSize;
-    return punchSessions.slice(start, start + punchPageSize);
-  }, [punchPageSize, punchFilters.page, punchSessions]);
+    const start = (punchFilters.page - 1) * punchFilters.limit;
+    return punchSessions.slice(start, start + punchFilters.limit);
+  }, [punchFilters.limit, punchFilters.page, punchSessions]);
   const latestSessionByMember = useMemo(() => {
     const grouped = new Map<string, PunchSession[]>();
     for (const session of pairPunches(mappingHistory)) {
@@ -1064,6 +1061,52 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     const thresholdMs = (settings.offlineThresholdMinutes || 5) * 60 * 1000;
     return Date.now() - new Date(d.lastSeenAt).getTime() < thresholdMs;
   };
+  const machineDetails: { label: string; render: (device: Device) => ReactNode }[] = [
+    {
+      label: "Serial Number",
+      render: (device) => (
+        <code style={{ fontSize: "0.85rem", fontWeight: 600 }}>{device.serialNumber}</code>
+      ),
+    },
+    { label: "Location", render: (device) => device.location || "—" },
+    {
+      label: "Status",
+      render: (device) => {
+        const online = isDeviceLive(device);
+        const disabled = device.status === "disabled";
+        return (
+          <span
+            className={`la-status ${disabled ? "is-muted" : online ? "is-approved" : "is-rejected"}`}
+          >
+            {disabled ? "Disabled" : online ? "Online" : "Offline"}
+          </span>
+        );
+      },
+    },
+    {
+      label: "IP Address",
+      render: (device) => <span style={{ fontSize: "0.85rem" }}>{device.ipAddress || "—"}</span>,
+    },
+    {
+      label: "Last Heartbeat",
+      render: (device) => (
+        <span title={device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : undefined}>
+          {formatRelativeTime(device.lastSeenAt)}
+        </span>
+      ),
+    },
+    {
+      label: "Last Punch",
+      render: (device) => (
+        <span
+          title={device.lastPunchAt ? new Date(device.lastPunchAt).toLocaleString() : undefined}
+        >
+          {formatRelativeTime(device.lastPunchAt)}
+        </span>
+      ),
+    },
+    { label: "Total Punches", render: (device) => <strong>{device.totalPunches}</strong> },
+  ];
   const machinesRegistered = summary?.devicesTotal ?? devices.length;
   const machineOnline = (summary?.devicesOnline ?? 0) > 0;
   const machineLabel =
@@ -1250,26 +1293,27 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               items={devices}
               resetKey={devices.length}
               itemLabel="machines"
-              className="data-table-wrap"
+              className="data-table-wrap bio-device-table-wrap"
             >
               {(pageRows) => (
                 <table className="data-table la-table bio-device-table">
                   <thead>
                     <tr>
                       <th>Device Name</th>
-                      <th>Serial Number</th>
-                      <th>Location</th>
-                      <th>Status</th>
-                      <th>IP Address</th>
-                      <th>Last Heartbeat</th>
-                      <th>Last Punch</th>
-                      <th>Total Punches</th>
-                      {canManage && <th style={{ textAlign: "right" }}>Actions</th>}
+                      {machineDetails.map(({ label }) => (
+                        <th key={label} className="compact-table-column">
+                          {label}
+                        </th>
+                      ))}
+                      {canManage && <th className="bio-device-actions-col">Actions</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {pageRows.map((d) => {
-                      const online = isDeviceLive(d);
+                      const details = machineDetails.map(({ label, render }) => ({
+                        label,
+                        value: render(d),
+                      }));
                       const disabled = d.status === "disabled";
                       return (
                         <tr key={d.id}>
@@ -1280,48 +1324,15 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                                 {d.timezone}
                               </div>
                             )}
+                            <CompactTableDetails items={details} />
                           </td>
-                          <td>
-                            <code style={{ fontSize: "0.85rem", fontWeight: 600 }}>
-                              {d.serialNumber}
-                            </code>
-                          </td>
-                          <td>{d.location || "—"}</td>
-                          <td>
-                            <span
-                              className={`la-status ${
-                                disabled ? "is-muted" : online ? "is-approved" : "is-rejected"
-                              }`}
-                            >
-                              {disabled ? "Disabled" : online ? "Online" : "Offline"}
-                            </span>
-                          </td>
-                          <td>
-                            <span style={{ fontSize: "0.85rem" }}>{d.ipAddress || "—"}</span>
-                          </td>
-                          <td>
-                            <span
-                              title={
-                                d.lastSeenAt ? new Date(d.lastSeenAt).toLocaleString() : undefined
-                              }
-                            >
-                              {formatRelativeTime(d.lastSeenAt)}
-                            </span>
-                          </td>
-                          <td>
-                            <span
-                              title={
-                                d.lastPunchAt ? new Date(d.lastPunchAt).toLocaleString() : undefined
-                              }
-                            >
-                              {formatRelativeTime(d.lastPunchAt)}
-                            </span>
-                          </td>
-                          <td>
-                            <strong>{d.totalPunches}</strong>
-                          </td>
+                          {details.map(({ label, value }) => (
+                            <td key={label} className="compact-table-column">
+                              {value}
+                            </td>
+                          ))}
                           {canManage && (
-                            <td style={{ textAlign: "right" }}>
+                            <td className="bio-device-actions-col">
                               <div className="bio-row-actions">
                                 <button
                                   type="button"
@@ -1745,16 +1756,16 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   </p>
                 </div>
               ) : (
-                <div ref={punchTableRef} className="data-table-wrap" data-paginated-table>
+                <div className="data-table-wrap bio-punch-table-wrap" data-paginated-table>
                   <table className="data-table la-table bio-punch-table">
                     <thead>
                       <tr>
                         <th>Employee name</th>
-                        <th>Machine user ID</th>
-                        <th>Department</th>
-                        <th>Date</th>
-                        <th>Check-in</th>
-                        <th>Check-out</th>
+                        <th className="compact-table-column">Machine user ID</th>
+                        <th className="compact-table-column">Department</th>
+                        <th className="compact-table-column bio-punch-date-col">Date</th>
+                        <th className="bio-punch-time-col">Check-in</th>
+                        <th className="bio-punch-time-col">Check-out</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1762,20 +1773,34 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                         const checkIn = stampFromLocal(session.checkIn);
                         const checkOut = stampFromLocal(session.checkOut);
                         const punchDate = checkIn?.date || checkOut?.date || "—";
+                        const deviceUser = (
+                          <code style={{ fontSize: "0.85rem", fontWeight: 600 }}>
+                            {session.deviceUserId}
+                          </code>
+                        );
+                        const department = session.department || "—";
+                        const details = [
+                          { label: "Machine user ID", value: deviceUser },
+                          { label: "Department", value: department },
+                          { label: "Date", value: punchDate },
+                        ];
                         return (
                           <tr key={session.id}>
                             <td>
                               <strong>{session.employeeName || "—"}</strong>
+                              <CompactTableDetails items={details} />
                             </td>
-                            <td>
-                              <code style={{ fontSize: "0.85rem", fontWeight: 600 }}>
-                                {session.deviceUserId}
-                              </code>
+                            {details.map(({ label, value }) => (
+                              <td key={label} className="compact-table-column">
+                                {value}
+                              </td>
+                            ))}
+                            <td className="bio-punch-time-col">
+                              <span>{checkIn?.time || "—"}</span>
                             </td>
-                            <td>{session.department || "—"}</td>
-                            <td>{punchDate}</td>
-                            <td>{checkIn?.time || "—"}</td>
-                            <td>{checkOut?.time || "—"}</td>
+                            <td className="bio-punch-time-col">
+                              <span>{checkOut?.time || "—"}</span>
+                            </td>
                           </tr>
                         );
                       })}
@@ -1784,7 +1809,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
                   <TablePagination
                     page={punchFilters.page}
-                    pageSize={punchPageSize}
+                    pageSize={punchFilters.limit}
                     totalItems={punchSessions.length}
                     itemLabel="sessions"
                     onPageChange={(nextPage) =>
