@@ -117,6 +117,7 @@ import {
 } from "./serialize-member.js";
 import { verificationResetsForNumberChange } from "../../lib/profile-verification.js";
 import { reindexRequestSource } from "./request-index.js";
+import { attachProfileEventsStream, emitProfileUpdated } from "../../lib/profile-events.js";
 
 const employeesRouter = Router();
 employeesRouter.use(requireAuth, requireOrgMember, requireModuleEnabled("employees"));
@@ -1900,6 +1901,7 @@ employeesRouter.post(
     if (!access) {
       return;
     }
+    res.setHeader?.("Cache-Control", "private, no-store");
 
     const policies = await loadFieldPolicies(req.organizationId!);
     const policy = policies.find((row) => row.key === parsed.data.fieldKey);
@@ -2067,6 +2069,37 @@ employeesRouter.get(
 );
 
 employeesRouter.get(
+  "/:id/events",
+  requireAuth,
+  requirePermission("people.read"),
+  async (req: AuthedRequest, res) => {
+    const idParam = String(req.params.id);
+    const membership = await prisma.membership.findFirst({
+      where: {
+        organizationId: req.organizationId,
+        OR: [{ userId: idParam }, { id: idParam }],
+      },
+      select: {
+        id: true,
+        userId: true,
+        organizationId: true,
+        departmentId: true,
+        reportsToMembershipId: true,
+      },
+    });
+    if (!membership) {
+      res.status(404).json({ success: false, message: "Person not found." });
+      return;
+    }
+    const access = await ensureMemberAccessible(req, res, membership, "people.read");
+    if (!access) {
+      return;
+    }
+    attachProfileEventsStream(req, res, req.organizationId!, membership.id);
+  },
+);
+
+employeesRouter.get(
   "/:id",
   requireAuth,
   requirePermission("people.read"),
@@ -2088,6 +2121,7 @@ employeesRouter.get(
     if (!access) {
       return;
     }
+    res.setHeader?.("Cache-Control", "private, no-store");
 
     const [
       modules,
@@ -2641,6 +2675,11 @@ employeesRouter.patch(
     const pendingProfileChanges = [...pendingRows]
       .reverse()
       .map(({ id, section, createdAt }) => ({ id, section, createdAt }));
+    emitProfileUpdated({
+      organizationId: req.organizationId!,
+      membershipId: refreshed.id,
+      kind: "profile",
+    });
     res.json({
       success: true,
       message: "Employee saved.",
@@ -2895,6 +2934,11 @@ employeesRouter.post(
       decision,
       reason || null,
     );
+    emitProfileUpdated({
+      organizationId: req.organizationId!,
+      membershipId: membership.id,
+      kind: "profile_change",
+    });
     res.json({
       success: true,
       message: decision === "approved" ? "Profile change approved." : "Profile change rejected.",

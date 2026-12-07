@@ -2,15 +2,18 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   adminEmployeeNavGroups,
+  approvedDocumentIdsForSection,
   buildSectionPatch,
   documentRowHighlightStatus,
   fieldChangeHighlightStatus,
+  filterVisibleProfileBadges,
   formatMissingRequiredDocumentsError,
   identityUploadHighlightStatus,
   isWorkEmailEditable,
   mergePendingDocumentBadges,
   missingRequiredDocuments,
   pendingApprovalPillsForSection,
+  pendingOnlyProfileStatuses,
   profileChangeStatusClass,
   profileChangeStatusPillsForSection,
   profileNavGroups,
@@ -499,7 +502,7 @@ describe("employee profile sections", () => {
         section: "personal",
         tabSection: "personal" as const,
         status: "approved" as const,
-        modifiedFields: [],
+        modifiedFields: ["phone"],
         acknowledged: false,
         decisionReason: null,
         createdAt: "2026-06-01T10:00:00.000Z",
@@ -570,7 +573,17 @@ describe("employee profile sections", () => {
 
     assert.equal(fieldChangeHighlightStatus(statuses, "job", "primaryWorkLocation"), "pending");
     assert.equal(fieldChangeHighlightStatus(statuses, "job", "departmentId"), null);
-    assert.equal(fieldChangeHighlightStatus(statuses, "personal", "phone"), null);
+    assert.equal(fieldChangeHighlightStatus(statuses, "personal", "phone"), "approved");
+    assert.equal(
+      fieldChangeHighlightStatus(
+        statuses.map((item) =>
+          item.id === "req-personal" ? { ...item, acknowledged: true } : item,
+        ),
+        "personal",
+        "phone",
+      ),
+      null,
+    );
     assert.equal(
       fieldChangeHighlightStatus(statuses, "identity", "identityDocumentOtherType", {
         identityDocumentType: "other",
@@ -630,7 +643,7 @@ describe("employee profile sections", () => {
     );
   });
 
-  it("highlights upload rows, quick slots, identity upload picker, and pending upload badges", () => {
+  it("highlights uploaded document rows until approved while keeping upload boxes unhighlighted", () => {
     const bankDocs = [
       { title: "Aadhaar", documentType: "bank_statutory", verificationStatus: "pending" },
       { title: "PAN", documentType: "bank_statutory", verificationStatus: "rejected" },
@@ -643,11 +656,11 @@ describe("employee profile sections", () => {
 
     assert.equal(
       quickSlotHighlightStatus({ slotTitle: "Aadhaar", documents: bankDocs, editing: false }),
-      "pending",
+      null,
     );
     assert.equal(
       quickSlotHighlightStatus({ slotTitle: "PAN", documents: bankDocs, editing: false }),
-      "rejected",
+      null,
     );
     assert.equal(
       quickSlotHighlightStatus({
@@ -656,20 +669,72 @@ describe("employee profile sections", () => {
         stagedFile: { name: "pan-new.pdf" },
         editing: true,
       }),
-      "staged",
+      null,
     );
 
     assert.equal(profileChangeStatusClass("pending"), "is-change-pending");
+    assert.equal(profileChangeStatusClass("approved"), "is-change-approved");
     assert.equal(profileChangeStatusClass("rejected"), "is-change-rejected");
     assert.equal(profileChangeStatusClass("staged"), "is-change-staged");
     assert.equal(profileChangeStatusClass(null), "");
+    assert.deepEqual(
+      missingRequiredDocuments(
+        [
+          { title: "Aadhaar", documentType: "bank_statutory", verificationStatus: "verified" },
+          { title: "PAN", documentType: "bank_statutory", verificationStatus: "rejected" },
+        ],
+        ["Aadhaar", "PAN"],
+      ),
+      ["PAN"],
+    );
+    const approvedIds = approvedDocumentIdsForSection(
+      [
+        {
+          id: "docdec:10",
+          section: "bank",
+          tabSection: "bank",
+          status: "approved",
+          modifiedFields: ["doc-9"],
+          acknowledged: false,
+          decisionReason: null,
+          createdAt: "2026-06-01T10:00:00.000Z",
+          decidedAt: "2026-06-01T10:00:00.000Z",
+        },
+      ],
+      "bank",
+    );
+    assert.equal(
+      documentRowHighlightStatus({ id: "doc-9", verificationStatus: "verified" }, { approvedIds }),
+      "approved",
+    );
+    const combinedBankBadges = mergePendingDocumentBadges(
+      [
+        {
+          id: "req-stat-rejected",
+          section: "statutory",
+          tabSection: "bank",
+          status: "rejected",
+          modifiedFields: ["taxIdentifier"],
+          acknowledged: false,
+          decisionReason: "Mismatch",
+          createdAt: "2026-06-01T09:00:00.000Z",
+          decidedAt: "2026-06-01T09:30:00.000Z",
+        },
+      ],
+      "bank",
+      { documents: bankDocs },
+    );
+    assert.deepEqual(
+      combinedBankBadges.map((b) => b.label),
+      ["Awaiting Admin Approval", "Changes Rejected"],
+    );
 
     assert.equal(
       identityUploadHighlightStatus({
         rows: [{ verificationStatus: "pending" }],
         editing: true,
       }),
-      "pending",
+      null,
     );
     assert.equal(
       identityUploadHighlightStatus({
@@ -677,7 +742,7 @@ describe("employee profile sections", () => {
         stagedFile: { name: "id.png" },
         editing: true,
       }),
-      "staged",
+      null,
     );
 
     const bankBadges = mergePendingDocumentBadges(undefined, "bank", { documents: bankDocs });
@@ -689,5 +754,88 @@ describe("employee profile sections", () => {
     });
     assert.equal(identityBadges.length, 1);
     assert.equal(identityBadges[0]?.label, "Awaiting Admin Approval");
+
+    assert.equal(documentRowHighlightStatus(bankDocs[0]!, { includeRejected: false }), "pending");
+    assert.equal(documentRowHighlightStatus(bankDocs[1]!, { includeRejected: false }), null);
+
+    const adminFilteredStatuses = pendingOnlyProfileStatuses([
+      { id: "r1", section: "personal", status: "pending", fields: ["phone"], decisionReason: null },
+      {
+        id: "r2",
+        section: "identity",
+        status: "approved",
+        fields: ["profile.governmentId"],
+        decisionReason: null,
+      },
+      {
+        id: "r3",
+        section: "bank",
+        status: "rejected",
+        fields: ["profile.bankName"],
+        decisionReason: "Mismatch",
+      },
+    ]);
+    assert.deepEqual(
+      adminFilteredStatuses.map((item) => item.id),
+      ["r1"],
+    );
+
+    const mixedTabStatuses = [
+      {
+        id: "req-bank-pending",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "pending" as const,
+        modifiedFields: ["bankName"],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: "2026-06-02T11:00:00.000Z",
+        decidedAt: null,
+      },
+      {
+        id: "docdec:99",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "rejected" as const,
+        modifiedFields: [],
+        acknowledged: false,
+        decisionReason: "Blurry scan",
+        createdAt: "2026-06-02T12:00:00.000Z",
+        decidedAt: "2026-06-02T12:00:00.000Z",
+      },
+    ];
+    assert.deepEqual(
+      profileChangeStatusPillsForSection(mixedTabStatuses, "bank").map((b) => b.label),
+      ["Awaiting Admin Approval", "Changes Rejected"],
+    );
+    assert.equal(fieldChangeHighlightStatus(mixedTabStatuses, "bank", "bankName"), "pending");
+
+    const mixedApprovedPlusRejected = [
+      {
+        id: "req-bank-approved",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "approved" as const,
+        modifiedFields: ["bankName"],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: "2026-06-02T11:00:00.000Z",
+        decidedAt: "2026-06-02T12:05:00.000Z",
+      },
+      mixedTabStatuses[1]!,
+    ];
+    const badges = profileChangeStatusPillsForSection(mixedApprovedPlusRejected, "bank");
+    assert.deepEqual(
+      badges.map((b) => b.label),
+      ["Changes Approved", "Changes Rejected"],
+    );
+    assert.deepEqual(
+      filterVisibleProfileBadges(badges, true).map((b) => b.label),
+      ["Changes Rejected"],
+    );
+    assert.deepEqual(
+      filterVisibleProfileBadges(badges, false).map((b) => b.label),
+      ["Changes Approved", "Changes Rejected"],
+    );
   });
 });

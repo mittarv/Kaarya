@@ -52,6 +52,7 @@ const mocks = vi.hoisted(() => {
   const mockPrisma = {
     membership: {
       findFirst: vi.fn().mockResolvedValue(mockMembership),
+      count: vi.fn().mockResolvedValue(1),
       findUnique: vi.fn().mockResolvedValue({
         ...mockMembership,
         roleSlug: "member",
@@ -177,6 +178,13 @@ describe("GET /identity-documents", () => {
     const res = await callGet();
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ success: true, data: [] });
+    expect(mocks.mockPrisma.employeeIdentityDocument.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          verificationStatus: { not: "rejected" },
+        }),
+      }),
+    );
   });
 
   it("returns full document numbers for the profile owner", async () => {
@@ -234,7 +242,10 @@ describe("POST /identity-documents error classification", () => {
     mocks.mockDeleteDocumentFile.mockReset().mockResolvedValue(undefined);
   });
 
-  const callPost = async (uploadOverrides: Record<string, unknown> = {}) => {
+  const callPost = async (
+    uploadOverrides: Record<string, unknown> = {},
+    reqOverrides: Record<string, unknown> = {},
+  ) => {
     const res = {
       statusCode: 200,
       body: null as unknown,
@@ -254,6 +265,7 @@ describe("POST /identity-documents error classification", () => {
         membershipId: "mem-1",
         permissions: ["profile.edit"],
         user: { id: "user-1", firstName: "Pavan", lastName: "Daravath" },
+        ...reqOverrides,
         documentUpload: {
           identityDocumentType: "aadhaar",
           otherDocumentType: "",
@@ -445,5 +457,45 @@ describe("POST /identity-documents error classification", () => {
     expect(mocks.mockSaveDocument).toHaveBeenCalledWith(
       expect.objectContaining({ verificationStatus: "pending" }),
     );
+  });
+  it("marks regular employee and multi-admin self-uploads pending without overwriting EmployeeProfile while saving sole org_admin self-uploads directly as verified", async () => {
+    mocks.mockPrisma.employeeProfile.upsert.mockClear();
+    const employeeRes = await callPost({}, { membershipRole: "employee" });
+    expect(employeeRes.statusCode).toBe(201);
+    expect(mocks.mockSaveDocument).toHaveBeenLastCalledWith(
+      expect.objectContaining({ verificationStatus: "pending" }),
+    );
+    expect(mocks.mockPrisma.employeeIdentityDocument.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ verificationStatus: "pending" }),
+      }),
+    );
+    expect(mocks.mockPrisma.employeeProfile.upsert).not.toHaveBeenCalled();
+
+    mocks.mockPrisma.membership.count.mockResolvedValueOnce(1);
+    mocks.mockPrisma.employeeIdentityDocument.findFirst.mockResolvedValueOnce({
+      ...mocks.mockIdentityRow,
+      verificationStatus: "verified",
+    });
+    const soleAdminRes = await callPost({}, { membershipRole: "org_admin" });
+    expect(soleAdminRes.statusCode).toBe(201);
+    expect(mocks.mockSaveDocument).toHaveBeenLastCalledWith(
+      expect.objectContaining({ verificationStatus: "verified" }),
+    );
+    expect(mocks.mockPrisma.employeeIdentityDocument.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ verificationStatus: "verified" }),
+      }),
+    );
+    expect(mocks.mockPrisma.employeeProfile.upsert).toHaveBeenCalledTimes(1);
+
+    mocks.mockPrisma.employeeProfile.upsert.mockClear();
+    mocks.mockPrisma.membership.count.mockResolvedValueOnce(2);
+    const multiAdminRes = await callPost({}, { membershipRole: "org_admin" });
+    expect(multiAdminRes.statusCode).toBe(201);
+    expect(mocks.mockSaveDocument).toHaveBeenLastCalledWith(
+      expect.objectContaining({ verificationStatus: "pending" }),
+    );
+    expect(mocks.mockPrisma.employeeProfile.upsert).not.toHaveBeenCalled();
   });
 });

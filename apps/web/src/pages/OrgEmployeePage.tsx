@@ -1,7 +1,8 @@
 import { ArrowLeft, X } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
+import { subscribeProfileLiveUpdates } from "../lib/profile-live-sync";
 import { copyResidentialToPermanent, permanentMatchesResidential } from "../lib/same-address";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -31,6 +32,7 @@ import {
   fieldChangeHighlightStatus,
   isSectionEditable,
   mergePendingDocumentBadges,
+  pendingOnlyProfileStatuses,
   sectionFormKeys,
   toDateOnly,
   validateProfileSection,
@@ -142,6 +144,16 @@ function formFrom(person: PersonRecord): Record<string, string> {
   };
 }
 
+const sameEmployeeForm = (a: Record<string, string>, b: Record<string, string>) => {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+};
+
 export default function OrgEmployeePage({
   personId,
   inviteId,
@@ -182,40 +194,155 @@ export default function OrgEmployeePage({
   const revealedOriginals = useRef<Record<string, string>>({});
   const formRef = useRef(form);
   formRef.current = form;
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
+  const editingSectionRef = useRef(editingSection);
+  editingSectionRef.current = editingSection;
+  const savingRef = useRef(saving);
+  savingRef.current = saving;
+  const refreshInFlightRef = useRef(false);
+  const queuedForceRefreshRef = useRef(false);
+  const lastFocusRefreshRef = useRef(0);
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
   const joiningDateRequired = !pending && person?.isEmployed !== false;
 
-  const load = async (signal?: AbortSignal) => {
-    const [personBody, optionsBody] = await Promise.all([
-      api<{ success: true; data: PersonRecord }>(path, { signal }),
-      api<{ success: true; data: PeopleOptions }>("/api/org/employees/options", { signal }),
-    ]);
-    if (signal?.aborted) return;
-    setPerson(personBody.data);
-    const next = formFrom(personBody.data);
-    setForm(next);
-    setSnapshot(next);
-    setSameAsResidential(permanentMatchesResidential(next));
-    setEditingSection(null);
-    setRevealedFields(new Set());
-    setRevealEpoch((current) => current + 1);
-    revealedOriginals.current = {};
-    setOptions(optionsBody.data);
-  };
+  const applyPerson = useCallback(
+    (nextPerson: PersonRecord, options?: { background?: boolean }) => {
+      setPerson(nextPerson);
+      const next = formFrom(nextPerson);
+      const formChanged = !sameEmployeeForm(snapshotRef.current, next);
+      if (!options?.background) {
+        snapshotRef.current = next;
+        setForm(next);
+        setSnapshot(next);
+        setSameAsResidential(permanentMatchesResidential(next));
+        setEditingSection(null);
+        setRevealedFields(new Set());
+        setRevealEpoch((current) => current + 1);
+        revealedOriginals.current = {};
+        return;
+      }
+      if (!editingSectionRef.current && formChanged) {
+        snapshotRef.current = next;
+        setForm(next);
+        setSnapshot(next);
+        setSameAsResidential(permanentMatchesResidential(next));
+        setRevealedFields(new Set());
+        setRevealEpoch((current) => current + 1);
+        revealedOriginals.current = {};
+      }
+    },
+    [],
+  );
+
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      const [personBody, optionsBody] = await Promise.all([
+        api<{ success: true; data: PersonRecord }>(path, { signal }),
+        api<{ success: true; data: PeopleOptions }>("/api/org/employees/options", { signal }),
+      ]);
+      if (signal?.aborted) return;
+      applyPerson(personBody.data);
+      setOptions(optionsBody.data);
+    },
+    [applyPerson, path],
+  );
+
+  const refreshDocumentsAndStatuses = useCallback(async () => {
+    if (!personId || pending) return;
+    try {
+      const personBody = await api<{ success: true; data: PersonRecord }>(path);
+      setPerson(personBody.data);
+      if (!editingSectionRef.current) {
+        applyPerson(personBody.data, { background: true });
+      }
+    } catch {
+      // Best-effort status sync
+    }
+  }, [applyPerson, path, pending, personId]);
+
+  const refreshLatestPerson = useCallback(
+    async (options?: { targetSection?: ProfileSectionId; force?: boolean }) => {
+      if (pending || !personId || savingRef.current) {
+        return;
+      }
+      if (!options?.force && (document.visibilityState === "hidden" || editingSectionRef.current)) {
+        return;
+      }
+      if (refreshInFlightRef.current) {
+        if (options?.force) {
+          queuedForceRefreshRef.current = true;
+        }
+        return;
+      }
+      const currentTab = options?.targetSection ?? sectionRef.current;
+      refreshInFlightRef.current = true;
+      try {
+        if (currentTab === "identity") {
+          const [personBody, idBody] = await Promise.all([
+            api<{ success: true; data: PersonRecord }>(path),
+            api<{ success: true; data: IdentityDocument[] }>(
+              `/api/org/employees/${personId}/identity-documents`,
+            ),
+          ]);
+          applyPerson(personBody.data, { background: true });
+          setIdentityDocuments(idBody.data || []);
+          setPersonDocuments(null);
+        } else if (currentTab === "bank" && permissions.includes("documents.read")) {
+          const [personBody, docsBody] = await Promise.all([
+            api<{ success: true; data: PersonRecord }>(path),
+            api<{ success: true; data: EmployeeDocument[] }>(
+              `/api/org/employees/${personId}/documents`,
+            ),
+          ]);
+          applyPerson(personBody.data, { background: true });
+          setPersonDocuments(docsBody.data || []);
+          setIdentityDocuments(null);
+        } else {
+          const personBody = await api<{ success: true; data: PersonRecord }>(path);
+          applyPerson(personBody.data, { background: true });
+          setIdentityDocuments(null);
+          setPersonDocuments(null);
+        }
+      } catch {
+        // Ignore transient background refresh failures
+      } finally {
+        refreshInFlightRef.current = false;
+        if (queuedForceRefreshRef.current) {
+          queuedForceRefreshRef.current = false;
+          void refreshLatestPerson({ force: true });
+        }
+      }
+    },
+    [applyPerson, path, pending, permissions, personId],
+  );
 
   const refreshIdentitySection = async () => {
     const personBody = await api<{ success: true; data: PersonRecord }>(path);
     setPerson(personBody.data);
-    const identityFields = {
+    const identityFields: Record<string, string> = {
       ...splitIdentityDocumentType(personBody.data.profile.identityDocumentType),
       identityIssuingCountry: blank(personBody.data.profile.identityIssuingCountry),
       identityExpiresOn: dateInputValue(personBody.data.profile.identityExpiresOn),
       identityVerificationStatus: blank(personBody.data.profile.identityVerificationStatus),
       governmentId: blank(personBody.data.profile.governmentId),
     };
-    setForm((current) => ({ ...current, ...identityFields }));
-    setSnapshot((current) => ({ ...current, ...identityFields }));
+    const prevSnapshot = snapshotRef.current;
+    const nextSnapshot = { ...prevSnapshot, ...identityFields };
+    snapshotRef.current = nextSnapshot;
+    setSnapshot(nextSnapshot);
+    setForm((current) => {
+      const updated = { ...current };
+      for (const [key, value] of Object.entries(identityFields)) {
+        if ((current[key] ?? "") === (prevSnapshot[key] ?? "")) {
+          updated[key] = value;
+        }
+      }
+      return updated;
+    });
   };
 
   useEffect(() => {
@@ -227,7 +354,70 @@ export default function OrgEmployeePage({
       showError(err instanceof Error ? err.message : "Could not load this person.");
     });
     return () => controller.abort();
-  }, [personId, inviteId, showError]);
+  }, [load, showError]);
+
+  const hasPendingPersonChanges = Boolean(
+    pendingOnlyProfileStatuses(person?.profileChangeStatuses).length ||
+    person?.pendingProfileChanges?.length ||
+    personDocuments?.some((doc) => doc.verificationStatus === "pending") ||
+    identityDocuments?.some(
+      (doc) => (doc.verificationStatus ?? doc.file?.verificationStatus) === "pending",
+    ) ||
+    person?.profile?.identityVerificationStatus === "pending",
+  );
+
+  useEffect(() => {
+    if (pending || !personId) return;
+    const refreshOnFocus = () => {
+      if (document.visibilityState === "hidden" || editingSection || saving) return;
+      const now = Date.now();
+      if (now - lastFocusRefreshRef.current < 300) return;
+      lastFocusRefreshRef.current = now;
+      void refreshLatestPerson({ force: true });
+    };
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    const streamController = new AbortController();
+    const unsubscribeLive = subscribeProfileLiveUpdates({
+      eventsPath: `/api/org/employees/${personId}/events`,
+      userId: personId,
+      membershipId: person?.membershipId,
+      onUpdate: () => {
+        lastFocusRefreshRef.current = Date.now();
+        void refreshLatestPerson({ force: true });
+      },
+      signal: streamController.signal,
+    });
+    if (editingSection || saving) {
+      return () => {
+        window.removeEventListener("focus", refreshOnFocus);
+        document.removeEventListener("visibilitychange", refreshOnFocus);
+        streamController.abort();
+        unsubscribeLive();
+      };
+    }
+    const intervalMs = hasPendingPersonChanges ? 2000 : 8000;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      lastFocusRefreshRef.current = Date.now();
+      void refreshLatestPerson();
+    }, intervalMs);
+    return () => {
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
+      window.clearInterval(intervalId);
+      streamController.abort();
+      unsubscribeLive();
+    };
+  }, [
+    personId,
+    person?.membershipId,
+    pending,
+    editingSection,
+    saving,
+    hasPendingPersonChanges,
+    refreshLatestPerson,
+  ]);
 
   useEffect(() => {
     if (pending || !personId) {
@@ -358,7 +548,11 @@ export default function OrgEmployeePage({
     const target = confirmTarget;
     setConfirmTarget(null);
     if (target === "close") onClose?.();
-    else if (target) setSection(target);
+    else if (target) {
+      setSection(target);
+      lastFocusRefreshRef.current = 0;
+      void refreshLatestPerson({ targetSection: target, force: true });
+    }
   };
 
   const requestClose = () => {
@@ -382,11 +576,14 @@ export default function OrgEmployeePage({
       setConfirmTarget(id as ProfileSectionId);
       return;
     }
+    const nextSection = id as ProfileSectionId;
     clear();
-    setSection(id as ProfileSectionId);
+    setSection(nextSection);
     setEditingSection(null);
     resetReveal();
     setShowSaveConfirmModal(false);
+    lastFocusRefreshRef.current = 0;
+    void refreshLatestPerson({ targetSection: nextSection, force: true });
   };
 
   const startEdit = () => {
@@ -491,18 +688,14 @@ export default function OrgEmployeePage({
       person.email,
     ) || person.email;
   const completionSections = employeeCompletionSections(person);
-  const completedSectionCount = completionSections.filter((row) => row.complete).length;
-  const completionPercent = completionSections.length
-    ? Math.round((completedSectionCount / completionSections.length) * 100)
-    : 0;
-  const remainingCount = completionSections.length - completedSectionCount;
   const sectionMeta = groups
     .flatMap((group) => group.items)
     .find((item) => item.id === activeSection);
   const sectionTitle = sectionMeta?.label || "Job Details";
+  const adminPendingStatuses = pendingOnlyProfileStatuses(person.profileChangeStatuses);
   const sectionPendingBadges = pending
     ? []
-    : mergePendingDocumentBadges(person.profileChangeStatuses, activeSection, {
+    : mergePendingDocumentBadges(adminPendingStatuses, activeSection, {
         documents: personDocuments,
         identityDocuments,
         identityVerificationStatus: person.profile.identityVerificationStatus,
@@ -536,7 +729,7 @@ export default function OrgEmployeePage({
     highlightedFieldStatus: (formKey) =>
       pending
         ? null
-        : fieldChangeHighlightStatus(person.profileChangeStatuses, activeSection, formKey, form),
+        : fieldChangeHighlightStatus(adminPendingStatuses, activeSection, formKey, form),
   };
 
   const onResendInvite = async () => {
@@ -652,9 +845,6 @@ export default function OrgEmployeePage({
         employmentType={person.employmentType}
         reportsToName={person.reportsTo?.name}
         completionSections={completionSections}
-        completedSectionCount={completedSectionCount}
-        remainingCount={remainingCount}
-        completionPercent={completionPercent}
       />
 
       <div className="profile-tabs-card">
@@ -750,6 +940,7 @@ export default function OrgEmployeePage({
                       expiresOn: form.identityExpiresOn,
                     }}
                     onChanged={() => void refreshIdentitySection()}
+                    showRejectedHighlight={false}
                   />
                 ) : null}
                 {activeSection === "bank" && !pending && personId ? (
@@ -766,8 +957,10 @@ export default function OrgEmployeePage({
                       includeTypes={["bank_statutory", "tax_form"]}
                       initialDocuments={personDocuments}
                       onLoaded={setPersonDocuments}
+                      onChanged={() => void refreshDocumentsAndStatuses()}
                       onPendingChange={setHasPendingUploadFiles}
                       title="Related Documents"
+                      showRejectedHighlight={false}
                       quickDocuments={[
                         { title: "Aadhaar", required: true },
                         { title: "PAN", required: true },

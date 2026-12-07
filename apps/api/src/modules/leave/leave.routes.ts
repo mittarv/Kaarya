@@ -567,7 +567,7 @@ router.patch(
 router.get(
   "/balances",
   requireAuth,
-  requireAnyPermission("leave.view", "leave.create", "space.view"),
+  requireAnyPermission("leave.view", "leave.create", "leave.approve", "leave.edit", "space.view"),
   runAsync(async (req, res) => {
     const membershipId =
       typeof req.query.membershipId === "string" && req.query.membershipId.trim()

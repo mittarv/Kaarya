@@ -3,7 +3,7 @@ import { badRequest, HttpError, notFound } from "./errors.js";
 import { getBlobStorage } from "./storage/create-blob-storage.js";
 import { employeeDocumentObjectKey } from "./storage/document-keys.js";
 import { prisma } from "./prisma.js";
-import { withRequestIndex } from "../modules/employees/request-index.js";
+import { reindexRequestSource, withRequestIndex } from "../modules/employees/request-index.js";
 
 const DOC_TYPES: Record<string, string> = {
   "application/pdf": "pdf",
@@ -185,6 +185,7 @@ export const replaceEmployeeDocumentFile = withRequestIndex(
     buffer: Buffer;
     expiresOn?: Date | null;
     verificationStatus?: string;
+    preserveOldFile?: boolean;
   }) => {
     const row = await prisma.employeeDocument.findFirst({
       where: {
@@ -257,14 +258,16 @@ export const replaceEmployeeDocumentFile = withRequestIndex(
       throw error;
     }
 
-    try {
-      await deleteEmployeeDocumentFile({
-        organizationId: input.organizationId,
-        membershipId: input.membershipId,
-        storageKey: oldStorageKey,
-      });
-    } catch {
-      // Silently ignore if old file removal fails; new file and DB record are intact
+    if (!input.preserveOldFile) {
+      try {
+        await deleteEmployeeDocumentFile({
+          organizationId: input.organizationId,
+          membershipId: input.membershipId,
+          storageKey: oldStorageKey,
+        });
+      } catch {
+        // Silently ignore if old file removal fails; new file and DB record are intact
+      }
     }
 
     return updated;
@@ -284,7 +287,8 @@ export const supersedeEmployeeDocument = withRequestIndex(
     mimeType: string;
     buffer: Buffer;
     expiresOn?: Date | null;
-    verificationStatus?: string;
+    verificationStatus?: "pending" | "unverified" | "verified";
+    preserveOldFile?: boolean;
   }) => {
     const mime = assertValidDocumentUpload(input.mimeType, input.buffer);
     const ext = DOC_TYPES[mime]!;
@@ -328,14 +332,16 @@ export const supersedeEmployeeDocument = withRequestIndex(
         throw error;
       }
     })();
-    try {
-      await deleteEmployeeDocumentFile({
-        organizationId: input.organizationId,
-        membershipId: input.membershipId,
-        storageKey: input.oldStorageKey,
-      });
-    } catch {
-      // Best-effort cleanup of replaced storage file
+    if (!input.preserveOldFile) {
+      try {
+        await deleteEmployeeDocumentFile({
+          organizationId: input.organizationId,
+          membershipId: input.membershipId,
+          storageKey: input.oldStorageKey,
+        });
+      } catch {
+        // Best-effort cleanup of replaced storage file
+      }
     }
     return updated;
   },
@@ -425,3 +431,327 @@ export const pendingVerificationWhere = (input: {
   ...(input.membershipIds === null ? {} : { membershipId: { in: input.membershipIds } }),
   ...(input.viewerUserId ? { membership: { userId: { not: input.viewerUserId } } } : {}),
 });
+
+const QUICK_BANK_DOC_TYPES = new Set(["bank_statutory", "tax_form"]);
+const QUICK_BANK_SLOT_TITLES = new Set(["aadhaar", "pan"]);
+
+const matchesQuickBankSlotTitle = (candidate: string | null | undefined, slotTitle: string) => {
+  const normCandidate = (candidate ?? "").trim().toLowerCase();
+  const normSlot = slotTitle.trim().toLowerCase();
+  if (!normCandidate || !normSlot) return false;
+  return normCandidate === normSlot || normCandidate.startsWith(`${normSlot} `);
+};
+
+/**
+ * Finds an existing document for a quick-upload bank/statutory slot (`Aadhaar` or `PAN`)
+ * so re-uploading replaces that slot cleanly instead of creating duplicate rows.
+ */
+export const findMatchingQuickSlotDocument = async (input: {
+  organizationId: string;
+  membershipId: string;
+  documentType: string;
+  title: string;
+}) => {
+  if (!QUICK_BANK_DOC_TYPES.has(input.documentType)) return null;
+  const normTitle = input.title.trim().toLowerCase();
+  const matchedSlot = [...QUICK_BANK_SLOT_TITLES].find(
+    (slot) => normTitle === slot || normTitle.startsWith(`${slot} `),
+  );
+  if (!matchedSlot) return null;
+  const rows = await prisma.employeeDocument.findMany({
+    where: {
+      organizationId: input.organizationId,
+      membershipId: input.membershipId,
+      documentType: { in: [...QUICK_BANK_DOC_TYPES] },
+    },
+    orderBy: { createdAt: "desc" },
+  });
+  return rows.find((row) => matchesQuickBankSlotTitle(row.title, matchedSlot)) ?? null;
+};
+
+export const DOC_BACKUP_RESOURCE_TYPE = "employee_document_backup";
+export const DOC_BACKUP_RESOLVED_RESOURCE_TYPE = "employee_document_backup_resolved";
+export const PROFILE_DOC_DECISION_RESOURCE_TYPE = "profile_doc_decision";
+
+export type EmployeeDocumentBackupSnapshot = {
+  title: string;
+  documentType: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  storageKey: string;
+  uploadedByUserId: string | null;
+  expiresOn: string | null;
+  verificationStatus: string;
+};
+
+/** Maps a document type to the profile section tab where its approval notice appears. */
+export const profileTabSectionForDocumentType = (
+  documentType: string,
+): "identity" | "bank" | null => {
+  if (
+    documentType === IDENTITY_FILE_TYPE ||
+    documentType === "id_proof" ||
+    documentType === "address_proof"
+  ) {
+    return "identity";
+  }
+  if (documentType === BANK_STATUTORY_FILE_TYPE || documentType === "tax_form") {
+    return "bank";
+  }
+  return null;
+};
+
+export const getActiveDocumentBackup = async (
+  organizationId: string,
+  documentId: string,
+): Promise<EmployeeDocumentBackupSnapshot | null> => {
+  if (!prisma.auditLog?.findFirst) return null;
+  const latest = await prisma.auditLog.findFirst({
+    where: {
+      organizationId,
+      resourceId: documentId,
+      resourceType: { in: [DOC_BACKUP_RESOURCE_TYPE, DOC_BACKUP_RESOLVED_RESOURCE_TYPE] },
+    },
+    orderBy: { id: "desc" },
+    select: { resourceType: true, previousValues: true },
+  });
+  if (!latest || latest.resourceType !== DOC_BACKUP_RESOURCE_TYPE) return null;
+  const prev = latest.previousValues as Partial<EmployeeDocumentBackupSnapshot> | null;
+  if (!prev || typeof prev.storageKey !== "string" || typeof prev.fileName !== "string") {
+    return null;
+  }
+  return {
+    title: typeof prev.title === "string" ? prev.title : "Document",
+    documentType: typeof prev.documentType === "string" ? prev.documentType : "other",
+    fileName: prev.fileName,
+    mimeType: typeof prev.mimeType === "string" ? prev.mimeType : "application/pdf",
+    fileSize: typeof prev.fileSize === "number" ? prev.fileSize : 0,
+    storageKey: prev.storageKey,
+    uploadedByUserId: typeof prev.uploadedByUserId === "string" ? prev.uploadedByUserId : null,
+    expiresOn: typeof prev.expiresOn === "string" ? prev.expiresOn : null,
+    verificationStatus:
+      typeof prev.verificationStatus === "string" ? prev.verificationStatus : "verified",
+  };
+};
+
+/**
+ * Preserves a committed (`verified` or `unverified`) document snapshot before it is overwritten
+ * by a `pending` replacement upload so rejection can revert cleanly back to the prior file.
+ */
+export const saveCommittedDocumentBackupIfNeeded = async (input: {
+  organizationId: string;
+  actorUserId: string;
+  actorName?: string | null;
+  document: {
+    id: string;
+    title: string;
+    documentType: string;
+    fileName: string;
+    mimeType: string;
+    fileSize: number;
+    storageKey: string;
+    uploadedByUserId: string | null;
+    expiresOn: Date | null;
+    verificationStatus: string;
+  };
+}): Promise<boolean> => {
+  const { document: doc } = input;
+  if (doc.verificationStatus !== "verified" && doc.verificationStatus !== "unverified") {
+    return false;
+  }
+  const existing = await getActiveDocumentBackup(input.organizationId, doc.id);
+  if (!existing && prisma.auditLog?.create) {
+    const snapshot: EmployeeDocumentBackupSnapshot = {
+      title: doc.title,
+      documentType: doc.documentType,
+      fileName: doc.fileName,
+      mimeType: doc.mimeType,
+      fileSize: doc.fileSize,
+      storageKey: doc.storageKey,
+      uploadedByUserId: doc.uploadedByUserId,
+      expiresOn: doc.expiresOn ? doc.expiresOn.toISOString() : null,
+      verificationStatus: doc.verificationStatus,
+    };
+    await prisma.auditLog.create({
+      data: {
+        organizationId: input.organizationId,
+        actorUserId: input.actorUserId,
+        actorName: input.actorName || "System",
+        action: "SNAPSHOT",
+        module: "people",
+        feature: "employee_records",
+        resourceType: DOC_BACKUP_RESOURCE_TYPE,
+        resourceId: doc.id,
+        description: `Backed up prior committed version of ${doc.title}.`,
+        changedFields: [],
+        previousValues: snapshot as unknown as Record<string, string | number | null>,
+        updatedValues: {},
+      },
+    });
+  }
+  return true;
+};
+
+/** Cleans up any preserved prior file backup once a pending replacement document is approved. */
+export const resolveDocumentBackupOnApprove = async (input: {
+  organizationId: string;
+  membershipId: string;
+  documentId: string;
+  currentStorageKey: string;
+  actorUserId: string;
+  actorName?: string | null;
+}) => {
+  const backup = await getActiveDocumentBackup(input.organizationId, input.documentId);
+  if (!backup) return;
+  if (prisma.auditLog?.create) {
+    await prisma.auditLog.create({
+      data: {
+        organizationId: input.organizationId,
+        actorUserId: input.actorUserId,
+        actorName: input.actorName || "System",
+        action: "APPROVE",
+        module: "people",
+        feature: "employee_records",
+        resourceType: DOC_BACKUP_RESOLVED_RESOURCE_TYPE,
+        resourceId: input.documentId,
+        description: `Resolved backup for approved document ${backup.title}.`,
+        changedFields: [],
+        previousValues: {},
+        updatedValues: {},
+      },
+    });
+  }
+  if (backup.storageKey !== input.currentStorageKey) {
+    await deleteEmployeeDocumentFile({
+      organizationId: input.organizationId,
+      membershipId: input.membershipId,
+      storageKey: backup.storageKey,
+    }).catch(() => undefined);
+  }
+};
+
+/**
+ * Reverts a rejected replacement document back to its prior committed version if one exists,
+ * or removes a rejected brand-new upload completely so it disappears from profile and storage.
+ */
+export const revertOrDeleteRejectedDocument = async (input: {
+  organizationId: string;
+  membershipId: string;
+  actorUserId: string;
+  actorName?: string | null;
+  document: {
+    id: string;
+    documentType: string;
+    title: string;
+    storageKey: string;
+  };
+}) => {
+  const { document: row } = input;
+  const backup = await getActiveDocumentBackup(input.organizationId, row.id);
+  if (backup) {
+    const restored = await prisma.employeeDocument.update({
+      where: { id: row.id },
+      data: {
+        title: backup.title,
+        documentType: backup.documentType,
+        fileName: backup.fileName,
+        mimeType: backup.mimeType,
+        fileSize: backup.fileSize,
+        storageKey: backup.storageKey,
+        uploadedByUserId: backup.uploadedByUserId,
+        expiresOn: backup.expiresOn ? new Date(backup.expiresOn) : null,
+        verificationStatus: backup.verificationStatus,
+        rejectionReason: null,
+      },
+      include: {
+        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      },
+    });
+    if (prisma.auditLog?.create) {
+      await prisma.auditLog.create({
+        data: {
+          organizationId: input.organizationId,
+          actorUserId: input.actorUserId,
+          actorName: input.actorName || "System",
+          action: "REJECT",
+          module: "people",
+          feature: "employee_records",
+          resourceType: DOC_BACKUP_RESOLVED_RESOURCE_TYPE,
+          resourceId: row.id,
+          description: `Reverted rejected replacement document ${row.title} to previous file.`,
+          changedFields: [],
+          previousValues: {},
+          updatedValues: {},
+        },
+      });
+    }
+    if (row.storageKey !== backup.storageKey) {
+      await deleteEmployeeDocumentFile({
+        organizationId: input.organizationId,
+        membershipId: input.membershipId,
+        storageKey: row.storageKey,
+      }).catch(() => undefined);
+    }
+    await reindexRequestSource(input.organizationId, "document", row.id);
+    return { reverted: true as const, document: restored };
+  }
+
+  if (row.documentType === IDENTITY_FILE_TYPE && prisma.employeeIdentityDocument?.deleteMany) {
+    await prisma.employeeIdentityDocument.deleteMany({
+      where: { documentId: row.id, organizationId: input.organizationId },
+    });
+  }
+  await prisma.employeeDocument.delete({ where: { id: row.id } });
+  await deleteEmployeeDocumentFile({
+    organizationId: input.organizationId,
+    membershipId: input.membershipId,
+    storageKey: row.storageKey,
+  }).catch(() => undefined);
+  await reindexRequestSource(input.organizationId, "document", row.id);
+  return { reverted: false as const, document: null };
+};
+
+/**
+ * Records a profile section decision notice for an uploaded document so the employee sees
+ * `"Changes Approved"` or `"Changes Rejected"` once on My Profile, then clears on next view.
+ */
+export const recordProfileDocumentDecision = async (input: {
+  organizationId: string;
+  membershipId: string;
+  documentId: string;
+  documentType: string;
+  title: string;
+  decision: "approved" | "rejected";
+  reason?: string | null;
+  actorUserId: string;
+  actorName?: string | null;
+}) => {
+  const tabSection = profileTabSectionForDocumentType(input.documentType);
+  if (!tabSection || !prisma.auditLog?.create) return;
+  await prisma.auditLog.create({
+    data: {
+      organizationId: input.organizationId,
+      actorUserId: input.actorUserId,
+      actorName: input.actorName || "System",
+      action: input.decision === "approved" ? "APPROVE" : "REJECT",
+      module: "people",
+      feature: "employee_records",
+      resourceType: PROFILE_DOC_DECISION_RESOURCE_TYPE,
+      resourceId: `${input.membershipId}:${tabSection}:${input.documentId}`,
+      description: `${input.decision === "approved" ? "Approved" : "Rejected"} ${input.title}.`,
+      changedFields: [],
+      previousValues: {},
+      updatedValues: {},
+      metadata: {
+        membershipId: input.membershipId,
+        tabSection,
+        documentId: input.documentId,
+        documentType: input.documentType,
+        title: input.title,
+        decision: input.decision,
+        reason: input.reason ?? null,
+      },
+    },
+  });
+};
