@@ -2081,10 +2081,7 @@ export default function OrgKnowledgePage({
 
                       {/* Policy Description (if available) */}
                       {selectedPolicy.currentVersion?.body?.trim() ? (
-                        <section
-                          className="ep-description-section"
-                          aria-label="Policy description"
-                        >
+                        <section className="ep-description-section" aria-label="Policy description">
                           <h3 className="ep-description-title">Policy description</h3>
                           <p className="ep-description-body">
                             {selectedPolicy.currentVersion.body.trim()}
@@ -2228,7 +2225,8 @@ export default function OrgKnowledgePage({
                               </div>
                             </div>
                           </div>
-                        ) : selectedPolicy.currentVersion?.requiresAcknowledgement && !isEmployed ? (
+                        ) : selectedPolicy.currentVersion?.requiresAcknowledgement &&
+                          !isEmployed ? (
                           <div className="ep-detail-card">
                             <div className="ep-detail-card-head">
                               <div className="ep-icon-box is-slate">

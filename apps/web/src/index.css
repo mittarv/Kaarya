@@ -43666,7 +43666,8 @@ html[data-theme="dark"] select.ep-select {
   justify-content: space-between;
 }
 
-.custom-select-menu.is-portaled.ep-status-select-menu button[role="option"].is-highlighted:not(:hover):not(.is-on) {
+.custom-select-menu.is-portaled.ep-status-select-menu
+  button[role="option"].is-highlighted:not(:hover):not(.is-on) {
   background: transparent !important;
 }
 

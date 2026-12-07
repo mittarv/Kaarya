@@ -225,10 +225,11 @@ export default function HandbookPoliciesPage() {
         requiresAcknowledgement: form.requiresAcknowledgement,
         file: activeFile,
       });
-      await api<{ success: true; message: string }>(
-        "/api/platform/handbook-policies",
-        { method: "POST", body: payload, signal: controller.signal },
-      );
+      await api<{ success: true; message: string }>("/api/platform/handbook-policies", {
+        method: "POST",
+        body: payload,
+        signal: controller.signal,
+      });
     } catch (err) {
       const msg =
         err instanceof DOMException && err.name === "AbortError"
@@ -273,9 +274,7 @@ export default function HandbookPoliciesPage() {
     closeDetail();
     setVersionError("");
     setVersionTarget(policy);
-    setVersionForm(
-      emptyVersionForm(policy.currentVersion?.requiresAcknowledgement ?? true),
-    );
+    setVersionForm(emptyVersionForm(policy.currentVersion?.requiresAcknowledgement ?? true));
     setVersionDragging(false);
     if (versionFileInputRef.current) versionFileInputRef.current.value = "";
     setShowVersion(true);
@@ -810,10 +809,7 @@ export default function HandbookPoliciesPage() {
                     {pagedPolicies.map((row) => {
                       const selected = detail?.id === row.id;
                       const isActive = row.status === "active";
-                      const ackPercent = Math.max(
-                        0,
-                        Math.min(100, row.acknowledgedPercent ?? 0),
-                      );
+                      const ackPercent = Math.max(0, Math.min(100, row.acknowledgedPercent ?? 0));
                       return (
                         <tr
                           key={row.id}
@@ -833,9 +829,7 @@ export default function HandbookPoliciesPage() {
                               {row.title}
                             </button>
                           </td>
-                          <td className="handbook-category-cell">
-                            {row.category.trim() || "—"}
-                          </td>
+                          <td className="handbook-category-cell">{row.category.trim() || "—"}</td>
                           <td>
                             {row.currentVersion ? `V${row.currentVersion.versionLabel}` : "—"}
                           </td>
@@ -919,9 +913,7 @@ export default function HandbookPoliciesPage() {
       {drawerOpen ? (
         <Drawer
           title={detail?.title ?? drawerSummary?.title ?? "Policy details"}
-          subtitle={
-            (detail?.category ?? drawerSummary?.category ?? "").trim() || "Uncategorized"
-          }
+          subtitle={(detail?.category ?? drawerSummary?.category ?? "").trim() || "Uncategorized"}
           onClose={closeDetail}
           footer={
             <>
@@ -973,10 +965,7 @@ export default function HandbookPoliciesPage() {
                 const isMandatory = Boolean(detail.currentVersion?.requiresAcknowledgement);
                 const ackCount = detail.acknowledgedCount ?? 0;
                 const targetCount = detail.targetEmployeeCount ?? 0;
-                const ackPercent = Math.max(
-                  0,
-                  Math.min(100, detail.acknowledgedPercent ?? 0),
-                );
+                const ackPercent = Math.max(0, Math.min(100, detail.acknowledgedPercent ?? 0));
                 const entityCount = detail.attachedEntityCount;
 
                 return (
@@ -1246,9 +1235,7 @@ export default function HandbookPoliciesPage() {
                         className="handbook-category-custom-clear"
                         aria-label="Choose existing category"
                         title="Choose existing category"
-                        onClick={() =>
-                          setForm({ ...form, category: "", customCategory: "" })
-                        }
+                        onClick={() => setForm({ ...form, category: "", customCategory: "" })}
                       >
                         <IconX width={14} height={14} />
                       </button>
@@ -1260,9 +1247,7 @@ export default function HandbookPoliciesPage() {
                         className="handbook-filter-native-select"
                         required
                         value={form.category}
-                        onChange={(event) =>
-                          setForm({ ...form, category: event.target.value })
-                        }
+                        onChange={(event) => setForm({ ...form, category: event.target.value })}
                       >
                         <option value="">Select category</option>
                         {categoryOptions
@@ -1293,9 +1278,7 @@ export default function HandbookPoliciesPage() {
                     className="handbook-version-input"
                     required
                     value={form.effectiveOn}
-                    onChange={(event) =>
-                      setForm({ ...form, effectiveOn: event.target.value })
-                    }
+                    onChange={(event) => setForm({ ...form, effectiveOn: event.target.value })}
                   />
                 </div>
               </div>
@@ -1407,9 +1390,7 @@ export default function HandbookPoliciesPage() {
                     type="url"
                     className="handbook-version-input"
                     value={form.externalUrl}
-                    onChange={(event) =>
-                      setForm({ ...form, externalUrl: event.target.value })
-                    }
+                    onChange={(event) => setForm({ ...form, externalUrl: event.target.value })}
                     placeholder="https://…"
                     maxLength={2000}
                   />
@@ -1445,9 +1426,7 @@ export default function HandbookPoliciesPage() {
                     className={`handbook-radio-card${
                       form.requiresAcknowledgement ? " is-selected" : ""
                     }`}
-                    onClick={() =>
-                      setForm({ ...form, requiresAcknowledgement: true })
-                    }
+                    onClick={() => setForm({ ...form, requiresAcknowledgement: true })}
                   >
                     <span className="handbook-radio-dot" aria-hidden />
                     <span className="handbook-radio-copy">
@@ -1462,9 +1441,7 @@ export default function HandbookPoliciesPage() {
                     className={`handbook-radio-card${
                       !form.requiresAcknowledgement ? " is-selected" : ""
                     }`}
-                    onClick={() =>
-                      setForm({ ...form, requiresAcknowledgement: false })
-                    }
+                    onClick={() => setForm({ ...form, requiresAcknowledgement: false })}
                   >
                     <span className="handbook-radio-dot" aria-hidden />
                     <span className="handbook-radio-copy">
@@ -1506,14 +1483,10 @@ export default function HandbookPoliciesPage() {
                     className="handbook-version-textarea has-counter"
                     maxLength={300}
                     value={form.changeSummary}
-                    onChange={(event) =>
-                      setForm({ ...form, changeSummary: event.target.value })
-                    }
+                    onChange={(event) => setForm({ ...form, changeSummary: event.target.value })}
                     placeholder="Describe what's updated in this version."
                   />
-                  <span className="handbook-summary-count">
-                    {form.changeSummary.length} / 300
-                  </span>
+                  <span className="handbook-summary-count">{form.changeSummary.length} / 300</span>
                 </div>
               </div>
             </section>
@@ -1651,9 +1624,7 @@ export default function HandbookPoliciesPage() {
                       className={`handbook-content-tab${
                         versionForm.contentType === tab.id ? " is-active" : ""
                       }`}
-                      onClick={() =>
-                        setVersionForm({ ...versionForm, contentType: tab.id })
-                      }
+                      onClick={() => setVersionForm({ ...versionForm, contentType: tab.id })}
                     >
                       {tab.label}
                     </button>
@@ -1706,10 +1677,7 @@ export default function HandbookPoliciesPage() {
                   </span>
                   {versionForm.file ? (
                     <span className="handbook-dropzone-file">
-                      <span
-                        className="handbook-dropzone-file-name"
-                        title={versionForm.file.name}
-                      >
+                      <span className="handbook-dropzone-file-name" title={versionForm.file.name}>
                         {versionForm.file.name}
                       </span>
                       <button
@@ -1852,11 +1820,7 @@ export default function HandbookPoliciesPage() {
 
       {pendingStatus ? (
         <AdminModal
-          title={
-            pendingStatus.status === "active"
-              ? "Deactivate Policy?"
-              : "Activate Policy?"
-          }
+          title={pendingStatus.status === "active" ? "Deactivate Policy?" : "Activate Policy?"}
           onClose={() => !busy && setPendingStatus(null)}
           footer={
             <>
@@ -1898,14 +1862,7 @@ export default function HandbookPoliciesPage() {
               aria-hidden
             >
               <svg viewBox="0 0 24 24" width="28" height="28">
-                <circle
-                  cx="12"
-                  cy="12"
-                  r="9"
-                  fill="none"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                />
+                <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" strokeWidth="2" />
                 {pendingStatus.status === "active" ? (
                   <path
                     d="M5.64 5.64L18.36 18.36"
@@ -1927,9 +1884,7 @@ export default function HandbookPoliciesPage() {
               </svg>
             </div>
             <h3 className="handbook-status-confirm-title">
-              {pendingStatus.status === "active"
-                ? "Deactivate Policy?"
-                : "Activate Policy?"}
+              {pendingStatus.status === "active" ? "Deactivate Policy?" : "Activate Policy?"}
             </h3>
             <p className="handbook-status-confirm-desc">
               {pendingStatus.status === "active"

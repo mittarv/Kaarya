@@ -18658,7 +18658,12 @@ html.is-instance-admin body.is-instance-admin .handbook-table-card .handbook-pol
   background: var(--sa-surface, #ffffff) !important;
 }
 
-html.is-instance-admin body.is-instance-admin .handbook-table-card .handbook-policies-table thead th {
+html.is-instance-admin
+  body.is-instance-admin
+  .handbook-table-card
+  .handbook-policies-table
+  thead
+  th {
   padding: 1rem 1.5rem !important;
   border: 0 !important;
   border-top: 1px solid #e5edf7 !important;
@@ -18670,7 +18675,12 @@ html.is-instance-admin body.is-instance-admin .handbook-table-card .handbook-pol
   font-weight: 500 !important;
 }
 
-html.is-instance-admin body.is-instance-admin .handbook-table-card .handbook-policies-table tbody td,
+html.is-instance-admin
+  body.is-instance-admin
+  .handbook-table-card
+  .handbook-policies-table
+  tbody
+  td,
 html.is-instance-admin
   body.is-instance-admin
   .handbook-table-card
@@ -18692,16 +18702,35 @@ html.is-instance-admin
   color: #080d2d !important;
 }
 
-html.is-instance-admin body.is-instance-admin .handbook-table-card .handbook-policies-table tbody tr:last-child td {
+html.is-instance-admin
+  body.is-instance-admin
+  .handbook-table-card
+  .handbook-policies-table
+  tbody
+  tr:last-child
+  td {
   border-bottom: 0 !important;
 }
 
-html.is-instance-admin body.is-instance-admin .handbook-table-card .handbook-policies-table tbody td.handbook-category-cell {
+html.is-instance-admin
+  body.is-instance-admin
+  .handbook-table-card
+  .handbook-policies-table
+  tbody
+  td.handbook-category-cell {
   font-weight: 600 !important;
 }
 
-html.is-instance-admin body.is-instance-admin .handbook-table-card .handbook-policies-table th.is-actions,
-html.is-instance-admin body.is-instance-admin .handbook-table-card .handbook-policies-table td.is-actions {
+html.is-instance-admin
+  body.is-instance-admin
+  .handbook-table-card
+  .handbook-policies-table
+  th.is-actions,
+html.is-instance-admin
+  body.is-instance-admin
+  .handbook-table-card
+  .handbook-policies-table
+  td.is-actions {
   text-align: center !important;
 }
 
