@@ -38823,19 +38823,19 @@ span.salary-form-label {
 }
 
 .mycomp-th-status {
-  width: 18%;
+  width: 20%;
 }
 
 .mycomp-th-ctc {
-  width: 38%;
+  width: 28%;
 }
 
 .mycomp-th-effective {
-  width: 24%;
+  width: 21%;
 }
 
 .mycomp-th-tmpl {
-  width: 20%;
+  width: 31%;
 }
 
 .mycomp-modal-loading {
@@ -38852,13 +38852,21 @@ span.salary-form-label {
 
 .mycomp-modal-table-wrap {
   margin: 1rem;
+  min-height: 0;
+  overflow: auto;
 }
 
 .mycomp-history-modal {
+  display: flex;
+  flex-direction: column;
   background: var(--surface, #ffffff);
-  max-width: 600px;
+  max-width: 44rem;
   padding: 0;
   overflow: hidden;
+}
+
+.mycomp-history-modal > :not(.mycomp-modal-table-wrap) {
+  flex-shrink: 0;
 }
 
 .mycomp-modal-head {
@@ -42670,6 +42678,10 @@ label.myr-label,
   font-size: 0.75rem;
 }
 
+.myr-limit-notice {
+  color: var(--warning-text);
+}
+
 .myr-textarea {
   position: relative;
 }
@@ -42712,12 +42724,21 @@ label.myr-label,
   background: #f8fafc;
 }
 
-.myr-picked li span,
-.myr-files li span {
+.myr-file-meta {
   display: flex;
   flex-direction: column;
   min-width: 0;
   flex: 1;
+}
+
+.myr-file-icon,
+.myr-picked .row-actions,
+.myr-files .row-actions {
+  flex: none;
+}
+
+.myr-file-icon {
+  color: var(--muted);
 }
 
 .myr-picked strong,
@@ -42736,8 +42757,7 @@ label.myr-label,
   font-size: 0.75rem;
 }
 
-.myr-picked button,
-.myr-files button {
+.myr-file-download {
   display: grid;
   place-items: center;
   width: 2rem;
@@ -42749,12 +42769,7 @@ label.myr-label,
   cursor: pointer;
 }
 
-.myr-picked button {
-  color: #64748b;
-}
-
-.myr-picked button:hover,
-.myr-files button:hover {
+.myr-file-download:hover {
   background: #eef2ff;
 }
 
@@ -51937,18 +51952,6 @@ label.sal-check-input {
   background: var(--surface);
   color: var(--muted);
   cursor: not-allowed;
-}
-
-.sal-template-changed {
-  align-self: flex-start;
-  margin-top: 0.15rem;
-  padding: 0.08rem 0.45rem;
-  border-radius: 999px;
-  background: var(--warning-surface);
-  color: var(--warning-text);
-  font-size: 0.7rem;
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 /* Assign CTC */
@@ -65318,39 +65321,86 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
   }
 }
 
-.mycomp-history-breakdown {
-  margin-top: 0.45rem;
-  font-size: 0.78rem;
+.mycomp-history-modal .mycomp-table {
+  table-layout: fixed;
 }
 
-.mycomp-history-breakdown summary {
-  width: fit-content;
+.mycomp-history-modal :is(.mycomp-template-badge, .salary-status-badge) {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.mycomp-history-modal :is(.mycomp-template-badge svg, .salary-status-dot) {
+  flex: none;
+}
+
+body:has(.workspace) .mycomp-history-modal .mycomp-table tbody .mycomp-history-record > td {
+  vertical-align: top !important;
+}
+
+body:has(.workspace) .mycomp-history-modal .mycomp-table tbody .mycomp-history-detail > td {
+  padding-block: 0.25rem 1rem !important;
+}
+
+.mycomp-history-record .mycomp-td-date {
+  white-space: nowrap;
+}
+
+.mycomp-breakdown-toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  margin-top: 0.35rem;
+  padding: 0.125rem 0;
+  border: 0;
+  background: transparent;
   color: var(--primary);
   cursor: pointer;
+  font: inherit;
+  font-size: 0.78rem;
   font-weight: 600;
+  text-align: left;
 }
 
-.mycomp-history-breakdown ul {
+.mycomp-breakdown-toggle:hover {
+  text-decoration: underline;
+}
+
+.mycomp-breakdown-toggle svg {
+  flex: none;
+}
+
+.mycomp-breakdown-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+.mycomp-history-breakdown {
   display: grid;
-  gap: 0.35rem;
-  margin: 0.4rem 0 0;
-  padding: 0.5rem;
+  margin: 0;
+  padding: 0.15rem 0.75rem;
   list-style: none;
   border: 1px solid var(--line);
   border-radius: 0.5rem;
   background: color-mix(in srgb, var(--surface) 95%, var(--primary));
+  font-size: 0.82rem;
 }
 
 .mycomp-history-breakdown li {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.75rem;
-  min-width: 12rem;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.5rem 0.75rem;
+  padding-block: 0.5rem;
+}
+
+.mycomp-history-breakdown li + li {
+  border-top: 1px solid var(--line);
 }
 
 .mycomp-history-breakdown li span {
   display: grid;
   gap: 0.1rem;
+  overflow-wrap: anywhere;
 }
 
 .mycomp-history-breakdown li small {
@@ -65358,7 +65408,35 @@ html[data-theme="dark"] .overview-joiners-empty h3 {
 }
 
 .mycomp-history-breakdown li > strong {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+@media (max-width: 34rem) {
+  .mycomp-history-overlay {
+    padding: 0.5rem;
+  }
+
+  .mycomp-history-modal .mycomp-modal-head {
+    padding: 0.75rem;
+  }
+
+  .mycomp-modal-table-wrap {
+    margin: 0.5rem;
+  }
+
+  body:has(.workspace) .mycomp-history-modal .mycomp-table :is(th, td) {
+    padding-inline: 0.35rem !important;
+  }
+
+  .mycomp-history-modal :is(.mycomp-template-badge, .salary-status-badge) {
+    padding-inline: 0.3rem;
+  }
+
+  .mycomp-history-record .mycomp-td-date {
+    white-space: normal;
+  }
 }
 
 /* Rewards employee view: fill the winners panel when only one month is present. */

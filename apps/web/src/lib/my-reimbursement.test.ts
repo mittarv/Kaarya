@@ -4,6 +4,7 @@ import {
   badgeClass,
   bucketFor,
   cardTotal,
+  exceededClaimLimit,
   filterClaims,
   listAmount,
   previewKind,
@@ -71,6 +72,43 @@ describe("filterClaims", () => {
       }).length,
       2,
     );
+  });
+});
+
+describe("exceededClaimLimit", () => {
+  const category = { id: "travel", policyLimit: "5000.00", limitType: "per_month" };
+
+  it("warns only above the per-claim limit", () => {
+    const perClaim = { ...category, limitType: "per_claim" };
+    assert.equal(exceededClaimLimit(perClaim, null, "2026-01-01", [], ""), null);
+    assert.equal(exceededClaimLimit(perClaim, 4999.99, "2026-01-01", [], ""), null);
+    assert.equal(exceededClaimLimit(perClaim, 5000, "2026-01-01", [], ""), null);
+    assert.deepEqual(exceededClaimLimit(perClaim, 5000.01, "2026-01-01", [], ""), {
+      limit: 5000,
+      monthly: false,
+      usage: 0,
+    });
+  });
+
+  it("counts eligible amounts from the expense month and excludes the claim being edited", () => {
+    const rows = [
+      { ...claim("queued_for_payroll", "4500", "4000"), id: "queued", categoryId: "travel" },
+      { ...claim("submitted", "1000"), id: "editing", categoryId: "travel" },
+      { ...claim("rejected", "5000"), id: "rejected", categoryId: "travel" },
+      { ...claim("paid", "5000"), id: "meals", categoryId: "meals" },
+      {
+        ...claim("paid", "5000"),
+        id: "last-month",
+        categoryId: "travel",
+        expenseDate: "2025-12-31",
+      },
+    ];
+    assert.equal(exceededClaimLimit(category, 1000, "2026-01-01", rows, "editing"), null);
+    assert.deepEqual(exceededClaimLimit(category, 1000.01, "2026-01-01", rows, "editing"), {
+      limit: 5000,
+      monthly: true,
+      usage: 4000,
+    });
   });
 });
 

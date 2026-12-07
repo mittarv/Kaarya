@@ -10,6 +10,7 @@ import {
   currencySymbol,
   firstOfNextMonthIso,
   formatAmount,
+  formatCtcEmployeeDetails,
   formatDisplayDate,
   formatPayout,
   formatPlainNumber,
@@ -117,9 +118,7 @@ export default function AssignCtcModal({
   const employeeOptions = useMemo(
     () =>
       employees.map((e) => {
-        const detail = [e.designation, e.employeeNumber ? `#${e.employeeNumber}` : null]
-          .filter(Boolean)
-          .join(" · ");
+        const detail = formatCtcEmployeeDetails(e.department, e.employeeNumber);
         const hasCtc = compensations.some((c) => c.membershipId === e.membershipId);
         return {
           value: e.membershipId,
@@ -248,14 +247,10 @@ export default function AssignCtcModal({
                 <div className="sal-person-card">
                   <strong>{employee?.name ?? current?.employee?.name ?? "Employee"}</strong>
                   <span>
-                    {[
-                      employee?.designation,
-                      (employee?.employeeNumber ?? current?.employee?.employeeNumber)
-                        ? `#${employee?.employeeNumber ?? current?.employee?.employeeNumber}`
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {formatCtcEmployeeDetails(
+                      employee?.department,
+                      employee?.employeeNumber ?? current?.employee?.employeeNumber,
+                    )}
                   </span>
                 </div>
               ) : (
@@ -272,7 +267,9 @@ export default function AssignCtcModal({
                 current ? (
                   <div className="sal-current">
                     <span>Current CTC</span>
-                    <strong>{formatAmount(current.annualCtc, current.currency)} a year</strong>
+                    <strong>
+                      {formatAmount(current.annualCtc, current.currency, { whole: true })} a year
+                    </strong>
                     <em>
                       {current.templateName} · since {formatDisplayDate(current.effectiveFrom)}
                     </em>
@@ -317,7 +314,6 @@ export default function AssignCtcModal({
                       </span>
                       <span className="sal-template-option-meta">
                         {t.lineCount} component{t.lineCount === 1 ? "" : "s"} · {t.currency}
-                        {t.description ? ` · ${t.description}` : ""}
                       </span>
                       {t.id in fixedCtcByTemplate ? (
                         <span
@@ -375,7 +371,8 @@ export default function AssignCtcModal({
               </div>
               {annualCtc > 0 && fixedCtc === null ? (
                 <p className="sal-field-note">
-                  {formatAmount(annualCtc, currency)} a year{words ? ` (${words})` : ""}
+                  {formatAmount(annualCtc, currency, { whole: true })} a year
+                  {words ? ` (${words})` : ""}
                   {change !== null && change !== 0 ? (
                     <span className={change > 0 ? "sal-up" : "sal-down"}>
                       {" "}
@@ -530,7 +527,9 @@ export default function AssignCtcModal({
                 <>
                   <div className="sal-status is-ok" role="status">
                     <CheckCircle2 size={16} aria-hidden />
-                    <span>Breakup adds up to {formatAmount(annualCtc, currency)}.</span>
+                    <span>
+                      Breakup adds up to {formatAmount(annualCtc, currency, { whole: true })}.
+                    </span>
                   </div>
                   {COMPONENT_TYPE_ORDER.map((type) => {
                     const group = preview.lines.filter((l) => l.componentType === type);

@@ -97,9 +97,13 @@ export type EmployeeOption = {
   email: string;
   avatarUrl: string | null;
   employeeNumber: string | null;
-  designation: string | null;
   department: string | null;
 };
+
+export const formatCtcEmployeeDetails = (
+  department: string | null | undefined,
+  employeeNumber: string | null | undefined,
+) => [department, employeeNumber ? `#${employeeNumber}` : null].filter(Boolean).join(" · ");
 
 /** How the fixed-amount input is entered in the template builder. Stored amounts stay annual. */
 export type AmountBasis = "year" | "month";

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Calendar, FileText, History, Layers, Wallet, X } from "lucide-react";
+import { Fragment, useEffect, useState } from "react";
+import { Calendar, ChevronDown, FileText, History, Layers, Wallet, X } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -58,6 +58,7 @@ export default function OrgMyCompensationPage() {
   const [data, setData] = useState<Compensation | null | undefined>(undefined);
   const [history, setHistory] = useState<Compensation[] | null>(null);
   const [showHistory, setShowHistory] = useState(false);
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
 
   useEffect(() => {
     void (async () => {
@@ -155,6 +156,7 @@ export default function OrgMyCompensationPage() {
               type="button"
               className="mycomp-btn-history"
               onClick={() => {
+                setExpandedHistoryId(null);
                 if (history) setShowHistory(true);
                 else void loadHistory();
               }}
@@ -242,7 +244,7 @@ export default function OrgMyCompensationPage() {
       {/* History Modal */}
       {showHistory ? (
         <div
-          className="salary-modal-overlay"
+          className="salary-modal-overlay mycomp-history-overlay"
           role="presentation"
           onClick={() => setShowHistory(false)}
           onKeyDown={(e) => {
@@ -254,10 +256,11 @@ export default function OrgMyCompensationPage() {
             className="salary-modal-dialog mycomp-history-modal"
             role="dialog"
             aria-modal="true"
+            aria-labelledby="mycomp-history-title"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="mycomp-modal-head">
-              <h2>Compensation history</h2>
+              <h2 id="mycomp-history-title">Compensation history</h2>
               <button
                 type="button"
                 className="mycomp-modal-close"
@@ -285,50 +288,75 @@ export default function OrgMyCompensationPage() {
                   <table className="mycomp-table">
                     <thead>
                       <tr>
-                        <th className="mycomp-th-status">Status</th>
-                        <th className="mycomp-th-ctc">CTC</th>
-                        <th className="mycomp-th-effective">From</th>
-                        <th className="mycomp-th-tmpl">Template</th>
+                        <th className="mycomp-th-status" scope="col">
+                          Status
+                        </th>
+                        <th className="mycomp-th-ctc" scope="col">
+                          CTC
+                        </th>
+                        <th className="mycomp-th-effective" scope="col">
+                          From
+                        </th>
+                        <th className="mycomp-th-tmpl" scope="col">
+                          Template
+                        </th>
                       </tr>
                     </thead>
                     <tbody>
                       {rows.map((row) => {
+                        const expanded = expandedHistoryId === row.id;
+                        const breakdownId = `mycomp-history-breakdown-${row.id}`;
                         return (
-                          <tr key={row.id}>
-                            <td>
-                              <span
-                                className={`salary-status-badge ${
-                                  row.status.toLowerCase() === "current"
-                                    ? "is-active"
-                                    : "is-inactive"
-                                }`}
-                              >
-                                <span className="salary-status-dot" />
-                                {capitalize(row.status)}
-                              </span>
-                            </td>
-                            <td>
-                              <div className="mycomp-ctc-display">
-                                <span className="mycomp-ctc-main">
-                                  {row.currency} {money(row.annualCtc)}
-                                  <span className="mycomp-ctc-freq"> / yr</span>
+                          <Fragment key={row.id}>
+                            <tr className="mycomp-history-record">
+                              <td>
+                                <span
+                                  className={`salary-status-badge ${
+                                    row.status.toLowerCase() === "current"
+                                      ? "is-active"
+                                      : "is-inactive"
+                                  }`}
+                                >
+                                  <span className="salary-status-dot" />
+                                  {capitalize(row.status)}
                                 </span>
-                              </div>
-                            </td>
-                            <td className="mycomp-td-date">
-                              {formatDisplayDate(row.effectiveFrom)}
-                            </td>
-                            <td>
-                              <span className="mycomp-template-badge">
-                                <Layers size={13} aria-hidden />
-                                {row.templateName}
-                              </span>
-                              {row.lines?.length ? (
-                                <details className="mycomp-history-breakdown">
-                                  <summary>View breakdown</summary>
-                                  <ul>
+                              </td>
+                              <td>
+                                <div className="mycomp-ctc-display">
+                                  <span className="mycomp-ctc-main">
+                                    {row.currency} {money(row.annualCtc, row.currency)}
+                                    <span className="mycomp-ctc-freq"> / yr</span>
+                                  </span>
+                                </div>
+                              </td>
+                              <td className="mycomp-td-date">
+                                {formatDisplayDate(row.effectiveFrom)}
+                              </td>
+                              <td>
+                                <span className="mycomp-template-badge">
+                                  <Layers size={13} aria-hidden />
+                                  {row.templateName}
+                                </span>
+                                {row.lines?.length ? (
+                                  <button
+                                    type="button"
+                                    className="mycomp-breakdown-toggle"
+                                    aria-expanded={expanded}
+                                    aria-controls={expanded ? breakdownId : undefined}
+                                    onClick={() => setExpandedHistoryId(expanded ? null : row.id)}
+                                  >
+                                    <ChevronDown size={14} aria-hidden />
+                                    {expanded ? "Hide breakdown" : "View breakdown"}
+                                  </button>
+                                ) : null}
+                              </td>
+                            </tr>
+                            {expanded && row.lines?.length ? (
+                              <tr id={breakdownId} className="mycomp-history-detail">
+                                <td colSpan={4}>
+                                  <ul className="mycomp-history-breakdown">
                                     {row.lines.map((line, index) => (
-                                      <li key={`${row.id}-${line.componentName}-${index}`}>
+                                      <li key={`${line.componentName}-${index}`}>
                                         <span>
                                           <strong>{line.componentName}</strong>
                                           <small>
@@ -336,15 +364,16 @@ export default function OrgMyCompensationPage() {
                                           </small>
                                         </span>
                                         <strong>
-                                          {row.currency} {money(line.annualAmount)} / yr
+                                          {row.currency} {money(line.annualAmount, row.currency)} /
+                                          yr
                                         </strong>
                                       </li>
                                     ))}
                                   </ul>
-                                </details>
-                              ) : null}
-                            </td>
-                          </tr>
+                                </td>
+                              </tr>
+                            ) : null}
+                          </Fragment>
                         );
                       })}
                     </tbody>

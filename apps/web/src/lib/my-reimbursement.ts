@@ -7,6 +7,30 @@ export type ReimbursementMoney = {
   amountApproved?: string | number | null;
 };
 
+type ClaimLimitCategory = {
+  id: string;
+  policyLimit: string | null;
+  limitType?: string | null;
+};
+
+type PolicyUsageClaim = ReimbursementMoney & {
+  id: string;
+  expenseDate: string;
+  categoryId?: string | null;
+  category?: { id?: string } | null;
+};
+
+// Match the claim statuses counted by the reimbursement submission policy.
+const MONTH_USAGE_STATUSES = new Set([
+  "submitted",
+  "under_review",
+  "approved",
+  "partially_approved",
+  "ready_for_payout",
+  "queued_for_payroll",
+  "paid",
+]);
+
 const APPROVED_STATUSES = new Set([
   "approved",
   "partially_approved",
@@ -46,6 +70,38 @@ const asNumber = (value: string | number | null | undefined) => {
   if (value === null || value === undefined || value === "") return null;
   const amount = typeof value === "number" ? value : Number(value);
   return Number.isFinite(amount) ? amount : null;
+};
+
+const cents = (value: number) => Math.round((value + Number.EPSILON) * 100);
+
+export const exceededClaimLimit = (
+  category: ClaimLimitCategory | null,
+  amount: number | null,
+  expenseDate: string,
+  claims: PolicyUsageClaim[],
+  editingId: string,
+) => {
+  const limit = asNumber(category?.policyLimit);
+  if (!category || limit === null || amount === null || !Number.isFinite(amount)) return null;
+
+  const monthly = category.limitType === "per_month";
+  const expenseMonth = expenseDate.slice(0, 7);
+  const usage =
+    monthly && expenseMonth
+      ? claims.reduce((sum, claim) => {
+          if (
+            claim.id === editingId ||
+            (claim.categoryId ?? claim.category?.id) !== category.id ||
+            !MONTH_USAGE_STATUSES.has(claim.status) ||
+            claim.expenseDate.slice(0, 7) !== expenseMonth
+          ) {
+            return sum;
+          }
+          return sum + (asNumber(claim.amountApproved ?? claim.amountClaimed) ?? 0);
+        }, 0)
+      : 0;
+
+  return cents(usage + amount) > cents(limit) ? { limit, monthly, usage } : null;
 };
 
 /** Amount shown in Approved and Paid lists: what will be paid, when that differs. */
