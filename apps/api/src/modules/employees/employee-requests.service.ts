@@ -1652,7 +1652,7 @@ export const withdrawDocumentRequest = async (
         data: { verificationStatus: "withdrawn" },
       });
       const latestActive = await tx.employeeIdentityDocument.findFirst({
-        where: { membershipId, verificationStatus: { not: "withdrawn" } },
+        where: { organizationId, membershipId, verificationStatus: { not: "withdrawn" } },
         orderBy: { createdAt: "desc" },
       });
       await tx.employeeProfile.upsert({
