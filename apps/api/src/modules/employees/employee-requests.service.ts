@@ -73,6 +73,11 @@ export type UnifiedRequestItem = {
   updatedAt: string;
   assignedTo?: string | null;
   details?: string | null;
+  leaveDetails?: {
+    typeName: string | null;
+    startDate: string;
+    endDate: string;
+  };
   decisionReason?: string | null;
   canWithdraw: boolean;
   canReupload?: boolean;
@@ -1019,6 +1024,11 @@ export const collectUnifiedRequests = async (
 
   // Map leaves
   for (const lv of leaves) {
+    const typeName = lv.leaveType?.name?.trim() || null;
+    const requestTypeLabel =
+      typeName && !/\bleave\b/i.test(typeName)
+        ? `${typeName} Leave`
+        : (typeName ?? "Leave Request");
     const commonStatus: CommonRequestStatus =
       lv.status === "approved"
         ? "approved"
@@ -1036,7 +1046,7 @@ export const collectUnifiedRequests = async (
       reference: `LV-${lv.id.slice(0, 8).toUpperCase()}`,
       category: "leave",
       categoryLabel: CATEGORY_LABELS.leave,
-      requestTypeLabel: lv.leaveType?.name ? `${lv.leaveType.name} Leave` : "Leave Request",
+      requestTypeLabel,
       commonStatus,
       nativeStatus: lv.status,
       displayStatus: lv.status.charAt(0).toUpperCase() + lv.status.slice(1),
@@ -1046,6 +1056,7 @@ export const collectUnifiedRequests = async (
         ? `${lv.approvedBy.user.firstName} ${lv.approvedBy.user.lastName}`.trim()
         : null,
       details: lv.reason,
+      leaveDetails: { typeName, startDate: isoDay(lv.startDate), endDate: isoDay(lv.endDate) },
       decisionReason: lv.decisionNote,
       canWithdraw: leaveRequestCanWithdraw(lv, leaveAutoApproval, leaveToday),
       hasResponseDocument: false,

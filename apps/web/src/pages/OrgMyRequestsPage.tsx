@@ -30,6 +30,7 @@ import { api, getToken } from "../lib/api";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
+import { formatRange } from "../lib/leave-tracker";
 import { CATEGORY_LABELS, executeWithdrawRequest, markMyRequestSeen } from "../lib/my-requests";
 import { downloadFromApi } from "../lib/payroll";
 import type {
@@ -1332,6 +1333,25 @@ export default function OrgMyRequestsPage({
 
             <div className="mr-summary-body">
               <div className="mr-summary-meta-grid">
+                {selectedSummaryItem.leaveDetails ? (
+                  <>
+                    <div>
+                      <span className="mr-summary-meta-label">Leave type</span>
+                      <strong className="mr-summary-meta-value">
+                        {selectedSummaryItem.leaveDetails.typeName ?? "—"}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="mr-summary-meta-label">Requested dates</span>
+                      <strong className="mr-summary-meta-value">
+                        {formatRange(
+                          selectedSummaryItem.leaveDetails.startDate,
+                          selectedSummaryItem.leaveDetails.endDate,
+                        )}
+                      </strong>
+                    </div>
+                  </>
+                ) : null}
                 <div>
                   <span className="mr-summary-meta-label">Status</span>
                   <span

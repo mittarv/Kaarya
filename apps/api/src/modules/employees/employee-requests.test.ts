@@ -513,7 +513,7 @@ describe("employee-requests.service", () => {
           organizationId: "org-1",
           membershipId: "mem-1",
           leaveTypeId: "lt-1",
-          leaveType: { name: "Sick" },
+          leaveType: { name: "Casual leave" },
           startDate: new Date("2026-03-01"),
           endDate: new Date("2026-03-02"),
           dayCount: "2",
@@ -536,7 +536,16 @@ describe("employee-requests.service", () => {
       expect(res.counts.all).toBe(2);
       expect(res.counts.open).toBe(1);
       expect(res.counts.approved).toBe(1);
-      expect(res.items[0].reference).toBe("LV-LV-1");
+      expect(res.items[0]).toMatchObject({
+        reference: "LV-LV-1",
+        requestTypeLabel: "Casual leave",
+        leaveDetails: {
+          typeName: "Casual leave",
+          startDate: "2026-03-01",
+          endDate: "2026-03-02",
+        },
+        submittedAt: "2026-02-28T00:00:00.000Z",
+      });
       expect(res.items[1].reference).toBe("REQ-2026-00001");
     });
 
