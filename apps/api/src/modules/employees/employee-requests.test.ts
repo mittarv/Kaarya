@@ -1912,6 +1912,14 @@ describe("employee-requests.service", () => {
         where: { documentId: "doc-id-1", organizationId: "org-1" },
         data: { verificationStatus: "withdrawn" },
       });
+      expect(mocks.mockPrisma.employeeIdentityDocument.findFirst).toHaveBeenCalledWith({
+        where: {
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          verificationStatus: { not: "withdrawn" },
+        },
+        orderBy: { createdAt: "desc" },
+      });
       expect(mocks.mockPrisma.employeeProfile.upsert).toHaveBeenCalledWith(
         expect.objectContaining({
           where: { membershipId: "mem-1" },
