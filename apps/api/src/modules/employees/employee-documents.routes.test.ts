@@ -104,6 +104,8 @@ vi.mock("../../lib/employee-access.js", () => ({
   ensureMemberAccessible: vi.fn().mockResolvedValue(true),
 }));
 
+import { writeAuditLog } from "../../lib/audit.js";
+import { notifyUser } from "../notifications/in-app.js";
 import documentRouter from "./employee-documents.routes.js";
 
 type Layer = {
@@ -593,4 +595,32 @@ describe("POST /:documentId/decision", () => {
       });
     },
   );
+
+  it("does not write rejection audit, decision notice, or notification if document revert/delete fails", async () => {
+    vi.mocked(writeAuditLog).mockClear();
+    vi.mocked(notifyUser).mockClear();
+    mockPrisma.auditLog.create.mockClear();
+    mockPrisma.auditLog.findFirst.mockResolvedValueOnce(null);
+    mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({
+      ...mockEmployeeDocument,
+      documentType: "bank_statutory",
+      title: "PAN",
+      storageKey: "new-pan.png",
+      verificationStatus: "pending",
+    });
+    mockPrisma.employeeDocument.delete.mockRejectedValueOnce(new Error("DB delete failed"));
+
+    await expect(
+      callDecision({
+        membershipId: "mem-sa",
+        platformEntityAccessActive: true,
+        user: { id: "u-sa", firstName: "SA", lastName: "User", isPlatformSuperadmin: true },
+        body: { decision: "rejected", reason: "Wrong PAN" },
+      }),
+    ).rejects.toThrow("DB delete failed");
+
+    expect(writeAuditLog).not.toHaveBeenCalled();
+    expect(mockPrisma.auditLog.create).not.toHaveBeenCalled();
+    expect(notifyUser).not.toHaveBeenCalled();
+  });
 });
