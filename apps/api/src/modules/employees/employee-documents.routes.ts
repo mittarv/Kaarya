@@ -31,9 +31,13 @@ import {
 } from "../../middleware/parse-document-upload.js";
 import { canSelfDecideRequest, shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import { ensureMemberAccessible } from "../../lib/employee-access.js";
-import { refreshIdentityProfileComplete, syncProfileIdentity } from "./identity-documents.routes.js";
+import {
+  refreshIdentityProfileComplete,
+  syncProfileIdentity,
+} from "./identity-documents.routes.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { reindexRequestSource } from "./request-index.js";
+import { emitProfileUpdated } from "../../lib/profile-events.js";
 
 const router = Router({ mergeParams: true });
 
@@ -106,8 +110,13 @@ router.get(
     if (!membership) {
       return;
     }
+    res.setHeader?.("Cache-Control", "private, no-store");
     const rows = await prisma.employeeDocument.findMany({
-      where: { organizationId: req.organizationId!, membershipId: membership.id },
+      where: {
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        verificationStatus: { not: "rejected" },
+      },
       include: {
         uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
       },
@@ -261,6 +270,11 @@ router.post(
           name: actorDisplayName(req.user!),
         });
       }
+      emitProfileUpdated({
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        kind: "document",
+      });
       res.status(existingTarget ? 200 : 201).json({
         success: true,
         message: existingTarget ? "Document replaced." : "Document uploaded.",
@@ -445,6 +459,11 @@ router.post(
         await syncProfileIdentity(membership.id);
         await refreshIdentityProfileComplete(membership.id);
       }
+      emitProfileUpdated({
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        kind: "document",
+      });
       res.json({
         success: true,
         message: "Document rejected.",
@@ -522,6 +541,11 @@ router.post(
       reason: null,
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user!),
+    });
+    emitProfileUpdated({
+      organizationId: req.organizationId!,
+      membershipId: membership.id,
+      kind: "document",
     });
     res.json({
       success: true,
@@ -639,6 +663,11 @@ router.post(
         });
       }
 
+      emitProfileUpdated({
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        kind: "document",
+      });
       res.json({
         success: true,
         message: "Document replaced.",
@@ -893,6 +922,11 @@ router.delete(
         documentType: row.documentType,
         fileName: row.fileName,
       },
+    });
+    emitProfileUpdated({
+      organizationId: req.organizationId!,
+      membershipId: membership.id,
+      kind: "document",
     });
     res.json({ success: true, message: "Document deleted." });
   },

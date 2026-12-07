@@ -638,22 +638,25 @@ export const profileChangeStatusPillsForSection = (
   activeSection: string,
 ): ProfileChangeStatusBadge[] => {
   if (!statuses?.length) return [];
-  const matched = statuses.find((item) => item.tabSection === activeSection);
-  if (!matched) return [];
-  if ((matched.status === "approved" || matched.status === "rejected") && matched.acknowledged) {
-    return [];
-  }
-  const meta = PROFILE_CHANGE_STATUS_META[matched.status];
-  const baseDescription =
-    matched.status === "pending"
-      ? "These updated fields are awaiting admin approval."
-      : matched.status === "approved"
-        ? "Your submitted profile changes have been approved."
-        : matched.decisionReason
-          ? `Your submitted changes were rejected: ${matched.decisionReason}`
-          : "Your submitted changes were rejected and previously approved values have been restored.";
-  return [
-    {
+  const badges: ProfileChangeStatusBadge[] = [];
+  const seenStatuses = new Set<ProfileSectionChangeStatus["status"]>();
+  for (const matched of statuses) {
+    if (matched.tabSection !== activeSection) continue;
+    if ((matched.status === "approved" || matched.status === "rejected") && matched.acknowledged) {
+      continue;
+    }
+    if (seenStatuses.has(matched.status)) continue;
+    seenStatuses.add(matched.status);
+    const meta = PROFILE_CHANGE_STATUS_META[matched.status];
+    const baseDescription =
+      matched.status === "pending"
+        ? "These updated fields are awaiting admin approval."
+        : matched.status === "approved"
+          ? "Your submitted profile changes have been approved."
+          : matched.decisionReason
+            ? `Your submitted changes were rejected: ${matched.decisionReason}`
+            : "Your submitted changes were rejected and previously approved values have been restored.";
+    badges.push({
       id: matched.id,
       key: `${matched.tabSection}:${matched.status}:${matched.id}`,
       section: matched.section,
@@ -662,8 +665,9 @@ export const profileChangeStatusPillsForSection = (
       label: meta.label,
       description: baseDescription,
       decisionReason: matched.decisionReason,
-    },
-  ];
+    });
+  }
+  return badges;
 };
 
 /**
@@ -677,24 +681,45 @@ export const fieldChangeHighlightStatus = (
   form?: Record<string, string>,
 ): "pending" | "approved" | "rejected" | null => {
   if (!statuses?.length) return null;
-  const matched = statuses.find((item) => item.tabSection === activeSection);
-  if (!matched) return null;
-  if ((matched.status === "approved" || matched.status === "rejected") && matched.acknowledged) {
-    return null;
+  let result: "pending" | "approved" | "rejected" | null = null;
+  for (const matched of statuses) {
+    if (matched.tabSection !== activeSection) continue;
+    if ((matched.status === "approved" || matched.status === "rejected") && matched.acknowledged) {
+      continue;
+    }
+    const fields = new Set(matched.modifiedFields);
+    const directMatch = fields.has(formKey);
+    const mappedMatch =
+      (formKey === "identityDocumentOtherType" &&
+        form?.identityDocumentType === "other" &&
+        fields.has("identityDocumentType")) ||
+      (formKey === "primaryWorkLocation" && fields.has("workLocation")) ||
+      (formKey === "workLocation" && fields.has("primaryWorkLocation"));
+    if (!directMatch && !mappedMatch) continue;
+    if (matched.status === "rejected") return "rejected";
+    result = result ?? matched.status;
   }
-  const fields = new Set(matched.modifiedFields);
-  const directMatch = fields.has(formKey);
-  const mappedMatch =
-    (formKey === "identityDocumentOtherType" &&
-      form?.identityDocumentType === "other" &&
-      fields.has("identityDocumentType")) ||
-    (formKey === "primaryWorkLocation" && fields.has("workLocation")) ||
-    (formKey === "workLocation" && fields.has("primaryWorkLocation"));
-  if (!directMatch && !mappedMatch) return null;
-  return matched.status;
+  return result;
 };
 
 export type DocumentHighlightStatus = "staged" | "pending" | "approved" | "rejected" | null;
+
+/**
+ * Filters section status badges for header rendering: shows all badges while viewing,
+ * and preserves unacknowledged `"pending"` / `"rejected"` badges while editing.
+ */
+export const filterVisibleProfileBadges = <
+  T extends { status?: string | null; tone?: ProfileChangeStatusTone },
+>(
+  badges: ReadonlyArray<T> | null | undefined,
+  editing: boolean,
+): T[] =>
+  (badges ?? []).filter((badge) => {
+    if (!editing) return true;
+    const status = badge.status?.trim().toLowerCase();
+    if (status) return status === "pending" || status === "rejected";
+    return badge.tone === "progress" || badge.tone === "rejected";
+  });
 
 /** Maps a field or document highlight status to its shared profile CSS class. */
 export const profileChangeStatusClass = (status: DocumentHighlightStatus): string =>
@@ -718,15 +743,49 @@ const normalizeDocumentHighlight = (
   return null;
 };
 
-/** Returns `"pending"` or `"rejected"` when an uploaded document row awaits review or was rejected. */
+/** Returns document IDs newly approved on first view (`!acknowledged`) for the active tab. */
+export const approvedDocumentIdsForSection = (
+  statuses: ReadonlyArray<ProfileSectionChangeStatus> | null | undefined,
+  activeSection: string,
+): Set<string> => {
+  if (!statuses?.length) return new Set();
+  const ids = new Set<string>();
+  for (const matched of statuses) {
+    if (
+      matched.tabSection !== activeSection ||
+      matched.status !== "approved" ||
+      matched.acknowledged
+    ) {
+      continue;
+    }
+    for (const field of matched.modifiedFields) ids.add(field);
+  }
+  return ids;
+};
+
+/** Returns `"pending"`, `"approved"`, or `"rejected"` when an uploaded document row requires highlight. */
 export const documentRowHighlightStatus = (
   row: {
+    id?: string;
     verificationStatus?: string | null;
-    file?: { verificationStatus?: string | null } | null;
+    file?: { id?: string; verificationStatus?: string | null } | null;
   },
-  options?: { includeRejected?: boolean },
-): "pending" | "rejected" | null =>
-  normalizeDocumentHighlight(row.verificationStatus ?? row.file?.verificationStatus, options);
+  options?: { includeRejected?: boolean; approvedIds?: ReadonlySet<string> },
+): "pending" | "approved" | "rejected" | null => {
+  const status = normalizeDocumentHighlight(
+    row.verificationStatus ?? row.file?.verificationStatus,
+    options,
+  );
+  if (status) return status;
+  if (
+    options?.approvedIds &&
+    ((row.id && options.approvedIds.has(row.id)) ||
+      (row.file?.id && options.approvedIds.has(row.file.id)))
+  ) {
+    return "approved";
+  }
+  return null;
+};
 
 /** Filters profile change statuses to items actively awaiting admin approval. */
 export const pendingOnlyProfileStatuses = <T extends { status?: string | null }>(
@@ -821,5 +880,6 @@ export const mergePendingDocumentBadges = (
       description: "Uploaded documents are awaiting admin approval.",
       decisionReason: null,
     },
+    ...existing,
   ];
 };

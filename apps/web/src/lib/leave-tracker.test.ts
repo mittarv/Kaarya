@@ -4,6 +4,7 @@ import {
   addDays,
   canRecordLeaveInRequestModal,
   csvCell,
+  filterLeaveTypesByBalances,
   formatDays,
   halfNote,
   isLeaveTrackerVisibleStatus,
@@ -160,5 +161,17 @@ describe("leaveTrackerRowAction", () => {
     assert.equal(canRecordLeaveInRequestModal(true, "pending"), true);
     assert.equal(canRecordLeaveInRequestModal(true, "cancelled"), false);
     assert.equal(canRecordLeaveInRequestModal(false, "approved"), false);
+  });
+
+  it("filters leave types strictly by loaded balances and returns none when balances are loaded with length 0", () => {
+    const allTypes = [
+      { id: "lt-annual", name: "Annual Leave" },
+      { id: "lt-sick", name: "Sick Leave" },
+    ];
+    assert.deepEqual(filterLeaveTypesByBalances(allTypes, null), allTypes);
+    assert.deepEqual(filterLeaveTypesByBalances(allTypes, []), []);
+    assert.deepEqual(filterLeaveTypesByBalances(allTypes, [{ leaveTypeId: "lt-sick" }]), [
+      { id: "lt-sick", name: "Sick Leave" },
+    ]);
   });
 });

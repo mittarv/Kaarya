@@ -18,6 +18,7 @@ import {
   type ProfileCompletionSectionItem,
 } from "../lib/employee-profile-completion";
 import {
+  filterVisibleProfileBadges,
   PROFILE_INPUT_CLASS,
   type ProfileChangeStatusTone,
 } from "../lib/employee-profile-sections";
@@ -410,8 +411,43 @@ export type ProfileSectionBadge = {
   key: string;
   label: string;
   description?: string;
+  status?: "pending" | "approved" | "rejected";
   tone?: ProfileChangeStatusTone;
 };
+
+/** Renders visible profile section approval/rejection pills consistently across headers. */
+export function ProfileStatusBadges({
+  badges,
+  editing = false,
+}: {
+  badges?: ReadonlyArray<ProfileSectionBadge>;
+  editing?: boolean;
+}) {
+  const visible = filterVisibleProfileBadges(badges, editing);
+  if (!visible.length) return null;
+  return (
+    <>
+      {visible.map((badge) => {
+        const toneClass =
+          badge.tone === "active"
+            ? "is-active"
+            : badge.tone === "rejected"
+              ? "is-rejected"
+              : "is-progress";
+        return (
+          <span
+            key={badge.key}
+            className={`employee-status-badge ${toneClass} profile-pending-section-badge`}
+            role="status"
+            title={badge.description}
+          >
+            {badge.label}
+          </span>
+        );
+      })}
+    </>
+  );
+}
 
 export function ProfilePanelHead({
   activeSection,
@@ -449,26 +485,7 @@ export function ProfilePanelHead({
     <div className="employee-profile-panel-head">
       {heading ? <h2>{heading}</h2> : <div />}
       <div className="employee-profile-panel-actions">
-        {!editing && pendingBadges?.length
-          ? pendingBadges.map((badge) => {
-              const toneClass =
-                badge.tone === "active"
-                  ? "is-active"
-                  : badge.tone === "rejected"
-                    ? "is-rejected"
-                    : "is-progress";
-              return (
-                <span
-                  key={badge.key}
-                  className={`employee-status-badge ${toneClass} profile-pending-section-badge`}
-                  role="status"
-                  title={badge.description}
-                >
-                  {badge.label}
-                </span>
-              );
-            })
-          : null}
+        <ProfileStatusBadges badges={pendingBadges} editing={editing} />
         {canEdit && !editing ? (
           <button type="button" className="profile-panel-btn-edit" onClick={onStartEdit}>
             <Pencil size={15} aria-hidden />

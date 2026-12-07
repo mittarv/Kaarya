@@ -2,9 +2,11 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   adminEmployeeNavGroups,
+  approvedDocumentIdsForSection,
   buildSectionPatch,
   documentRowHighlightStatus,
   fieldChangeHighlightStatus,
+  filterVisibleProfileBadges,
   formatMissingRequiredDocumentsError,
   identityUploadHighlightStatus,
   isWorkEmailEditable,
@@ -685,6 +687,47 @@ describe("employee profile sections", () => {
       ),
       ["PAN"],
     );
+    const approvedIds = approvedDocumentIdsForSection(
+      [
+        {
+          id: "docdec:10",
+          section: "bank",
+          tabSection: "bank",
+          status: "approved",
+          modifiedFields: ["doc-9"],
+          acknowledged: false,
+          decisionReason: null,
+          createdAt: "2026-06-01T10:00:00.000Z",
+          decidedAt: "2026-06-01T10:00:00.000Z",
+        },
+      ],
+      "bank",
+    );
+    assert.equal(
+      documentRowHighlightStatus({ id: "doc-9", verificationStatus: "verified" }, { approvedIds }),
+      "approved",
+    );
+    const combinedBankBadges = mergePendingDocumentBadges(
+      [
+        {
+          id: "req-stat-rejected",
+          section: "statutory",
+          tabSection: "bank",
+          status: "rejected",
+          modifiedFields: ["taxIdentifier"],
+          acknowledged: false,
+          decisionReason: "Mismatch",
+          createdAt: "2026-06-01T09:00:00.000Z",
+          decidedAt: "2026-06-01T09:30:00.000Z",
+        },
+      ],
+      "bank",
+      { documents: bankDocs },
+    );
+    assert.deepEqual(
+      combinedBankBadges.map((b) => b.label),
+      ["Awaiting Admin Approval", "Changes Rejected"],
+    );
 
     assert.equal(
       identityUploadHighlightStatus({
@@ -735,6 +778,64 @@ describe("employee profile sections", () => {
     assert.deepEqual(
       adminFilteredStatuses.map((item) => item.id),
       ["r1"],
+    );
+
+    const mixedTabStatuses = [
+      {
+        id: "req-bank-pending",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "pending" as const,
+        modifiedFields: ["bankName"],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: "2026-06-02T11:00:00.000Z",
+        decidedAt: null,
+      },
+      {
+        id: "docdec:99",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "rejected" as const,
+        modifiedFields: [],
+        acknowledged: false,
+        decisionReason: "Blurry scan",
+        createdAt: "2026-06-02T12:00:00.000Z",
+        decidedAt: "2026-06-02T12:00:00.000Z",
+      },
+    ];
+    assert.deepEqual(
+      profileChangeStatusPillsForSection(mixedTabStatuses, "bank").map((b) => b.label),
+      ["Awaiting Admin Approval", "Changes Rejected"],
+    );
+    assert.equal(fieldChangeHighlightStatus(mixedTabStatuses, "bank", "bankName"), "pending");
+
+    const mixedApprovedPlusRejected = [
+      {
+        id: "req-bank-approved",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "approved" as const,
+        modifiedFields: ["bankName"],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: "2026-06-02T11:00:00.000Z",
+        decidedAt: "2026-06-02T12:05:00.000Z",
+      },
+      mixedTabStatuses[1]!,
+    ];
+    const badges = profileChangeStatusPillsForSection(mixedApprovedPlusRejected, "bank");
+    assert.deepEqual(
+      badges.map((b) => b.label),
+      ["Changes Approved", "Changes Rejected"],
+    );
+    assert.deepEqual(
+      filterVisibleProfileBadges(badges, true).map((b) => b.label),
+      ["Changes Rejected"],
+    );
+    assert.deepEqual(
+      filterVisibleProfileBadges(badges, false).map((b) => b.label),
+      ["Changes Approved", "Changes Rejected"],
     );
   });
 });

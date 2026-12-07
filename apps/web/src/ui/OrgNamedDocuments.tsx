@@ -12,6 +12,7 @@ import {
 } from "../lib/employee-profile-sections";
 import type { EmployeeDocument } from "../lib/types";
 import Button from "./Button";
+import { ProfileStatusBadges, type ProfileSectionBadge } from "./EmployeeProfileChrome";
 import {
   DocumentLoadError,
   filterNamedDocuments,
@@ -45,11 +46,14 @@ const OrgNamedDocuments = forwardRef<
     includeTypes?: string[];
     initialDocuments?: EmployeeDocument[] | null;
     onLoaded?: (documents: EmployeeDocument[]) => void;
+    onChanged?: () => void;
     onPendingChange?: (hasPending: boolean) => void;
     title?: string;
     hint?: string;
     quickDocuments?: QuickDocumentSlot[];
+    statusBadges?: ReadonlyArray<ProfileSectionBadge>;
     showRejectedHighlight?: boolean;
+    approvedDocumentIds?: ReadonlySet<string>;
   }
 >(function OrgNamedDocuments(
   {
@@ -63,11 +67,14 @@ const OrgNamedDocuments = forwardRef<
     includeTypes,
     initialDocuments,
     onLoaded,
+    onChanged,
     onPendingChange,
     title,
     hint,
     quickDocuments,
+    statusBadges,
     showRejectedHighlight = true,
+    approvedDocumentIds,
   },
   ref,
 ) {
@@ -97,6 +104,8 @@ const OrgNamedDocuments = forwardRef<
   const rawDocumentsRef = useRef<EmployeeDocument[]>(initialDocuments ?? []);
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
   const onPendingChangeRef = useRef(onPendingChange);
   onPendingChangeRef.current = onPendingChange;
   const retryAbortRef = useRef<AbortController | null>(null);
@@ -249,6 +258,7 @@ const OrgNamedDocuments = forwardRef<
       );
       if (result.uploadedCount > 0) {
         await load();
+        onChangedRef.current?.();
       }
       if (result.error) {
         showError(
@@ -292,6 +302,7 @@ const OrgNamedDocuments = forwardRef<
       rawDocumentsRef.current = nextRaw;
       setDocuments((current) => current.filter((row) => row.id !== id));
       onLoadedRef.current?.(nextRaw);
+      onChangedRef.current?.();
     } catch (error) {
       showError(error instanceof Error ? error.message : "Could not remove document.");
     }
@@ -299,7 +310,7 @@ const OrgNamedDocuments = forwardRef<
 
   return (
     <div className={`named-documents${allowUpload ? "" : " is-readonly"}`}>
-      {title || resolvedHint ? (
+      {title || resolvedHint || statusBadges?.length ? (
         <div className="employee-profile-subhead named-documents-head">
           <div>
             {title ? <h3>{title}</h3> : null}
@@ -307,6 +318,11 @@ const OrgNamedDocuments = forwardRef<
               <p className={title ? "hint" : "hint employee-profile-intro"}>{resolvedHint}</p>
             ) : null}
           </div>
+          {statusBadges?.length ? (
+            <div className="employee-profile-panel-actions">
+              <ProfileStatusBadges badges={statusBadges} editing={editing} />
+            </div>
+          ) : null}
         </div>
       ) : null}
       {loading ? <p className="hint">Loading documents…</p> : null}
@@ -315,7 +331,10 @@ const OrgNamedDocuments = forwardRef<
       ) : null}
       {documents.map((row) => {
         const rowStatusClass = profileChangeStatusClass(
-          documentRowHighlightStatus(row, { includeRejected: showRejectedHighlight }),
+          documentRowHighlightStatus(row, {
+            includeRejected: showRejectedHighlight,
+            approvedIds: approvedDocumentIds,
+          }),
         );
         return (
           <div

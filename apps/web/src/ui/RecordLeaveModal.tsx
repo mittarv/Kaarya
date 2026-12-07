@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { filterLeaveTypesByBalances } from "../lib/leave-tracker";
 import type { LeaveBalance, LeaveType, PeopleDirectory, PersonSummary } from "../lib/types";
 import FormModal from "./FormModal";
 import Select from "./Select";
@@ -156,13 +157,12 @@ export default function RecordLeaveModal({
     return base;
   }, [employees, initialEmployeeId, initialEmployeeLabel]);
   const allowedTypeIds = useMemo(
-    () =>
-      balances && balances.length > 0 ? new Set(balances.map((row) => row.leaveTypeId)) : null,
+    () => (balances ? new Set(balances.map((row) => row.leaveTypeId)) : null),
     [balances],
   );
   const availableLeaveTypes = useMemo(
-    () => (allowedTypeIds ? leaveTypes.filter((row) => allowedTypeIds.has(row.id)) : leaveTypes),
-    [allowedTypeIds, leaveTypes],
+    () => filterLeaveTypesByBalances(leaveTypes, balances),
+    [leaveTypes, balances],
   );
   const leaveTypeOptions = useMemo(
     () => availableLeaveTypes.map((row) => ({ value: row.id, label: `${row.name} (${row.code})` })),
@@ -278,6 +278,8 @@ export default function RecordLeaveModal({
         />
         {form.membershipId && form.leaveTypeId && availableDays !== undefined ? (
           <span className="field-help">Available balance: {availableDays} days</span>
+        ) : form.membershipId && balances !== null && availableLeaveTypes.length === 0 ? (
+          <span className="field-help">No leave types are assigned to this employee.</span>
         ) : null}
       </label>
       <div className="grid-2">

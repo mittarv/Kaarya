@@ -618,7 +618,122 @@ describe("profile completion after approval", () => {
         },
       },
     };
+    const approvedDb = {
+      auditLog: {
+        findMany: async ({ where }: { where: { resourceType: string } }) => {
+          if (where.resourceType === "profile_doc_decision") {
+            return [
+              {
+                id: 100n,
+                resourceId: "mem-1:bank:doc-2",
+                action: "APPROVE",
+                metadata: {
+                  tabSection: "bank",
+                  decision: "approved",
+                  documentId: "doc-2",
+                  reason: null,
+                },
+                createdAt: t2,
+              },
+              {
+                id: 99n,
+                resourceId: "mem-1:bank:doc-1",
+                action: "REJECT",
+                metadata: { tabSection: "bank", decision: "rejected", reason: "Blurry scan" },
+                createdAt: t2,
+              },
+            ];
+          }
+          return [];
+        },
+      },
+    };
+    const mergedApproved = await mergeProfileDocumentDecisionStatuses(
+      approvedDb,
+      "org-1",
+      "mem-1",
+      [],
+    );
+    expect(mergedApproved).toEqual([
+      {
+        id: "docdec:100",
+        section: "bank",
+        tabSection: "bank",
+        status: "approved",
+        modifiedFields: ["doc-2"],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: t2.toISOString(),
+        decidedAt: t2.toISOString(),
+      },
+    ]);
+
     const ackedMerged = await mergeProfileDocumentDecisionStatuses(ackedDb, "org-1", "mem-1", []);
     expect(ackedMerged[0]?.acknowledged).toBe(true);
+
+    const pendingPlusRejectedDoc = await mergeProfileDocumentDecisionStatuses(
+      db,
+      "org-1",
+      "mem-1",
+      [
+        {
+          id: "req-pending-bank",
+          section: "bank",
+          tabSection: "bank",
+          status: "pending",
+          modifiedFields: ["bankName"],
+          acknowledged: false,
+          decisionReason: null,
+          createdAt: "2026-06-02T11:00:00.000Z",
+          decidedAt: null,
+        },
+      ],
+    );
+    expect(pendingPlusRejectedDoc.map((entry) => entry.status)).toEqual(["pending", "rejected"]);
+
+    const oldAckedPlusNewRejectedDoc = await mergeProfileDocumentDecisionStatuses(
+      db,
+      "org-1",
+      "mem-1",
+      [
+        {
+          id: "req-old-approved",
+          section: "bank",
+          tabSection: "bank",
+          status: "approved",
+          modifiedFields: ["bankName"],
+          acknowledged: true,
+          decisionReason: null,
+          createdAt: "2026-06-02T12:00:00.000Z",
+          decidedAt: "2026-06-02T12:05:00.000Z",
+        },
+      ],
+    );
+    expect(oldAckedPlusNewRejectedDoc).toHaveLength(1);
+    expect(oldAckedPlusNewRejectedDoc[0]?.id).toBe("docdec:99");
+    expect(oldAckedPlusNewRejectedDoc[0]?.status).toBe("rejected");
+
+    const mixedUnackedApprovedPlusRejectedDoc = await mergeProfileDocumentDecisionStatuses(
+      db,
+      "org-1",
+      "mem-1",
+      [
+        {
+          id: "req-new-approved",
+          section: "bank",
+          tabSection: "bank",
+          status: "approved",
+          modifiedFields: ["bankName"],
+          acknowledged: false,
+          decisionReason: null,
+          createdAt: "2026-06-02T12:00:00.000Z",
+          decidedAt: "2026-06-02T12:05:00.000Z",
+        },
+      ],
+    );
+    expect(mixedUnackedApprovedPlusRejectedDoc.map((entry) => entry.status)).toEqual([
+      "approved",
+      "rejected",
+    ]);
   });
 });

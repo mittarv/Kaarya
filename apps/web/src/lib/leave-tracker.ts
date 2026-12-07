@@ -143,6 +143,16 @@ export const leaveTrackerRowAction = (input: {
     ? "review"
     : "view";
 
+/** Filters active leave types by an employee's loaded leave balances (`null` = not yet loaded). */
+export const filterLeaveTypesByBalances = <T extends { id: string }>(
+  leaveTypes: readonly T[],
+  balances: ReadonlyArray<{ leaveTypeId: string }> | null,
+): T[] => {
+  if (!balances) return [...leaveTypes];
+  const allowed = new Set(balances.map((row) => row.leaveTypeId));
+  return leaveTypes.filter((row) => allowed.has(row.id));
+};
+
 /** Record leave stays available in Leave Request modals across review, approved, and rejected views. */
 export const canRecordLeaveInRequestModal = (
   canRecord: boolean,

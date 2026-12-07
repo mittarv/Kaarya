@@ -53790,6 +53790,14 @@ button.lt-cal-cell:focus-visible {
   gap: 0.75rem;
 }
 
+.lt-modal-secondary-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 .lt-review-btn {
   display: inline-flex;
   align-items: center;
@@ -53978,6 +53986,13 @@ button.lt-cal-cell:focus-visible {
 .lt-decision-actions .btn.btn-danger:hover:not(:disabled) {
   background: #991b1b;
   border-color: #991b1b;
+}
+
+.lt-actions-col .lt-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
 }
 
 .lt-actions-col .lt-action-link {
@@ -76983,6 +76998,18 @@ html[data-theme="dark"]
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning, #f59e0b) 25%, transparent);
 }
 
+.employee-profile-panel .named-documents .named-documents-row.is-change-approved,
+.employee-profile-panel .identity-documents .identity-documents-row.is-change-approved,
+.profile-page .employee-profile-panel .named-documents .named-documents-row.is-change-approved,
+.profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-approved {
+  background: var(--surface, #ffffff);
+  border-color: var(--success, #16a34a);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--success, #16a34a) 22%, transparent);
+}
+
 .employee-profile-panel .named-documents .named-documents-row.is-change-rejected,
 .employee-profile-panel
   .named-documents
@@ -77003,7 +77030,19 @@ html[data-theme="dark"]
   .identity-documents
   .identity-documents-upload.is-change-rejected
   .file-picker-target,
-.profile-page .employee-profile-panel .named-documents .named-documents-row.is-change-rejected,
+.profile-page .employee-profile-panel .named-documents .named-documents-row.is-change-approved,
+.employee-profile-panel .identity-documents .identity-documents-row.is-change-approved,
+.profile-page .employee-profile-panel .named-documents .named-documents-row.is-change-approved,
+.profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-approved {
+  background: var(--surface, #ffffff);
+  border-color: var(--success, #16a34a);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--success, #16a34a) 22%, transparent);
+}
+
+.employee-profile-panel .named-documents .named-documents-row.is-change-rejected,
 .profile-page
   .employee-profile-panel
   .named-documents
@@ -77177,6 +77216,29 @@ html[data-theme="dark"]
   background: var(--surface);
   border-color: #f59e0b;
   box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.32);
+}
+
+html[data-theme="dark"]
+  .employee-profile-panel
+  .named-documents
+  .named-documents-row.is-change-approved,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-approved,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .named-documents
+  .named-documents-row.is-change-approved,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  .identity-documents
+  .identity-documents-row.is-change-approved {
+  background: var(--surface);
+  border-color: #4ade80;
+  box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.28);
 }
 
 html[data-theme="dark"]
