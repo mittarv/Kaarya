@@ -108,16 +108,46 @@ type TemplateWithVersion = {
   versions: TemplateVersionFile[];
 };
 
+const runInBatches = async <T>(
+  items: T[],
+  batchSize: number,
+  worker: (item: T) => Promise<void>,
+) => {
+  for (let i = 0; i < items.length; i += batchSize) {
+    await Promise.all(items.slice(i, i + batchSize).map((item) => worker(item)));
+  }
+};
+
+const loadTemplateFileBuffer = async (
+  templateId: string,
+  version: Pick<TemplateVersionFile, "storageKey">,
+  cachedBuffer?: Buffer | null,
+): Promise<Buffer | null> => {
+  if (!version.storageKey) return null;
+  if (cachedBuffer) return cachedBuffer;
+  const objectKey = handbookPolicyObjectKey(templateId, version.storageKey);
+  try {
+    return await getBlobStorage().getObject(objectKey);
+  } catch (error) {
+    console.warn(
+      `[handbook] skipped file copy for template ${templateId} (${objectKey}):`,
+      error instanceof Error ? error.message : error,
+    );
+    return null;
+  }
+};
+
 const copyTemplateFileToEntity = async (
   templateId: string,
   organizationId: string,
   policyId: string,
   version: Pick<TemplateVersionFile, "storageKey" | "fileName" | "mimeType" | "fileSize">,
+  cachedBuffer?: Buffer | null,
 ) => {
   if (!version.storageKey) return null;
   const objectKey = handbookPolicyObjectKey(templateId, version.storageKey);
   try {
-    const buffer = await getBlobStorage().getObject(objectKey);
+    const buffer = cachedBuffer ?? (await getBlobStorage().getObject(objectKey));
     await getBlobStorage().putObject(
       companyPolicyObjectKey(organizationId, policyId, version.storageKey),
       buffer,
@@ -153,6 +183,7 @@ const materializeTemplate = async (
   tx: Prisma.TransactionClient,
   organizationId: string,
   template: TemplateWithVersion,
+  cachedBuffer?: Buffer | null,
 ): Promise<string> => {
   const current =
     template.versions.find((version) => version.id === template.currentVersionId) ??
@@ -201,7 +232,13 @@ const materializeTemplate = async (
     },
   });
 
-  const fileMeta = await copyTemplateFileToEntity(template.id, organizationId, policy.id, current);
+  const fileMeta = await copyTemplateFileToEntity(
+    template.id,
+    organizationId,
+    policy.id,
+    current,
+    cachedBuffer,
+  );
 
   const version = await tx.companyPolicyVersion.create({
     data: {
@@ -238,6 +275,7 @@ const ensureAttached = async (
   tx: Prisma.TransactionClient,
   organizationId: string,
   template: TemplateWithVersion,
+  cachedBuffer?: Buffer | null,
 ) => {
   const existing = await tx.organizationHandbookPolicy.findUnique({
     where: {
@@ -253,7 +291,7 @@ const ensureAttached = async (
     return existing.companyPolicyId;
   }
 
-  const companyPolicyId = await materializeTemplate(tx, organizationId, template);
+  const companyPolicyId = await materializeTemplate(tx, organizationId, template, cachedBuffer);
   if (existing) {
     await tx.organizationHandbookPolicy.update({
       where: { id: existing.id },
@@ -273,6 +311,7 @@ const ensureAttached = async (
  */
 export const propagatePublishedTemplateToAllEntities = async (
   templateId: string,
+  sourceBuffer?: Buffer | null,
 ): Promise<{ entities: number }> => {
   const template = await loadTemplateWithVersions(prisma, templateId);
   if (!template || template.status !== "active") {
@@ -290,13 +329,15 @@ export const propagatePublishedTemplateToAllEntities = async (
     select: { id: true },
   });
 
+  const cachedBuffer = await loadTemplateFileBuffer(templateId, current, sourceBuffer);
+
   let count = 0;
-  for (const entity of entities) {
+  await runInBatches(entities, 5, async (entity) => {
     await prisma.$transaction(async (tx) => {
-      await ensureAttached(tx, entity.id, template);
+      await ensureAttached(tx, entity.id, template, cachedBuffer);
     });
     count += 1;
-  }
+  });
   return { entities: count };
 };
 
@@ -307,6 +348,7 @@ export const propagatePublishedTemplateToAllEntities = async (
 export const pushPublishedVersionToOrgDefaults = async (
   templateId: string,
   versionId: string,
+  sourceBuffer?: Buffer | null,
 ): Promise<{ updated: number }> => {
   const template = await loadTemplateWithVersions(prisma, templateId);
   if (!template) return { updated: 0 };
@@ -328,18 +370,23 @@ export const pushPublishedVersionToOrgDefaults = async (
     },
   });
 
-  let updated = 0;
-  for (const row of attachments) {
+  const cachedBuffer = await loadTemplateFileBuffer(templateId, version, sourceBuffer);
+  const targets = attachments.filter((row) => {
     const policy = row.companyPolicy;
     if (!policy || policy.deletedAt || policy.inheritanceMode !== POLICY_INHERITANCE.ORG_DEFAULT)
-      continue;
-    if (policy.versions.some((item) => item.versionLabel === version.versionLabel)) continue;
+      return false;
+    return !policy.versions.some((item) => item.versionLabel === version.versionLabel);
+  });
 
+  let updated = 0;
+  await runInBatches(targets, 5, async (row) => {
+    const policy = row.companyPolicy!;
     const fileMeta = await copyTemplateFileToEntity(
       templateId,
       policy.organizationId,
       policy.id,
       version,
+      cachedBuffer,
     );
 
     await prisma.$transaction(async (tx) => {
@@ -372,7 +419,7 @@ export const pushPublishedVersionToOrgDefaults = async (
       });
     });
     updated += 1;
-  }
+  });
   return { updated };
 };
 
@@ -530,23 +577,30 @@ export const detachTemplateFromAllEntities = async (
     },
   });
 
-  await prisma.$transaction(async (tx) => {
-    for (const row of attachments) {
-      if (
+  const policyIds = attachments
+    .filter(
+      (row) =>
         row.companyPolicyId &&
-        row.companyPolicy?.inheritanceMode === POLICY_INHERITANCE.ORG_DEFAULT
-      ) {
-        await tx.companyPolicy.update({
-          where: { id: row.companyPolicyId },
-          data: {
-            deletedAt: new Date(),
-            titleKey: `deleted:${row.companyPolicyId}`,
-            status: "archived",
-          },
-        });
-      }
-      await tx.organizationHandbookPolicy.delete({ where: { id: row.id } });
+        row.companyPolicy?.inheritanceMode === POLICY_INHERITANCE.ORG_DEFAULT,
+    )
+    .map((row) => row.companyPolicyId!);
+
+  await prisma.$transaction(async (tx) => {
+    if (policyIds.length) {
+      await Promise.all(
+        policyIds.map((policyId) =>
+          tx.companyPolicy.update({
+            where: { id: policyId },
+            data: {
+              deletedAt: new Date(),
+              titleKey: `deleted:${policyId}`,
+              status: "archived",
+            },
+          }),
+        ),
+      );
     }
+    await tx.organizationHandbookPolicy.deleteMany({ where: { templateId } });
   });
 
   return { detached: attachments.length };

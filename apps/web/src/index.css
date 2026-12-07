@@ -22224,6 +22224,7 @@ button.doc-table-open:focus-visible {
   color: var(--muted);
   font-size: 0.85rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -32153,6 +32154,7 @@ html[data-theme="dark"] .access-config legend {
   color: #0b6e99;
   font-size: 0.85rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -43603,25 +43605,31 @@ html[data-theme="dark"] select.ep-select {
 }
 
 .ep-status-select .custom-select-trigger:hover,
-.ep-status-select.is-open .custom-select-trigger,
-.ep-status-select .custom-select-trigger:focus-visible {
+.ep-status-select.is-open .custom-select-trigger {
   outline: none;
-  border-color: color-mix(in srgb, var(--primary) 70%, var(--line));
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 18%, transparent);
+  border-color: color-mix(in srgb, var(--primary) 55%, var(--line));
+  box-shadow: none;
+}
+
+.ep-status-select .custom-select-trigger:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--primary) 35%, transparent);
+  outline-offset: 1px;
+  border-color: color-mix(in srgb, var(--primary) 65%, var(--line));
+  box-shadow: none;
 }
 
 .ep-status-select .custom-select-chevron {
   display: flex;
   align-items: center;
   color: var(--muted);
-  transition: transform 0.2s ease;
+  transition: none;
 }
 
 .ep-status-select.is-open .custom-select-chevron {
-  transform: rotate(180deg);
+  transform: none;
 }
 
-/* Portaled menu for policy status select */
+/* Portaled menu for policy status & category selects */
 .custom-select-menu.is-portaled.ep-status-select-menu {
   background: var(--surface);
   border: 1px solid var(--line);
@@ -43637,30 +43645,42 @@ html[data-theme="dark"] select.ep-select {
   box-sizing: border-box;
 }
 
-.custom-select-menu.is-portaled.ep-status-select-menu li[role="option"] {
-  padding: 0.55rem 0.75rem;
-  border-radius: 6px;
-  font-size: 0.84rem;
-  font-weight: 500;
-  color: var(--text);
+.custom-select-menu.is-portaled.ep-status-select-menu .custom-select-list {
+  padding: 0;
+}
+
+.custom-select-menu.is-portaled.ep-status-select-menu button[role="option"] {
+  padding: 0.55rem 0.75rem !important;
+  border-radius: 6px !important;
+  font-size: 0.875rem !important;
+  font-weight: 500 !important;
+  line-height: 1.35 !important;
+  color: var(--text) !important;
+  background: transparent !important;
   cursor: pointer;
   transition:
-    background 0.12s ease,
-    color 0.12s ease;
+    background-color 0.12s ease,
+    color 0.12s ease !important;
   display: flex;
   align-items: center;
   justify-content: space-between;
 }
 
-.custom-select-menu.is-portaled.ep-status-select-menu li[role="option"]:hover {
-  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
-  color: var(--primary);
+.custom-select-menu.is-portaled.ep-status-select-menu
+  button[role="option"].is-highlighted:not(:hover):not(.is-on) {
+  background: transparent !important;
 }
 
-.custom-select-menu.is-portaled.ep-status-select-menu li[role="option"].is-selected {
-  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
-  color: var(--primary);
-  font-weight: 600;
+.custom-select-menu.is-portaled.ep-status-select-menu button[role="option"]:hover {
+  background: color-mix(in srgb, var(--text) 5%, var(--surface)) !important;
+  color: var(--text) !important;
+}
+
+.custom-select-menu.is-portaled.ep-status-select-menu button[role="option"].is-on,
+.custom-select-menu.is-portaled.ep-status-select-menu button[role="option"].is-on:hover {
+  background: color-mix(in srgb, var(--primary) 10%, var(--surface)) !important;
+  color: var(--primary) !important;
+  font-weight: 600 !important;
 }
 
 html[data-theme="dark"] .ep-status-select .custom-select-trigger {
@@ -43739,8 +43759,17 @@ html[data-theme="dark"] .custom-select-menu.is-portaled.ep-status-select-menu {
   transition: background 0.15s ease;
 }
 
+.ep-table-row.is-clickable {
+  cursor: pointer;
+}
+
+.ep-table-row.is-clickable:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
 .ep-table-row:hover td {
-  background: color-mix(in srgb, var(--text) 2%, var(--surface));
+  background: color-mix(in srgb, var(--text) 3%, var(--surface));
 }
 
 .ep-table td {
@@ -43873,6 +43902,7 @@ html[data-theme="dark"] .custom-select-menu.is-portaled.ep-status-select-menu {
   padding: 0.55rem 1.4rem;
   font-size: 0.85rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   transition:
     transform 0.12s ease,
@@ -43901,6 +43931,7 @@ html[data-theme="dark"] .custom-select-menu.is-portaled.ep-status-select-menu {
   padding: 0.55rem 1.4rem;
   font-size: 0.85rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   transition:
     transform 0.12s ease,
@@ -44317,11 +44348,41 @@ html[data-theme="dark"] select.ep-page-size-select {
   padding: 1.15rem;
 }
 
+.ep-description-section {
+  display: grid;
+  gap: 0.45rem;
+}
+
+.ep-description-title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.ep-description-body {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.6;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .ep-doc-card-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.ep-doc-card-info {
+  min-width: 0;
+}
+
+.ep-doc-card-desc {
+  overflow-wrap: anywhere;
 }
 
 .ep-doc-card-left {
@@ -44649,6 +44710,7 @@ html[data-theme="dark"] select.ep-page-size-select {
   padding: 0.45rem 1rem;
   font-size: 0.85rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   transition: background 0.15s ease;
 }
@@ -44725,11 +44787,15 @@ html[data-theme="dark"] .ep-btn-primary {
 .ep-file-dropzone-inner {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 0.65rem;
+  max-width: 100%;
 }
 
 .ep-btn-choose-file {
   display: inline-block;
+  flex-shrink: 0;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -44748,6 +44814,29 @@ html[data-theme="dark"] .ep-btn-primary {
 .ep-file-name {
   font-size: 0.82rem;
   color: var(--muted);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ep-btn-remove-file {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.2rem 0.45rem;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.ep-btn-remove-file:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
 .ep-file-hint {
@@ -45081,6 +45170,7 @@ textarea.ep-textarea:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   background: var(--surface);
   gap: 0.5rem;
 }
@@ -45089,10 +45179,13 @@ textarea.ep-textarea:focus {
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .ep-paperclip-icon {
   color: var(--muted);
+  flex-shrink: 0;
 }
 
 .ep-doc-upload-right {
@@ -51714,6 +51807,7 @@ label.sal-check-input {
   color: #fff;
   font-size: 0.85rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   transition: opacity 0.15s ease;
 }
@@ -59385,9 +59479,13 @@ body:has(.workspace) .att-pending-card .att-custom-table tbody td {
   border-radius: 0.625rem;
 }
 
-.hol-search-wrap .hol-search-input::placeholder,
-.ep-table-toolbar .ep-search-input::placeholder {
+.hol-search-wrap .hol-search-input::placeholder {
   font-size: 0.75rem;
+  opacity: 1;
+}
+
+.ep-table-toolbar .ep-search-input::placeholder {
+  font-size: 0.875rem;
   opacity: 1;
 }
 
@@ -69278,6 +69376,7 @@ html[data-theme="dark"] .oc-drawer-footer {
   font-family: var(--sans);
   font-size: 0.85rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
@@ -70515,6 +70614,7 @@ html[data-theme="dark"] .oc-drawer-footer {
   font-family: var(--sans);
   font-size: 0.85rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   text-align: left;
   transition: background-color 0.14s ease;
@@ -72408,6 +72508,7 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   font-family: var(--sans);
   font-size: 0.85rem;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
   white-space: nowrap;
   transition:
