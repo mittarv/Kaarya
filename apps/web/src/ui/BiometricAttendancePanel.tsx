@@ -26,6 +26,7 @@ import FormModal from "./FormModal";
 import LoadingMark from "./LoadingMark";
 import Select from "./Select";
 import PagedTable from "./PagedTable";
+import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import TablePagination from "./TablePagination";
 import SearchField from "./SearchField";
 
@@ -400,16 +401,19 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     to: string;
     deviceId: string;
     q: string;
-    limit: number;
     page: number;
   }>({
     from: "",
     to: "",
     deviceId: "",
     q: "",
-    limit: 10,
     page: 1,
   });
+  const resetPunchPage = useCallback(() => {
+    setPunchFilters((current) => (current.page === 1 ? current : { ...current, page: 1 }));
+  }, []);
+  const { pageSize: punchPageSize, tableRef: punchTableRef } =
+    useResponsivePageSize(resetPunchPage);
 
   // Modal States
   const [addDeviceOpen, setAddDeviceOpen] = useState(false);
@@ -1030,9 +1034,9 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     [punches],
   );
   const visiblePunchSessions = useMemo(() => {
-    const start = (punchFilters.page - 1) * punchFilters.limit;
-    return punchSessions.slice(start, start + punchFilters.limit);
-  }, [punchFilters.limit, punchFilters.page, punchSessions]);
+    const start = (punchFilters.page - 1) * punchPageSize;
+    return punchSessions.slice(start, start + punchPageSize);
+  }, [punchPageSize, punchFilters.page, punchSessions]);
   const latestSessionByMember = useMemo(() => {
     const grouped = new Map<string, PunchSession[]>();
     for (const session of pairPunches(mappingHistory)) {
@@ -1741,7 +1745,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   </p>
                 </div>
               ) : (
-                <div className="data-table-wrap" data-paginated-table>
+                <div ref={punchTableRef} className="data-table-wrap" data-paginated-table>
                   <table className="data-table la-table bio-punch-table">
                     <thead>
                       <tr>
@@ -1780,7 +1784,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
 
                   <TablePagination
                     page={punchFilters.page}
-                    pageSize={punchFilters.limit}
+                    pageSize={punchPageSize}
                     totalItems={punchSessions.length}
                     itemLabel="sessions"
                     onPageChange={(nextPage) =>

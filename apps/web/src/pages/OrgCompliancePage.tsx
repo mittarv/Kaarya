@@ -7,6 +7,7 @@ import { useCountryCatalog } from "../lib/useCountryCatalog";
 import CountrySelect from "../ui/CountrySelect";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
@@ -75,8 +76,6 @@ const SCHEME_TYPE_OPTIONS = [
   { value: "filing_only", label: "Filing only" },
 ];
 
-const ITEMS_PER_PAGE = 10;
-
 export default function OrgCompliancePage({ permissions }: { permissions: string[] }) {
   const { showError, showSuccess } = useAppSnackbar();
   const countries = useCountryCatalog();
@@ -106,9 +105,24 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
   const [filingStatus, setFilingStatus] = useState("all");
 
   // Pagination state
-  const [entityPage, setEntityPage] = useState(1);
-  const [schemePage, setSchemePage] = useState(1);
-  const [filingPage, setFilingPage] = useState(1);
+  const {
+    page: entityPage,
+    setPage: setEntityPage,
+    pageSize: entityPageSize,
+    tableRef: entityTableRef,
+  } = useResponsiveTablePagination();
+  const {
+    page: schemePage,
+    setPage: setSchemePage,
+    pageSize: schemePageSize,
+    tableRef: schemeTableRef,
+  } = useResponsiveTablePagination();
+  const {
+    page: filingPage,
+    setPage: setFilingPage,
+    pageSize: filingPageSize,
+    tableRef: filingTableRef,
+  } = useResponsiveTablePagination();
 
   // Modals state
   const [entityModal, setEntityModal] = useState<"create" | LegalEntity | null>(null);
@@ -220,11 +234,11 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
     );
   }, [entities, search]);
 
-  const totalEntityPages = Math.max(1, Math.ceil(filteredEntities.length / ITEMS_PER_PAGE));
+  const totalEntityPages = Math.max(1, Math.ceil(filteredEntities.length / entityPageSize));
   const paginatedEntities = useMemo(() => {
-    const start = (entityPage - 1) * ITEMS_PER_PAGE;
-    return filteredEntities.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredEntities, entityPage]);
+    const start = (entityPage - 1) * entityPageSize;
+    return filteredEntities.slice(start, start + entityPageSize);
+  }, [filteredEntities, entityPage, entityPageSize]);
 
   const filteredSchemes = useMemo(() => {
     if (!schemes) return [];
@@ -244,21 +258,21 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
     return list;
   }, [schemes, schemeTypeFilter, search]);
 
-  const totalSchemePages = Math.max(1, Math.ceil(filteredSchemes.length / ITEMS_PER_PAGE));
+  const totalSchemePages = Math.max(1, Math.ceil(filteredSchemes.length / schemePageSize));
   const paginatedSchemes = useMemo(() => {
-    const start = (schemePage - 1) * ITEMS_PER_PAGE;
-    return filteredSchemes.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredSchemes, schemePage]);
+    const start = (schemePage - 1) * schemePageSize;
+    return filteredSchemes.slice(start, start + schemePageSize);
+  }, [filteredSchemes, schemePage, schemePageSize]);
 
   const filteredRecords = useMemo(() => {
     return records || [];
   }, [records]);
 
-  const totalFilingPages = Math.max(1, Math.ceil(filteredRecords.length / ITEMS_PER_PAGE));
+  const totalFilingPages = Math.max(1, Math.ceil(filteredRecords.length / filingPageSize));
   const paginatedRecords = useMemo(() => {
-    const start = (filingPage - 1) * ITEMS_PER_PAGE;
-    return filteredRecords.slice(start, start + ITEMS_PER_PAGE);
-  }, [filteredRecords, filingPage]);
+    const start = (filingPage - 1) * filingPageSize;
+    return filteredRecords.slice(start, start + filingPageSize);
+  }, [filteredRecords, filingPage, filingPageSize]);
 
   // Reset pagination on search / filter / pane changes
   useEffect(() => {
@@ -521,7 +535,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
             </div>
           ) : (
             <>
-              <div className="compl-table-wrap" data-paginated-table>
+              <div ref={entityTableRef} className="compl-table-wrap" data-paginated-table>
                 <table className="compl-table">
                   <thead>
                     <tr>
@@ -578,7 +592,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
 
               <TablePagination
                 page={entityPage}
-                pageSize={ITEMS_PER_PAGE}
+                pageSize={entityPageSize}
                 totalItems={filteredEntities.length}
                 totalPages={totalEntityPages}
                 onPageChange={setEntityPage}
@@ -688,7 +702,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
             </div>
           ) : (
             <>
-              <div className="compl-table-wrap" data-paginated-table>
+              <div ref={schemeTableRef} className="compl-table-wrap" data-paginated-table>
                 <table className="compl-table">
                   <thead>
                     <tr>
@@ -751,7 +765,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
 
               <TablePagination
                 page={schemePage}
-                pageSize={ITEMS_PER_PAGE}
+                pageSize={schemePageSize}
                 totalItems={filteredSchemes.length}
                 totalPages={totalSchemePages}
                 onPageChange={setSchemePage}
@@ -851,7 +865,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
                 </div>
               ) : (
                 <>
-                  <div className="compl-table-wrap" data-paginated-table>
+                  <div ref={filingTableRef} className="compl-table-wrap" data-paginated-table>
                     <table className="compl-table">
                       <thead>
                         <tr>
@@ -908,7 +922,7 @@ export default function OrgCompliancePage({ permissions }: { permissions: string
 
                   <TablePagination
                     page={filingPage}
-                    pageSize={ITEMS_PER_PAGE}
+                    pageSize={filingPageSize}
                     totalItems={filteredRecords.length}
                     totalPages={totalFilingPages}
                     onPageChange={setFilingPage}
