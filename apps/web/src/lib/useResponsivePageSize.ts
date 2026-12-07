@@ -26,12 +26,14 @@ export function useResponsivePageSize(onPageSizeChange?: () => void) {
       if (!header || !firstRow || container.clientWidth === 0) return;
       if (firstRow.cells[0]?.colSpan > 1 && firstRow.cells.length === 1) return;
 
-      const bounds = container.getBoundingClientRect();
+      const scrollport = (dialog ?? workspace)?.getBoundingClientRect();
+      const viewportTop = Math.max(0, scrollport?.top ?? 0);
       const viewportBottom = dialog
         ? window.innerHeight
-        : (workspace?.getBoundingClientRect().bottom ?? window.innerHeight);
-      const tableTop = bounds.top + (dialog?.scrollTop ?? workspace?.scrollTop ?? window.scrollY);
-      const availableHeight = Math.max(0, Math.min(viewportBottom, window.innerHeight) - tableTop);
+        : Math.min(scrollport?.bottom ?? window.innerHeight, window.innerHeight);
+      // Use viewport coordinates and start at the scrollport edge for a partially visible table.
+      const tableTop = Math.max(container.getBoundingClientRect().top, viewportTop);
+      const availableHeight = Math.max(0, viewportBottom - tableTop);
       const maxHeight = Number.parseFloat(getComputedStyle(container).maxHeight);
       const headerHeight = header.getBoundingClientRect().height;
       const bodyHeight =
