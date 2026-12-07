@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { writeAuditLog } from "../../lib/audit.js";
-import { allowedDocumentMime, supersedeEmployeeDocument } from "../../lib/employee-documents.js";
+import {
+  allowedDocumentMime,
+  IDENTITY_FILE_TYPE,
+  supersedeEmployeeDocument,
+} from "../../lib/employee-documents.js";
 import type { Prisma } from "../../lib/prisma.js";
 import { prisma } from "../../lib/prisma.js";
 import { todayInTimeZone } from "../../lib/date-only.js";
@@ -69,6 +73,11 @@ export type UnifiedRequestItem = {
   updatedAt: string;
   assignedTo?: string | null;
   details?: string | null;
+  leaveDetails?: {
+    typeName: string | null;
+    startDate: string;
+    endDate: string;
+  };
   decisionReason?: string | null;
   canWithdraw: boolean;
   canReupload?: boolean;
@@ -415,6 +424,7 @@ export type CreateServiceRequestInput = {
     mimeType: string;
     buffer: Buffer;
   }>;
+  autoApproveSelf?: boolean;
 };
 
 /**
@@ -644,6 +654,25 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
         category: requestType.category,
       },
     });
+
+    if (input.autoApproveSelf && !requestType.responseDocumentRequired) {
+      await approveServiceRequest({
+        organizationId: input.organizationId,
+        requestId: created.id,
+        reviewer: {
+          membershipId: input.membershipId,
+          userId: input.userId,
+          name: actorName,
+          scopes: {
+            "requests.hr.review": null,
+            "requests.finance.review": null,
+          },
+        },
+        comment: "Auto-approved",
+        allowSelfApproval: true,
+      });
+      return { ...created, status: "approved" as const };
+    }
 
     const notice: EmployeeRequestNotice = {
       id: created.id,
@@ -995,6 +1024,11 @@ export const collectUnifiedRequests = async (
 
   // Map leaves
   for (const lv of leaves) {
+    const typeName = lv.leaveType?.name?.trim() || null;
+    const requestTypeLabel =
+      typeName && !/\bleave\b/i.test(typeName)
+        ? `${typeName} Leave`
+        : (typeName ?? "Leave Request");
     const commonStatus: CommonRequestStatus =
       lv.status === "approved"
         ? "approved"
@@ -1012,7 +1046,7 @@ export const collectUnifiedRequests = async (
       reference: `LV-${lv.id.slice(0, 8).toUpperCase()}`,
       category: "leave",
       categoryLabel: CATEGORY_LABELS.leave,
-      requestTypeLabel: lv.leaveType?.name ? `${lv.leaveType.name} Leave` : "Leave Request",
+      requestTypeLabel,
       commonStatus,
       nativeStatus: lv.status,
       displayStatus: lv.status.charAt(0).toUpperCase() + lv.status.slice(1),
@@ -1022,6 +1056,7 @@ export const collectUnifiedRequests = async (
         ? `${lv.approvedBy.user.firstName} ${lv.approvedBy.user.lastName}`.trim()
         : null,
       details: lv.reason,
+      leaveDetails: { typeName, startDate: isoDay(lv.startDate), endDate: isoDay(lv.endDate) },
       decisionReason: lv.decisionNote,
       canWithdraw: leaveRequestCanWithdraw(lv, leaveAutoApproval, leaveToday),
       hasResponseDocument: false,
@@ -1108,7 +1143,9 @@ export const collectUnifiedRequests = async (
         ? "approved"
         : doc.verificationStatus === "rejected"
           ? "rejected"
-          : "pending";
+          : doc.verificationStatus === "withdrawn"
+            ? "withdrawn"
+            : "pending";
 
     allItems.push({
       id: `doc_${doc.id}`,
@@ -1126,12 +1163,14 @@ export const collectUnifiedRequests = async (
           ? "Approved · Verified"
           : doc.verificationStatus === "rejected"
             ? "Rejected"
-            : "Pending Verification",
+            : doc.verificationStatus === "withdrawn"
+              ? "Withdrawn"
+              : "Pending Verification",
       submittedAt: doc.createdAt.toISOString(),
       updatedAt: doc.updatedAt.toISOString(),
       details: `Uploaded document: ${doc.fileName}`,
       decisionReason: doc.rejectionReason,
-      canWithdraw: false,
+      canWithdraw: doc.verificationStatus === "pending",
       canReupload: doc.verificationStatus === "rejected",
       hasResponseDocument: false,
       link: "profile?tab=documents",
@@ -1587,6 +1626,95 @@ export const withdrawProfileChangeRequest = async (
   };
 };
 
+/**
+ * Withdraws a pending document verification request owned by the employee without deleting
+ * the uploaded document record or file.
+ */
+export const withdrawDocumentRequest = async (
+  organizationId: string,
+  membershipId: string,
+  userId: string,
+  documentId: string,
+) => {
+  const existing = await prisma.employeeDocument.findFirst({
+    where: { id: documentId, organizationId, membershipId },
+  });
+
+  if (!existing) throw notFound();
+
+  const withdrawnError = () => {
+    const error = new Error("Requests can only be withdrawn while Pending.");
+    (error as unknown as { status: number }).status = 400;
+    return error;
+  };
+  if (existing.verificationStatus !== "pending") throw withdrawnError();
+
+  await prisma.$transaction(async (tx) => {
+    // Re-check status in the write so a concurrent reviewer decision or duplicate withdrawal fails cleanly.
+    const claimed = await tx.employeeDocument.updateMany({
+      where: { id: documentId, organizationId, membershipId, verificationStatus: "pending" },
+      data: { verificationStatus: "withdrawn" },
+    });
+    if (claimed.count === 0) throw withdrawnError();
+
+    if (existing.documentType === IDENTITY_FILE_TYPE) {
+      await tx.employeeIdentityDocument.updateMany({
+        where: { documentId, organizationId },
+        data: { verificationStatus: "withdrawn" },
+      });
+      const latestActive = await tx.employeeIdentityDocument.findFirst({
+        where: { organizationId, membershipId, verificationStatus: { not: "withdrawn" } },
+        orderBy: { createdAt: "desc" },
+      });
+      await tx.employeeProfile.upsert({
+        where: { membershipId },
+        create: {
+          membershipId,
+          identityDocumentType: latestActive?.documentType ?? null,
+          governmentId: latestActive?.documentNumber ?? null,
+          identityIssuingCountry: latestActive?.issuingCountry ?? null,
+          identityExpiresOn: latestActive?.expiresOn ?? null,
+          identityVerificationStatus: latestActive?.verificationStatus ?? null,
+        },
+        update: {
+          identityDocumentType: latestActive?.documentType ?? null,
+          governmentId: latestActive?.documentNumber ?? null,
+          identityIssuingCountry: latestActive?.issuingCountry ?? null,
+          identityExpiresOn: latestActive?.expiresOn ?? null,
+          identityVerificationStatus: latestActive?.verificationStatus ?? null,
+        },
+      });
+    }
+  });
+
+  await reindexRequestSources(organizationId, "document", [documentId]);
+
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { firstName: true, lastName: true },
+  });
+  const actorName = user ? `${user.firstName} ${user.lastName}`.trim() : "Employee";
+
+  await writeAuditLog(prisma, {
+    organizationId,
+    actorUserId: userId,
+    actorName,
+    action: "UPDATE",
+    entityType: "employee_document",
+    entityId: documentId,
+    module: "my_space",
+    feature: "my_profile",
+    description: `Withdrew document verification request for ${existing.title}.`,
+    metadata: { membershipId, documentType: existing.documentType, title: existing.title },
+  });
+
+  return {
+    id: existing.id,
+    reference: `DOC-${existing.id.slice(0, 8).toUpperCase()}`,
+    status: "withdrawn" as const,
+  };
+};
+
 type ServiceRequestWithType = Prisma.EmployeeRequestGetPayload<{
   include: { requestType: true };
 }>;
@@ -1601,6 +1729,7 @@ type CommentInput = {
     mimeType: string;
     buffer: Buffer;
   }>;
+  autoApproveSelf?: boolean;
 };
 
 const notFound = (message = "Request not found.") => {
@@ -2206,6 +2335,7 @@ export type ListServiceRequestsParams = {
   to?: string;
   page?: number;
   limit?: number;
+  excludeMembershipId?: string;
 };
 
 const isIsoDate = (value?: string) => Boolean(value && /^\d{4}-\d{2}-\d{2}$/.test(value));
@@ -2315,6 +2445,7 @@ export const listServiceRequestsForApproval = async (params: ListServiceRequests
   const where: any = {
     organizationId: params.organizationId,
     AND: [reviewable],
+    ...(params.excludeMembershipId ? { membershipId: { not: params.excludeMembershipId } } : {}),
   };
 
   if (params.category && params.category !== "all") {
@@ -2824,11 +2955,12 @@ export const approveServiceRequest = async (params: {
   reviewer: ServiceRequestReviewer;
   comment?: string;
   responseFile?: { fileName: string; mimeType: string; buffer: Buffer };
+  allowSelfApproval?: boolean;
 }) => {
   const { reviewer } = params;
   const req = await loadReviewableRequest(params.organizationId, params.requestId, reviewer);
 
-  if (req.membershipId === reviewer.membershipId) {
+  if (!params.allowSelfApproval && req.membershipId === reviewer.membershipId) {
     throw statusError("You cannot approve your own request.", 403);
   }
   if (!OPEN_STATUSES.includes(req.status)) throw await decidedConflict(req.id);
@@ -2945,11 +3077,12 @@ export const rejectServiceRequest = async (params: {
   requestId: string;
   reviewer: ServiceRequestReviewer;
   reason: string;
+  allowSelfApproval?: boolean;
 }) => {
   const { reviewer } = params;
   const req = await loadReviewableRequest(params.organizationId, params.requestId, reviewer);
 
-  if (req.membershipId === reviewer.membershipId) {
+  if (!params.allowSelfApproval && req.membershipId === reviewer.membershipId) {
     throw statusError("You cannot reject your own request.", 403);
   }
   if (!OPEN_STATUSES.includes(req.status)) throw await decidedConflict(req.id);

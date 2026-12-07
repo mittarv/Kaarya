@@ -1,5 +1,5 @@
 import Select from "../ui/Select";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
@@ -192,6 +192,7 @@ export default function ServiceRequestsApprovalsPanel({
   const [page, setPage] = useState(1);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const limit = 10;
+  const listRequestId = useRef(0);
 
   // Data
   const [loading, setLoading] = useState(true);
@@ -231,6 +232,7 @@ export default function ServiceRequestsApprovalsPanel({
 
   // Fetch list
   const fetchList = useCallback(async () => {
+    const requestId = ++listRequestId.current;
     setLoading(true);
     try {
       const q = new URLSearchParams();
@@ -258,6 +260,7 @@ export default function ServiceRequestsApprovalsPanel({
         };
       }>(`/api/org/approvals/service-requests?${q.toString()}`);
 
+      if (requestId !== listRequestId.current) return;
       setItems(res.data.items || []);
       if (res.data.filterOptions) setFilterOptions(res.data.filterOptions);
       setCounts(res.data.counts || { all: 0, hr_admin: 0, finance: 0, forms: 0, other: 0 });
@@ -265,10 +268,14 @@ export default function ServiceRequestsApprovalsPanel({
       setTotalPages(res.data.pagination?.totalPages || 1);
       onCountChange?.(res.data.counts?.all ?? 0);
     } catch (err: unknown) {
-      showError(err instanceof Error ? err.message : "Failed to load requests.");
+      if (requestId === listRequestId.current) {
+        showError(err instanceof Error ? err.message : "Failed to load requests.");
+      }
     } finally {
-      setUpdatedAt(new Date());
-      setLoading(false);
+      if (requestId === listRequestId.current) {
+        setUpdatedAt(new Date());
+        setLoading(false);
+      }
     }
   }, [
     categoryFilter,
@@ -653,7 +660,7 @@ export default function ServiceRequestsApprovalsPanel({
         {loading ? (
           <LoadingMark label="Loading service requests..." />
         ) : items.length ? (
-          <div className="data-table-wrap sra-table-wrap">
+          <div className="data-table-wrap sra-table-wrap" data-paginated-table>
             <table className="data-table la-table sra-table">
               <thead>
                 <tr>

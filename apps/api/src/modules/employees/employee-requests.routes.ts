@@ -3,6 +3,7 @@ import Busboy from "busboy";
 import { allowedDocumentMime } from "../../lib/employee-documents.js";
 import { prisma } from "../../lib/prisma.js";
 import { actorDisplayName } from "../../lib/audit.js";
+import { shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import * as leaveService from "../leave/leave.service.js";
 import { requireAuth, requireOrgMember, type AuthedRequest } from "../../middleware/auth.js";
 import {
@@ -18,6 +19,7 @@ import {
   markMyRequestSeen,
   normalizeLineBreaks,
   reuploadRejectedDocument,
+  withdrawDocumentRequest,
   withdrawProfileChangeRequest,
   withdrawServiceRequest,
 } from "./employee-requests.service.js";
@@ -203,6 +205,7 @@ router.post("/", async (req: AuthedRequest, res: Response) => {
       requiredBy: fields.requiredBy,
       financialYear: fields.financialYear,
       attachments: files,
+      autoApproveSelf: await shouldAutoApproveSelfRequest(prisma, req, req.membershipId),
     });
 
     res.status(201).json({
@@ -307,7 +310,9 @@ router.post("/:id/withdraw", async (req: AuthedRequest, res: Response) => {
     ? rawId.slice(6)
     : rawId.startsWith("prof_")
       ? rawId.slice(5)
-      : rawId;
+      : rawId.startsWith("doc_")
+        ? rawId.slice(4)
+        : rawId;
   try {
     const updated = await withdrawServiceRequest(
       req.organizationId!,
@@ -369,6 +374,27 @@ router.post("/:id/withdraw", async (req: AuthedRequest, res: Response) => {
         });
         return;
       } catch (profileErr: unknown) {
+        if ((profileErr as { status?: number })?.status === 404) {
+          try {
+            const updatedDocument = await withdrawDocumentRequest(
+              req.organizationId!,
+              req.membershipId!,
+              req.user!.id,
+              targetId,
+            );
+            res.json({
+              success: true,
+              message: "Document verification request has been withdrawn.",
+              data: updatedDocument,
+            });
+            return;
+          } catch (docErr: unknown) {
+            const status = (docErr as { status?: number })?.status || 500;
+            const message = (docErr as Error)?.message || "Failed to withdraw request.";
+            res.status(status).json({ success: false, message });
+            return;
+          }
+        }
         const status = (profileErr as { status?: number })?.status || 500;
         const message = (profileErr as Error)?.message || "Failed to withdraw request.";
         res.status(status).json({ success: false, message });

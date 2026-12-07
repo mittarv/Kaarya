@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, getToken } from "../lib/api";
+import { notifyProfileUpdatedCrossTab } from "../lib/profile-live-sync";
 import { activeMembership, readUser } from "../lib/auth";
 import { readStoredOrganizationId } from "../lib/org-routes";
 import { orgPath } from "../lib/paths";
@@ -255,7 +256,7 @@ function PendingVerificationsTable({
         />
       </div>
       {visible.length ? (
-        <div className="data-table-wrap">
+        <div className="data-table-wrap" data-paginated-table>
           <table className="data-table la-table">
             <thead>
               <tr>
@@ -433,7 +434,7 @@ function PendingProfileChangesTable({
         />
       </div>
       {visible.length ? (
-        <div className="data-table-wrap">
+        <div className="data-table-wrap" data-paginated-table>
           <table className="data-table la-table">
             <thead>
               <tr>
@@ -888,6 +889,10 @@ export default function OrgLeaveOpsPage({
         body: JSON.stringify({ decision, reason }),
       });
       showSuccess(`Profile change request ${decision}.`);
+      notifyProfileUpdatedCrossTab({
+        userId: row.userId,
+        membershipId: row.membershipId,
+      });
       setPendingProfileChanges((prev) => prev.filter((p) => p.id !== row.id));
       if (viewingProfileChange?.id === row.id) setViewingProfileChange(null);
       if (rejectingProfileChange?.id === row.id) {
@@ -1011,6 +1016,7 @@ export default function OrgLeaveOpsPage({
         body: JSON.stringify({ decision, reason }),
       });
       showSuccess(decision === "approved" ? "Document approved." : "Document rejected.");
+      notifyProfileUpdatedCrossTab({ userId: row.userId });
       setRejectingDocument(null);
       setDocumentRejectReason("");
       if (viewingDocument?.id === row.id) closeDocumentPreview();
@@ -2019,7 +2025,7 @@ export default function OrgLeaveOpsPage({
 
                 {approvalPane === "leave" && canApproveLeave ? (
                   paginatedLeave.length ? (
-                    <div className="data-table-wrap">
+                    <div className="data-table-wrap" data-paginated-table>
                       <table className="data-table la-table">
                         <thead>
                           <tr>
@@ -2169,7 +2175,7 @@ export default function OrgLeaveOpsPage({
 
                 {approvalPane === "regularization" && canApproveAttendance ? (
                   paginatedRegs.length ? (
-                    <div className="data-table-wrap">
+                    <div className="data-table-wrap" data-paginated-table>
                       <table className="data-table la-table">
                         <thead>
                           <tr>

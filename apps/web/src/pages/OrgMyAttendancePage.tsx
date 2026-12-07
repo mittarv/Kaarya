@@ -358,6 +358,7 @@ export default function OrgMyAttendancePage({
         data: AttendanceRecord[];
         pagination: { page: number; perPage: number; total: number; totalPages: number };
       }>(`/api/org/attendance/me?${params}`, { signal });
+      if (signal?.aborted) return;
       setHistoryRecords(body.data);
       setHistoryPagination(body.pagination);
     },
@@ -739,7 +740,11 @@ export default function OrgMyAttendancePage({
                 <div className="att-glance-copy">
                   <span className="att-glance-label">Total hours</span>
                   <strong className="att-glance-value">
-                    {formatAttendanceHours(todayRecord, now.getTime())}
+                    {formatAttendanceHours(
+                      todayRecord,
+                      now.getTime(),
+                      activeMembership(readUser())?.organization.timezone,
+                    )}
                   </strong>
                 </div>
               </article>
@@ -1153,7 +1158,7 @@ export default function OrgMyAttendancePage({
             </div>
 
             {historyRecords.length ? (
-              <div className="att-table-container">
+              <div className="att-table-container" data-paginated-table>
                 <table className="att-custom-table att-history-table">
                   <thead>
                     <tr>
@@ -1184,7 +1189,13 @@ export default function OrgMyAttendancePage({
                           <td className="att-td-date">{formatWorkDate(row.workDate)}</td>
                           <td>{formatTime(row.checkIn)}</td>
                           <td>{formatTime(row.checkOut)}</td>
-                          <td>{formatAttendanceHours(row, now.getTime())}</td>
+                          <td>
+                            {formatAttendanceHours(
+                              row,
+                              now.getTime(),
+                              activeMembership(readUser())?.organization.timezone,
+                            )}
+                          </td>
                           <td>
                             {statusLabel(row.status) ? (
                               <span className={`att-badge-pill ${statusClass}`}>
@@ -1211,8 +1222,8 @@ export default function OrgMyAttendancePage({
             )}
             {historyPagination.total > 0 ? (
               <TablePagination
-                page={historyPage}
-                pageSize={10}
+                page={historyPagination.page}
+                pageSize={historyPagination.perPage}
                 totalItems={historyPagination.total}
                 totalPages={historyPagination.totalPages}
                 onPageChange={setHistoryPage}

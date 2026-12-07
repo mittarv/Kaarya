@@ -129,6 +129,7 @@ export type PayslipNote = { code: string; message: string };
 export type PayslipCalcResult =
   | {
       ok: true;
+      latestCompensationId: string;
       currency: string;
       daysInPeriod: number;
       employedDays: number;
@@ -602,6 +603,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
 
   return {
     ok: true,
+    latestCompensationId: latest.compensationId,
     currency,
     daysInPeriod: period.days,
     employedDays,

@@ -16,6 +16,7 @@ import {
   EmployeeProfileHero,
   EmployeeProfileNav,
   NonEmployeeOnboardingCard,
+  ProfileCompletionSummary,
   ProfilePanelHead,
   ReadOnlyProfileInput,
   showNonEmployeeOnboarding,
@@ -31,7 +32,14 @@ import PhoneDialField from "./PhoneDialField.tsx";
 import Select, { computeSelectScrollTop, shouldScrollSelectHighlight } from "./Select.tsx";
 import FilePicker from "./FilePicker.tsx";
 import FieldLabel from "./FieldLabel.tsx";
-import { GENDER_LABELS, genderOptionsFor, maritalOptionsFor } from "../lib/profile-display.ts";
+import FormModal from "./FormModal.tsx";
+import {
+  GENDER_LABELS,
+  IDENTITY_DOCUMENT_OPTIONS,
+  genderOptionsFor,
+  maritalOptionsFor,
+  splitIdentityDocumentType,
+} from "../lib/profile-display.ts";
 
 describe("employee profile field markup", () => {
   it("renders a label above a bordered read-only input and no field edit link", () => {
@@ -295,6 +303,7 @@ describe("document load error handling and cached profile sections", () => {
     assert.match(heroHtml, /Pavan Daravath/);
     assert.match(heroHtml, /employee-preview-bar/);
     assert.match(heroHtml, /50%/);
+    assert.equal(heroHtml.includes("Complete your profile to finish onboarding"), false);
 
     const navHtml = renderToStaticMarkup(
       createElement(EmployeeProfileNav, {
@@ -486,13 +495,91 @@ describe("document load error handling and cached profile sections", () => {
 
     const dialHtml = renderToStaticMarkup(
       createElement(PhoneDialField, {
-        value: "+971 501234567",
+        value: "+971 50-123+4567",
         onChange: () => {},
         "aria-label": "Phone",
       }),
     );
     assert.match(dialHtml, />\+971</);
     assert.match(dialHtml, /value="501234567"/);
+    assert.match(dialHtml, /inputMode="numeric"|inputmode="numeric"/);
+    assert.match(dialHtml, /pattern="\[0-9\]\*"/);
+
+    const completedHeroHtml = renderToStaticMarkup(
+      createElement(EmployeeProfileHero, {
+        firstName: "AAARAV",
+        lastName: "Mehta",
+        email: "aarav@example.com",
+        displayName: "AAARAV Mehta",
+        jobTitle: "Senior Software Engineer",
+        employeeNumber: "DEMO-CLONE-012",
+        departmentName: "Engineering",
+        workLocation: "Bengaluru Office",
+        employmentType: "Full-time",
+        reportsToName: "Nandita PeopleOps",
+        completionSections: [
+          { label: "Job Details", complete: true },
+          { label: "Personal Details", complete: true },
+          { label: "Identity Details", complete: true },
+          { label: "Bank & Statutory", complete: true },
+        ],
+        completedSectionCount: 4,
+        remainingCount: 0,
+        completionPercent: 100,
+      }),
+    );
+    assert.match(completedHeroHtml, />Completed</);
+    assert.match(completedHeroHtml, /<strong>All 4<\/strong> sections completed/);
+    assert.equal(completedHeroHtml.includes("All profile sections complete"), false);
+    assert.match(
+      completedHeroHtml,
+      /title="DEMO-CLONE-012"><span class="preview-bar-val-text">DEMO-CLONE-012<\/span>/,
+    );
+    assert.match(
+      completedHeroHtml,
+      /title="Engineering"><span class="preview-bar-val-text">Engineering<\/span>/,
+    );
+    assert.match(
+      completedHeroHtml,
+      /title="Bengaluru Office"><span class="preview-bar-val-text">Bengaluru Office<\/span>/,
+    );
+    assert.match(
+      completedHeroHtml,
+      /title="Full-time"><span class="preview-bar-val-text">Full-time<\/span>/,
+    );
+    assert.match(
+      completedHeroHtml,
+      /title="Nandita PeopleOps"><span class="preview-bar-val-text">Nandita PeopleOps<\/span>/,
+    );
+
+    for (const [count, expectedPercent, expectedBadge] of [
+      [1, "25%", "• 3 left"],
+      [2, "50%", "• 2 left"],
+      [3, "75%", "• 1 left"],
+    ] as const) {
+      const partialHtml = renderToStaticMarkup(
+        createElement(ProfileCompletionSummary, {
+          sections: [
+            { label: "Job Details", complete: count >= 1 },
+            { label: "Personal Details", complete: count >= 2 },
+            { label: "Identity Details", complete: count >= 3 },
+            { label: "Bank & Statutory", complete: false },
+          ],
+        }),
+      );
+      assert.match(partialHtml, new RegExp(`>${expectedPercent}<`));
+      assert.match(partialHtml, new RegExp(`>${expectedBadge}<`));
+      assert.match(partialHtml, new RegExp(`<strong>${count}</strong> of 4 sections completed`));
+      assert.equal(partialHtml.match(/progress-step-pill is-filled/g)?.length ?? 0, count);
+    }
+    assert.equal(
+      IDENTITY_DOCUMENT_OPTIONS.some((option) => option.value === "aadhaar"),
+      false,
+    );
+    assert.deepEqual(splitIdentityDocumentType("aadhaar"), {
+      identityDocumentType: "other",
+      identityDocumentOtherType: "Aadhaar",
+    });
   });
 
   it("never auto-scrolls Select menus on pointer hover while keeping keyboard scrolling accurate", () => {
@@ -503,5 +590,122 @@ describe("document load error handling and cached profile sections", () => {
     assert.equal(computeSelectScrollTop(40, 200, 100, 41), 40);
     assert.equal(computeSelectScrollTop(80, 200, 40, 41), 40);
     assert.equal(computeSelectScrollTop(40, 200, 220, 41), 61);
+  });
+
+  it("renders status badge tones, acknowledge action, and field change highlights", () => {
+    const pendingFieldHtml = renderToStaticMarkup(
+      createElement(
+        EmployeeProfileField,
+        { label: "Bank Name", changeStatus: "pending" },
+        createElement("input", { className: PROFILE_INPUT_CLASS, defaultValue: "Axis" }),
+      ),
+    );
+    assert.match(pendingFieldHtml, /employee-profile-field is-change-pending/);
+
+    const rejectedFieldHtml = renderToStaticMarkup(
+      createElement(
+        EmployeeProfileField,
+        { label: "Document Number", changeStatus: "rejected" },
+        createElement("input", { className: PROFILE_INPUT_CLASS, defaultValue: "ABC123" }),
+      ),
+    );
+    assert.match(rejectedFieldHtml, /employee-profile-field is-change-rejected/);
+
+    const approvedHeadHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "personal",
+        canEdit: true,
+        editing: false,
+        saving: false,
+        pendingBadges: [
+          {
+            id: "req-1",
+            key: "personal:approved:req-1",
+            label: "Changes Approved",
+            tone: "active",
+          },
+        ],
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.match(approvedHeadHtml, /employee-status-badge is-active/);
+    assert.match(approvedHeadHtml, /Changes Approved/);
+
+    const rejectedHeadHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "identity",
+        canEdit: true,
+        editing: false,
+        saving: false,
+        pendingBadges: [
+          {
+            id: "req-2",
+            key: "identity:rejected:req-2",
+            label: "Changes Rejected",
+            tone: "rejected",
+          },
+        ],
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.match(rejectedHeadHtml, /employee-status-badge is-rejected/);
+    assert.match(rejectedHeadHtml, /Changes Rejected/);
+    assert.equal(rejectedHeadHtml.includes("Acknowledge"), false);
+
+    const editingPendingHeadHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "bank",
+        canEdit: true,
+        editing: true,
+        saving: false,
+        pendingBadges: [
+          {
+            id: "doc-pending-bank",
+            key: "bank:pending:documents",
+            status: "pending",
+            label: "Awaiting Admin Approval",
+            tone: "progress",
+          },
+          {
+            id: "req-1",
+            key: "bank:approved:req-1",
+            status: "approved",
+            label: "Changes Approved",
+            tone: "active",
+          },
+          {
+            id: "req-2",
+            key: "bank:rejected:req-2",
+            status: "rejected",
+            label: "Changes Rejected",
+            tone: "rejected",
+          },
+        ],
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.match(editingPendingHeadHtml, /Awaiting Admin Approval/);
+    assert.match(editingPendingHeadHtml, /Changes Rejected/);
+    assert.equal(editingPendingHeadHtml.includes("Changes Approved"), false);
+  });
+
+  it("wraps FormModal fields inside a scrollable container above footer actions", () => {
+    const html = renderToStaticMarkup(
+      createElement(
+        FormModal,
+        {
+          open: true,
+          className: "record-leave-modal",
+          title: "Record leave",
+          onClose: () => {},
+          onSubmit: () => {},
+        },
+        createElement("input", { type: "text", name: "sample" }),
+      ),
+    );
+    assert.match(html, /<div class="policy-form-scroll"><fieldset class="policy-form-fields">/);
   });
 });

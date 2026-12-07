@@ -19,7 +19,6 @@ import {
 } from "../../middleware/parse-policy-upload.js";
 import { audienceApplies, isTargetType, type AudienceTarget } from "./applicability.js";
 import {
-  isEmployeeVisibleVersion,
   isLivePolicy,
   nextVersionLabel,
   promoteDuePolicyVersions,
@@ -92,6 +91,7 @@ const versionInputSchema = z.object({
     }),
   scheduledFor: z.string().datetime().optional().nullable(),
   publish: z.boolean().optional().default(false),
+  removeFile: z.boolean().optional().default(false),
 });
 
 const createSchema = versionInputSchema.extend({
@@ -133,6 +133,7 @@ const normalizeBody = (req: PolicyUploadRequest): Record<string, unknown> => {
       scheduledFor: fields.scheduledFor || undefined,
       requiresAcknowledgement: toBool(fields.requiresAcknowledgement),
       publish: toBool(fields.publish),
+      removeFile: toBool(fields.removeFile),
       targets: parseTargets(fields.targets),
     };
   }
@@ -186,6 +187,21 @@ const storePolicyFile = async (
     mimeType: file.mime,
     fileSize: file.buffer.length,
   };
+};
+
+const cleanupUnreferencedPolicyFile = async (
+  organizationId: string,
+  policyId: string,
+  storageKey: string | null | undefined,
+) => {
+  if (!storageKey) return;
+  const stillReferenced = await prisma.companyPolicyVersion.count({
+    where: { organizationId, storageKey },
+  });
+  if (stillReferenced > 0) return;
+  await getBlobStorage()
+    .deleteObject(companyPolicyObjectKey(organizationId, policyId, storageKey))
+    .catch(() => undefined);
 };
 
 /** Resolve the initial status of a freshly created version from its inputs. */
@@ -316,11 +332,9 @@ router.get(
         })
         .map((policy) => {
           const current = policy.versions.find((v) => v.id === policy.currentVersionId);
-          const publishedVersions = policy.versions.filter((v) =>
-            isEmployeeVisibleVersion(v.status),
-          );
+          const latestVersions = current ? [current] : [];
           return {
-            ...serializePolicy({ ...policy, versions: publishedVersions }),
+            ...serializePolicy({ ...policy, versions: latestVersions }),
             canAcknowledge: Boolean(
               canSelfAck && current?.status === "published" && current.requiresAcknowledgement,
             ),
@@ -464,11 +478,11 @@ router.get(
             },
           })
         : null;
-      const publishedVersions = policy.versions.filter((v) => isEmployeeVisibleVersion(v.status));
+      const latestVersions = current ? [current] : [];
       res.json({
         success: true,
         data: {
-          ...serializePolicy({ ...policy, versions: publishedVersions }),
+          ...serializePolicy({ ...policy, versions: latestVersions }),
           acknowledged: ack?.status === "acknowledged",
           canAcknowledge: true,
         },
@@ -530,21 +544,33 @@ const createFirstVersion = async (input: {
   const fileMeta = input.file
     ? await storePolicyFile(input.organizationId, input.policyId, input.file)
     : null;
-  const created = await prisma.companyPolicyVersion.create({
-    data: {
-      organizationId: input.organizationId,
-      policyId: input.policyId,
-      versionLabel: input.version.versionLabel?.trim() || nextVersionLabel(input.existingLabels),
-      effectiveOn: toDate(input.version.effectiveOn),
-      requiresAcknowledgement: input.version.requiresAcknowledgement,
-      body: input.version.body?.trim() || null,
-      externalUrl: input.version.externalUrl?.trim() || null,
-      status: status === "publish-now" ? "draft" : status,
-      scheduledFor: status === "scheduled" ? scheduledFor : null,
-      createdByUserId: input.req.user!.id,
-      ...fileMeta,
-    },
-  });
+  let created;
+  try {
+    created = await prisma.companyPolicyVersion.create({
+      data: {
+        organizationId: input.organizationId,
+        policyId: input.policyId,
+        versionLabel: input.version.versionLabel?.trim() || nextVersionLabel(input.existingLabels),
+        effectiveOn: toDate(input.version.effectiveOn),
+        requiresAcknowledgement: input.version.requiresAcknowledgement,
+        body: input.version.body?.trim() || null,
+        externalUrl: input.version.externalUrl?.trim() || null,
+        status: status === "publish-now" ? "draft" : status,
+        scheduledFor: status === "scheduled" ? scheduledFor : null,
+        createdByUserId: input.req.user!.id,
+        ...fileMeta,
+      },
+    });
+  } catch (err) {
+    if (fileMeta) {
+      await cleanupUnreferencedPolicyFile(
+        input.organizationId,
+        input.policyId,
+        fileMeta.storageKey,
+      );
+    }
+    throw err;
+  }
   if (status === "publish-now") {
     return (
       (await publishPolicyVersion({
@@ -809,9 +835,11 @@ router.patch(
       return;
     }
     const file = req.policyUpload?.file;
+    const removingFile = Boolean(parsed.data.removeFile && !file);
     const hasLink = Boolean(parsed.data.externalUrl?.trim() || current.externalUrl);
     const hasBody = Boolean(parsed.data.body?.trim() || current.body);
-    if (parsed.data.publish && !file && !hasLink && !hasBody && !current.storageKey) {
+    const hasStoredFile = Boolean(current.storageKey) && !removingFile;
+    if (parsed.data.publish && !file && !hasLink && !hasBody && !hasStoredFile) {
       res.status(400).json({
         success: false,
         message: "Add a file, a link, or body text before publishing.",
@@ -844,6 +872,7 @@ router.patch(
         return;
       }
     }
+    const oldStorageKey = current.storageKey;
     const fileMeta = file ? await storePolicyFile(req.organizationId!, policy.id, file) : null;
     await prisma.companyPolicy.update({
       where: { id: policy.id },
@@ -870,8 +899,15 @@ router.patch(
     };
     await prisma.companyPolicyVersion.update({
       where: { id: current.id },
-      data: fileMeta ? { ...versionData, ...fileMeta } : versionData,
+      data: fileMeta
+        ? { ...versionData, ...fileMeta }
+        : removingFile
+          ? { ...versionData, storageKey: null, fileName: null, mimeType: null, fileSize: null }
+          : versionData,
     });
+    if ((fileMeta || removingFile) && oldStorageKey && oldStorageKey !== fileMeta?.storageKey) {
+      await cleanupUnreferencedPolicyFile(req.organizationId!, policy.id, oldStorageKey);
+    }
     if (raw.targets !== undefined) {
       const targets = dedupeTargets(parsed.data.targets);
       await prisma.companyPolicyTarget.deleteMany({ where: { policyId: policy.id } });
@@ -1213,9 +1249,9 @@ router.get(
     }
     if (!canManage(req)) {
       if (
-        version.policy.status === "draft" ||
-        version.policy.status === "archived" ||
-        !isEmployeeVisibleVersion(version.status)
+        !isLivePolicy(version.policy.status) ||
+        version.id !== version.policy.currentVersionId ||
+        version.status !== "published"
       ) {
         res.status(404).json({ success: false, message: "Version not found." });
         return;

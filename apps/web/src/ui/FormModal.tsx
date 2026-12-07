@@ -155,9 +155,11 @@ export default function FormModal({
             </button>
           )}
         </div>
-        <fieldset className="policy-form-fields" disabled={busy}>
-          {children}
-        </fieldset>
+        <div className="policy-form-scroll">
+          <fieldset className="policy-form-fields" disabled={busy}>
+            {children}
+          </fieldset>
+        </div>
         <div className="form-save-actions">
           {hideCancel ? null : submitDanger ? (
             <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>

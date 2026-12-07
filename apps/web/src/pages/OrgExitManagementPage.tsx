@@ -229,6 +229,7 @@ export default function OrgExitManagementPage({
   const [rosterLoading, setRosterLoading] = useState(false);
   const [rosterSearch, setRosterSearch] = useState("");
   const [rosterPage, setRosterPage] = useState(1);
+  const rosterRequestId = useRef(0);
   const [appliedRosterQuery, setAppliedRosterQuery] = useState("offboarding:");
   const [debouncedRosterSearch, setDebouncedRosterSearch] = useState("");
   const [offboardingTotal, setOffboardingTotal] = useState(0);
@@ -477,6 +478,7 @@ export default function OrgExitManagementPage({
 
   const loadRosterPeople = useCallback(
     async (roster: PeopleExitRoster, page = 1) => {
+      const requestId = ++rosterRequestId.current;
       setRosterLoading(true);
       try {
         const params = new URLSearchParams({
@@ -490,6 +492,7 @@ export default function OrgExitManagementPage({
         const body = await api<{ success: true; data: PeopleDirectory }>(
           `/api/org/employees?${params}`,
         );
+        if (requestId !== rosterRequestId.current) return;
         setRosterPeople(body.data);
         setRosterPeopleFor(roster);
         if (roster === "offboarding") {
@@ -503,9 +506,11 @@ export default function OrgExitManagementPage({
           );
         }
       } catch (err) {
-        showError(err instanceof Error ? err.message : "Failed to load people.");
+        if (requestId === rosterRequestId.current) {
+          showError(err instanceof Error ? err.message : "Failed to load people.");
+        }
       } finally {
-        setRosterLoading(false);
+        if (requestId === rosterRequestId.current) setRosterLoading(false);
       }
     },
     [debouncedRosterSearch, showError],
@@ -2342,7 +2347,7 @@ export default function OrgExitManagementPage({
                   {rosterPeople?.pagination?.total ?? rosterPeople?.members.length ?? 0}
                 </span>
               </div>
-              <div className="data-table-wrap">
+              <div className="data-table-wrap" data-paginated-table>
                 <table className="data-table people-directory-table exit-cases-table">
                   <thead>
                     <tr>

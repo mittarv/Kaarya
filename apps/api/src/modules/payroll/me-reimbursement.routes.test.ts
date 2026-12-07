@@ -3,11 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const { db, monthOtherTotal, findDuplicateOpen } = vi.hoisted(() => ({
   db: {
-    reimbursementClaim: { findFirst: vi.fn() },
+    reimbursementClaim: { findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     reimbursementCategory: { findFirst: vi.fn() },
     organization: { findUnique: vi.fn() },
     reimbursementClaimAttachment: { count: vi.fn() },
-    $transaction: vi.fn(),
+    membership: { count: vi.fn() },
+    $transaction: vi.fn(async (fn: (tx: unknown) => unknown) => fn(db)),
   },
   monthOtherTotal: vi.fn(),
   findDuplicateOpen: vi.fn(),
@@ -179,4 +180,177 @@ describe("withdrawing a reimbursement claim", () => {
       expect(db.$transaction).not.toHaveBeenCalled();
     },
   );
+});
+
+describe("Platform SuperAdmin reimbursement submission", () => {
+  const callCreate = async (overrides: Record<string, unknown> = {}) => {
+    const res = {
+      statusCode: 200,
+      body: null as unknown,
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+    };
+    await handlerFor(
+      meReimbursementRouter,
+      "post",
+      "/:id/submit",
+    )(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        platformEntityAccessActive: true,
+        user: { id: "user-1", firstName: "SA", lastName: "User", isPlatformSuperadmin: true },
+        params: { id: "claim-1" },
+        body: { submit: true },
+        ...overrides,
+      } as never,
+      res as never,
+    );
+    return res;
+  };
+
+  beforeEach(() => {
+    db.$transaction.mockImplementation(async (fn: (tx: unknown) => unknown) => fn(db));
+    db.reimbursementClaim.findFirst.mockResolvedValue({
+      id: "claim-1",
+      status: "draft",
+      categoryId: "cat-1",
+      expenseDate: new Date("2026-01-15T00:00:00.000Z"),
+      amountClaimed: "100.00",
+      description: "Flight",
+      title: "Flight",
+      currency: "INR",
+      exceededLimit: false,
+      receiptStorageKey: "receipts/one",
+      attachments: [{ id: "file-1" }],
+    });
+  });
+
+  it("auto-approves Admin review stage (to approved, not ready_for_payout) for eligible Platform SuperAdmin", async () => {
+    db.reimbursementClaim.update.mockImplementationOnce(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: "claim-1",
+          ...data,
+          createdAt: new Date("2026-01-15T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-15T00:00:00.000Z"),
+          attachments: [],
+          category: { id: "cat-1", name: "Travel", receiptRequired: false },
+        }),
+    );
+
+    const res = await callCreate();
+    expect(res.statusCode).toBe(200);
+    expect(db.reimbursementClaim.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: "approved",
+          amountApproved: 100,
+          reviewerComment: "Auto-approved",
+        }),
+      }),
+    );
+  });
+
+  it("submits as submitted (not approved) for ineligible Platform SuperAdmin", async () => {
+    db.reimbursementClaim.update.mockImplementationOnce(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: "claim-1",
+          ...data,
+          createdAt: new Date("2026-01-15T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-15T00:00:00.000Z"),
+          attachments: [],
+          category: { id: "cat-1", name: "Travel", receiptRequired: false },
+        }),
+    );
+
+    const res = await callCreate({ platformEntityAccessActive: false });
+    expect(res.statusCode).toBe(200);
+    expect(db.reimbursementClaim.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: "submitted",
+        }),
+      }),
+    );
+  });
+
+  it("auto-approves Admin review stage (to approved) for sole active Entity Admin", async () => {
+    db.membership.count.mockResolvedValueOnce(1);
+    db.reimbursementClaim.update.mockImplementationOnce(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: "claim-1",
+          ...data,
+          createdAt: new Date("2026-01-15T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-15T00:00:00.000Z"),
+          attachments: [],
+          category: { id: "cat-1", name: "Travel", receiptRequired: false },
+        }),
+    );
+
+    const res = await callCreate({
+      membershipRole: "org_admin",
+      platformEntityAccessActive: false,
+      user: {
+        id: "user-admin",
+        email: "admin@example.com",
+        firstName: "Sole",
+        lastName: "Admin",
+        isPlatformSuperadmin: false,
+      } as never,
+    });
+    expect(res.statusCode).toBe(200);
+    expect(db.reimbursementClaim.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: "approved",
+          amountApproved: 100,
+          reviewerComment: "Auto-approved",
+        }),
+      }),
+    );
+  });
+
+  it("submits as submitted (not approved) for multi-admin Entity Admin", async () => {
+    db.membership.count.mockResolvedValueOnce(2);
+    db.reimbursementClaim.update.mockImplementationOnce(
+      ({ data }: { data: Record<string, unknown> }) =>
+        Promise.resolve({
+          id: "claim-1",
+          ...data,
+          createdAt: new Date("2026-01-15T00:00:00.000Z"),
+          updatedAt: new Date("2026-01-15T00:00:00.000Z"),
+          attachments: [],
+          category: { id: "cat-1", name: "Travel", receiptRequired: false },
+        }),
+    );
+
+    const res = await callCreate({
+      membershipRole: "org_admin",
+      platformEntityAccessActive: false,
+      user: {
+        id: "user-admin",
+        email: "admin@example.com",
+        firstName: "Multi",
+        lastName: "Admin",
+        isPlatformSuperadmin: false,
+      } as never,
+    });
+    expect(res.statusCode).toBe(200);
+    expect(db.reimbursementClaim.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: "submitted",
+        }),
+      }),
+    );
+  });
 });

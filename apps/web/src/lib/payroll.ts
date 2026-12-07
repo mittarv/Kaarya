@@ -26,6 +26,7 @@ export type PayslipSummary = {
   status: PayslipStatus;
   currency: string;
   employee: PayslipEmployee;
+  documentKind: "payslip" | "payment_advice";
   daysInPeriod: number;
   employedDays: number;
   unpaidLeaveDays: number;
@@ -72,6 +73,7 @@ export type PayslipAdjustment = {
 };
 
 export type PayslipDetail = PayslipSummary & {
+  documentTitle: string;
   period: { year: number; month: number; label: string; start: string; end: string };
   items: PayslipItem[];
   adjustments: PayslipAdjustment[];
@@ -84,7 +86,8 @@ export type PayslipDetail = PayslipSummary & {
     bankName: string | null;
     bankAccount: string | null;
   };
-  company: { name: string; addressLines: string[]; taxId: string | null };
+  company: { entityName: string; name: string; addressLines: string[]; taxId: string | null };
+  authorizedBy: { name: string; designation: string | null } | null;
   netPayInWords: string;
 };
 
@@ -228,6 +231,50 @@ export const openPayrollMonths = (
   return out;
 };
 
+const monthSortValue = (year: number, month: number) => year * 12 + month;
+
+const parseYearMonth = (value: string | null | undefined): number | null => {
+  const trimmed = value?.trim() ?? "";
+  const match = /^(\d{4})-(\d{1,2})$/.exec(trimmed);
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+    return null;
+  }
+  return monthSortValue(year, month);
+};
+
+/**
+ * Filters payslips inclusively by `YYYY-MM` bounds. Returns all rows when both
+ * bounds are blank, and an empty list with `invalidRange: true` when `from > to`.
+ */
+export const filterPayslipsByMonthRange = <T extends { period: { year: number; month: number } }>(
+  payslips: ReadonlyArray<T>,
+  fromMonth: string | null | undefined,
+  toMonth: string | null | undefined,
+): { items: T[]; invalidRange: boolean } => {
+  const fromVal = parseYearMonth(fromMonth);
+  const toVal = parseYearMonth(toMonth);
+  if (fromVal !== null && toVal !== null && fromVal > toVal) {
+    return { items: [], invalidRange: true };
+  }
+  const items = payslips.filter((row) => {
+    const value = monthSortValue(row.period.year, row.period.month);
+    if (fromVal !== null && value < fromVal) return false;
+    if (toVal !== null && value > toVal) return false;
+    return true;
+  });
+  return { items, invalidRange: false };
+};
+
+/** Returns true once either payslip calendar bound differs from its initial default range. */
+export const hasPayslipRangeChanged = (
+  fromMonth: string,
+  toMonth: string,
+  defaultRange: { from: string; to: string },
+) => fromMonth !== defaultRange.from || toMonth !== defaultRange.to;
+
 export const formatMoney = (value: number, currency: string) => {
   const code = (currency || "INR").toUpperCase();
   try {
@@ -260,11 +307,13 @@ export const formatShortDate = (iso: string | null | undefined) => {
 
 const fileNameFrom = (header: string | null, fallback: string) => {
   if (!header) return fallback;
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(header);
-  const extracted = match?.[1]
-    ? decodeURIComponent(match[1].trim()).replace(/^["']|["']$/g, "")
-    : null;
-  return extracted || fallback;
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1]?.trim();
+  const plain = /filename="?([^";]+)"?/i.exec(header)?.[1]?.trim();
+  try {
+    return decodeURIComponent(encoded || plain || "") || fallback;
+  } catch {
+    return plain || fallback;
+  }
 };
 
 /** Download a file from an authenticated API route (PDF payslip, CSV export, ZIP archive). */

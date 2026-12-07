@@ -1,21 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { pdfSafeText } from "./payslip-pdf.js";
+import { formatPdfMoney, pdfText } from "./payslip-pdf.js";
 
-describe("pdfSafeText", () => {
-  it("keeps ASCII and Latin-1 characters", () => {
-    expect(pdfSafeText("Ñoño Müller, 12 Rue Café")).toBe("Ñoño Müller, 12 Rue Café");
+describe("payslip PDF formatting", () => {
+  it("keeps accented names and Unicode document titles", () => {
+    expect(pdfText("Bhāskar Ōta / परामर्श भुगतान")).toBe("Bhāskar Ōta / परामर्श भुगतान");
   });
 
-  it("falls back to the base letter for accents outside Latin-1", () => {
-    expect(pdfSafeText("Bhāskar Ōta Łukasz")).toBe("Bhaskar Ota ?ukasz");
+  it("normalizes combined text and strips control characters", () => {
+    expect(pdfText("Cafe\u0301\tLedger")).toBe("Café Ledger");
+    expect(pdfText(null)).toBe("");
   });
 
-  it("replaces scripts the built-in fonts cannot draw", () => {
-    expect(pdfSafeText("राम 李")).toBe("??? ?");
-  });
-
-  it("treats missing values as empty", () => {
-    expect(pdfSafeText(null)).toBe("");
-    expect(pdfSafeText(undefined)).toBe("");
+  it("formats amounts in the supplied currency", () => {
+    expect(formatPdfMoney(123456.5, "INR")).toBe("₹1,23,456.50");
+    expect(formatPdfMoney(-123456.5, "USD")).toBe("-$123,456.50");
   });
 });

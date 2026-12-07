@@ -1005,7 +1005,7 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
       <div className="dash-total-hours" aria-label="Total hours today">
         <Clock size={16} aria-hidden />
         <span>Total hours</span>
-        <strong>{formatAttendanceHours(todayRecord, nowMs)}</strong>
+        <strong>{formatAttendanceHours(todayRecord, nowMs, timeZone)}</strong>
       </div>
     </div>
   );

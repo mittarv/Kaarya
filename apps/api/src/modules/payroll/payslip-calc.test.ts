@@ -203,6 +203,7 @@ describe("calculatePayslip", () => {
     );
     // Basic: 50,000 × 10/30 + 60,000 × 20/30.
     expect(amountOf(result, "Basic")).toBe(56_666.67);
+    expect(result.latestCompensationId).toBe("new");
     expect(result.items.find((i) => i.label === "Basic")?.monthlyRate).toBe(60_000);
     // PF only existed on the old version.
     expect(amountOf(result, "PF")).toBe(800);

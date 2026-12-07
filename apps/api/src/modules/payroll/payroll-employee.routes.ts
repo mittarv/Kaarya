@@ -23,9 +23,39 @@ const exportPerm = [
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
+const parseYearMonthValue = (raw: string): number | null => {
+  const match = /^(\d{4})-(\d{1,2})$/.exec(raw.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (!Number.isInteger(year) || !Number.isInteger(month) || month < 1 || month > 12) {
+    return null;
+  }
+  return year * 12 + month;
+};
+
 /** List employee payslips for admin/finance (finalized and published). */
 router.get("/:membershipId/payslips", ...view, async (req: AuthedRequest, res) => {
   const membershipId = paramId(req.params.membershipId);
+  const fromRaw = typeof req.query.from === "string" ? req.query.from.trim() : "";
+  const toRaw = typeof req.query.to === "string" ? req.query.to.trim() : "";
+  const fromVal = fromRaw ? parseYearMonthValue(fromRaw) : null;
+  const toVal = toRaw ? parseYearMonthValue(toRaw) : null;
+  if ((fromRaw && fromVal === null) || (toRaw && toVal === null)) {
+    res.status(400).json({
+      success: false,
+      message: "Invalid period format. Please use YYYY-MM (e.g. 2026-01).",
+    });
+    return;
+  }
+  if (fromVal !== null && toVal !== null && fromVal > toVal) {
+    res.status(400).json({
+      success: false,
+      message: "'From' period cannot be later than 'To' period.",
+    });
+    return;
+  }
+
   const rows = await prisma.payslip.findMany({
     where: {
       entityId: req.organizationId!,
@@ -37,12 +67,21 @@ router.get("/:membershipId/payslips", ...view, async (req: AuthedRequest, res) =
   });
 
   const years = [...new Set(rows.map((row) => row.run.periodYear))].sort((a, b) => b - a);
+  const filteredRows =
+    fromVal === null && toVal === null
+      ? rows
+      : rows.filter((row) => {
+          const val = row.run.periodYear * 12 + row.run.periodMonth;
+          if (fromVal !== null && val < fromVal) return false;
+          if (toVal !== null && val > toVal) return false;
+          return true;
+        });
 
   res.json({
     success: true,
     data: {
       years,
-      payslips: rows.map((row) => ({
+      payslips: filteredRows.map((row) => ({
         ...serializePayslipSummary(row),
         period: {
           year: row.run.periodYear,
@@ -80,22 +119,15 @@ const handleEmployeeBulkDownload = async (req: AuthedRequest, res: Response) => 
     return;
   }
 
-  const fromMatch = /^(\d{4})-(\d{1,2})$/.exec(fromStr);
-  const toMatch = /^(\d{4})-(\d{1,2})$/.exec(toStr);
-  if (!fromMatch || !toMatch) {
+  const fromVal = parseYearMonthValue(fromStr);
+  const toVal = parseYearMonthValue(toStr);
+  if (fromVal === null || toVal === null) {
     res.status(400).json({
       success: false,
       message: "Invalid period format. Please use YYYY-MM (e.g. 2026-01).",
     });
     return;
   }
-
-  const fromY = Number(fromMatch[1]);
-  const fromM = Number(fromMatch[2]);
-  const toY = Number(toMatch[1]);
-  const toM = Number(toMatch[2]);
-  const fromVal = fromY * 12 + fromM;
-  const toVal = toY * 12 + toM;
 
   if (fromVal > toVal) {
     res.status(400).json({

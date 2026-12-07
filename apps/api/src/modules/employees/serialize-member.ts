@@ -6,8 +6,13 @@ import {
 import { resolveMemberTools } from "../../lib/member-tools.js";
 import { roleLabel } from "./provision.js";
 
-export const fromDate = (value: Date | null | undefined) =>
-  value ? value.toISOString().slice(0, 10) : null;
+export const fromDate = (value: Date | string | null | undefined) => {
+  if (!value) return null;
+  if (value instanceof Date)
+    return Number.isNaN(value.getTime()) ? null : value.toISOString().slice(0, 10);
+  const trimmed = String(value).trim();
+  return trimmed ? trimmed.slice(0, 10) : null;
+};
 
 export type SerializedEmployeeProfile = {
   dateOfBirth: string | null;
@@ -53,7 +58,7 @@ export type SerializedEmployeeProfile = {
 };
 
 export type EmployeeProfileRow = {
-  dateOfBirth: Date | null;
+  dateOfBirth: Date | string | null;
   gender: string | null;
   nationality: string | null;
   maritalStatus: string | null;
@@ -79,7 +84,7 @@ export type EmployeeProfileRow = {
   permanentCountry?: string | null;
   identityDocumentType?: string | null;
   identityIssuingCountry?: string | null;
-  identityExpiresOn?: Date | null;
+  identityExpiresOn?: Date | string | null;
   identityVerificationStatus?: string | null;
   bankAccountHolderName?: string | null;
   bankName?: string | null;
@@ -475,4 +480,446 @@ export const sanitizeReviewPayload = (
     }
   }
   return sanitized;
+};
+
+const USER_OVERLAY_KEYS = new Set(["firstName", "lastName", "phone"]);
+const PROFILE_OVERLAY_DATE_KEYS = new Set(["dateOfBirth", "identityExpiresOn"]);
+
+export const mergePendingProfilePayloads = (
+  pendingRequests: ReadonlyArray<{ payload?: unknown }>,
+): Record<string, unknown> => {
+  const merged: Record<string, unknown> = {};
+  for (const request of pendingRequests) {
+    if (!request.payload || typeof request.payload !== "object" || Array.isArray(request.payload)) {
+      continue;
+    }
+    Object.assign(merged, request.payload);
+  }
+  return merged;
+};
+
+/**
+ * Overlays pending ProfileChangeRequest payloads onto a committed member's user/profile objects
+ * for display and completion checks without mutating persisted database rows prior to approval.
+ */
+export const applyPendingProfileOverlay = <
+  TUser extends { firstName?: string | null; lastName?: string | null; phone?: string | null },
+  TProfile extends Record<string, unknown>,
+>(
+  input: { user: TUser; profile: TProfile | null | undefined },
+  pendingRequests: ReadonlyArray<{ payload?: unknown }>,
+): { user: TUser; profile: TProfile } => {
+  const merged = mergePendingProfilePayloads(pendingRequests);
+  const nextUser = { ...input.user };
+  const nextProfile = { ...input.profile } as Record<string, unknown>;
+  if (Object.keys(merged).length === 0) {
+    return { user: nextUser, profile: nextProfile as TProfile };
+  }
+  for (const [key, value] of Object.entries(merged)) {
+    if (USER_OVERLAY_KEYS.has(key)) {
+      if (key === "phone" && (typeof value === "string" || value === null)) {
+        nextUser.phone = value;
+      } else if (
+        (key === "firstName" || key === "lastName") &&
+        typeof value === "string" &&
+        value.trim()
+      ) {
+        nextUser[key] = value.trim();
+      }
+      continue;
+    }
+    if (PROFILE_OVERLAY_DATE_KEYS.has(key)) {
+      if (value === null) {
+        nextProfile[key] = null;
+      } else if (typeof value === "string" && value.trim()) {
+        nextProfile[key] = value.includes("T") ? value.slice(0, 10) : value.trim();
+      }
+      continue;
+    }
+    if (typeof value === "string" || value === null) {
+      nextProfile[key] = value;
+    }
+  }
+  return { user: nextUser, profile: nextProfile as TProfile };
+};
+
+export const groupPendingChangesByMembership = <T extends { membershipId: string }>(
+  rows: ReadonlyArray<T>,
+): Map<string, T[]> => {
+  const byMembership = new Map<string, T[]>();
+  for (const row of rows) {
+    const list = byMembership.get(row.membershipId);
+    if (list) list.push(row);
+    else byMembership.set(row.membershipId, [row]);
+  }
+  return byMembership;
+};
+
+export type ProfileTabSectionId = "job" | "personal" | "identity" | "bank";
+
+export type ProfileSectionChangeStatus = {
+  id: string;
+  section: string;
+  tabSection: ProfileTabSectionId;
+  status: "pending" | "approved" | "rejected";
+  modifiedFields: string[];
+  acknowledged: boolean;
+  decisionReason: string | null;
+  createdAt: string;
+  decidedAt: string | null;
+};
+
+const TAB_SECTION_BY_REQUEST_SECTION: Record<string, ProfileTabSectionId> = {
+  job: "job",
+  personal: "personal",
+  identity: "identity",
+  bank: "bank",
+  statutory: "bank",
+};
+
+export const profileTabSectionForSection = (section: string): ProfileTabSectionId | null =>
+  TAB_SECTION_BY_REQUEST_SECTION[section.trim()] ?? null;
+
+/** Returns every ProfileChangeRequest section belonging to the same profile tab. */
+export const sectionsForProfileTab = (section: string): string[] => {
+  const normalized = section.trim();
+  const tabSection = TAB_SECTION_BY_REQUEST_SECTION[normalized];
+  if (!tabSection) return normalized ? [normalized] : [];
+  return Object.entries(TAB_SECTION_BY_REQUEST_SECTION)
+    .filter(([, mapped]) => mapped === tabSection)
+    .map(([key]) => key);
+};
+
+const TAB_SECTION_ORDER: readonly ProfileTabSectionId[] = ["job", "personal", "identity", "bank"];
+
+const extractModifiedFieldKeys = (payload: unknown): string[] => {
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return [];
+  return Object.keys(payload as Record<string, unknown>);
+};
+
+type RawProfileChangeRow = {
+  id: string;
+  section: string;
+  status: string;
+  payload: unknown;
+  decisionReason: string | null;
+  createdAt: Date | string;
+  decidedAt: Date | string | null;
+};
+
+const toIsoString = (value: Date | string | null | undefined): string | null => {
+  if (!value) return null;
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  return String(value);
+};
+
+const timestampMs = (row: RawProfileChangeRow) => {
+  const decided = row.decidedAt ? new Date(row.decidedAt).getTime() : 0;
+  const created = new Date(row.createdAt).getTime();
+  return decided || created || 0;
+};
+
+/**
+ * Computes one canonical approval status summary per profile tab section
+ * (`job`, `personal`, `identity`, `bank`), preferring any active pending
+ * request over the most recent decided (`approved` or `rejected`) request.
+ */
+export const summarizeProfileChangeStatuses = (
+  rows: ReadonlyArray<RawProfileChangeRow>,
+  acknowledgedIds: ReadonlySet<string> = new Set(),
+): ProfileSectionChangeStatus[] => {
+  const result: ProfileSectionChangeStatus[] = [];
+
+  for (const tabSection of TAB_SECTION_ORDER) {
+    const sectionRows = rows.filter(
+      (row) => TAB_SECTION_BY_REQUEST_SECTION[row.section.trim()] === tabSection,
+    );
+    if (sectionRows.length === 0) continue;
+
+    const pendingRows = sectionRows.filter((row) => row.status === "pending");
+    if (pendingRows.length > 0) {
+      const sortedPending = [...pendingRows].toSorted(
+        (a, b) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
+          b.id.localeCompare(a.id),
+      );
+      const latest = sortedPending[0]!;
+      const fieldSet = new Set<string>();
+      for (const item of pendingRows) {
+        for (const key of extractModifiedFieldKeys(item.payload)) {
+          fieldSet.add(key);
+        }
+      }
+      result.push({
+        id: latest.id,
+        section: latest.section,
+        tabSection,
+        status: "pending",
+        modifiedFields: [...fieldSet],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: toIsoString(latest.createdAt) ?? new Date().toISOString(),
+        decidedAt: null,
+      });
+      continue;
+    }
+
+    const decidedRows = sectionRows
+      .filter((row) => row.status === "approved" || row.status === "rejected")
+      .toSorted(
+        (a, b) =>
+          timestampMs(b) - timestampMs(a) ||
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
+          b.id.localeCompare(a.id),
+      );
+    const latestDecided = decidedRows[0];
+    if (!latestDecided) continue;
+
+    const acknowledged = acknowledgedIds.has(latestDecided.id);
+
+    if (latestDecided.status === "approved") {
+      result.push({
+        id: latestDecided.id,
+        section: latestDecided.section,
+        tabSection,
+        status: "approved",
+        modifiedFields: extractModifiedFieldKeys(latestDecided.payload),
+        acknowledged,
+        decisionReason: null,
+        createdAt: toIsoString(latestDecided.createdAt) ?? new Date().toISOString(),
+        decidedAt: toIsoString(latestDecided.decidedAt),
+      });
+      continue;
+    }
+
+    result.push({
+      id: latestDecided.id,
+      section: latestDecided.section,
+      tabSection,
+      status: "rejected",
+      modifiedFields: extractModifiedFieldKeys(latestDecided.payload),
+      acknowledged,
+      decisionReason: latestDecided.decisionReason ?? null,
+      createdAt: toIsoString(latestDecided.createdAt) ?? new Date().toISOString(),
+      decidedAt: toIsoString(latestDecided.decidedAt),
+    });
+  }
+
+  return result;
+};
+
+type ProfileStatusDb = {
+  profileChangeRequest: {
+    findMany: (args: {
+      where: {
+        organizationId: string;
+        membershipId: string;
+        status: { in: string[] };
+      };
+      select: {
+        id: true;
+        section: true;
+        status: true;
+        payload: true;
+        decisionReason: true;
+        createdAt: true;
+        decidedAt: true;
+      };
+      orderBy: Array<{ createdAt: "desc" }>;
+    }) => Promise<RawProfileChangeRow[]>;
+  };
+  auditLog: {
+    findMany: (args: {
+      where: {
+        organizationId: string;
+        resourceType: string;
+        resourceId: { in: string[] };
+      };
+      select: { resourceId: true };
+    }) => Promise<Array<{ resourceId: string }>>;
+  };
+};
+
+export const loadProfileSectionStatuses = async (
+  db: ProfileStatusDb,
+  organizationId: string,
+  membershipId: string,
+): Promise<ProfileSectionChangeStatus[]> => {
+  const rows = await db.profileChangeRequest.findMany({
+    where: {
+      organizationId,
+      membershipId,
+      status: { in: ["pending", "approved", "rejected"] },
+    },
+    select: {
+      id: true,
+      section: true,
+      status: true,
+      payload: true,
+      decisionReason: true,
+      createdAt: true,
+      decidedAt: true,
+    },
+    orderBy: [{ createdAt: "desc" }],
+  });
+  const decidedIds = rows
+    .filter((row) => row.status === "approved" || row.status === "rejected")
+    .map((row) => row.id);
+  const ackedRows = decidedIds.length
+    ? await db.auditLog.findMany({
+        where: {
+          organizationId,
+          resourceType: "profile_change_ack",
+          resourceId: { in: decidedIds },
+        },
+        select: { resourceId: true },
+      })
+    : [];
+  const acknowledgedIds = new Set(ackedRows.map((row) => row.resourceId));
+  return summarizeProfileChangeStatuses(rows, acknowledgedIds);
+};
+
+export type DocDecisionAuditRow = {
+  id: bigint | string;
+  resourceId: string;
+  action: string;
+  metadata: unknown;
+  createdAt: Date | string;
+};
+
+/**
+ * Merges decided document-verification notices (`profile_doc_decision`) into profile section
+ * status summaries so uploading/approving/rejecting a document triggers the same one-time
+ * status badge and view-once dismissal as profile field requests.
+ */
+export const mergeProfileDocumentDecisionStatuses = async (
+  db: {
+    auditLog: {
+      findMany: (args: {
+        where: {
+          organizationId: string;
+          resourceType: string;
+          resourceId: { startsWith?: string; in?: string[] };
+        };
+        orderBy?: Array<{ id: "desc" }>;
+        take?: number;
+        select: {
+          id?: boolean;
+          resourceId: boolean;
+          action?: boolean;
+          metadata?: boolean;
+          createdAt?: boolean;
+        };
+      }) => Promise<
+        Array<{
+          id?: bigint;
+          resourceId: string;
+          action?: string;
+          metadata?: unknown;
+          createdAt?: Date;
+        }>
+      >;
+    };
+  },
+  organizationId: string,
+  membershipId: string,
+  baseStatuses: ProfileSectionChangeStatus[],
+): Promise<ProfileSectionChangeStatus[]> => {
+  const prefix = `${membershipId}:`;
+  const decisionRows = await db.auditLog.findMany({
+    where: {
+      organizationId,
+      resourceType: "profile_doc_decision",
+      resourceId: { startsWith: prefix },
+    },
+    orderBy: [{ id: "desc" }],
+    take: 25,
+    select: { id: true, resourceId: true, action: true, metadata: true, createdAt: true },
+  });
+  if (!decisionRows.length) return baseStatuses;
+
+  const docIds = decisionRows.map((row) => `docdec:${String(row.id)}`);
+  const ackedRows = await db.auditLog.findMany({
+    where: {
+      organizationId,
+      resourceType: "profile_change_ack",
+      resourceId: { in: docIds },
+    },
+    select: { resourceId: true },
+  });
+  const ackSet = new Set(ackedRows.map((row) => row.resourceId));
+
+  const statusesByTab = new Map<ProfileTabSectionId, ProfileSectionChangeStatus[]>();
+  for (const item of baseStatuses) {
+    const list = statusesByTab.get(item.tabSection);
+    if (list) list.push(item);
+    else statusesByTab.set(item.tabSection, [item]);
+  }
+  const seenDocTabs = new Set<ProfileTabSectionId>();
+
+  for (const row of decisionRows) {
+    const meta = (row.metadata ?? {}) as {
+      tabSection?: unknown;
+      decision?: unknown;
+      reason?: unknown;
+      documentId?: unknown;
+    };
+    const tabSection =
+      meta.tabSection === "identity" || meta.tabSection === "bank" ? meta.tabSection : null;
+    if (!tabSection || seenDocTabs.has(tabSection)) continue;
+    seenDocTabs.add(tabSection);
+    const decision =
+      meta.decision === "approved" || meta.decision === "rejected"
+        ? meta.decision
+        : row.action === "APPROVE"
+          ? "approved"
+          : "rejected";
+    const decidedAtIso = toIsoString(row.createdAt) ?? new Date().toISOString();
+    const statusId = `docdec:${String(row.id)}`;
+    const docAcknowledged = ackSet.has(statusId);
+    const documentId =
+      typeof meta.documentId === "string" && meta.documentId.trim() ? meta.documentId.trim() : null;
+    const docEntry: ProfileSectionChangeStatus = {
+      id: statusId,
+      section: tabSection,
+      tabSection,
+      status: decision,
+      modifiedFields: decision === "approved" && documentId ? [documentId] : [],
+      acknowledged: docAcknowledged,
+      decisionReason: typeof meta.reason === "string" ? meta.reason : null,
+      createdAt: decidedAtIso,
+      decidedAt: decidedAtIso,
+    };
+
+    const existingList = statusesByTab.get(tabSection) ?? [];
+    const existing = existingList[0];
+    if (!existing) {
+      statusesByTab.set(tabSection, [docEntry]);
+      continue;
+    }
+    if (existing.status === "pending") {
+      // Keep the pending field pill AND surface an unacknowledged document rejection beside it
+      // so rejecting an uploaded file while text fields remain pending is never swallowed.
+      if (decision === "rejected" && !docAcknowledged) {
+        statusesByTab.set(tabSection, [existing, docEntry]);
+      }
+      continue;
+    }
+    if (!existing.acknowledged && docAcknowledged) continue;
+    if (existing.acknowledged && !docAcknowledged) {
+      statusesByTab.set(tabSection, [docEntry]);
+      continue;
+    }
+    if (!existing.acknowledged && !docAcknowledged && existing.status !== docEntry.status) {
+      // Preserve both unacknowledged statuses (e.g. approved fields alongside a rejected document).
+      statusesByTab.set(tabSection, [existing, docEntry]);
+      continue;
+    }
+    const existingTime = new Date(existing.decidedAt ?? existing.createdAt).getTime() || 0;
+    const docTime = new Date(decidedAtIso).getTime() || 0;
+    if (existingTime >= docTime) continue;
+    statusesByTab.set(tabSection, [docEntry]);
+  }
+
+  return TAB_SECTION_ORDER.flatMap((tab) => statusesByTab.get(tab) ?? []);
 };

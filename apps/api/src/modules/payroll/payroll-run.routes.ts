@@ -30,6 +30,7 @@ import {
 import { payrollPeriod } from "./payslip-calc.js";
 import { fileSafe, streamPayslipsZip } from "./payslip-bulk-download.js";
 import { loadPayslipDetail, loadPayslipDetails, sendPayslipPdf } from "./payslip-read.js";
+import { serializeAdjustmentComponent } from "./serialize-payroll.js";
 import {
   serializePayslipSummary,
   serializeRun,
@@ -44,6 +45,7 @@ const create = [requireAuth, requirePermission("payroll.create"), payrollOn] as 
 const edit = [requireAuth, requirePermission("payroll.edit"), payrollOn] as const;
 const remove = [requireAuth, requirePermission("payroll.delete"), payrollOn] as const;
 const exportCsv = [requireAuth, requirePermission("payroll.export"), payrollOn] as const;
+const ADJUSTMENT_KINDS = ["earning", "deduction"] as const;
 
 /** Large entities recalculate hundreds of payslips in one go. */
 const RUN_TX = { timeout: 120_000, maxWait: 15_000 } as const;
@@ -403,6 +405,21 @@ const handleRangeBulkDownload = async (req: AuthedRequest, res: Response) => {
 
 router.get("/bulk-download", ...exportCsv, handleRangeBulkDownload);
 router.post("/bulk-download", ...exportCsv, handleRangeBulkDownload);
+
+router.get("/adjustment-components", ...edit, (req: AuthedRequest, res, next) => {
+  return prisma.salaryComponent
+    .findMany({
+      where: {
+        entityId: req.organizationId!,
+        status: "active",
+        componentType: { in: [...ADJUSTMENT_KINDS] },
+      },
+      select: { name: true, componentType: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    })
+    .then((rows) => res.json({ success: true, data: rows.map(serializeAdjustmentComponent) }))
+    .catch(next);
+});
 
 router.get("/:id", ...view, async (req: AuthedRequest, res) => {
   const run = await findRun(req);
@@ -870,7 +887,7 @@ router.patch("/:id/payslips/:payslipId", ...edit, async (req: AuthedRequest, res
 });
 
 const adjustmentSchema = z.object({
-  kind: z.enum(["earning", "deduction"]),
+  kind: z.enum(ADJUSTMENT_KINDS),
   label: z.string().trim().min(1, "Give the adjustment a name.").max(120),
   amount: z
     .number()

@@ -321,7 +321,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         ) : null}
 
         {list?.items.length ? (
-          <div className={`audit-table-wrap${loading ? " is-loading" : ""}`}>
+          <div className={`audit-table-wrap${loading ? " is-loading" : ""}`} data-paginated-table>
             <table className="audit-table">
               <thead>
                 <tr>
@@ -382,7 +382,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
 
         {list && list.total > 0 ? (
           <TablePagination
-            page={page}
+            page={list.page}
             pageSize={list.pageSize}
             totalItems={list.total}
             totalPages={totalPages}

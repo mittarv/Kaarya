@@ -281,7 +281,7 @@ export default function RequestTypesCatalogPanel(_props: { onClose?: () => void 
       {loading ? (
         <LoadingMark label="Loading request types..." />
       ) : paginatedTypes.length ? (
-        <div className="data-table-wrap rtc-table-wrap">
+        <div className="data-table-wrap rtc-table-wrap" data-paginated-table>
           <table className="data-table la-table rtc-table">
             <thead>
               <tr>

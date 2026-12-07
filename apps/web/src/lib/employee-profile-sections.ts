@@ -1,3 +1,8 @@
+import { isDialCodeOnlyPhone, type CountryOption } from "./country-options";
+import { validateMobileNumber } from "./profile-contact";
+import { resolveIdentityDocumentTypeValue } from "./profile-display";
+import type { ProfileSectionChangeStatus } from "./types";
+
 export const PROFILE_INPUT_CLASS = "employee-profile-input";
 export const SENSITIVE_INSET_CLASS = "sensitive-reveal-btn is-inset";
 export const SENSITIVE_INSET_WRAP_CLASS = "employee-profile-control sensitive-field-inset";
@@ -164,6 +169,7 @@ const PERSONAL_KEYS = [
 
 const IDENTITY_KEYS = [
   "identityDocumentType",
+  "identityDocumentOtherType",
   "governmentId",
   "identityIssuingCountry",
   "identityExpiresOn",
@@ -335,7 +341,11 @@ export const validateProfileSection = (
   id: ProfileSectionId,
   form: Record<string, string>,
   snapshot: Record<string, string>,
-  ctx: Pick<ProfileSaveContext, "pending" | "isAdmin" | "joiningDateRequired">,
+  ctx: Pick<ProfileSaveContext, "pending" | "isAdmin" | "joiningDateRequired"> & {
+    maskedFields?: string[];
+    revealed?: ReadonlySet<string>;
+    countries?: CountryOption[];
+  },
 ) => {
   if (id === "job") {
     if (ctx.pending && !form.firstName?.trim()) return "First name is required.";
@@ -348,10 +358,53 @@ export const validateProfileSection = (
   }
   if (id === "personal") {
     if (!form.firstName?.trim()) return "First name is required.";
+    if (!form.lastName?.trim()) return "Last name is required.";
+    const countries = ctx.countries ?? [];
+    const phoneHidden =
+      Boolean(form.phone?.includes("*")) ||
+      (isMasked(ctx.maskedFields, "phone") &&
+        !ctx.revealed?.has("phone") &&
+        Boolean(form.phone?.trim()));
+    if (!phoneHidden) {
+      const phoneError = validateMobileNumber(form.phone, countries, form.country);
+      if (phoneError) return phoneError;
+    }
+    const alternateHidden =
+      Boolean(form.alternatePhone?.includes("*")) ||
+      (isMasked(ctx.maskedFields, "profile.alternatePhone") &&
+        !ctx.revealed?.has("profile.alternatePhone") &&
+        Boolean(form.alternatePhone?.trim()));
+    if (
+      !alternateHidden &&
+      form.alternatePhone?.trim() &&
+      !isDialCodeOnlyPhone(form.alternatePhone)
+    ) {
+      const alternateError = validateMobileNumber(form.alternatePhone, countries, form.country);
+      if (alternateError) return `Alternate phone: ${alternateError}`;
+    }
+    const emergencyHidden =
+      Boolean(form.emergencyContactPhone?.includes("*")) ||
+      (isMasked(ctx.maskedFields, "profile.emergencyContactPhone") &&
+        !ctx.revealed?.has("profile.emergencyContactPhone") &&
+        Boolean(form.emergencyContactPhone?.trim()));
+    const hadEmergencyPhone =
+      Boolean(snapshot.emergencyContactPhone?.trim()) &&
+      !isDialCodeOnlyPhone(snapshot.emergencyContactPhone);
+    if (
+      !emergencyHidden &&
+      ((form.emergencyContactPhone?.trim() && !isDialCodeOnlyPhone(form.emergencyContactPhone)) ||
+        hadEmergencyPhone)
+    ) {
+      const emergencyError = validateMobileNumber(
+        form.emergencyContactPhone,
+        countries,
+        form.country,
+      );
+      if (emergencyError) return `Emergency contact mobile: ${emergencyError}`;
+    }
   }
   if (id === "identity") {
     if (!form.identityDocumentType?.trim()) return "Document type is required.";
-    if (!form.governmentId?.trim()) return "Document number is required.";
     if (!form.identityIssuingCountry?.trim()) return "Issuing country is required.";
   }
   if (id === "bank") {
@@ -420,13 +473,29 @@ export const buildSectionPatch = (
           : [];
 
   for (const key of keys) {
+    if (key === "identityDocumentType") {
+      body.identityDocumentType = resolveIdentityDocumentTypeValue(
+        form.identityDocumentType,
+        form.identityDocumentOtherType,
+      );
+      continue;
+    }
+    if (key === "identityDocumentOtherType") {
+      continue;
+    }
     if (key === "identityExpiresOn") {
       const ruleNone = ["aadhaar", "voter_id"].includes(form.identityDocumentType ?? "");
       body.identityExpiresOn = ruleNone ? null : toDateOnly(form.identityExpiresOn);
       continue;
     }
     const value = sensitiveOrPlain(key, form, ctx);
-    if (value !== undefined) body[key] = value;
+    if (value !== undefined) {
+      if (key === "alternatePhone" && typeof value === "string" && isDialCodeOnlyPhone(value)) {
+        body[key] = null;
+      } else {
+        body[key] = value;
+      }
+    }
   }
 
   return body;
@@ -442,13 +511,18 @@ const matchesRequiredTitle = (candidate: string | null | undefined, requiredTitl
 };
 
 export const missingRequiredDocuments = (
-  documents: ReadonlyArray<{ title?: string | null; documentType?: string | null }>,
+  documents: ReadonlyArray<{
+    title?: string | null;
+    documentType?: string | null;
+    verificationStatus?: string | null;
+  }>,
   requiredTitles: readonly string[],
   stagedTitles: readonly string[] = [],
 ) =>
   requiredTitles.filter((title) => {
     const uploaded = documents.some(
       (doc) =>
+        doc.verificationStatus?.trim().toLowerCase() !== "rejected" &&
         (!doc.documentType || REQUIRED_BANK_DOC_TYPES.has(doc.documentType)) &&
         matchesRequiredTitle(doc.title, title),
     );
@@ -497,14 +571,36 @@ export type PendingApprovalBadge = {
   description: string;
 };
 
+export type ProfileChangeStatusTone = "progress" | "active" | "rejected";
+
+export type ProfileChangeStatusBadge = {
+  id: string;
+  key: string;
+  section: string;
+  status: "pending" | "approved" | "rejected";
+  tone: ProfileChangeStatusTone;
+  label: string;
+  description: string;
+  decisionReason: string | null;
+};
+
+const PROFILE_CHANGE_STATUS_META: Record<
+  "pending" | "approved" | "rejected",
+  { label: string; tone: ProfileChangeStatusTone }
+> = {
+  pending: { label: "Awaiting Admin Approval", tone: "progress" },
+  approved: { label: "Changes Approved", tone: "active" },
+  rejected: { label: "Changes Rejected", tone: "rejected" },
+};
+
 const SECTION_PENDING_BADGE_MAP: Record<
   string,
   { tabSection: "personal" | "identity" | "bank"; label: string }
 > = {
-  personal: { tabSection: "personal", label: "Personal update pending" },
-  identity: { tabSection: "identity", label: "Identity update pending" },
-  bank: { tabSection: "bank", label: "Bank update pending" },
-  statutory: { tabSection: "bank", label: "Statutory update pending" },
+  personal: { tabSection: "personal", label: "Awaiting Admin Approval" },
+  identity: { tabSection: "identity", label: "Awaiting Admin Approval" },
+  bank: { tabSection: "bank", label: "Awaiting Admin Approval" },
+  statutory: { tabSection: "bank", label: "Awaiting Admin Approval" },
 };
 
 /**
@@ -527,8 +623,263 @@ export const pendingApprovalPillsForSection = (
     badges.push({
       key: item.id ? `${section}:${item.id}` : section,
       label: mapped.label,
-      description: `Your ${section} update is pending admin approval. Current saved values stay unchanged until approved.`,
+      description: `Your ${section} update is awaiting admin approval.`,
     });
   }
   return badges;
+};
+
+/**
+ * Builds consistent section header status badges (`Awaiting Admin Approval`,
+ * `Changes Approved`, `Changes Rejected`) for Job, Personal, Identity, and Bank sections.
+ */
+export const profileChangeStatusPillsForSection = (
+  statuses: ReadonlyArray<ProfileSectionChangeStatus> | null | undefined,
+  activeSection: string,
+): ProfileChangeStatusBadge[] => {
+  if (!statuses?.length) return [];
+  const badges: ProfileChangeStatusBadge[] = [];
+  const seenStatuses = new Set<ProfileSectionChangeStatus["status"]>();
+  for (const matched of statuses) {
+    if (matched.tabSection !== activeSection) continue;
+    if ((matched.status === "approved" || matched.status === "rejected") && matched.acknowledged) {
+      continue;
+    }
+    if (seenStatuses.has(matched.status)) continue;
+    seenStatuses.add(matched.status);
+    const meta = PROFILE_CHANGE_STATUS_META[matched.status];
+    const baseDescription =
+      matched.status === "pending"
+        ? "These updated fields are awaiting admin approval."
+        : matched.status === "approved"
+          ? "Your submitted profile changes have been approved."
+          : matched.decisionReason
+            ? `Your submitted changes were rejected: ${matched.decisionReason}`
+            : "Your submitted changes were rejected and previously approved values have been restored.";
+    badges.push({
+      id: matched.id,
+      key: `${matched.tabSection}:${matched.status}:${matched.id}`,
+      section: matched.section,
+      status: matched.status,
+      tone: meta.tone,
+      label: meta.label,
+      description: baseDescription,
+      decisionReason: matched.decisionReason,
+    });
+  }
+  return badges;
+};
+
+/**
+ * Returns `"pending"`, `"approved"`, or `"rejected"` when a specific form field was modified
+ * in an active pending submission or an unacknowledged decided submission for the active section.
+ */
+export const fieldChangeHighlightStatus = (
+  statuses: ReadonlyArray<ProfileSectionChangeStatus> | null | undefined,
+  activeSection: string,
+  formKey: string,
+  form?: Record<string, string>,
+): "pending" | "approved" | "rejected" | null => {
+  if (!statuses?.length) return null;
+  let result: "pending" | "approved" | "rejected" | null = null;
+  for (const matched of statuses) {
+    if (matched.tabSection !== activeSection) continue;
+    if ((matched.status === "approved" || matched.status === "rejected") && matched.acknowledged) {
+      continue;
+    }
+    const fields = new Set(matched.modifiedFields);
+    const directMatch = fields.has(formKey);
+    const mappedMatch =
+      (formKey === "identityDocumentOtherType" &&
+        form?.identityDocumentType === "other" &&
+        fields.has("identityDocumentType")) ||
+      (formKey === "primaryWorkLocation" && fields.has("workLocation")) ||
+      (formKey === "workLocation" && fields.has("primaryWorkLocation"));
+    if (!directMatch && !mappedMatch) continue;
+    if (matched.status === "rejected") return "rejected";
+    result = result ?? matched.status;
+  }
+  return result;
+};
+
+export type DocumentHighlightStatus = "staged" | "pending" | "approved" | "rejected" | null;
+
+/**
+ * Filters section status badges for header rendering: shows all badges while viewing,
+ * and preserves unacknowledged `"pending"` / `"rejected"` badges while editing.
+ */
+export const filterVisibleProfileBadges = <
+  T extends { status?: string | null; tone?: ProfileChangeStatusTone },
+>(
+  badges: ReadonlyArray<T> | null | undefined,
+  editing: boolean,
+): T[] =>
+  (badges ?? []).filter((badge) => {
+    if (!editing) return true;
+    const status = badge.status?.trim().toLowerCase();
+    if (status) return status === "pending" || status === "rejected";
+    return badge.tone === "progress" || badge.tone === "rejected";
+  });
+
+/** Maps a field or document highlight status to its shared profile CSS class. */
+export const profileChangeStatusClass = (status: DocumentHighlightStatus): string =>
+  status === "pending"
+    ? "is-change-pending"
+    : status === "approved"
+      ? "is-change-approved"
+      : status === "rejected"
+        ? "is-change-rejected"
+        : status === "staged"
+          ? "is-change-staged"
+          : "";
+
+const normalizeDocumentHighlight = (
+  raw: string | null | undefined,
+  options?: { includeRejected?: boolean },
+): "pending" | "rejected" | null => {
+  const status = raw?.trim().toLowerCase();
+  if (status === "pending") return "pending";
+  if (options?.includeRejected !== false && status === "rejected") return "rejected";
+  return null;
+};
+
+/** Returns document IDs newly approved on first view (`!acknowledged`) for the active tab. */
+export const approvedDocumentIdsForSection = (
+  statuses: ReadonlyArray<ProfileSectionChangeStatus> | null | undefined,
+  activeSection: string,
+): Set<string> => {
+  if (!statuses?.length) return new Set();
+  const ids = new Set<string>();
+  for (const matched of statuses) {
+    if (
+      matched.tabSection !== activeSection ||
+      matched.status !== "approved" ||
+      matched.acknowledged
+    ) {
+      continue;
+    }
+    for (const field of matched.modifiedFields) ids.add(field);
+  }
+  return ids;
+};
+
+/** Returns `"pending"`, `"approved"`, or `"rejected"` when an uploaded document row requires highlight. */
+export const documentRowHighlightStatus = (
+  row: {
+    id?: string;
+    verificationStatus?: string | null;
+    file?: { id?: string; verificationStatus?: string | null } | null;
+  },
+  options?: { includeRejected?: boolean; approvedIds?: ReadonlySet<string> },
+): "pending" | "approved" | "rejected" | null => {
+  const status = normalizeDocumentHighlight(
+    row.verificationStatus ?? row.file?.verificationStatus,
+    options,
+  );
+  if (status) return status;
+  if (
+    options?.approvedIds &&
+    ((row.id && options.approvedIds.has(row.id)) ||
+      (row.file?.id && options.approvedIds.has(row.file.id)))
+  ) {
+    return "approved";
+  }
+  return null;
+};
+
+/** Filters profile change statuses to items actively awaiting admin approval. */
+export const pendingOnlyProfileStatuses = <T extends { status?: string | null }>(
+  statuses: ReadonlyArray<T> | null | undefined,
+): T[] => (statuses ?? []).filter((entry) => entry.status?.trim().toLowerCase() === "pending");
+
+/** Quick-upload slots do not receive field approval highlights. */
+export const quickSlotHighlightStatus = (_input: {
+  slotTitle: string;
+  documents: ReadonlyArray<{
+    title?: string | null;
+    documentType?: string | null;
+    verificationStatus?: string | null;
+  }>;
+  stagedFile?: unknown;
+  editing?: boolean;
+}): DocumentHighlightStatus => null;
+
+/** Identity upload containers do not receive field approval highlights. */
+export const identityUploadHighlightStatus = (_input: {
+  rows: ReadonlyArray<{
+    verificationStatus?: string | null;
+    file?: { verificationStatus?: string | null } | null;
+  }>;
+  stagedFile?: unknown;
+  editing?: boolean;
+}): DocumentHighlightStatus => null;
+
+/**
+ * Ensures the section header shows `"Awaiting Admin Approval"` whenever an upload
+ * in Bank & Statutory or Identity Details is pending verification, even if no
+ * text fields were changed alongside the document upload.
+ */
+export const mergePendingDocumentBadges = (
+  statuses: ReadonlyArray<ProfileSectionChangeStatus> | null | undefined,
+  activeSection: string,
+  input: {
+    documents?: ReadonlyArray<{
+      documentType?: string | null;
+      verificationStatus?: string | null;
+    }> | null;
+    identityDocuments?: ReadonlyArray<{
+      verificationStatus?: string | null;
+      file?: { verificationStatus?: string | null } | null;
+    }> | null;
+    identityVerificationStatus?: string | null;
+    fallbackPendingChanges?: ReadonlyArray<{ id?: string; section?: string | null }> | null;
+  },
+): Array<ProfileChangeStatusBadge | PendingApprovalBadge> => {
+  const existing = statuses?.length
+    ? profileChangeStatusPillsForSection(statuses, activeSection)
+    : pendingApprovalPillsForSection(input.fallbackPendingChanges, activeSection);
+  const hasPendingDoc =
+    activeSection === "bank"
+      ? Boolean(
+          input.documents?.some(
+            (doc) =>
+              (!doc.documentType || REQUIRED_BANK_DOC_TYPES.has(doc.documentType)) &&
+              normalizeDocumentHighlight(doc.verificationStatus) === "pending",
+          ),
+        )
+      : activeSection === "identity"
+        ? Boolean(
+            input.identityDocuments?.some(
+              (row) =>
+                normalizeDocumentHighlight(
+                  row.verificationStatus ?? row.file?.verificationStatus,
+                ) === "pending",
+            ) || normalizeDocumentHighlight(input.identityVerificationStatus) === "pending",
+          )
+        : false;
+
+  if (
+    !hasPendingDoc ||
+    existing.some(
+      (badge) =>
+        ("status" in badge && badge.status === "pending") ||
+        badge.label === PROFILE_CHANGE_STATUS_META.pending.label,
+    )
+  ) {
+    return existing;
+  }
+
+  return [
+    {
+      id: `doc-pending-${activeSection}`,
+      key: `${activeSection}:pending:documents`,
+      section: activeSection,
+      status: "pending",
+      tone: "progress",
+      label: PROFILE_CHANGE_STATUS_META.pending.label,
+      description: "Uploaded documents are awaiting admin approval.",
+      decisionReason: null,
+    },
+    ...existing,
+  ];
 };

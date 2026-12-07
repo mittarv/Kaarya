@@ -18,9 +18,9 @@ hardcode a color that already has a token in the app's `src/index.css`.
   classes; do not add page-specific palettes or competing global overrides.
 - Keep Karya dashboard tables visually consistent with the shared table
   standard in `docs/design-system.md`. Preserve meaningful per-column content.
-- A paginated Karya table wraps cell content when the columns fit. Keep
-  horizontal overflow for a genuinely wide table, in the same scroller as its
-  sticky header.
+- A paginated Karya table fits the workspace width and wraps cell content.
+  Keep horizontal overflow for genuinely wide unpaginated tables, in the same
+  scroller as the sticky header.
 - Paginated Karya tables show 10 data rows per page. A table with 10 or fewer
   matching rows shows every row and no pager. More than 10 matching rows
   paginate. Request 10 rows for server-paginated data. Keep the displayed

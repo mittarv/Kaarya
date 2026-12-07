@@ -162,6 +162,14 @@ const mocks = vi.hoisted(() => {
       findMany: vi.fn().mockResolvedValue([]),
       findFirst: vi.fn().mockResolvedValue(null),
       update: vi.fn().mockResolvedValue({ id: "doc-1", verificationStatus: "pending" }),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
+    employeeIdentityDocument: {
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      findFirst: vi.fn().mockResolvedValue(null),
+    },
+    employeeProfile: {
+      upsert: vi.fn().mockResolvedValue({}),
     },
     profileChangeRequest: {
       findMany: vi.fn().mockResolvedValue([]),
@@ -240,6 +248,7 @@ vi.mock("./request-review-access.js", async (importOriginal) => ({
   hasDesignatedReviewer: mocks.hasDesignatedReviewer,
 }));
 vi.mock("../../lib/employee-documents.js", () => ({
+  IDENTITY_FILE_TYPE: "identity_document",
   allowedDocumentMime: (mime: string) =>
     ["application/pdf", "image/jpeg", "image/png"].includes(mime.toLowerCase()),
   supersedeEmployeeDocument: vi.fn().mockResolvedValue({
@@ -255,6 +264,7 @@ import {
   getNextReferenceNumber,
   getActiveRequestTypes,
   getUnifiedMyRequests,
+  withdrawDocumentRequest,
   withdrawProfileChangeRequest,
   withdrawServiceRequest,
   addServiceRequestComment,
@@ -503,7 +513,7 @@ describe("employee-requests.service", () => {
           organizationId: "org-1",
           membershipId: "mem-1",
           leaveTypeId: "lt-1",
-          leaveType: { name: "Sick" },
+          leaveType: { name: "Casual leave" },
           startDate: new Date("2026-03-01"),
           endDate: new Date("2026-03-02"),
           dayCount: "2",
@@ -526,7 +536,16 @@ describe("employee-requests.service", () => {
       expect(res.counts.all).toBe(2);
       expect(res.counts.open).toBe(1);
       expect(res.counts.approved).toBe(1);
-      expect(res.items[0].reference).toBe("LV-LV-1");
+      expect(res.items[0]).toMatchObject({
+        reference: "LV-LV-1",
+        requestTypeLabel: "Casual leave",
+        leaveDetails: {
+          typeName: "Casual leave",
+          startDate: "2026-03-01",
+          endDate: "2026-03-02",
+        },
+        submittedAt: "2026-02-28T00:00:00.000Z",
+      });
       expect(res.items[1].reference).toBe("REQ-2026-00001");
     });
 
@@ -1579,6 +1598,85 @@ describe("employee-requests.service", () => {
       ).rejects.toThrow("You cannot reject your own request.");
     });
 
+    it("allows sole Entity Admin self-approval and self-rejection when allowSelfApproval is true", async () => {
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        membershipId: "mem-reviewer",
+        status: "pending",
+        requestType: { ...mocks.mockRequestType, responseDocumentRequired: false },
+      });
+
+      const approved = await approveServiceRequest({
+        organizationId: "org-1",
+        requestId: "req-1",
+        reviewer: hrReviewer,
+        allowSelfApproval: true,
+      });
+      expect(approved.success).toBe(true);
+
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        membershipId: "mem-reviewer",
+        status: "pending",
+      });
+
+      const rejected = await rejectServiceRequest({
+        organizationId: "org-1",
+        requestId: "req-1",
+        reviewer: hrReviewer,
+        reason: "Self-rejected",
+        allowSelfApproval: true,
+      });
+      expect(rejected.success).toBe(true);
+    });
+
+    it("auto-approves service request when autoApproveSelf is true and responseDocumentRequired is false", async () => {
+      mocks.mockPrisma.employeeRequestType.findFirst.mockResolvedValueOnce({
+        ...mocks.mockRequestType,
+        needsAddressedTo: false,
+        needsRequiredBy: false,
+        responseDocumentRequired: false,
+        allowMultipleOpen: true,
+      });
+      mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+        ...mocks.mockEmployeeRequest,
+        status: "pending",
+        requestType: { ...mocks.mockRequestType, responseDocumentRequired: false },
+      });
+
+      const created = await createServiceRequest({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        userId: "u-1",
+        requestTypeId: "type-1",
+        details: "Need letter",
+        autoApproveSelf: true,
+      });
+
+      expect(created.status).toBe("approved");
+    });
+
+    it("does not bypass mandatory responseDocumentRequired even when autoApproveSelf is true", async () => {
+      mocks.mockPrisma.employeeRequestType.findFirst.mockResolvedValueOnce({
+        ...mocks.mockRequestType,
+        needsAddressedTo: false,
+        needsRequiredBy: false,
+        responseDocumentRequired: true,
+        allowMultipleOpen: true,
+      });
+
+      const created = await createServiceRequest({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        userId: "u-1",
+        requestTypeId: "type-1",
+        details: "Need signed certificate",
+        autoApproveSelf: true,
+      });
+
+      expect(created.status).toBe("pending");
+    });
+
     it("enforces mandatory rejection reason", async () => {
       mocks.mockPrisma.employeeRequest.findFirst.mockResolvedValueOnce(mocks.mockEmployeeRequest);
 
@@ -1693,6 +1791,213 @@ describe("employee-requests.service", () => {
       expect(mocks.mockPrisma.employeeRequestType.delete).toHaveBeenCalledWith({
         where: { id: "type-1" },
       });
+    });
+  });
+
+  describe("Document verification withdrawal & My Requests mapping", () => {
+    it("maps pending, verified, rejected, and withdrawn documents with accurate canWithdraw and counts", async () => {
+      mocks.mockPrisma.employeeRequest.findMany.mockResolvedValueOnce([]);
+      mocks.mockPrisma.employeeDocument.findMany.mockResolvedValueOnce([
+        {
+          id: "doc-pending",
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          documentType: "identity_document",
+          title: "Passport",
+          fileName: "passport.png",
+          verificationStatus: "pending",
+          rejectionReason: null,
+          createdAt: new Date("2026-12-05T10:00:00.000Z"),
+          updatedAt: new Date("2026-12-05T10:00:00.000Z"),
+        },
+        {
+          id: "doc-verified",
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          documentType: "bank_statutory",
+          title: "PAN",
+          fileName: "pan.pdf",
+          verificationStatus: "verified",
+          rejectionReason: null,
+          createdAt: new Date("2026-12-04T10:00:00.000Z"),
+          updatedAt: new Date("2026-12-04T10:00:00.000Z"),
+        },
+        {
+          id: "doc-rejected",
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          documentType: "bank_statutory",
+          title: "Aadhaar",
+          fileName: "aadhaar.pdf",
+          verificationStatus: "rejected",
+          rejectionReason: "Blurry scan",
+          createdAt: new Date("2026-12-03T10:00:00.000Z"),
+          updatedAt: new Date("2026-12-03T10:00:00.000Z"),
+        },
+        {
+          id: "doc-withdrawn",
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          documentType: "identity_document",
+          title: "Driving licence",
+          fileName: "dl.png",
+          verificationStatus: "withdrawn",
+          rejectionReason: null,
+          createdAt: new Date("2026-12-02T10:00:00.000Z"),
+          updatedAt: new Date("2026-12-02T10:00:00.000Z"),
+        },
+      ]);
+
+      const result = await getUnifiedMyRequests({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+      });
+
+      expect(result.counts).toEqual({
+        all: 4,
+        open: 1,
+        approved: 1,
+        rejected: 1,
+        withdrawn: 1,
+      });
+
+      const byId = new Map(result.items.map((item) => [item.sourceId, item]));
+      expect(byId.get("doc-pending")).toMatchObject({
+        category: "document_review",
+        commonStatus: "pending",
+        canWithdraw: true,
+      });
+      expect(byId.get("doc-verified")).toMatchObject({
+        commonStatus: "approved",
+        canWithdraw: false,
+      });
+      expect(byId.get("doc-rejected")).toMatchObject({
+        commonStatus: "rejected",
+        canWithdraw: false,
+        canReupload: true,
+      });
+      expect(byId.get("doc-withdrawn")).toMatchObject({
+        commonStatus: "withdrawn",
+        displayStatus: "Withdrawn",
+        canWithdraw: false,
+      });
+    });
+
+    it("withdraws a pending identity document, updates EmployeeIdentityDocument, and syncs EmployeeProfile to remaining active record", async () => {
+      mocks.mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({
+        id: "doc-id-1",
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        documentType: "identity_document",
+        title: "Passport",
+        verificationStatus: "pending",
+      });
+      mocks.mockPrisma.employeeDocument.updateMany.mockResolvedValueOnce({ count: 1 });
+      mocks.mockPrisma.employeeIdentityDocument.findFirst.mockResolvedValueOnce({
+        documentType: "aadhaar",
+        documentNumber: "123456789012",
+        issuingCountry: "IN",
+        expiresOn: null,
+        verificationStatus: "verified",
+      });
+
+      const result = await withdrawDocumentRequest("org-1", "mem-1", "u-1", "doc-id-1");
+
+      expect(result).toEqual({
+        id: "doc-id-1",
+        reference: "DOC-DOC-ID-1",
+        status: "withdrawn",
+      });
+      expect(mocks.mockPrisma.employeeDocument.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: "doc-id-1",
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          verificationStatus: "pending",
+        },
+        data: { verificationStatus: "withdrawn" },
+      });
+      expect(mocks.mockPrisma.employeeIdentityDocument.updateMany).toHaveBeenCalledWith({
+        where: { documentId: "doc-id-1", organizationId: "org-1" },
+        data: { verificationStatus: "withdrawn" },
+      });
+      expect(mocks.mockPrisma.employeeIdentityDocument.findFirst).toHaveBeenCalledWith({
+        where: {
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          verificationStatus: { not: "withdrawn" },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      expect(mocks.mockPrisma.employeeProfile.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { membershipId: "mem-1" },
+          update: expect.objectContaining({
+            identityDocumentType: "aadhaar",
+            identityVerificationStatus: "verified",
+          }),
+        }),
+      );
+    });
+
+    it("withdraws a pending bank_statutory document without modifying identity records", async () => {
+      mocks.mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({
+        id: "doc-bank-1",
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        documentType: "bank_statutory",
+        title: "PAN",
+        verificationStatus: "pending",
+      });
+      mocks.mockPrisma.employeeDocument.updateMany.mockResolvedValueOnce({ count: 1 });
+
+      const result = await withdrawDocumentRequest("org-1", "mem-1", "u-1", "doc-bank-1");
+
+      expect(result.status).toBe("withdrawn");
+      expect(mocks.mockPrisma.employeeIdentityDocument.updateMany).not.toHaveBeenCalled();
+      expect(mocks.mockPrisma.employeeProfile.upsert).not.toHaveBeenCalled();
+    });
+
+    it.each(["verified", "rejected", "withdrawn"])(
+      "rejects withdrawal when document verificationStatus is %s",
+      async (status) => {
+        mocks.mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({
+          id: "doc-non-pending",
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          documentType: "bank_statutory",
+          title: "PAN",
+          verificationStatus: status,
+        });
+
+        await expect(
+          withdrawDocumentRequest("org-1", "mem-1", "u-1", "doc-non-pending"),
+        ).rejects.toMatchObject({ status: 400 });
+      },
+    );
+
+    it("throws 404 when withdrawing a document that does not belong to the employee", async () => {
+      mocks.mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce(null);
+
+      await expect(
+        withdrawDocumentRequest("org-1", "mem-1", "u-1", "doc-other"),
+      ).rejects.toMatchObject({ status: 404 });
+    });
+
+    it("rejects concurrent withdrawal when updateMany matches 0 rows", async () => {
+      mocks.mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({
+        id: "doc-race",
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        documentType: "bank_statutory",
+        title: "PAN",
+        verificationStatus: "pending",
+      });
+      mocks.mockPrisma.employeeDocument.updateMany.mockResolvedValueOnce({ count: 0 });
+
+      await expect(
+        withdrawDocumentRequest("org-1", "mem-1", "u-1", "doc-race"),
+      ).rejects.toMatchObject({ status: 400 });
     });
   });
 });

@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { employeeCompletionSections } from "./employee-profile-completion.ts";
+import {
+  employeeCompletionSections,
+  summarizeProfileCompletion,
+} from "./employee-profile-completion.ts";
 
 describe("employee profile completion", () => {
   it("counts the same required personal profile fields as the backend gate", () => {
@@ -50,7 +53,6 @@ describe("employee profile completion", () => {
         emergencyContactName: "Anita",
         emergencyContactPhone: "9000012345",
         identityDocumentType: "aadhaar",
-        governmentId: "309507574099",
         identityIssuingCountry: "IN",
         bankAccountHolderName: "Anita",
         bankName: "HDFC",
@@ -68,6 +70,28 @@ describe("employee profile completion", () => {
         ["Identity Details", true],
         ["Bank & Statutory", true],
       ],
+    );
+
+    const otherDefaultComplete = employeeCompletionSections({
+      profile: {
+        identityDocumentType: "other",
+        identityIssuingCountry: "IN",
+      },
+    });
+    assert.equal(
+      otherDefaultComplete.find((section) => section.label === "Identity Details")?.complete,
+      true,
+    );
+
+    const otherNamedComplete = employeeCompletionSections({
+      profile: {
+        identityDocumentType: "OCI Card",
+        identityIssuingCountry: "IN",
+      },
+    });
+    assert.equal(
+      otherNamedComplete.find((section) => section.label === "Identity Details")?.complete,
+      true,
     );
 
     const bankOnlyMandatory = employeeCompletionSections({
@@ -104,5 +128,13 @@ describe("employee profile completion", () => {
         ["Bank & Statutory", false],
       ],
     );
+
+    const summary = summarizeProfileCompletion(fallbackSections);
+    assert.equal(summary.totalCount, 4);
+    assert.equal(summary.completedCount, 2);
+    assert.equal(summary.remainingCount, 2);
+    assert.equal(summary.percent, 50);
+    assert.equal(summary.allCompleted, false);
+    assert.equal(summary.badgeLabel, "• 2 left");
   });
 });
