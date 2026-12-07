@@ -31807,10 +31807,6 @@ html[data-theme="dark"] .access-config legend {
   -webkit-overflow-scrolling: touch;
 }
 
-.att-history-table {
-  min-width: 860px;
-}
-
 .att-history-actions {
   flex-wrap: wrap;
   margin-left: auto;
@@ -72376,21 +72372,6 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   width: 100%;
 }
 
-.biometric-ops-console .bio-punch-table {
-  width: 100%;
-}
-
-.biometric-ops-console .bio-punch-table th:nth-child(2),
-.biometric-ops-console .bio-punch-table td:nth-child(2),
-.biometric-ops-console .bio-punch-table th:nth-child(4),
-.biometric-ops-console .bio-punch-table td:nth-child(4),
-.biometric-ops-console .bio-punch-table th:nth-child(5),
-.biometric-ops-console .bio-punch-table td:nth-child(5),
-.biometric-ops-console .bio-punch-table th:nth-child(6),
-.biometric-ops-console .bio-punch-table td:nth-child(6) {
-  width: 1%;
-}
-
 .biometric-ops-console .data-table-wrap:has(.bio-map-table) {
   width: 100%;
   overflow-x: hidden;
@@ -72533,11 +72514,6 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   background: color-mix(in srgb, var(--primary) 10%, var(--surface));
 }
 
-.biometric-ops-console .bio-punch-table th,
-.biometric-ops-console .bio-punch-table td {
-  white-space: nowrap;
-}
-
 .biometric-ops-console .bio-map-table th {
   white-space: nowrap;
 }
@@ -72562,15 +72538,16 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
   max-width: 100%;
 }
 
-.biometric-ops-console .bio-device-table th:last-child,
-.biometric-ops-console .bio-device-table td:last-child {
+.biometric-ops-console .bio-device-table .bio-device-actions-col {
+  width: 10.5rem;
   position: sticky;
   right: 0;
   z-index: 2;
   background: var(--surface);
+  text-align: right !important;
 }
 
-.biometric-ops-console .bio-device-table thead th:last-child {
+.biometric-ops-console .bio-device-table thead .bio-device-actions-col {
   z-index: 6;
   background: color-mix(in srgb, var(--primary) 8%, var(--bg));
 }
@@ -75092,6 +75069,93 @@ body:has(.workspace)
 .entity-catalog-table thead th.th-col-actions,
 .job-titles-table thead th.th-actions {
   width: 6rem;
+}
+
+.att-history-table-wrap,
+.bio-device-table-wrap,
+.bio-punch-table-wrap {
+  container: compact-data-table / inline-size;
+}
+
+.compact-table-details {
+  display: none;
+}
+
+.att-history-table .att-history-status {
+  width: 7rem;
+}
+
+.att-history-table .att-history-status .la-status,
+.bio-device-table .la-status {
+  white-space: nowrap;
+}
+
+.bio-punch-table .bio-punch-date-col {
+  width: 9rem;
+}
+
+.bio-punch-table .bio-punch-time-col {
+  width: 8rem;
+}
+
+.bio-punch-time-col > span {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@container compact-data-table (max-width: 60rem) {
+  .compact-table-column {
+    display: none;
+  }
+
+  .compact-table-details {
+    display: grid;
+    gap: 0.35rem;
+    margin: 0.5rem 0 0;
+    font-size: 0.8125rem;
+  }
+
+  .compact-table-details > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0 0.5rem;
+    justify-content: space-between;
+  }
+
+  .compact-table-details dt {
+    color: var(--muted);
+  }
+
+  .compact-table-details dd {
+    min-width: 0;
+    margin: 0;
+  }
+
+  .workspace-content
+    [data-paginated-table]
+    > :is(.att-history-table, .bio-device-table, .bio-punch-table)
+    :is(th, td) {
+    padding-inline: 0.375rem !important;
+  }
+
+  .biometric-ops-console .bio-device-table .bio-device-actions-col {
+    width: 4.75rem;
+    text-align: center !important;
+  }
+
+  .bio-device-table .bio-row-actions {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+
+  .bio-device-table .bio-row-actions > button {
+    flex: none;
+  }
+
+  .bio-punch-table .bio-punch-time-col {
+    width: 5.75rem;
+  }
 }
 
 .reim-categories-table-wrap {
