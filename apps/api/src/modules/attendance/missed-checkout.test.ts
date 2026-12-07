@@ -259,8 +259,8 @@ describe("submitMissedCheckout", () => {
     });
 
     expect(db.attendanceSegment.updateMany).toHaveBeenCalledWith({
-      where: { id: "seg-2", organizationId: "org-1", checkOut: null },
-      data: { checkOut: new Date("2026-10-05T12:45:00.000Z") },
+      where: { id: "seg-2", attendanceRecordId: "rec-1", checkOut: null },
+      data: { checkOut: new Date("2026-10-05T12:45:00.000Z"), organizationId: "org-1" },
     });
     expect(db.attendanceRecord.update).toHaveBeenCalledWith({
       where: { id: "rec-1" },
@@ -395,5 +395,228 @@ describe("submitMissedCheckout", () => {
         reason: "Forgot",
       }),
     ).rejects.toThrow("This missed check-out has already been submitted.");
+  });
+
+  it("succeeds and repairs organizationId when open segment has a mismatched organizationId", async () => {
+    const seg1 = {
+      id: "seg-1",
+      organizationId: "org-1",
+      checkIn: new Date("2026-10-05T03:30:00.000Z"),
+      checkOut: new Date("2026-10-05T07:00:00.000Z"),
+      source: "web",
+    };
+    const seg2Mismatched = {
+      id: "seg-2",
+      organizationId: "org-stale",
+      checkIn: new Date("2026-10-05T08:00:00.000Z"),
+      checkOut: null,
+      source: "web",
+    };
+    const checkOutAt = new Date("2026-10-05T12:30:00.000Z");
+    const seg2Repaired = { ...seg2Mismatched, organizationId: "org-1", checkOut: checkOutAt };
+
+    const record = makeRecord({
+      organizationId: "org-1",
+      segments: [seg1, seg2Mismatched],
+    });
+    db.attendanceRecord.findFirst.mockResolvedValueOnce(record);
+    db.attendanceSegment.updateMany.mockResolvedValueOnce({ count: 1 });
+    db.attendanceSegment.findMany.mockResolvedValueOnce([seg1, seg2Repaired]);
+    db.attendanceRecord.update.mockResolvedValueOnce({ ...record, checkOut: checkOutAt });
+    db.attendanceRecord.findFirstOrThrow.mockResolvedValueOnce({
+      ...record,
+      checkOut: checkOutAt,
+      segments: [seg1, seg2Repaired],
+    });
+
+    const result = await submitMissedCheckout({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      actorUserId: "user-1",
+      actorName: "Alice",
+      attendanceRecordId: "rec-1",
+      checkOut: checkOutAt.toISOString(),
+      reason: "Forgot checkout on mismatched segment",
+    });
+
+    expect(db.attendanceSegment.updateMany).toHaveBeenCalledWith({
+      where: { id: "seg-2", attendanceRecordId: "rec-1", checkOut: null },
+      data: { checkOut: checkOutAt, organizationId: "org-1" },
+    });
+    expect(db.attendanceSegment.findMany).toHaveBeenCalledWith({
+      where: { attendanceRecordId: "rec-1" },
+      orderBy: { checkIn: "asc" },
+    });
+    expect(db.attendanceRecord.update).toHaveBeenCalledWith({
+      where: { id: "rec-1" },
+      data: { checkIn: seg1.checkIn, checkOut: checkOutAt },
+    });
+    expect(db.attendanceCorrectionHistory.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ source: "missed_checkout", changedFields: ["checkOut"] }),
+      }),
+    );
+    expect(writeAuditLog).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        changedFields: ["checkOut"],
+        previousValues: { checkOut: null },
+        updatedValues: { checkOut: checkOutAt.toISOString() },
+      }),
+    );
+    expect(db.attendanceRegularizationRequest.create).not.toHaveBeenCalled();
+    expect(result.record.checkOut?.toISOString()).toBe(checkOutAt.toISOString());
+  });
+
+  it("rejects duplicate submission on an already-closed segment and rejects records with no open segment", async () => {
+    const closedRecord = makeRecord({
+      checkOut: new Date("2026-10-05T12:00:00.000Z"),
+      segments: [
+        {
+          id: "seg-1",
+          checkIn: new Date("2026-10-05T03:30:00.000Z"),
+          checkOut: new Date("2026-10-05T12:00:00.000Z"),
+          source: "web",
+        },
+      ],
+    });
+    db.attendanceRecord.findFirst.mockResolvedValueOnce(closedRecord);
+
+    await expect(
+      submitMissedCheckout({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        actorUserId: "user-1",
+        actorName: "Alice",
+        attendanceRecordId: "rec-1",
+        checkOut: "2026-10-05T12:30:00.000Z",
+        reason: "Duplicate attempt",
+      }),
+    ).rejects.toThrow("This attendance record has no open check-in to close.");
+    expect(db.attendanceSegment.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("does not allow updating a segment belonging to a different AttendanceRecord", async () => {
+    // Parent rec-1 has no open segment of its own, even if another record has an open segment
+    const recordWithoutOpen = makeRecord({
+      id: "rec-1",
+      segments: [],
+      checkIn: new Date("2026-10-05T03:30:00.000Z"),
+      checkOut: new Date("2026-10-05T12:00:00.000Z"),
+    });
+    db.attendanceRecord.findFirst.mockResolvedValueOnce(recordWithoutOpen);
+
+    await expect(
+      submitMissedCheckout({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        actorUserId: "user-1",
+        actorName: "Alice",
+        attendanceRecordId: "rec-1",
+        checkOut: "2026-10-05T12:30:00.000Z",
+        reason: "Wrong parent",
+      }),
+    ).rejects.toThrow("This attendance record has no open check-in to close.");
+    expect(db.attendanceSegment.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("supports GET-to-POST missed-checkout flow when open segment has a mismatched organizationId", async () => {
+    const mismatchedOpenSegment = {
+      id: "seg-mismatched",
+      organizationId: "org-stale",
+      checkIn: new Date("2026-10-05T03:30:00.000Z"),
+      checkOut: null,
+      source: "web",
+    };
+    const checkOutAt = new Date("2026-10-05T12:30:00.000Z");
+    const repairedSegment = {
+      ...mismatchedOpenSegment,
+      organizationId: "org-1",
+      checkOut: checkOutAt,
+    };
+    const record = makeRecord({
+      id: "rec-1",
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      segments: [mismatchedOpenSegment],
+    });
+
+    db.attendanceRecord.findMany.mockResolvedValueOnce([record]);
+    const getResult = await getOldestMissedCheckout({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+    });
+
+    expect(getResult).not.toBeNull();
+    expect(getResult?.record.id).toBe("rec-1");
+    expect(getResult?.remainingCount).toBe(1);
+    expect(getResult?.openCheckIn.toISOString()).toBe(mismatchedOpenSegment.checkIn.toISOString());
+
+    db.attendanceRecord.findFirst.mockResolvedValueOnce(record);
+    db.attendanceSegment.updateMany.mockResolvedValueOnce({ count: 1 });
+    db.attendanceSegment.findMany.mockResolvedValueOnce([repairedSegment]);
+    db.attendanceRecord.update.mockResolvedValueOnce({ ...record, checkOut: checkOutAt });
+    db.attendanceRecord.findFirstOrThrow.mockResolvedValueOnce({
+      ...record,
+      checkOut: checkOutAt,
+      segments: [repairedSegment],
+    });
+
+    const postResult = await submitMissedCheckout({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      actorUserId: "user-1",
+      actorName: "Alice",
+      attendanceRecordId: getResult!.record.id,
+      checkOut: checkOutAt.toISOString(),
+      reason: "GET to POST mismatched orgId test",
+    });
+
+    expect(db.attendanceSegment.updateMany).toHaveBeenCalledWith({
+      where: { id: "seg-mismatched", attendanceRecordId: "rec-1", checkOut: null },
+      data: { checkOut: checkOutAt, organizationId: "org-1" },
+    });
+    expect(db.attendanceSegment.findMany).toHaveBeenCalledWith({
+      where: { attendanceRecordId: "rec-1" },
+      orderBy: { checkIn: "asc" },
+    });
+    expect(db.attendanceRecord.update).toHaveBeenCalledWith({
+      where: { id: "rec-1" },
+      data: { checkIn: mismatchedOpenSegment.checkIn, checkOut: checkOutAt },
+    });
+    expect(recomputeAttendanceRange).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        startDate: "2026-10-05",
+        endDate: "2026-10-05",
+      }),
+    );
+    expect(db.attendanceCorrectionHistory.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          attendanceRecordId: "rec-1",
+          source: "missed_checkout",
+          changedFields: ["checkOut"],
+        }),
+      }),
+    );
+    expect(writeAuditLog).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        organizationId: "org-1",
+        action: "UPDATE",
+        entityType: "attendance_record",
+        entityId: "rec-1",
+        changedFields: ["checkOut"],
+        previousValues: { checkOut: null },
+        updatedValues: { checkOut: checkOutAt.toISOString() },
+      }),
+    );
+    expect(db.attendanceRegularizationRequest.create).not.toHaveBeenCalled();
+    expect(postResult.record.checkOut?.toISOString()).toBe(checkOutAt.toISOString());
   });
 });
