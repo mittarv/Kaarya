@@ -2080,7 +2080,7 @@ function GroupCitationDrawer({
     if (!drawerOpen) return;
     const frame = window.requestAnimationFrame(() => {
       document
-        .querySelector<HTMLElement>(".rr-admin-citation-drawer .policy-form-fields")
+        .querySelector<HTMLElement>(".rr-admin-citation-drawer .policy-form-scroll")
         ?.scrollTo({ top: 0 });
     });
     return () => window.cancelAnimationFrame(frame);

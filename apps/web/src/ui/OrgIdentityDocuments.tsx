@@ -4,7 +4,6 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   documentRowHighlightStatus,
-  identityUploadHighlightStatus,
   profileChangeStatusClass,
 } from "../lib/employee-profile-sections";
 import { IDENTITY_DOCUMENT_OPTIONS, identityExpiryRule } from "../lib/profile-display";
@@ -42,6 +41,8 @@ export default function OrgIdentityDocuments({
   initialRows,
   onLoaded,
   onChanged,
+  showRejectedHighlight = true,
+  approvedDocumentIds,
 }: {
   endpoint: string;
   canEdit: boolean;
@@ -50,6 +51,8 @@ export default function OrgIdentityDocuments({
   initialRows?: IdentityDocument[] | null;
   onLoaded?: (rows: IdentityDocument[]) => void;
   onChanged?: () => void;
+  showRejectedHighlight?: boolean;
+  approvedDocumentIds?: ReadonlySet<string>;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [rows, setRows] = useState<IdentityDocument[]>(() => initialRows ?? []);
@@ -209,10 +212,6 @@ export default function OrgIdentityDocuments({
     }
   };
 
-  const uploadStatusClass = profileChangeStatusClass(
-    identityUploadHighlightStatus({ rows, stagedFile: file, editing: canEdit && editing }),
-  );
-
   return (
     <div className="identity-documents">
       {loading ? <p className="hint">Loading identity documents…</p> : null}
@@ -220,7 +219,12 @@ export default function OrgIdentityDocuments({
         <DocumentLoadError message={loadError} onRetry={() => void load()} />
       ) : null}
       {rows.map((row) => {
-        const rowStatusClass = profileChangeStatusClass(documentRowHighlightStatus(row));
+        const rowStatusClass = profileChangeStatusClass(
+          documentRowHighlightStatus(row, {
+            includeRejected: showRejectedHighlight,
+            approvedIds: approvedDocumentIds,
+          }),
+        );
         return (
           <div
             key={row.id}
@@ -296,9 +300,7 @@ export default function OrgIdentityDocuments({
               </label>
             </>
           ) : null}
-          <div
-            className={`identity-documents-upload${uploadStatusClass ? ` ${uploadStatusClass}` : ""}`}
-          >
+          <div className="identity-documents-upload">
             <FilePicker
               accept=".pdf,.docx,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png"
               file={file}
