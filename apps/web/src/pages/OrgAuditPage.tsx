@@ -12,6 +12,7 @@ import LoadingMark from "../ui/LoadingMark";
 import SearchField from "../ui/SearchField";
 import Select from "../ui/Select";
 import Button from "../ui/Button";
+import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import {
   formatAuditChange,
@@ -105,13 +106,13 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
   const [module, setModule] = useState("");
   const [feature, setFeature] = useState("");
   const [action, setAction] = useState("");
-  const [page, setPage] = useState(1);
+  const { page, setPage, pageSize, tableRef } = useResponsiveTablePagination();
   const [retentionYears, setRetentionYears] = useState(1);
   const [loading, setLoading] = useState(true);
   const activeRequestIdRef = useRef(0);
 
   const query = (targetPage = page) => {
-    const params = new URLSearchParams({ page: String(targetPage), pageSize: "10" });
+    const params = new URLSearchParams({ page: String(targetPage), pageSize: String(pageSize) });
     if (search.trim()) params.set("search", search.trim());
     if (module) params.set("module", module);
     if (feature) params.set("feature", feature);
@@ -150,7 +151,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
 
   useEffect(() => {
     void load().catch((err) => showError(mapError(err, "Could not load audit trail.")));
-  }, [canView, page, module, feature, action, showError]);
+  }, [canView, page, pageSize, module, feature, action, showError]);
 
   if (!canView) {
     return <p className="error">You don't have permission to view the audit trail.</p>;
@@ -321,7 +322,11 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         ) : null}
 
         {list?.items.length ? (
-          <div className={`audit-table-wrap${loading ? " is-loading" : ""}`} data-paginated-table>
+          <div
+            ref={tableRef}
+            className={`audit-table-wrap${loading ? " is-loading" : ""}`}
+            data-paginated-table
+          >
             <table className="audit-table">
               <thead>
                 <tr>
@@ -382,7 +387,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
 
         {list && list.total > 0 ? (
           <TablePagination
-            page={page}
+            page={list.page}
             pageSize={list.pageSize}
             totalItems={list.total}
             totalPages={totalPages}

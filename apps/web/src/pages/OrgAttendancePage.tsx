@@ -28,6 +28,7 @@ import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
 import UploadAttendanceModal from "../ui/UploadAttendanceModal";
 import BiometricAttendancePanel from "../ui/BiometricAttendancePanel";
+import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import { biometricModuleEnabled, type ModuleLike } from "../lib/module-access";
 import SearchField from "../ui/SearchField";
@@ -187,6 +188,7 @@ export default function OrgAttendancePage({
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
   const teamRequestSeq = useRef(0);
+  const { pageSize, tableRef } = useResponsivePageSize();
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
     perPage: MAX_TABLE_PAGE_SIZE,
@@ -233,15 +235,15 @@ export default function OrgAttendancePage({
     setShifts(shiftBody.data.filter((row) => row.status === "active"));
   }, []);
 
-  const filtersRef = useRef(filters);
-  filtersRef.current = filters;
+  const teamQuery = useRef({ filters, pageSize });
+  teamQuery.current = { filters, pageSize };
 
   const loadTeam = useCallback(async (page = 1) => {
-    const current = filtersRef.current;
+    const { filters: current, pageSize } = teamQuery.current;
     const seq = ++teamRequestSeq.current;
     const params = new URLSearchParams({
       page: String(page),
-      perPage: String(MAX_TABLE_PAGE_SIZE),
+      perPage: String(pageSize),
     });
     if (current.from) params.set("from", current.from);
     if (current.to) params.set("to", current.to);
@@ -308,7 +310,7 @@ export default function OrgAttendancePage({
     return () => {
       cancelled = true;
     };
-  }, [filterKey, canView, loadTeam, showError]);
+  }, [filterKey, pageSize, canView, loadTeam, showError]);
 
   const openDecision = (reg: AttendanceRegularization, action: "approve" | "reject") => {
     setDecisionNote("");
@@ -699,7 +701,11 @@ export default function OrgAttendancePage({
               ) : null}
             </div>
             {visibleRecords.length ? (
-              <div className="data-table-wrap att-history-table-wrap" data-paginated-table>
+              <div
+                ref={tableRef}
+                className="data-table-wrap att-history-table-wrap"
+                data-paginated-table
+              >
                 <table className="data-table la-table att-history-table">
                   <thead>
                     <tr>

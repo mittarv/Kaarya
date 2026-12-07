@@ -266,10 +266,11 @@ container as the sticky header to keep their columns readable.
 
 ### Table pagination
 
-- Every Karya and superadmin data table shows 10 rows per page. Do not shrink
-  the page to the number of rows that fit in the viewport.
-- More than 10 matching rows are paginated. When 10 or fewer rows match, omit
-  the pager and keep the table layout the same.
+- Karya tables show 10 rows per page when the available space fits them.
+  Shorter viewports use a smaller page size and server requests use that size
+  too. Superadmin tables keep 10 rows per page.
+- When all matching rows fit on the current page, omit the pager and keep the
+  table layout the same.
 - Paginated Karya tables fit the workspace width and wrap cell content to keep
   every column visible on narrow screens.
 - Apply filters and sorting before the visible page. Reset or clamp the current
