@@ -1,5 +1,10 @@
 import { decimalToString, toDateOnly } from "./payroll.helpers.js";
 
+export const serializeAdjustmentComponent = (row: { name: string; componentType: string }) => ({
+  name: row.name,
+  componentType: row.componentType,
+});
+
 export const serializeSalaryComponent = (row: {
   id: string;
   name: string;
