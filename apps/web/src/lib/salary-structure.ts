@@ -52,6 +52,7 @@ export type TemplateLine = {
 export type SalaryTemplate = {
   id: string;
   name: string;
+  documentTitle: string | null;
   description: string | null;
   status: string;
   currency: string;

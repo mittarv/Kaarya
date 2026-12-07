@@ -24,6 +24,7 @@ export interface LogoStorage {
   /** Present only for the local driver; used by express.static. */
   localUploadsRoot?: string;
   saveOrgLogo(organizationId: string, buffer: Buffer, mime: string): Promise<string>;
+  readOrgRasterLogo(organizationId: string, url: string): Promise<Buffer | null>;
   saveCompanyLogo(
     organizationId: string,
     companyId: string,
