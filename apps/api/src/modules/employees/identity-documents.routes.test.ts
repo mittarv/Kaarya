@@ -451,7 +451,8 @@ describe("POST /identity-documents error classification", () => {
       expect.objectContaining({ verificationStatus: "pending" }),
     );
   });
-  it("marks regular employee and multi-admin self-uploads pending while saving sole org_admin self-uploads directly as verified", async () => {
+  it("marks regular employee and multi-admin self-uploads pending without overwriting EmployeeProfile while saving sole org_admin self-uploads directly as verified", async () => {
+    mocks.mockPrisma.employeeProfile.upsert.mockClear();
     const employeeRes = await callPost({}, { membershipRole: "employee" });
     expect(employeeRes.statusCode).toBe(201);
     expect(mocks.mockSaveDocument).toHaveBeenLastCalledWith(
@@ -462,8 +463,13 @@ describe("POST /identity-documents error classification", () => {
         data: expect.objectContaining({ verificationStatus: "pending" }),
       }),
     );
+    expect(mocks.mockPrisma.employeeProfile.upsert).not.toHaveBeenCalled();
 
     mocks.mockPrisma.membership.count.mockResolvedValueOnce(1);
+    mocks.mockPrisma.employeeIdentityDocument.findFirst.mockResolvedValueOnce({
+      ...mocks.mockIdentityRow,
+      verificationStatus: "verified",
+    });
     const soleAdminRes = await callPost({}, { membershipRole: "org_admin" });
     expect(soleAdminRes.statusCode).toBe(201);
     expect(mocks.mockSaveDocument).toHaveBeenLastCalledWith(
@@ -474,12 +480,15 @@ describe("POST /identity-documents error classification", () => {
         data: expect.objectContaining({ verificationStatus: "verified" }),
       }),
     );
+    expect(mocks.mockPrisma.employeeProfile.upsert).toHaveBeenCalledTimes(1);
 
+    mocks.mockPrisma.employeeProfile.upsert.mockClear();
     mocks.mockPrisma.membership.count.mockResolvedValueOnce(2);
     const multiAdminRes = await callPost({}, { membershipRole: "org_admin" });
     expect(multiAdminRes.statusCode).toBe(201);
     expect(mocks.mockSaveDocument).toHaveBeenLastCalledWith(
       expect.objectContaining({ verificationStatus: "pending" }),
     );
+    expect(mocks.mockPrisma.employeeProfile.upsert).not.toHaveBeenCalled();
   });
 });

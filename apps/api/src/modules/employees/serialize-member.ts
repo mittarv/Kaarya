@@ -680,7 +680,7 @@ export const summarizeProfileChangeStatuses = (
         section: latestDecided.section,
         tabSection,
         status: "approved",
-        modifiedFields: [],
+        modifiedFields: extractModifiedFieldKeys(latestDecided.payload),
         acknowledged,
         decisionReason: null,
         createdAt: toIsoString(latestDecided.createdAt) ?? new Date().toISOString(),
@@ -774,4 +774,109 @@ export const loadProfileSectionStatuses = async (
     : [];
   const acknowledgedIds = new Set(ackedRows.map((row) => row.resourceId));
   return summarizeProfileChangeStatuses(rows, acknowledgedIds);
+};
+
+export type DocDecisionAuditRow = {
+  id: bigint | string;
+  resourceId: string;
+  action: string;
+  metadata: unknown;
+  createdAt: Date | string;
+};
+
+/**
+ * Merges decided document-verification notices (`profile_doc_decision`) into profile section
+ * status summaries so uploading/approving/rejecting a document triggers the same one-time
+ * status badge and view-once dismissal as profile field requests.
+ */
+export const mergeProfileDocumentDecisionStatuses = async (
+  db: {
+    auditLog: {
+      findMany: (args: {
+        where: {
+          organizationId: string;
+          resourceType: string;
+          resourceId: { startsWith?: string; in?: string[] };
+        };
+        orderBy?: Array<{ id: "desc" }>;
+        take?: number;
+        select: { id?: boolean; resourceId: boolean; action?: boolean; metadata?: boolean; createdAt?: boolean };
+      }) => Promise<Array<{ id?: bigint; resourceId: string; action?: string; metadata?: unknown; createdAt?: Date }>>;
+    };
+  },
+  organizationId: string,
+  membershipId: string,
+  baseStatuses: ProfileSectionChangeStatus[],
+): Promise<ProfileSectionChangeStatus[]> => {
+  const prefix = `${membershipId}:`;
+  const decisionRows = await db.auditLog.findMany({
+    where: {
+      organizationId,
+      resourceType: "profile_doc_decision",
+      resourceId: { startsWith: prefix },
+    },
+    orderBy: [{ id: "desc" }],
+    take: 25,
+    select: { id: true, resourceId: true, action: true, metadata: true, createdAt: true },
+  });
+  if (!decisionRows.length) return baseStatuses;
+
+  const docIds = decisionRows.map((row) => `docdec:${String(row.id)}`);
+  const ackedRows = await db.auditLog.findMany({
+    where: {
+      organizationId,
+      resourceType: "profile_change_ack",
+      resourceId: { in: docIds },
+    },
+    select: { resourceId: true },
+  });
+  const ackSet = new Set(ackedRows.map((row) => row.resourceId));
+
+  const next = new Map<ProfileTabSectionId, ProfileSectionChangeStatus>(
+    baseStatuses.map((item) => [item.tabSection, item]),
+  );
+
+  for (const row of decisionRows) {
+    const meta = (row.metadata ?? {}) as {
+      tabSection?: unknown;
+      decision?: unknown;
+      reason?: unknown;
+    };
+    const tabSection =
+      meta.tabSection === "identity" || meta.tabSection === "bank"
+        ? meta.tabSection
+        : null;
+    if (!tabSection) continue;
+    const decision =
+      meta.decision === "approved" || meta.decision === "rejected"
+        ? meta.decision
+        : row.action === "APPROVE"
+          ? "approved"
+          : "rejected";
+    const decidedAtIso = toIsoString(row.createdAt) ?? new Date().toISOString();
+    const existing = next.get(tabSection);
+    if (existing?.status === "pending") continue;
+    if (existing) {
+      const existingTime = new Date(existing.decidedAt ?? existing.createdAt).getTime() || 0;
+      const docTime = new Date(decidedAtIso).getTime() || 0;
+      if (existingTime > docTime) continue;
+    }
+    const statusId = `docdec:${String(row.id)}`;
+    next.set(tabSection, {
+      id: statusId,
+      section: tabSection,
+      tabSection,
+      status: decision,
+      modifiedFields: [],
+      acknowledged: ackSet.has(statusId),
+      decisionReason: typeof meta.reason === "string" ? meta.reason : null,
+      createdAt: decidedAtIso,
+      decidedAt: decidedAtIso,
+    });
+  }
+
+  return TAB_SECTION_ORDER.flatMap((tab) => {
+    const item = next.get(tab);
+    return item ? [item] : [];
+  });
 };

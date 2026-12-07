@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => {
     },
     employeeDocument: {
       findFirst: vi.fn().mockResolvedValue({ ...mockEmployeeDocument }),
+      delete: vi.fn().mockResolvedValue({ ...mockEmployeeDocument }),
       update: vi.fn().mockImplementation(({ data }: { data: Record<string, unknown> }) =>
         Promise.resolve({
           ...mockEmployeeDocument,
@@ -43,11 +44,21 @@ const mocks = vi.hoisted(() => {
         }),
       ),
     },
+    employeeIdentityDocument: {
+      updateMany: vi.fn().mockResolvedValue({ count: 0 }),
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      findFirst: vi.fn().mockResolvedValue(null),
+    },
+    auditLog: {
+      findFirst: vi.fn().mockResolvedValue(null),
+      create: vi.fn().mockResolvedValue({ id: 1n }),
+    },
     organization: {
       findUnique: vi.fn().mockResolvedValue({ name: "Acme Corp" }),
     },
   };
 
+  const mockDeleteBlobObject = vi.fn().mockResolvedValue(undefined);
   const mockReplaceFile = vi.fn().mockImplementation((input: { verificationStatus?: string }) =>
     Promise.resolve({
       ...mockEmployeeDocument,
@@ -55,14 +66,20 @@ const mocks = vi.hoisted(() => {
     }),
   );
 
-  return { mockEmployeeDocument, mockPrisma, mockReplaceFile };
+  return { mockDeleteBlobObject, mockEmployeeDocument, mockPrisma, mockReplaceFile };
 });
 
-const { mockEmployeeDocument, mockPrisma, mockReplaceFile } = mocks;
+const { mockDeleteBlobObject, mockEmployeeDocument, mockPrisma, mockReplaceFile } = mocks;
 
 vi.mock("../../lib/prisma.js", () => ({
   prisma: mocks.mockPrisma,
   Prisma: {},
+}));
+
+vi.mock("../../lib/storage/create-blob-storage.js", () => ({
+  getBlobStorage: () => ({
+    deleteObject: mocks.mockDeleteBlobObject,
+  }),
 }));
 
 vi.mock("../../lib/employee-documents.js", async (importOriginal) => {
@@ -483,5 +500,76 @@ describe("POST /:documentId/decision", () => {
       user: { id: "u-sa", firstName: "SA", lastName: "User", isPlatformSuperadmin: true },
     });
     expect(res.statusCode).toBe(200);
+  });
+
+  it("removes a brand-new rejected pending document completely so it reverts to initial state", async () => {
+    mockDeleteBlobObject.mockClear();
+    mockPrisma.employeeDocument.delete.mockClear();
+    mockPrisma.auditLog.findFirst.mockResolvedValueOnce(null);
+    mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({
+      ...mockEmployeeDocument,
+      documentType: "bank_statutory",
+      title: "PAN",
+      storageKey: "new-pan.png",
+      verificationStatus: "pending",
+    });
+
+    const res = await callDecision({
+      membershipId: "mem-sa",
+      platformEntityAccessActive: true,
+      user: { id: "u-sa", firstName: "SA", lastName: "User", isPlatformSuperadmin: true },
+      body: { decision: "rejected", reason: "Wrong PAN" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(mockPrisma.employeeDocument.delete).toHaveBeenCalledWith({
+      where: { id: mockEmployeeDocument.id },
+    });
+    expect(mockDeleteBlobObject).toHaveBeenCalledWith(expect.stringContaining("new-pan.png"));
+  });
+
+  it("restores prior committed file when rejecting a replacement upload", async () => {
+    mockDeleteBlobObject.mockClear();
+    mockPrisma.employeeDocument.update.mockClear();
+    mockPrisma.auditLog.findFirst.mockResolvedValueOnce({
+      resourceType: "employee_document_backup",
+      previousValues: {
+        title: "PAN",
+        documentType: "bank_statutory",
+        fileName: "verified-pan.pdf",
+        mimeType: "application/pdf",
+        fileSize: 4096,
+        storageKey: "verified-pan.pdf",
+        uploadedByUserId: "u-1",
+        expiresOn: null,
+        verificationStatus: "verified",
+      },
+    });
+    mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({
+      ...mockEmployeeDocument,
+      documentType: "bank_statutory",
+      title: "PAN",
+      fileName: "bad-pan.png",
+      storageKey: "bad-pan.png",
+      verificationStatus: "pending",
+    });
+
+    const res = await callDecision({
+      membershipId: "mem-sa",
+      platformEntityAccessActive: true,
+      user: { id: "u-sa", firstName: "SA", lastName: "User", isPlatformSuperadmin: true },
+      body: { decision: "rejected", reason: "Blurry" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(mockPrisma.employeeDocument.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          fileName: "verified-pan.pdf",
+          storageKey: "verified-pan.pdf",
+          verificationStatus: "verified",
+          rejectionReason: null,
+        }),
+      }),
+    );
+    expect(mockDeleteBlobObject).toHaveBeenCalledWith(expect.stringContaining("bad-pan.png"));
   });
 });

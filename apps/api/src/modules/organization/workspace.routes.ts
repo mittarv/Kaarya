@@ -48,11 +48,14 @@ import {
   EMPLOYEE_DOCUMENT_TYPES,
   documentTypeHasExpiry,
   documentTypeKeys,
+  findMatchingQuickSlotDocument,
   handleDocumentWriteError,
   isRequiredDocumentType,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
   replaceEmployeeDocumentFile,
+  resolveDocumentBackupOnApprove,
+  saveCommittedDocumentBackupIfNeeded,
   saveEmployeeDocument,
   serializeEmployeeDocument,
   supersedeEmployeeDocument,
@@ -75,6 +78,7 @@ import {
   applyPendingProfileOverlay,
   loadProfileSectionStatuses,
   memberInclude,
+  mergeProfileDocumentDecisionStatuses,
   sectionsForProfileTab,
   SELF_PROFILE_MASK_KEYS,
   serializeMember,
@@ -597,7 +601,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     documents,
     centers,
     pendingRows,
-    profileChangeStatuses,
+    baseStatuses,
   ] = await Promise.all([
     prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
     loadDepartmentTools(membership.departmentId),
@@ -621,6 +625,12 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     }),
     loadProfileSectionStatuses(prisma, req.organizationId!, membership.id),
   ]);
+  const profileChangeStatuses = await mergeProfileDocumentDecisionStatuses(
+    prisma,
+    req.organizationId!,
+    membership.id,
+    baseStatuses,
+  );
   const overlaid = applyPendingProfileOverlay(
     {
       user: membership.user,
@@ -1209,44 +1219,92 @@ workspaceRouter.post(
       res.status(400).json({ success: false, message: "Request id is required." });
       return;
     }
-    const changeRequest = await prisma.profileChangeRequest.findFirst({
-      where: {
-        id: requestId,
-        organizationId: req.organizationId!,
-        membershipId: req.membershipId!,
-        status: { in: ["approved", "rejected"] },
-      },
-      select: { id: true, section: true, status: true },
-    });
-    if (!changeRequest) {
-      res.status(404).json({ success: false, message: "Profile update decision not found." });
-      return;
+    let targetSection: string | null = null;
+    if (requestId.startsWith("docdec:")) {
+      const rawAuditId = requestId.slice("docdec:".length);
+      let parsedAuditId: bigint | null = null;
+      try {
+        parsedAuditId = BigInt(rawAuditId);
+      } catch {
+        parsedAuditId = null;
+      }
+      if (parsedAuditId === null) {
+        res.status(404).json({ success: false, message: "Profile update decision not found." });
+        return;
+      }
+      const docAudit = await prisma.auditLog.findFirst({
+        where: {
+          id: parsedAuditId,
+          organizationId: req.organizationId!,
+          resourceType: "profile_doc_decision",
+          resourceId: { startsWith: `${req.membershipId!}:` },
+        },
+        select: { metadata: true },
+      });
+      if (!docAudit) {
+        res.status(404).json({ success: false, message: "Profile update decision not found." });
+        return;
+      }
+      const docTab = (docAudit.metadata as { tabSection?: unknown } | null)?.tabSection;
+      targetSection = typeof docTab === "string" ? docTab : "bank";
+    } else {
+      const changeRequest = await prisma.profileChangeRequest.findFirst({
+        where: {
+          id: requestId,
+          organizationId: req.organizationId!,
+          membershipId: req.membershipId!,
+          status: { in: ["approved", "rejected"] },
+        },
+        select: { id: true, section: true, status: true },
+      });
+      if (!changeRequest) {
+        res.status(404).json({ success: false, message: "Profile update decision not found." });
+        return;
+      }
+      targetSection = changeRequest.section;
     }
-    const tabSections = sectionsForProfileTab(changeRequest.section);
-    const decidedInTab = await prisma.profileChangeRequest.findMany({
-      where: {
-        organizationId: req.organizationId!,
-        membershipId: req.membershipId!,
-        section: { in: tabSections.length ? tabSections : [changeRequest.section] },
-        status: { in: ["approved", "rejected"] },
-      },
-      select: { id: true, section: true, status: true },
-    });
-    const toAcknowledge = decidedInTab.some((row) => row.id === changeRequest.id)
-      ? decidedInTab
-      : [changeRequest, ...decidedInTab];
-    const targetIds = toAcknowledge.map((row) => row.id);
-    const existingAcks = await prisma.auditLog.findMany({
-      where: {
-        organizationId: req.organizationId!,
-        resourceType: "profile_change_ack",
-        resourceId: { in: targetIds },
-      },
-      select: { resourceId: true },
-    });
+    const tabSections = sectionsForProfileTab(targetSection);
+    const [decidedInTab, docDecisionsInTab] = await Promise.all([
+      prisma.profileChangeRequest.findMany({
+        where: {
+          organizationId: req.organizationId!,
+          membershipId: req.membershipId!,
+          section: { in: tabSections.length ? tabSections : [targetSection] },
+          status: { in: ["approved", "rejected"] },
+        },
+        select: { id: true, section: true, status: true },
+      }),
+      prisma.auditLog.findMany({
+        where: {
+          organizationId: req.organizationId!,
+          resourceType: "profile_doc_decision",
+          resourceId: { startsWith: `${req.membershipId!}:${tabSections[0] ?? targetSection}:` },
+        },
+        orderBy: [{ id: "desc" }],
+        take: 25,
+        select: { id: true, action: true },
+      }),
+    ]);
+    const uniqueTargetIds = [
+      ...new Set([
+        ...decidedInTab.map((row) => row.id),
+        ...docDecisionsInTab.map((row) => `docdec:${String(row.id)}`),
+        requestId,
+      ]),
+    ];
+    const existingAcks = uniqueTargetIds.length
+      ? await prisma.auditLog.findMany({
+          where: {
+            organizationId: req.organizationId!,
+            resourceType: "profile_change_ack",
+            resourceId: { in: uniqueTargetIds },
+          },
+          select: { resourceId: true },
+        })
+      : [];
     const existingSet = new Set(existingAcks.map((row) => row.resourceId));
-    await Promise.all(
-      toAcknowledge
+    await Promise.all([
+      ...decidedInTab
         .filter((item) => !existingSet.has(item.id))
         .map((item) =>
           writeAuditLog(prisma, {
@@ -1262,11 +1320,33 @@ workspaceRouter.post(
             description: `Acknowledged ${item.status} ${item.section} profile changes.`,
           }),
         ),
-    );
-    const profileChangeStatuses = await loadProfileSectionStatuses(
+      ...docDecisionsInTab
+        .filter((item) => !existingSet.has(`docdec:${String(item.id)}`))
+        .map((item) =>
+          writeAuditLog(prisma, {
+            organizationId: req.organizationId!,
+            actorUserId: req.user!.id,
+            actorName: actorDisplayName(req.user),
+            action: "ACKNOWLEDGE",
+            entityType: "profile_change_ack",
+            entityId: `docdec:${String(item.id)}`,
+            module: "my_space",
+            feature: "my_profile",
+            source: "profile",
+            description: `Acknowledged document decision in ${targetSection}.`,
+          }),
+        ),
+    ]);
+    const baseStatuses = await loadProfileSectionStatuses(
       prisma,
       req.organizationId!,
       req.membershipId!,
+    );
+    const profileChangeStatuses = await mergeProfileDocumentDecisionStatuses(
+      prisma,
+      req.organizationId!,
+      req.membershipId!,
+      baseStatuses,
     );
     res.json({
       success: true,
@@ -1404,22 +1484,42 @@ workspaceRouter.post(
       return;
     }
 
+    const existingQuickSlot = existingRequired
+      ? null
+      : await findMatchingQuickSlotDocument({
+          organizationId: req.organizationId!,
+          membershipId: req.membershipId!,
+          documentType: meta.documentType,
+          title: meta.title,
+        });
+    const existingTarget = existingRequired ?? existingQuickSlot;
+
     const autoVerify = await shouldAutoApproveSelfRequest(prisma, req, req.membershipId);
     const targetVerificationStatus = autoVerify ? "verified" : "pending";
     try {
-      const row = existingRequired
+      const preserveOldFile =
+        existingTarget && !autoVerify
+          ? await saveCommittedDocumentBackupIfNeeded({
+              organizationId: req.organizationId!,
+              actorUserId: req.user!.id,
+              actorName: actorDisplayName(req.user),
+              document: existingTarget,
+            })
+          : false;
+      const row = existingTarget
         ? await supersedeEmployeeDocument({
-            existingDocumentId: existingRequired.id,
+            existingDocumentId: existingTarget.id,
             organizationId: req.organizationId!,
             membershipId: req.membershipId!,
             uploadedByUserId: req.user!.id,
-            oldStorageKey: existingRequired.storageKey,
+            oldStorageKey: existingTarget.storageKey,
             title: meta.title,
             fileName: upload.fileName,
             mimeType: upload.mime,
             buffer: upload.buffer,
             expiresOn,
             verificationStatus: targetVerificationStatus,
+            preserveOldFile,
           })
         : await saveEmployeeDocument({
             organizationId: req.organizationId!,
@@ -1437,21 +1537,21 @@ workspaceRouter.post(
         organizationId: req.organizationId!,
         actorUserId: req.user!.id,
         actorName: actorDisplayName(req.user),
-        action: existingRequired ? "UPDATE" : "CREATE",
+        action: existingTarget ? "UPDATE" : "CREATE",
         entityType: "employee_document",
         entityId: row.id,
         module: "my_space",
         feature: "my_profile",
         source: "profile",
-        description: existingRequired
-          ? `Replaced rejected document ${meta.title} from Profile.`
+        description: existingTarget
+          ? `Replaced document ${meta.title} from Profile.`
           : `Uploaded document ${meta.title} from Profile.`,
         metadata: {
           membershipId: req.membershipId,
           documentType: meta.documentType,
           title: meta.title,
           verificationStatus: row.verificationStatus,
-          superseded: Boolean(existingRequired),
+          superseded: Boolean(existingTarget),
         },
       });
       if (!autoVerify) {
@@ -1460,9 +1560,9 @@ workspaceRouter.post(
           name: actorDisplayName(req.user),
         });
       }
-      res.status(existingRequired ? 200 : 201).json({
+      res.status(existingTarget ? 200 : 201).json({
         success: true,
-        message: existingRequired ? "Document replaced." : "Document uploaded.",
+        message: existingTarget ? "Document replaced." : "Document uploaded.",
         data: serializeEmployeeDocument(row),
       });
     } catch (err) {
@@ -1757,10 +1857,19 @@ workspaceRouter.post(
     }
     const expiresOn =
       needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
-    const selfUpload = true;
-    const verificationStatus = "pending";
+    const autoVerify = await shouldAutoApproveSelfRequest(prisma, req, req.membershipId);
+    const selfUpload = !autoVerify;
+    const verificationStatus = autoVerify ? "verified" : "pending";
 
     try {
+      const preserveOldFile = !autoVerify
+        ? await saveCommittedDocumentBackupIfNeeded({
+            organizationId: req.organizationId!,
+            actorUserId: req.user!.id,
+            actorName: actorDisplayName(req.user),
+            document: row,
+          })
+        : false;
       const updated = await replaceEmployeeDocumentFile({
         organizationId: req.organizationId!,
         membershipId: row.membershipId,
@@ -1772,6 +1881,7 @@ workspaceRouter.post(
         buffer: upload.buffer,
         expiresOn,
         verificationStatus,
+        preserveOldFile,
       });
 
       await writeAuditLog(prisma, {
@@ -1851,6 +1961,14 @@ workspaceRouter.delete(
       });
       return;
     }
+    await resolveDocumentBackupOnApprove({
+      organizationId: req.organizationId!,
+      membershipId: row.membershipId,
+      documentId: row.id,
+      currentStorageKey: row.storageKey,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+    });
     await deleteEmployeeDocumentFile({
       organizationId: req.organizationId!,
       membershipId: row.membershipId,

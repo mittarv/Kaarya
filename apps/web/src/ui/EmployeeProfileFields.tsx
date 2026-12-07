@@ -57,7 +57,7 @@ export type ProfileEditor = {
   revealSensitive: (formKey: string, maskedKey: string, next: string) => void;
   markRevealed: (maskedKey: string) => void;
   hideSensitive: (formKey: string, maskedKey: string) => void;
-  highlightedFieldStatus?: (formKey: string) => "pending" | "rejected" | null;
+  highlightedFieldStatus?: (formKey: string) => "pending" | "approved" | "rejected" | null;
 };
 
 const highlightFor = (editor: ProfileEditor, formKey: string) =>

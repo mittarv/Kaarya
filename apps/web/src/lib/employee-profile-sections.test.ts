@@ -500,7 +500,7 @@ describe("employee profile sections", () => {
         section: "personal",
         tabSection: "personal" as const,
         status: "approved" as const,
-        modifiedFields: [],
+        modifiedFields: ["phone"],
         acknowledged: false,
         decisionReason: null,
         createdAt: "2026-06-01T10:00:00.000Z",
@@ -571,7 +571,17 @@ describe("employee profile sections", () => {
 
     assert.equal(fieldChangeHighlightStatus(statuses, "job", "primaryWorkLocation"), "pending");
     assert.equal(fieldChangeHighlightStatus(statuses, "job", "departmentId"), null);
-    assert.equal(fieldChangeHighlightStatus(statuses, "personal", "phone"), null);
+    assert.equal(fieldChangeHighlightStatus(statuses, "personal", "phone"), "approved");
+    assert.equal(
+      fieldChangeHighlightStatus(
+        statuses.map((item) =>
+          item.id === "req-personal" ? { ...item, acknowledged: true } : item,
+        ),
+        "personal",
+        "phone",
+      ),
+      null,
+    );
     assert.equal(
       fieldChangeHighlightStatus(statuses, "identity", "identityDocumentOtherType", {
         identityDocumentType: "other",
@@ -661,9 +671,20 @@ describe("employee profile sections", () => {
     );
 
     assert.equal(profileChangeStatusClass("pending"), "is-change-pending");
+    assert.equal(profileChangeStatusClass("approved"), "is-change-approved");
     assert.equal(profileChangeStatusClass("rejected"), "is-change-rejected");
     assert.equal(profileChangeStatusClass("staged"), "is-change-staged");
     assert.equal(profileChangeStatusClass(null), "");
+    assert.deepEqual(
+      missingRequiredDocuments(
+        [
+          { title: "Aadhaar", documentType: "bank_statutory", verificationStatus: "verified" },
+          { title: "PAN", documentType: "bank_statutory", verificationStatus: "rejected" },
+        ],
+        ["Aadhaar", "PAN"],
+      ),
+      ["PAN"],
+    );
 
     assert.equal(
       identityUploadHighlightStatus({

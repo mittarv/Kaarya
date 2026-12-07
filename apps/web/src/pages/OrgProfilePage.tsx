@@ -409,6 +409,28 @@ export default function OrgProfilePage({
     return () => controller.abort();
   }, [showError]);
 
+  useEffect(() => {
+    const refreshOnFocus = () => {
+      if (document.visibilityState === "hidden" || editingSection || saving || loading) return;
+      void api<{ success: true; data: SelfProfile }>("/api/org/me/profile")
+        .then((body) => applyProfile(body.data))
+        .catch(() => undefined);
+      if (section === "identity") {
+        void api<{ success: true; data: IdentityDocument[] }>(
+          "/api/org/me/profile/identity-documents",
+        )
+          .then((body) => setIdentityDocuments(body.data || []))
+          .catch(() => undefined);
+      }
+    };
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    return () => {
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
+    };
+  }, [editingSection, saving, loading, section]);
+
   const set = (key: string, value: string) => setForm((current) => ({ ...current, [key]: value }));
   formRef.current = form;
   const masked = meta?.maskedFields;
@@ -1019,6 +1041,7 @@ export default function OrgProfilePage({
                     expiresOn: form.identityExpiresOn,
                   }}
                   onChanged={() => void refreshIdentitySection()}
+                  showRejectedHighlight={false}
                 />
               ) : null}
               {activeSection === "bank" ? (
@@ -1034,6 +1057,7 @@ export default function OrgProfilePage({
                     onLoaded={setProfileDocuments}
                     onPendingChange={setHasPendingUploadFiles}
                     title="Related Documents"
+                    showRejectedHighlight={false}
                     quickDocuments={[
                       { title: "Aadhaar", required: true },
                       { title: "PAN", required: true },

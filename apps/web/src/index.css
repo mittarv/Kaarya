@@ -76691,6 +76691,100 @@ body:has(.workspace) .payrun-table thead th.num,
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--warning, #f59e0b) 25%, transparent);
 }
 
+.employee-profile-panel .employee-profile-field.is-change-approved .employee-profile-input,
+.employee-profile-panel
+  .employee-profile-field.is-change-approved
+  .employee-profile-input[readonly],
+.employee-profile-panel .employee-profile-field.is-change-approved .custom-select-trigger,
+.employee-profile-panel .employee-profile-field.is-change-approved .phone-dial-field select,
+.employee-profile-panel .employee-profile-field.is-change-approved .phone-dial-field input,
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-approved
+  .employee-profile-input,
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-approved
+  .employee-profile-input[readonly],
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-approved
+  .custom-select-trigger,
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-approved
+  .phone-dial-field
+  select,
+.profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-approved
+  .phone-dial-field
+  input {
+  background: var(--surface, #ffffff);
+  border-color: var(--success, #16a34a);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--success, #16a34a) 22%, transparent);
+}
+
+html[data-theme="dark"]
+  .employee-profile-panel
+  .employee-profile-field.is-change-approved
+  .employee-profile-input,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .employee-profile-field.is-change-approved
+  .custom-select-trigger,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .employee-profile-field.is-change-approved
+  .phone-dial-field
+  select,
+html[data-theme="dark"]
+  .employee-profile-panel
+  .employee-profile-field.is-change-approved
+  .phone-dial-field
+  input,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-approved
+  .employee-profile-input,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-approved
+  .employee-profile-input[readonly],
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-approved
+  .custom-select-trigger,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-approved
+  .phone-dial-field
+  select,
+html[data-theme="dark"]
+  .profile-page
+  .employee-profile-panel
+  form
+  .employee-profile-field.is-change-approved
+  .phone-dial-field
+  input {
+  background: var(--surface);
+  border-color: #4ade80;
+  box-shadow: 0 0 0 1px rgba(74, 222, 128, 0.28);
+}
+
 .employee-profile-panel .employee-profile-field.is-change-rejected .employee-profile-input,
 .employee-profile-panel
   .employee-profile-field.is-change-rejected

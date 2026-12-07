@@ -51,11 +51,27 @@ const paramId = (value: string | string[] | undefined) => String(value ?? "");
 const dateOnly = (value: Date | null | undefined) =>
   value ? value.toISOString().slice(0, 10) : null;
 
-export const syncProfileIdentity = async (membershipId: string) => {
+export const syncProfileIdentity = async (
+  membershipId: string,
+  options?: { clearIfNone?: boolean },
+) => {
   const latest = await prisma.employeeIdentityDocument.findFirst({
-    where: { membershipId },
+    where: {
+      membershipId,
+      verificationStatus: { in: ["verified", "unverified"] },
+    },
     orderBy: { createdAt: "desc" },
   });
+  if (!latest) {
+    const existing = await prisma.employeeProfile.findUnique({
+      where: { membershipId },
+      select: { identityVerificationStatus: true },
+    });
+    const staleStatus = existing?.identityVerificationStatus;
+    if (!options?.clearIfNone && staleStatus !== "pending" && staleStatus !== "rejected") {
+      return;
+    }
+  }
   await prisma.employeeProfile.upsert({
     where: { membershipId },
     create: {
@@ -318,7 +334,9 @@ router.post(
           },
         },
       });
-      await syncProfileIdentity(membership.id);
+      if (verificationStatus !== "pending") {
+        await syncProfileIdentity(membership.id);
+      }
       await refreshIdentityProfileComplete(membership.id);
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
@@ -399,7 +417,9 @@ router.delete(
         .delete({ where: { id: row.document.id } })
         .catch(() => undefined);
     }
-    await syncProfileIdentity(membership.id);
+    await syncProfileIdentity(membership.id, {
+      clearIfNone: row.verificationStatus === "verified" || row.verificationStatus === "unverified",
+    });
     await refreshIdentityProfileComplete(membership.id);
     res.json({ success: true });
   },
