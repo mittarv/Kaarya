@@ -39,7 +39,6 @@ import type {
 } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
-import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
@@ -73,7 +72,8 @@ export default function OrgMyRequestsPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const { page, setPage, pageSize: limit, tableRef } = useResponsiveTablePagination();
+  const [page, setPage] = useState(1);
+  const limit = 10;
   const listRequestId = useRef(0);
 
   // Data
@@ -218,7 +218,7 @@ export default function OrgMyRequestsPage({
     } finally {
       if (requestId === listRequestId.current) setLoading(false);
     }
-  }, [statusTab, categoryFilter, searchQuery, dateFrom, dateTo, page, limit, showError]);
+  }, [statusTab, categoryFilter, searchQuery, dateFrom, dateTo, page, showError]);
 
   useEffect(() => {
     void fetchRequests();
@@ -859,7 +859,7 @@ export default function OrgMyRequestsPage({
           <LoadingMark label="Loading your requests..." />
         ) : items.length ? (
           <div className="mr-table-container">
-            <div ref={tableRef} className="data-table-wrap" data-paginated-table>
+            <div className="data-table-wrap" data-paginated-table>
               <table className="data-table mr-table">
                 <thead>
                   <tr>

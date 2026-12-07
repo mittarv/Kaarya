@@ -40,7 +40,6 @@ import { orgPath } from "../lib/paths";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
-import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
@@ -194,6 +193,7 @@ const getApprovedDate = (claim: Claim) => {
 };
 
 const EXTERNAL_REIMBURSEMENT_EXAMPLE = EXTERNAL_REIMBURSEMENT_EXAMPLE_JSON;
+const PAGE_SIZE = 10;
 
 function DisbursementMenu({
   anchorRef,
@@ -295,34 +295,19 @@ export default function OrgReimbursementPage({
 
   // Search & Pagination States
   const [categorySearch, setCategorySearch] = useState("");
-  const {
-    page: categoryPage,
-    setPage: setCategoryPage,
-    pageSize: categoryPageSize,
-    tableRef: categoryTableRef,
-  } = useResponsiveTablePagination();
+  const [categoryPage, setCategoryPage] = useState(1);
 
   const [reviewSearch, setReviewSearch] = useState("");
   const [reviewCategoryFilter, setReviewCategoryFilter] = useState("all");
   const [reviewStatusFilter, setReviewStatusFilter] = useState("all");
   const [reviewDateFilter, setReviewDateFilter] = useState("all");
-  const {
-    page: reviewPage,
-    setPage: setReviewPage,
-    pageSize: reviewPageSize,
-    tableRef: reviewTableRef,
-  } = useResponsiveTablePagination();
+  const [reviewPage, setReviewPage] = useState(1);
 
   const [disburseSearch, setDisburseSearch] = useState("");
   const [disburseCategoryFilter, setDisburseCategoryFilter] = useState("all");
   const [disburseStatusFilter, setDisburseStatusFilter] = useState("all");
   const [disburseCycleFilter, setDisburseCycleFilter] = useState("all");
-  const {
-    page: disbursePage,
-    setPage: setDisbursePage,
-    pageSize: disbursePageSize,
-    tableRef: disburseTableRef,
-  } = useResponsiveTablePagination();
+  const [disbursePage, setDisbursePage] = useState(1);
 
   // Modals & Menu
   const [showCategoryModal, setShowCategoryModal] = useState(false);
@@ -475,11 +460,11 @@ export default function OrgReimbursementPage({
     );
   }, [categories, categorySearch]);
 
-  const totalCategoryPages = Math.max(1, Math.ceil(filteredCategories.length / categoryPageSize));
+  const totalCategoryPages = Math.max(1, Math.ceil(filteredCategories.length / PAGE_SIZE));
   const paginatedCategories = useMemo(() => {
-    const start = (categoryPage - 1) * categoryPageSize;
-    return filteredCategories.slice(start, start + categoryPageSize);
-  }, [filteredCategories, categoryPage, categoryPageSize]);
+    const start = (categoryPage - 1) * PAGE_SIZE;
+    return filteredCategories.slice(start, start + PAGE_SIZE);
+  }, [filteredCategories, categoryPage]);
 
   const filteredReviewClaims = useMemo(() => {
     let list = reviewQueue;
@@ -521,11 +506,11 @@ export default function OrgReimbursementPage({
     return list;
   }, [reviewQueue, reviewSearch, reviewCategoryFilter, reviewStatusFilter, reviewDateFilter]);
 
-  const totalReviewPages = Math.max(1, Math.ceil(filteredReviewClaims.length / reviewPageSize));
+  const totalReviewPages = Math.max(1, Math.ceil(filteredReviewClaims.length / PAGE_SIZE));
   const paginatedReviewClaims = useMemo(() => {
-    const start = (reviewPage - 1) * reviewPageSize;
-    return filteredReviewClaims.slice(start, start + reviewPageSize);
-  }, [filteredReviewClaims, reviewPage, reviewPageSize]);
+    const start = (reviewPage - 1) * PAGE_SIZE;
+    return filteredReviewClaims.slice(start, start + PAGE_SIZE);
+  }, [filteredReviewClaims, reviewPage]);
 
   const cycleOptions = useMemo(() => {
     const map = new Map<string, string>();
@@ -586,14 +571,11 @@ export default function OrgReimbursementPage({
     disburseCycleFilter,
   ]);
 
-  const totalDisbursePages = Math.max(
-    1,
-    Math.ceil(filteredDisbursementClaims.length / disbursePageSize),
-  );
+  const totalDisbursePages = Math.max(1, Math.ceil(filteredDisbursementClaims.length / PAGE_SIZE));
   const paginatedDisbursementClaims = useMemo(() => {
-    const start = (disbursePage - 1) * disbursePageSize;
-    return filteredDisbursementClaims.slice(start, start + disbursePageSize);
-  }, [filteredDisbursementClaims, disbursePage, disbursePageSize]);
+    const start = (disbursePage - 1) * PAGE_SIZE;
+    return filteredDisbursementClaims.slice(start, start + PAGE_SIZE);
+  }, [filteredDisbursementClaims, disbursePage]);
   const openDisburseClaim =
     paginatedDisbursementClaims.find((row) => row.id === openMenuClaimId) ?? null;
 
@@ -1366,7 +1348,7 @@ export default function OrgReimbursementPage({
               </p>
             </div>
           ) : (
-            <div ref={categoryTableRef} className="reim-table-wrap" data-paginated-table>
+            <div className="reim-table-wrap" data-paginated-table>
               <table className="reim-table">
                 <thead>
                   <tr>
@@ -1455,7 +1437,7 @@ export default function OrgReimbursementPage({
 
           <TablePagination
             page={categoryPage}
-            pageSize={categoryPageSize}
+            pageSize={PAGE_SIZE}
             totalItems={filteredCategories.length}
             totalPages={totalCategoryPages}
             onPageChange={setCategoryPage}
@@ -1551,11 +1533,7 @@ export default function OrgReimbursementPage({
               <p>Submitted reimbursements from your team will appear here.</p>
             </div>
           ) : (
-            <div
-              ref={reviewTableRef}
-              className="reim-table-wrap reim-review-table-wrap"
-              data-paginated-table
-            >
+            <div className="reim-table-wrap reim-review-table-wrap" data-paginated-table>
               <table className="reim-table reim-review-table">
                 <thead>
                   <tr>
@@ -1654,7 +1632,7 @@ export default function OrgReimbursementPage({
 
           <TablePagination
             page={reviewPage}
-            pageSize={reviewPageSize}
+            pageSize={PAGE_SIZE}
             totalItems={filteredReviewClaims.length}
             totalPages={totalReviewPages}
             onPageChange={setReviewPage}
@@ -1807,11 +1785,7 @@ export default function OrgReimbursementPage({
               <p>Approved claims ready for payroll will show here.</p>
             </div>
           ) : (
-            <div
-              ref={disburseTableRef}
-              className="reim-table-wrap reim-payout-table-wrap"
-              data-paginated-table
-            >
+            <div className="reim-table-wrap reim-payout-table-wrap" data-paginated-table>
               <table className="reim-table reim-payout-table">
                 <thead>
                   <tr>
@@ -1932,7 +1906,7 @@ export default function OrgReimbursementPage({
 
           <TablePagination
             page={disbursePage}
-            pageSize={disbursePageSize}
+            pageSize={PAGE_SIZE}
             totalItems={filteredDisbursementClaims.length}
             totalPages={totalDisbursePages}
             onPageChange={setDisbursePage}

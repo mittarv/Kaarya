@@ -4,7 +4,7 @@ import { capTablePageSize, clampTablePage, sliceTablePage, tablePageCount } from
 /**
  * Client-side page over an already filtered and sorted list.
  * `resetKey` should change when filters or sort change so the page returns to 1.
- * A page size change resets the page. A smaller result set clamps it.
+ * A smaller result set or page size clamps the current page instead of going blank.
  */
 export function useClientTablePage<T>(items: readonly T[], resetKey?: unknown, pageSize = 10) {
   const size = capTablePageSize(pageSize);
@@ -12,7 +12,7 @@ export function useClientTablePage<T>(items: readonly T[], resetKey?: unknown, p
 
   useEffect(() => {
     setPage(1);
-  }, [resetKey, size]);
+  }, [resetKey]);
 
   const totalItems = items.length;
   const totalPages = tablePageCount(totalItems, size);

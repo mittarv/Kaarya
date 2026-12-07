@@ -29,7 +29,6 @@ import { orgPath } from "../lib/paths";
 import FieldLabel from "../ui/FieldLabel";
 import DepartmentHeadDialog from "../ui/DepartmentHeadDialog";
 import Select from "../ui/Select";
-import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 import TextInput from "../ui/TextInput";
@@ -160,6 +159,8 @@ const TYPE_FILTER_OPTIONS = [
   { value: "custom", label: "Custom" },
 ];
 
+const PAGE_SIZE = 10;
+
 const departmentHeadName = (row: EntityRow) =>
   (row.raw.head as Department["head"])?.name || "Not assigned";
 
@@ -233,9 +234,10 @@ export default function OrgEntityStructurePage({
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
 
   // Pagination State
-  const { page, setPage, pageSize, tableRef } = useResponsiveTablePagination();
+  const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
+  const pageSize = PAGE_SIZE;
 
   useEffect(() => {
     if (page > totalPages) setPage(Math.max(1, totalPages));
@@ -274,12 +276,7 @@ export default function OrgEntityStructurePage({
     }>
   >([]);
   const [deptEmployeesLoading, setDeptEmployeesLoading] = useState(false);
-  const {
-    page: deptEmpPage,
-    setPage: setDeptEmpPage,
-    pageSize: deptEmpPageSize,
-    tableRef: deptEmpTableRef,
-  } = useResponsiveTablePagination();
+  const [deptEmpPage, setDeptEmpPage] = useState(1);
   const deptEmployeesRequestId = useRef(0);
   const [deptEmpTotal, setDeptEmpTotal] = useState(0);
   const [deptEmpTotalPages, setDeptEmpTotalPages] = useState(1);
@@ -364,12 +361,8 @@ export default function OrgEntityStructurePage({
   );
   const [jobTitleSortOrder, setJobTitleSortOrder] = useState<"asc" | "desc">("asc");
   const [jobTitleStatusFilter, setJobTitleStatusFilter] = useState<StatusFilter>("all");
-  const {
-    page: jobTitlePage,
-    setPage: setJobTitlePage,
-    pageSize: jobTitlePageSize,
-    tableRef: jobTitlesTableRef,
-  } = useResponsiveTablePagination();
+  const [jobTitlePage, setJobTitlePage] = useState(1);
+  const jobTitlePageSize = PAGE_SIZE;
   const [deptSidebarPage, setDeptSidebarPage] = useState(1);
   const deptSidebarPageSize = 5;
   const [jobTitleModalOpen, setJobTitleModalOpen] = useState(false);
@@ -456,9 +449,7 @@ export default function OrgEntityStructurePage({
               totalPages: number;
             };
           };
-        }>(
-          `/api/org/employees?departmentId=${deptId}&page=${pageNumber}&perPage=${deptEmpPageSize}`,
-        );
+        }>(`/api/org/employees?departmentId=${deptId}&page=${pageNumber}&perPage=10`);
 
         if (requestId !== deptEmployeesRequestId.current) return;
         if (res?.data?.members) {
@@ -474,7 +465,7 @@ export default function OrgEntityStructurePage({
         if (requestId === deptEmployeesRequestId.current) setDeptEmployeesLoading(false);
       }
     },
-    [deptEmpPageSize, showError],
+    [showError],
   );
 
   useEffect(() => {
@@ -1542,7 +1533,7 @@ export default function OrgEntityStructurePage({
           />
 
           {/* Job Titles Table */}
-          <div ref={jobTitlesTableRef} className="job-titles-table-wrap" data-paginated-table>
+          <div className="job-titles-table-wrap" data-paginated-table>
             <table className="job-titles-table" aria-label="Job titles table">
               <thead>
                 <tr>
@@ -1724,7 +1715,7 @@ export default function OrgEntityStructurePage({
           </div>
 
           <div className="entity-table-card dept-employees-card">
-            <div ref={deptEmpTableRef} className="entity-table-wrap" data-paginated-table>
+            <div className="entity-table-wrap" data-paginated-table>
               <table className="entity-table" aria-label="Department employees">
                 <thead>
                   <tr>
@@ -1824,7 +1815,7 @@ export default function OrgEntityStructurePage({
 
             <TablePagination
               page={deptEmpPage}
-              pageSize={deptEmpPageSize}
+              pageSize={10}
               totalItems={deptEmpTotal}
               totalPages={deptEmpTotalPages}
               onPageChange={handleDeptEmpPageChange}
@@ -1957,7 +1948,7 @@ export default function OrgEntityStructurePage({
                     <LoadingMark label={`Loading ${currentTabConfig.label.toLowerCase()}…`} />
                   </div>
                 ) : hasRows && rows ? (
-                  <div ref={tableRef} className="entity-table-wrap" data-paginated-table>
+                  <div className="entity-table-wrap" data-paginated-table>
                     <table
                       className="entity-table entity-catalog-table"
                       aria-label={`${currentTabConfig.label} table`}
