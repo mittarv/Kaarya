@@ -17,6 +17,7 @@ import {
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
+import { formatFinanceNumber } from "../lib/finance-money";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
@@ -32,7 +33,6 @@ import {
   formatAmount,
   formatCtcEmployeeDetails,
   formatDisplayDate,
-  formatPlainNumber,
   FORMULA_PRESETS,
   METHOD_INFO,
   METHOD_ORDER,
@@ -84,7 +84,7 @@ const describeComponentRule = (c: SalaryComponent, currency: string) => {
         : "Percentage of another component";
     case "fixed":
       return c.defaultAmount
-        ? `Fixed: ${formatPlainNumber(Number(c.defaultAmount), currency)} a year`
+        ? `Fixed: ${formatFinanceNumber(c.defaultAmount, currency)} a year`
         : "Fixed amount";
     case "remaining_of_ctc":
       return "Balance of CTC";
@@ -140,12 +140,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [deleteComponentBusy, setDeleteComponentBusy] = useState(false);
   const [deleteTemplateFor, setDeleteTemplateFor] = useState<SalaryTemplate | null>(null);
   const [deleteTemplateBusy, setDeleteTemplateBusy] = useState(false);
+  const [reassignTemplate, setReassignTemplate] = useState<SalaryTemplate | null>(null);
+  const [templateAssignments, setTemplateAssignments] = useState<
+    Compensation[] | "unavailable" | null
+  >(null);
 
   const [templateEditor, setTemplateEditor] = useState<{ template: SalaryTemplate | null } | null>(
     null,
   );
 
-  const [assignFor, setAssignFor] = useState<{ membershipId?: string } | null>(null);
+  const [assignFor, setAssignFor] = useState<{
+    membershipId?: string;
+    reassignment?: Compensation;
+  } | null>(null);
   const [employees, setEmployees] = useState<EmployeeOption[] | null>(null);
   const [employeesTotal, setEmployeesTotal] = useState(0);
   const [ctcSearch, setCtcSearch] = useState("");
@@ -229,6 +236,24 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     () => (templates ?? []).filter((t) => t.status === "active"),
     [templates],
   );
+  const reassignTemplateId = reassignTemplate?.id;
+  const canReviewAssignments = canAssign && permissions.includes("compensation.view");
+  useEffect(() => {
+    if (!reassignTemplateId || assignFor || !canReviewAssignments) return;
+    const controller = new AbortController();
+    setTemplateAssignments(null);
+    api<{ success: true; data: Compensation[] }>(
+      `/api/org/payroll/compensations?status=assigned&templateId=${encodeURIComponent(reassignTemplateId)}`,
+      { signal: controller.signal },
+    )
+      .then((res) => {
+        if (!controller.signal.aborted) setTemplateAssignments(res.data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setTemplateAssignments("unavailable");
+      });
+    return () => controller.abort();
+  }, [reassignTemplateId, assignFor, canReviewAssignments]);
 
   const employeeById = useMemo(
     () => new Map((employees ?? []).map((e) => [e.membershipId, e])),
@@ -472,38 +497,40 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
-  const deleteTemplate = async () => {
-    if (!deleteTemplateFor || deleteTemplateBusy) return;
+  const deleteTemplate = async (target = deleteTemplateFor) => {
+    if (!target || deleteTemplateBusy) return;
     setDeleteTemplateBusy(true);
     try {
-      await api(`/api/org/payroll/salary-templates/${deleteTemplateFor.id}`, {
+      await api(`/api/org/payroll/salary-templates/${target.id}`, {
         method: "DELETE",
       });
-      showSuccess(`Deleted ${deleteTemplateFor.name}.`);
+      showSuccess(`Deleted ${target.name}.`);
       setDeleteTemplateFor(null);
+      setReassignTemplate(null);
       await loadTemplates();
     } catch (err) {
       if (err instanceof ApiError && err.code === "template_in_use") {
         setDeleteTemplateFor(null);
-        setTemplates(
-          (rows) =>
-            rows?.map((row) =>
-              row.id === deleteTemplateFor.id ? { ...row, status: "inactive" } : row,
-            ) ?? null,
-        );
+        if (reassignTemplate?.id === target.id) {
+          showError(err.message);
+        } else {
+          setTemplateAssignments(null);
+          setReassignTemplate(target);
+        }
+      } else {
+        showError(err instanceof ApiError ? err.message : "Could not delete template.");
       }
-      showError(err instanceof ApiError ? err.message : "Could not delete template.");
     } finally {
       setDeleteTemplateBusy(false);
     }
   };
 
-  const openAssign = (membershipId?: string) => {
+  const openAssign = (membershipId?: string, reassignment?: Compensation) => {
     if (!employeesRequested.current) {
       employeesRequested.current = true;
       void loadEmployees();
     }
-    setAssignFor({ membershipId });
+    setAssignFor({ membershipId, reassignment });
   };
 
   const openHistory = async (row: Compensation) => {
@@ -1063,16 +1090,13 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           </td>
                           <td>
                             <span className="salary-template-title">
-                              {formatAmount(row.annualCtc, row.currency, { whole: true })}
+                              {formatAmount(row.annualCtc, row.currency)}
                               <span className="sal-per"> / year</span>
                             </span>
                             {upcoming ? (
                               <span className="sal-upcoming-ctc">
-                                Changes to{" "}
-                                {formatAmount(upcoming.annualCtc, upcoming.currency, {
-                                  whole: true,
-                                })}{" "}
-                                on {formatDisplayDate(upcoming.effectiveFrom)}
+                                Changes to {formatAmount(upcoming.annualCtc, upcoming.currency)} on{" "}
+                                {formatDisplayDate(upcoming.effectiveFrom)}
                               </span>
                             ) : null}
                           </td>
@@ -1430,8 +1454,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         description={
           deleteComponentFor ? (
             <>
-              This permanently removes <strong>{deleteComponentFor.name}</strong>. If it is used in
-              a template or someone&apos;s CTC, delete will be blocked — deactivate it instead.
+              This permanently removes <strong>{deleteComponentFor.name}</strong>. Components used
+              in salary templates, calculations, or employee CTC history can be deactivated.
             </>
           ) : null
         }
@@ -1450,9 +1474,8 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         description={
           deleteTemplateFor ? (
             <>
-              This permanently removes <strong>{deleteTemplateFor.name}</strong> if it has never
-              been assigned. Assigned templates are kept for payroll history and will be
-              deactivated.
+              This removes <strong>{deleteTemplateFor.name}</strong> from Salary Structure. Current
+              and scheduled assignments must be reassigned first.
             </>
           ) : null
         }
@@ -1463,6 +1486,73 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         onClose={() => {
           if (!deleteTemplateBusy) setDeleteTemplateFor(null);
         }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(reassignTemplate && !assignFor)}
+        title="Reassign employees before deleting"
+        confirmLabel="Delete template"
+        danger
+        busy={deleteTemplateBusy}
+        confirmDisabled={
+          !canReviewAssignments ||
+          !Array.isArray(templateAssignments) ||
+          templateAssignments.length > 0
+        }
+        cancelLabel="Close"
+        onClose={() => setReassignTemplate(null)}
+        onConfirm={() => deleteTemplate(reassignTemplate)}
+        description={
+          <>
+            <p>
+              Choose a replacement for each remaining assignment on{" "}
+              <strong>{reassignTemplate?.name}</strong>.
+            </p>
+            {!canReviewAssignments ? (
+              <p>An admin with permission to view and assign CTC can reassign these employees.</p>
+            ) : templateAssignments === null ? (
+              <LoadingMark label="Loading template assignments" />
+            ) : templateAssignments === "unavailable" ? (
+              <p>Could not load assignments. Close this dialog and try Delete again.</p>
+            ) : templateAssignments.length === 0 ? (
+              <p>No remaining assignments are visible. You can retry deletion.</p>
+            ) : (
+              <ul className="sal-reassign-list">
+                {templateAssignments.map((row) => (
+                  <li key={row.id}>
+                    <span>
+                      <strong>{row.employee?.name || row.employee?.email || "Employee"}</strong>
+                      <small>
+                        {row.status === "scheduled" ? "Scheduled" : "Current"} ·{" "}
+                        {formatDisplayDate(row.effectiveFrom)}
+                      </small>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      disabled={
+                        !activeTemplates.some(
+                          (item) => item.id !== row.templateId && item.currency === row.currency,
+                        )
+                      }
+                      onClick={() => openAssign(row.membershipId, row)}
+                    >
+                      Reassign
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {Array.isArray(templateAssignments) &&
+            templateAssignments.some(
+              (row) =>
+                !activeTemplates.some(
+                  (item) => item.id !== row.templateId && item.currency === row.currency,
+                ),
+            ) ? (
+              <p>An active replacement template in the same currency is required.</p>
+            ) : null}
+          </>
+        }
       />
 
       {templateEditor ? (
@@ -1477,9 +1567,18 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       {assignFor ? (
         <AssignCtcModal
           employees={employees ?? []}
-          templates={activeTemplates}
+          templates={
+            assignFor.reassignment
+              ? activeTemplates.filter(
+                  (item) =>
+                    item.id !== assignFor.reassignment?.templateId &&
+                    item.currency === assignFor.reassignment?.currency,
+                )
+              : activeTemplates
+          }
           compensations={compensations}
           initialMembershipId={assignFor.membershipId}
+          reassignment={assignFor.reassignment}
           onClose={() => setAssignFor(null)}
           onAssigned={loadCompensations}
         />
@@ -1535,7 +1634,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           <td>
                             <div className="salary-td-template-name">
                               <span className="salary-template-title">
-                                {formatAmount(row.annualCtc, row.currency, { whole: true })}
+                                {formatAmount(row.annualCtc, row.currency)}
                               </span>
                             </div>
                           </td>

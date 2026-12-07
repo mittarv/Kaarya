@@ -100,8 +100,23 @@ describe("evaluateClaimLimits", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.code).toBe("limit_exceeded");
-      expect(result.message).toContain("current monthly usage: 1500");
+      expect(result.message).toContain("current monthly usage: 1,500");
     }
+  });
+
+  it("compares exact cents before presenting a rounded limit", () => {
+    const result = evaluateClaimLimits({
+      category: { ...base, policyLimit: 1000.49 },
+      amount: 1000.5,
+      monthOtherTotal: 0,
+      currency: "INR",
+      hasReceipt: true,
+    });
+    expect(result).toMatchObject({
+      ok: false,
+      code: "limit_exceeded",
+      message: "Amount exceeds the per-claim policy limit of 1,000.",
+    });
   });
 });
 

@@ -2,6 +2,7 @@ import type { Response } from "express";
 import { loadFieldPolicies, seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { amountInWords } from "./amount-in-words.js";
+import { roundPayrollAmount } from "./money-display.js";
 import { renderPayslipPdf } from "./payslip-pdf.js";
 import {
   payslipCompany,
@@ -106,7 +107,10 @@ const serializeDetails = async (rows: DetailRow[], viewer: Viewer) => {
         ? { name: publisherName, designation: publisher?.memberships[0]?.designation?.name ?? null }
         : null,
     });
-    return { ...detail, netPayInWords: amountInWords(detail.netPay, detail.currency) };
+    return {
+      ...detail,
+      netPayInWords: amountInWords(roundPayrollAmount(detail.netPay), detail.currency),
+    };
   });
 };
 

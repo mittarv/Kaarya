@@ -61,15 +61,20 @@ export const promoteDueCompensations = async (
   }
 };
 
-/** Lock open compensation rows for a membership inside an assign transaction. */
-export const lockOpenCompensations = async (
+/** Serialize salary changes even when the employee has no compensation rows yet. */
+export const lockCompensationTimeline = async (
   tx: Prisma.TransactionClient,
   entityId: string,
   membershipId: string,
 ) => {
   await tx.$queryRawUnsafe(
+    `SELECT id FROM hrms_ce_memberships WHERE organizationId = ? AND id = ? FOR UPDATE`,
+    entityId,
+    membershipId,
+  );
+  await tx.$queryRawUnsafe(
     `SELECT id FROM hrms_ce_employee_compensations
-     WHERE entityId = ? AND membershipId = ? AND status IN ('current', 'scheduled')
+     WHERE entityId = ? AND membershipId = ? AND status IN ('current', 'scheduled', 'historical')
      FOR UPDATE`,
     entityId,
     membershipId,

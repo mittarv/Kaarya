@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { normalizeNameKey } from "../../lib/names.js";
-import { prisma } from "../../lib/prisma.js";
+import { Prisma, prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
   requireAnyPermission,
@@ -292,40 +292,76 @@ router.patch("/:id/status", ...manage, async (req: AuthedRequest, res) => {
 });
 
 router.delete("/:id", ...manage, async (req: AuthedRequest, res) => {
-  const existing = await prisma.salaryComponent.findFirst({
-    where: { id: paramId(req.params.id), entityId: req.organizationId! },
-  });
-  if (!existing) {
-    res.status(404).json({ success: false, message: "Component not found." });
-    return;
-  }
+  const entityId = req.organizationId!;
+  const respondInUse = (message: string) =>
+    res.status(409).json({ success: false, code: "component_in_use", message });
 
-  const [templateUse, compensationUse] = await Promise.all([
-    prisma.salaryTemplateLine.count({ where: { componentId: existing.id } }),
-    prisma.employeeCompensationLine.count({ where: { componentId: existing.id } }),
-  ]);
-  if (templateUse > 0 || compensationUse > 0) {
-    res.status(409).json({
-      success: false,
-      code: "component_in_use",
-      message: "Component is in use. Deactivate it instead of deleting.",
+  try {
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.salaryComponent.findFirst({
+        where: { id: paramId(req.params.id), entityId },
+      });
+      if (!existing) return null;
+
+      const [templateUse, compensationUse, templateReferences, compensationReferences] =
+        await Promise.all([
+          tx.salaryTemplateLine.count({
+            where: { componentId: existing.id, template: { entityId } },
+          }),
+          tx.employeeCompensationLine.count({
+            where: { componentId: existing.id, compensation: { entityId } },
+          }),
+          tx.salaryTemplateLine.count({
+            where: { referenceComponentId: existing.id, template: { entityId } },
+          }),
+          tx.employeeCompensationLine.count({
+            where: { referenceComponentId: existing.id, compensation: { entityId } },
+          }),
+        ]);
+      const dependencies = [
+        templateUse > 0 ? "salary template lines" : null,
+        compensationUse > 0 ? "employee CTC versions (including history)" : null,
+        templateReferences > 0 || compensationReferences > 0
+          ? "component calculation references"
+          : null,
+      ].filter(Boolean);
+      if (dependencies.length) return { dependencies };
+
+      await tx.salaryComponent.delete({ where: { id: existing.id } });
+      await writeAuditLog(tx, {
+        organizationId: entityId,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "DELETE",
+        entityType: "salary_component",
+        entityId: existing.id,
+        module: "payroll",
+        feature: "salary_structure",
+        description: `Deleted salary component ${existing.name}.`,
+      });
+      return { deleted: existing };
     });
-    return;
-  }
 
-  await prisma.salaryComponent.delete({ where: { id: existing.id } });
-  await writeAuditLog(prisma, {
-    organizationId: req.organizationId!,
-    actorUserId: req.user!.id,
-    actorName: actorDisplayName(req.user!),
-    action: "DELETE",
-    entityType: "salary_component",
-    entityId: existing.id,
-    module: "payroll",
-    feature: "salary_structure",
-    description: `Deleted salary component ${existing.name}.`,
-  });
-  res.json({ success: true, data: serializeSalaryComponent(existing) });
+    if (!result) {
+      res.status(404).json({ success: false, message: "Component not found." });
+      return;
+    }
+    if (result.dependencies) {
+      respondInUse(
+        `This component is used by ${result.dependencies.join(", ")}. Deactivate it to keep those records.`,
+      );
+      return;
+    }
+    res.json({ success: true, data: serializeSalaryComponent(result.deleted) });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2003") {
+      respondInUse(
+        "This component has dependent records. Refresh the component list and check its usage.",
+      );
+      return;
+    }
+    throw error;
+  }
 });
 
 export default router;

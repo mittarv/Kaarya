@@ -1,3 +1,4 @@
+import type { Prisma } from "../../lib/prisma.js";
 import {
   CALCULATION_METHODS,
   COMPONENT_TYPES,
@@ -10,7 +11,25 @@ export type { CalculationMethod, ComponentType };
 
 export const COMPONENT_STATUSES = ["active", "inactive"] as const;
 export const TEMPLATE_STATUSES = ["draft", "active", "inactive"] as const;
+export const DELETED_TEMPLATE_STATUS = "deleted";
+export const COMPENSATION_TIMELINE_STATUSES = ["current", "scheduled", "historical"] as const;
 export const COMPENSATION_STATUSES = ["scheduled", "current", "historical"] as const;
+
+export const templateAssignmentsOn = (today: Date): Prisma.EmployeeCompensationWhereInput => ({
+  status: { in: ["current", "scheduled"] },
+  OR: [{ effectiveTo: null }, { effectiveTo: { gte: today } }],
+});
+
+export const lockSalaryTemplate = (
+  tx: Pick<Prisma.TransactionClient, "$queryRawUnsafe">,
+  entityId: string,
+  templateId: string,
+) =>
+  tx.$queryRawUnsafe(
+    "SELECT id FROM hrms_ce_salary_templates WHERE entityId = ? AND id = ? FOR UPDATE",
+    entityId,
+    templateId,
+  );
 
 export const decimalToString = (
   value: { toString(): string } | number | string | null | undefined,

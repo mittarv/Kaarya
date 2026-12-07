@@ -55,7 +55,9 @@ type StatusFilter = "all" | PayslipStatus;
 
 type PendingAction = { action: PayslipAction; ids: string[] };
 
-type AdjustmentComponent = Pick<SalaryComponent, "name" | "componentType">;
+type AdjustmentComponent = Pick<SalaryComponent, "name" | "componentType"> & {
+  employeePf: boolean;
+};
 type AdjustmentDraft = Pick<PayslipAdjustment, "kind" | "label"> & { amount: string };
 const emptyAdjustment: AdjustmentDraft = { kind: "earning", label: "", amount: "" };
 
@@ -169,6 +171,12 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [componentLoadAttempt, setComponentLoadAttempt] = useState(0);
   const slipTicket = useRef(0);
   const slipEditable = Boolean(slip && slip.status === "draft" && canEdit);
+  const automaticEmployeePf = Boolean(slip?.automaticEmployeePf);
+  const excludedPfAdjustments = slip?.automaticEmployeePf
+    ? slip.adjustments.filter(
+        (entry) => entry.employeePf && !slip.items.some((item) => item.sourceId === entry.id),
+      )
+    : [];
 
   useEffect(() => {
     if (!slipEditable) return;
@@ -190,7 +198,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const adjustmentNameOptions = Array.isArray(adjustmentComponents)
     ? adjustmentComponents
         .filter((component) => component.componentType === adjustment.kind)
-        .map((component) => ({ value: component.name, label: component.name }))
+        .map((component) => ({
+          value: component.name,
+          label: component.name,
+          disabled: automaticEmployeePf && component.employeePf,
+        }))
     : [];
   // Existing one-off labels may predate the component catalogue or have been renamed.
   if (
@@ -200,8 +212,14 @@ export default function OrgPayrollPage({ permissions }: Props) {
     adjustmentNameOptions.unshift({
       value: editingAdjustment.label,
       label: editingAdjustment.label,
+      disabled:
+        automaticEmployeePf &&
+        Boolean(slip?.adjustments.find((item) => item.id === editingAdjustment.id)?.employeePf),
     });
   }
+  const selectedAdjustment = adjustmentNameOptions.find(
+    (option) => option.value === adjustment.label,
+  );
 
   const loadRuns = useCallback(async () => {
     try {
@@ -504,8 +522,12 @@ export default function OrgPayrollPage({ permissions }: Props) {
 
   const addAdjustment = async () => {
     const amount = Number(adjustment.amount);
-    if (!adjustmentNameOptions.some((option) => option.value === adjustment.label)) {
-      showError("Select a salary component.");
+    if (!selectedAdjustment || selectedAdjustment.disabled) {
+      showError(
+        selectedAdjustment?.disabled
+          ? "Payroll already deducts employee PF for this payslip."
+          : "Select a salary component.",
+      );
       return;
     }
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -541,9 +563,10 @@ export default function OrgPayrollPage({ permissions }: Props) {
     setEditingAdjustment(null);
   };
 
-  const removeAdjustment = (item: PayslipItem) => {
-    if (item.sourceId === editingAdjustment?.id) cancelEditAdjustment();
-    void editSlip(`/adjustments/${item.sourceId}`, { method: "DELETE" }, "Adjustment removed.");
+  const removeAdjustment = (id: string | null) => {
+    if (!id) return;
+    if (id === editingAdjustment?.id) cancelEditAdjustment();
+    void editSlip(`/adjustments/${id}`, { method: "DELETE" }, "Adjustment removed.");
   };
 
   const downloadSlip = async (id: string) => {
@@ -1340,14 +1363,14 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                 amount: event.target.value,
                               }))
                             }
-                            placeholder="0.00"
+                            placeholder="0"
                           />
                         </label>
                         <div className="payrun-edit-actions">
                           <Button
                             variant="ghost"
                             onClick={() => void addAdjustment()}
-                            disabled={busy || !adjustment.label}
+                            disabled={busy || !selectedAdjustment || selectedAdjustment.disabled}
                           >
                             {editingAdjustment ? (
                               "Save"
@@ -1381,6 +1404,26 @@ export default function OrgPayrollPage({ permissions }: Props) {
                         One-off amounts for this month only. Recurring pay belongs in Salary
                         Structure.
                       </p>
+                      {automaticEmployeePf && adjustment.kind === "deduction" ? (
+                        <p className="payrun-hint">
+                          Payroll already deducts employee PF for this payslip.
+                        </p>
+                      ) : null}
+                      {excludedPfAdjustments.map((entry) => (
+                        <div key={entry.id} className="payrun-edit-row">
+                          <p className="payrun-hint">
+                            Excluded one-off: {entry.label} (
+                            {formatMoney(entry.amount, slip.currency)})
+                          </p>
+                          <Button
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() => removeAdjustment(entry.id)}
+                          >
+                            Remove excluded adjustment
+                          </Button>
+                        </div>
+                      ))}
                     </section>
                   ) : null}
 
@@ -1405,7 +1448,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                 <button
                                   type="button"
                                   className="payrun-remove"
-                                  onClick={() => removeAdjustment(item)}
+                                  onClick={() => removeAdjustment(item.sourceId)}
                                   disabled={busy}
                                   aria-label={`Remove ${item.label}`}
                                 >
