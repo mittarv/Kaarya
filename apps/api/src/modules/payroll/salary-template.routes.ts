@@ -41,6 +41,16 @@ const lineSchema = z.object({
 
 const templateSchema = z.object({
   name: z.string().trim().min(1).max(120),
+  documentTitle: z
+    .string()
+    .trim()
+    .max(80, "Payroll document title must be 80 characters or fewer.")
+    .refine(
+      (title) => !/[\p{Cc}\u2028\u2029]/u.test(title),
+      "Enter a single-line payroll document title.",
+    )
+    .transform((title) => title || null)
+    .nullish(),
   description: z.string().trim().max(500).optional().nullable(),
   currency: z.string().trim().length(3).optional(),
   salaryGradeId: z.string().uuid().optional().nullable(),
@@ -178,6 +188,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
       entityId: req.organizationId!,
       name: parsed.data.name,
       nameKey,
+      documentTitle: parsed.data.documentTitle ?? null,
       description: parsed.data.description ?? null,
       currency: (parsed.data.currency ?? org?.currency ?? "INR").toUpperCase(),
       salaryGradeId: parsed.data.salaryGradeId ?? null,
@@ -329,6 +340,10 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
       data: {
         name: parsed.data.name,
         nameKey,
+        documentTitle:
+          parsed.data.documentTitle === undefined
+            ? existing.documentTitle
+            : parsed.data.documentTitle,
         description: parsed.data.description ?? null,
         currency: parsed.data.currency ? parsed.data.currency.toUpperCase() : existing.currency,
         salaryGradeId:
@@ -354,8 +369,8 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
     feature: "salary_structure",
     description: `Updated salary template ${row.name}.`,
     ...snapshotDiff(
-      { name: existing.name, version: existing.version },
-      { name: row.name, version: row.version },
+      { name: existing.name, version: existing.version, documentTitle: existing.documentTitle },
+      { name: row.name, version: row.version, documentTitle: row.documentTitle },
     ),
   });
 

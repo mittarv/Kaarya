@@ -1236,16 +1236,17 @@ export default function OrgPoliciesPage({
                   />
                 </div>
 
-                {/* Download PDF button (Figma: Fixed 140px, Fixed 40px, Radius 9px, Padding 12px 20px, Gap 8px) */}
-                <button
-                  type="button"
-                  className="btn-primary hol-download-btn"
-                  onClick={() =>
-                    downloadHolidayCalendar(flatEmployeeHolidays, holidayYear, entityName)
-                  }
-                >
-                  Download PDF
-                </button>
+                {!loading && flatEmployeeHolidays.length > 0 ? (
+                  <button
+                    type="button"
+                    className="btn-primary hol-download-btn"
+                    onClick={() =>
+                      downloadHolidayCalendar(flatEmployeeHolidays, holidayYear, entityName)
+                    }
+                  >
+                    Download PDF
+                  </button>
+                ) : null}
               </div>
             </div>
 

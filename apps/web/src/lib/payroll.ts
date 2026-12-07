@@ -26,6 +26,7 @@ export type PayslipSummary = {
   status: PayslipStatus;
   currency: string;
   employee: PayslipEmployee;
+  documentKind: "payslip" | "payment_advice";
   daysInPeriod: number;
   employedDays: number;
   unpaidLeaveDays: number;
@@ -72,6 +73,7 @@ export type PayslipAdjustment = {
 };
 
 export type PayslipDetail = PayslipSummary & {
+  documentTitle: string;
   period: { year: number; month: number; label: string; start: string; end: string };
   items: PayslipItem[];
   adjustments: PayslipAdjustment[];
@@ -84,7 +86,8 @@ export type PayslipDetail = PayslipSummary & {
     bankName: string | null;
     bankAccount: string | null;
   };
-  company: { name: string; addressLines: string[]; taxId: string | null };
+  company: { entityName: string; name: string; addressLines: string[]; taxId: string | null };
+  authorizedBy: { name: string; designation: string | null } | null;
   netPayInWords: string;
 };
 
@@ -304,11 +307,13 @@ export const formatShortDate = (iso: string | null | undefined) => {
 
 const fileNameFrom = (header: string | null, fallback: string) => {
   if (!header) return fallback;
-  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(header);
-  const extracted = match?.[1]
-    ? decodeURIComponent(match[1].trim()).replace(/^["']|["']$/g, "")
-    : null;
-  return extracted || fallback;
+  const encoded = /filename\*=UTF-8''([^;]+)/i.exec(header)?.[1]?.trim();
+  const plain = /filename="?([^";]+)"?/i.exec(header)?.[1]?.trim();
+  try {
+    return decodeURIComponent(encoded || plain || "") || fallback;
+  } catch {
+    return plain || fallback;
+  }
 };
 
 /** Download a file from an authenticated API route (PDF payslip, CSV export, ZIP archive). */

@@ -1,9 +1,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-import { assertLogoBuffer, logoExtensionForMime } from "./logo-mime.js";
+import { assertLogoBuffer, logoExtensionForMime, LOGO_MAX_BYTES } from "./logo-mime.js";
 import {
   companyLogoPublicPath,
   orgLogoPublicPath,
+  orgRasterLogoKey,
   userAvatarPublicPath,
   withCacheBust,
 } from "./logo-keys.js";
@@ -32,6 +33,14 @@ export const createLocalLogoStorage = (config: LocalStorageConfig): LogoStorage 
   return {
     servesUploadsLocally: () => true,
     localUploadsRoot: uploadRoot,
+    readOrgRasterLogo: async (organizationId, url) => {
+      const key = orgRasterLogoKey(organizationId, url, "/uploads");
+      if (!key) return null;
+      const file = path.join(uploadRoot, key);
+      const stats = await fs.stat(file).catch(() => null);
+      if (!stats?.isFile() || stats.size > LOGO_MAX_BYTES) return null;
+      return fs.readFile(file).catch(() => null);
+    },
     saveOrgLogo: (organizationId, buffer, mime) =>
       saveLocalLogo(
         uploadRoot,

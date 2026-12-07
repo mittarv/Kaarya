@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -39,6 +39,7 @@ import type {
 } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
+import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
@@ -72,8 +73,8 @@ export default function OrgMyRequestsPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [page, setPage] = useState(1);
-  const limit = 10;
+  const { page, setPage, pageSize: limit, tableRef } = useResponsiveTablePagination();
+  const listRequestId = useRef(0);
 
   // Data
   const [loading, setLoading] = useState(true);
@@ -177,6 +178,7 @@ export default function OrgMyRequestsPage({
 
   // Fetch unified requests list
   const fetchRequests = useCallback(async () => {
+    const requestId = ++listRequestId.current;
     setLoading(true);
     try {
       const q = new URLSearchParams();
@@ -204,16 +206,19 @@ export default function OrgMyRequestsPage({
         };
       }>(`/api/org/my-requests?${q.toString()}`);
 
+      if (requestId !== listRequestId.current) return;
       setItems(res.data.items);
       setTotalCount(res.data.total || 0);
       setTotalPages(res.data.totalPages || 1);
       setCounts(res.data.counts);
     } catch (err: unknown) {
-      showError(err instanceof Error ? err.message : "Failed to load requests.");
+      if (requestId === listRequestId.current) {
+        showError(err instanceof Error ? err.message : "Failed to load requests.");
+      }
     } finally {
-      setLoading(false);
+      if (requestId === listRequestId.current) setLoading(false);
     }
-  }, [statusTab, categoryFilter, searchQuery, dateFrom, dateTo, page, showError]);
+  }, [statusTab, categoryFilter, searchQuery, dateFrom, dateTo, page, limit, showError]);
 
   useEffect(() => {
     void fetchRequests();
@@ -854,7 +859,7 @@ export default function OrgMyRequestsPage({
           <LoadingMark label="Loading your requests..." />
         ) : items.length ? (
           <div className="mr-table-container">
-            <div className="data-table-wrap">
+            <div ref={tableRef} className="data-table-wrap" data-paginated-table>
               <table className="data-table mr-table">
                 <thead>
                   <tr>

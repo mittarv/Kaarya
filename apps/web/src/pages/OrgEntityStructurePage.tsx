@@ -29,6 +29,7 @@ import { orgPath } from "../lib/paths";
 import FieldLabel from "../ui/FieldLabel";
 import DepartmentHeadDialog from "../ui/DepartmentHeadDialog";
 import Select from "../ui/Select";
+import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 import TextInput from "../ui/TextInput";
@@ -159,8 +160,6 @@ const TYPE_FILTER_OPTIONS = [
   { value: "custom", label: "Custom" },
 ];
 
-const PAGE_SIZE = 10;
-
 const departmentHeadName = (row: EntityRow) =>
   (row.raw.head as Department["head"])?.name || "Not assigned";
 
@@ -234,10 +233,9 @@ export default function OrgEntityStructurePage({
   const [sortOrder, setSortOrder] = useState<SortOrder>("asc");
 
   // Pagination State
-  const [page, setPage] = useState(1);
+  const { page, setPage, pageSize, tableRef } = useResponsiveTablePagination();
   const [totalPages, setTotalPages] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
-  const pageSize = PAGE_SIZE;
 
   useEffect(() => {
     if (page > totalPages) setPage(Math.max(1, totalPages));
@@ -276,7 +274,13 @@ export default function OrgEntityStructurePage({
     }>
   >([]);
   const [deptEmployeesLoading, setDeptEmployeesLoading] = useState(false);
-  const [deptEmpPage, setDeptEmpPage] = useState(1);
+  const {
+    page: deptEmpPage,
+    setPage: setDeptEmpPage,
+    pageSize: deptEmpPageSize,
+    tableRef: deptEmpTableRef,
+  } = useResponsiveTablePagination();
+  const deptEmployeesRequestId = useRef(0);
   const [deptEmpTotal, setDeptEmpTotal] = useState(0);
   const [deptEmpTotalPages, setDeptEmpTotalPages] = useState(1);
   const [deptEmpSortBy, setDeptEmpSortBy] = useState<"name" | "employeeNumber">("name");
@@ -360,8 +364,12 @@ export default function OrgEntityStructurePage({
   );
   const [jobTitleSortOrder, setJobTitleSortOrder] = useState<"asc" | "desc">("asc");
   const [jobTitleStatusFilter, setJobTitleStatusFilter] = useState<StatusFilter>("all");
-  const [jobTitlePage, setJobTitlePage] = useState(1);
-  const jobTitlePageSize = PAGE_SIZE;
+  const {
+    page: jobTitlePage,
+    setPage: setJobTitlePage,
+    pageSize: jobTitlePageSize,
+    tableRef: jobTitlesTableRef,
+  } = useResponsiveTablePagination();
   const [deptSidebarPage, setDeptSidebarPage] = useState(1);
   const deptSidebarPageSize = 5;
   const [jobTitleModalOpen, setJobTitleModalOpen] = useState(false);
@@ -424,6 +432,7 @@ export default function OrgEntityStructurePage({
   // Fetch employees for viewing a selected department (Screenshot 1)
   const loadDepartmentEmployees = useCallback(
     async (deptId: string, pageNumber = 1) => {
+      const requestId = ++deptEmployeesRequestId.current;
       setDeptEmployeesLoading(true);
       try {
         const res = await api<{
@@ -447,20 +456,25 @@ export default function OrgEntityStructurePage({
               totalPages: number;
             };
           };
-        }>(`/api/org/employees?departmentId=${deptId}&page=${pageNumber}&perPage=10`);
+        }>(
+          `/api/org/employees?departmentId=${deptId}&page=${pageNumber}&perPage=${deptEmpPageSize}`,
+        );
 
+        if (requestId !== deptEmployeesRequestId.current) return;
         if (res?.data?.members) {
           setDeptEmployees(res.data.members);
           setDeptEmpTotal(res.data.pagination?.total ?? res.data.members.length);
           setDeptEmpTotalPages(res.data.pagination?.totalPages ?? 1);
         }
       } catch (err) {
-        showError(err instanceof Error ? err.message : "Failed to load department employees.");
+        if (requestId === deptEmployeesRequestId.current) {
+          showError(err instanceof Error ? err.message : "Failed to load department employees.");
+        }
       } finally {
-        setDeptEmployeesLoading(false);
+        if (requestId === deptEmployeesRequestId.current) setDeptEmployeesLoading(false);
       }
     },
-    [showError],
+    [deptEmpPageSize, showError],
   );
 
   useEffect(() => {
@@ -468,6 +482,7 @@ export default function OrgEntityStructurePage({
       setDeptEmpPage(1);
       void loadDepartmentEmployees(selectedDepartmentId, 1);
     } else {
+      deptEmployeesRequestId.current += 1;
       setDeptEmployees([]);
       setDeptEmpTotal(0);
     }
@@ -1527,7 +1542,7 @@ export default function OrgEntityStructurePage({
           />
 
           {/* Job Titles Table */}
-          <div className="job-titles-table-wrap">
+          <div ref={jobTitlesTableRef} className="job-titles-table-wrap" data-paginated-table>
             <table className="job-titles-table" aria-label="Job titles table">
               <thead>
                 <tr>
@@ -1709,7 +1724,7 @@ export default function OrgEntityStructurePage({
           </div>
 
           <div className="entity-table-card dept-employees-card">
-            <div className="entity-table-wrap">
+            <div ref={deptEmpTableRef} className="entity-table-wrap" data-paginated-table>
               <table className="entity-table" aria-label="Department employees">
                 <thead>
                   <tr>
@@ -1809,7 +1824,7 @@ export default function OrgEntityStructurePage({
 
             <TablePagination
               page={deptEmpPage}
-              pageSize={10}
+              pageSize={deptEmpPageSize}
               totalItems={deptEmpTotal}
               totalPages={deptEmpTotalPages}
               onPageChange={handleDeptEmpPageChange}
@@ -1942,7 +1957,7 @@ export default function OrgEntityStructurePage({
                     <LoadingMark label={`Loading ${currentTabConfig.label.toLowerCase()}…`} />
                   </div>
                 ) : hasRows && rows ? (
-                  <div className="entity-table-wrap">
+                  <div ref={tableRef} className="entity-table-wrap" data-paginated-table>
                     <table
                       className="entity-table entity-catalog-table"
                       aria-label={`${currentTabConfig.label} table`}

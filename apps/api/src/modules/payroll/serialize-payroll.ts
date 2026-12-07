@@ -82,6 +82,7 @@ export const serializeSalaryTemplate = (
   row: {
     id: string;
     name: string;
+    documentTitle: string | null;
     description: string | null;
     status: string;
     currency: string;
@@ -95,6 +96,7 @@ export const serializeSalaryTemplate = (
 ) => ({
   id: row.id,
   name: row.name,
+  documentTitle: row.documentTitle,
   description: row.description,
   status: row.status,
   currency: row.currency,

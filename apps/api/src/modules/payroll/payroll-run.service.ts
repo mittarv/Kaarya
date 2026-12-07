@@ -400,6 +400,7 @@ export const calculateRun = async (
         OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(bucketStart) } }],
       },
       include: {
+        template: { select: { documentTitle: true } },
         lines: {
           orderBy: { sortOrder: "asc" },
           include: { component: { select: { code: true } } },
@@ -550,7 +551,8 @@ export const calculateRun = async (
   const now = new Date();
   for (const member of targets) {
     const slip = existingByMember.get(member.id) ?? null;
-    const slices = (compensationsByMember.get(member.id) ?? []).map(compensationSlice);
+    const memberCompensations = compensationsByMember.get(member.id) ?? [];
+    const slices = memberCompensations.map(compensationSlice);
     const slipAdjustments = slip ? (adjustmentsBySlip.get(slip.id) ?? []) : [];
     const fiscalYearStartMonth = fiscalStartMonth(org.fiscalYearStartMonth);
     const { joinedOn, lastWorkingDay } = currentStint(member);
@@ -706,8 +708,12 @@ export const calculateRun = async (
       continue;
     }
 
+    const latestCompensation = memberCompensations.find(
+      (compensation) => compensation.id === result.latestCompensationId,
+    );
     const values = {
       currency: result.currency,
+      documentTitle: latestCompensation?.template.documentTitle ?? null,
       daysInPeriod: result.daysInPeriod,
       employedDays: result.employedDays,
       unpaidLeaveDays: result.unpaidLeaveDays,
@@ -811,6 +817,7 @@ const freezePayslips = async (tx: Tx, entityId: string, ids: string[]) => {
       where: { id: entityId },
       select: {
         name: true,
+        logoUrl: true,
         legalName: true,
         addressLine1: true,
         addressLine2: true,

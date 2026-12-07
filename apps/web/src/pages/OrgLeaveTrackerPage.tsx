@@ -40,12 +40,12 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import LeaveRequestModal from "../ui/LeaveRequestModal";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
+import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 import RowActions from "../ui/RowActions";
 
 const LIST_LIMIT = 1000;
-const PAGE_SIZE = 10;
 
 type StatusFilter = "all" | "approved" | "pending" | "rejected" | "cancelled";
 type Tile = "today" | "soon" | "pending" | "month";
@@ -161,7 +161,7 @@ export default function OrgLeaveTrackerPage({
   const [tile, setTile] = useState<Tile | null>(null);
   const [sortColumn, setSortColumn] = useState<LeaveSortColumn>("applied");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const [page, setPage] = useState(1);
+  const { page, setPage, pageSize, tableRef } = useResponsiveTablePagination();
   const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState<LeaveRequest[] | null>(null);
   const [loadingRows, setLoadingRows] = useState(true);
@@ -383,9 +383,9 @@ export default function OrgLeaveTrackerPage({
     });
   }, [baseFiltered, status, sortColumn, sortDir]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pageCount);
-  const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const hasFilters = Boolean(
     tile || period !== "any" || status !== "all" || leaveTypeId || departmentId || query.trim(),
   );
@@ -689,7 +689,11 @@ export default function OrgLeaveTrackerPage({
           <LoadingMark label="Loading leave" />
         ) : filtered.length ? (
           <>
-            <div className={`data-table-wrap${loadingRows ? " lt-refreshing" : ""}`}>
+            <div
+              ref={tableRef}
+              className={`data-table-wrap${loadingRows ? " lt-refreshing" : ""}`}
+              data-paginated-table
+            >
               <table className="data-table la-table lt-table">
                 <thead>
                   <tr>
@@ -810,7 +814,7 @@ export default function OrgLeaveTrackerPage({
             {filtered.length > 0 ? (
               <TablePagination
                 page={currentPage}
-                pageSize={PAGE_SIZE}
+                pageSize={pageSize}
                 totalItems={filtered.length}
                 totalPages={pageCount}
                 onPageChange={setPage}

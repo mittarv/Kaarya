@@ -72,6 +72,7 @@ import OrgSettingsPage from "./OrgSettingsPage";
 import OrgKnowledgePage from "./OrgKnowledgePage";
 import OrgNotificationsPage from "./OrgNotificationsPage";
 import LoadingMark from "../ui/LoadingMark";
+import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
@@ -1041,7 +1042,6 @@ function LeaveSection({
 
 type PeopleRoster = "onboarded" | "onboarding" | "offboarding" | "offboarded";
 type PeopleModuleTab = "employees" | "exit";
-const PEOPLE_PAGE_SIZE = 10;
 
 const parsePeopleRoster = (value: string | null): PeopleRoster => {
   if (value === "deactivated" || value === "offboarded") return "offboarded";
@@ -1111,7 +1111,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">(() =>
     searchParams.get("sortOrder") === "desc" ? "desc" : "asc",
   );
-  const [page, setPage] = useState(() =>
+  const { page, setPage, pageSize, tableRef } = useResponsiveTablePagination(() =>
     Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1),
   );
   const [roster, setRoster] = useState<PeopleRoster>(() =>
@@ -1340,7 +1340,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     params.set("sortOrder", sortOrder);
     params.set("roster", roster);
     params.set("page", String(page));
-    params.set("perPage", String(PEOPLE_PAGE_SIZE));
+    params.set("perPage", String(pageSize));
     if (highlightId) params.set("membershipId", highlightId);
     const query = params.toString();
 
@@ -1436,6 +1436,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     sortBy,
     sortOrder,
     page,
+    pageSize,
     roster,
     highlightId,
   ]);
@@ -1882,7 +1883,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <>
                     {roster === "onboarding" && people?.pendingInvites.length ? (
                       <div className="people-group">
-                        <div className="data-table-wrap">
+                        <div ref={tableRef} className="data-table-wrap" data-paginated-table>
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
@@ -2042,7 +2043,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             </Button>
                           </div>
                         ) : null}
-                        <div className="data-table-wrap">
+                        <div ref={tableRef} className="data-table-wrap" data-paginated-table>
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
@@ -2208,8 +2209,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     ) : null}
 
                     <TablePagination
-                      page={page}
-                      pageSize={PEOPLE_PAGE_SIZE}
+                      page={people?.pagination?.page ?? page}
+                      pageSize={people?.pagination?.perPage ?? pageSize}
                       totalItems={resultTotal}
                       totalPages={totalPages}
                       onPageChange={setPage}

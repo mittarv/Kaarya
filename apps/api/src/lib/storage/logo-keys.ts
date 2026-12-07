@@ -6,6 +6,15 @@ const logoFilename = (mime: string) => `logo.${logoExtensionForMime(mime)}`;
 export const orgLogoObjectKey = (organizationId: string, mime: string) =>
   path.posix.join("orgs", organizationId, logoFilename(mime));
 
+// PDFKit accepts PNG and JPEG. Resolve only app-managed files for the requested
+// organization so a branding URL cannot cause a network request or path traversal.
+export const orgRasterLogoKey = (organizationId: string, url: string, publicUrlBase: string) => {
+  if (!/^[\w-]+$/.test(organizationId)) return null;
+  const storedUrl = url.split("?")[0];
+  const keys = ["image/png", "image/jpeg"].map((mime) => orgLogoObjectKey(organizationId, mime));
+  return keys.find((key) => joinPublicUrl(publicUrlBase, key) === storedUrl) ?? null;
+};
+
 export const companyLogoObjectKey = (organizationId: string, companyId: string, mime: string) =>
   path.posix.join("orgs", organizationId, "companies", companyId, logoFilename(mime));
 

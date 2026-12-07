@@ -38,6 +38,7 @@ import type {
 } from "../lib/types";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
+import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import OrgMyLeavePage, { LeaveBalanceTable } from "./OrgMyLeavePage";
 
@@ -229,7 +230,12 @@ export default function OrgMyAttendancePage({
   const [calendarRecords, setCalendarRecords] = useState<AttendanceRecord[]>([]);
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
   const [historyRecords, setHistoryRecords] = useState<AttendanceRecord[]>([]);
-  const [historyPage, setHistoryPage] = useState(1);
+  const {
+    page: historyPage,
+    setPage: setHistoryPage,
+    pageSize: historyPageSize,
+    tableRef: historyTableRef,
+  } = useResponsiveTablePagination();
   const [historyPagination, setHistoryPagination] = useState({
     page: 1,
     perPage: 10,
@@ -348,7 +354,10 @@ export default function OrgMyAttendancePage({
 
   const loadHistory = useCallback(
     async (signal?: AbortSignal) => {
-      const params = new URLSearchParams({ page: String(historyPage), perPage: "10" });
+      const params = new URLSearchParams({
+        page: String(historyPage),
+        perPage: String(historyPageSize),
+      });
       if (filters.from) params.set("from", filters.from);
       if (filters.to) params.set("to", filters.to);
       if (filters.status) params.set("status", filters.status);
@@ -358,10 +367,11 @@ export default function OrgMyAttendancePage({
         data: AttendanceRecord[];
         pagination: { page: number; perPage: number; total: number; totalPages: number };
       }>(`/api/org/attendance/me?${params}`, { signal });
+      if (signal?.aborted) return;
       setHistoryRecords(body.data);
       setHistoryPagination(body.pagination);
     },
-    [filters, historyPage],
+    [filters, historyPage, historyPageSize],
   );
 
   const loadShiftContext = useCallback(async () => {
@@ -1157,7 +1167,7 @@ export default function OrgMyAttendancePage({
             </div>
 
             {historyRecords.length ? (
-              <div className="att-table-container">
+              <div ref={historyTableRef} className="att-table-container" data-paginated-table>
                 <table className="att-custom-table att-history-table">
                   <thead>
                     <tr>
@@ -1221,8 +1231,8 @@ export default function OrgMyAttendancePage({
             )}
             {historyPagination.total > 0 ? (
               <TablePagination
-                page={historyPage}
-                pageSize={10}
+                page={historyPagination.page}
+                pageSize={historyPagination.perPage}
                 totalItems={historyPagination.total}
                 totalPages={historyPagination.totalPages}
                 onPageChange={setHistoryPage}
