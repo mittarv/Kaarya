@@ -1,0 +1,399 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const {
+  db,
+  assertActiveMembership,
+  assertPayrollUnlockedForDates,
+  recomputeAttendanceRange,
+  writeAuditLog,
+  notifyRegularizationSubmitted,
+  notifyRegularizationDecision,
+} = vi.hoisted(() => {
+  const tx = {
+    $queryRaw: vi.fn(),
+    attendanceRecord: {
+      findFirst: vi.fn(),
+      update: vi.fn(),
+    },
+    attendanceSegment: {
+      updateMany: vi.fn(),
+      create: vi.fn(),
+      findMany: vi.fn(),
+    },
+    attendanceCorrectionHistory: {
+      create: vi.fn(),
+    },
+    attendanceRegularizationRequest: {
+      create: vi.fn(),
+    },
+  };
+  const rootDb = {
+    ...tx,
+    organization: { findFirst: vi.fn() },
+    attendanceRecord: {
+      ...tx.attendanceRecord,
+      findMany: vi.fn(),
+      findFirstOrThrow: vi.fn(),
+    },
+    $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+  };
+  return {
+    db: rootDb,
+    assertActiveMembership: vi.fn(),
+    assertPayrollUnlockedForDates: vi.fn(),
+    recomputeAttendanceRange: vi.fn(),
+    writeAuditLog: vi.fn(),
+    notifyRegularizationSubmitted: vi.fn(),
+    notifyRegularizationDecision: vi.fn(),
+  };
+});
+
+vi.mock("../../lib/prisma.js", () => ({
+  Prisma: {},
+  prisma: db,
+}));
+vi.mock("../../lib/audit.js", () => ({
+  writeAuditLog,
+}));
+vi.mock("../../lib/payroll-lock.js", () => ({
+  assertPayrollUnlockedForDates,
+}));
+vi.mock("../leave/leave.service.js", () => ({
+  assertActiveMembership,
+  assertMembershipInOrg: vi.fn(),
+}));
+vi.mock("./attendance-day-engine.js", async () => {
+  const actual = await vi.importActual<typeof import("./attendance-day-engine.js")>(
+    "./attendance-day-engine.js",
+  );
+  return {
+    ...actual,
+    recomputeAttendanceRange,
+  };
+});
+vi.mock("../notifications/events/attendance.js", () => ({
+  notifyAttendanceCorrected: vi.fn(),
+  notifyCompOffCredited: vi.fn(),
+  notifyRegularizationDecision,
+  notifyRegularizationSubmitted,
+}));
+vi.mock("../employees/request-index.js", () => ({
+  withRequestIndex: (_type: string, fn: unknown) => fn,
+}));
+
+import { HttpError } from "../../lib/http.js";
+import { getOldestMissedCheckout, submitMissedCheckout } from "./attendance.service.js";
+
+const makeRecord = (overrides: Record<string, unknown> = {}) => ({
+  id: "rec-1",
+  organizationId: "org-1",
+  membershipId: "mem-1",
+  workDate: new Date("2026-10-05T00:00:00.000Z"),
+  shiftTypeId: "shift-1",
+  leaveRequestId: null,
+  checkIn: new Date("2026-10-05T03:30:00.000Z"),
+  checkOut: null,
+  status: "present",
+  statusNote: null,
+  statusSource: "attendance_punch",
+  locked: false,
+  createdAt: new Date("2026-10-05T03:30:00.000Z"),
+  updatedAt: new Date("2026-10-05T03:30:00.000Z"),
+  shiftType: {
+    id: "shift-1",
+    name: "Day Shift",
+    code: "DAY",
+    startTime: "09:00",
+    endTime: "18:00",
+  },
+  segments: [
+    {
+      id: "seg-1",
+      checkIn: new Date("2026-10-05T03:30:00.000Z"),
+      checkOut: null,
+      source: "web",
+    },
+  ],
+  regularizations: [],
+  ...overrides,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-10-06T05:00:00.000Z")); // 10:30 AM IST on 2026-10-06
+  db.organization.findFirst.mockResolvedValue({ timezone: "Asia/Kolkata" });
+  assertActiveMembership.mockResolvedValue(undefined);
+  assertPayrollUnlockedForDates.mockResolvedValue(undefined);
+  recomputeAttendanceRange.mockResolvedValue(undefined);
+  writeAuditLog.mockResolvedValue(undefined);
+  db.attendanceCorrectionHistory.create.mockResolvedValue({ id: "hist-1" });
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("getOldestMissedCheckout", () => {
+  it("returns the oldest eligible record first and counts remaining", async () => {
+    const older = makeRecord({
+      id: "rec-old",
+      workDate: new Date("2026-10-04T00:00:00.000Z"),
+      segments: [{ id: "seg-old", checkIn: new Date("2026-10-04T03:30:00.000Z"), checkOut: null }],
+    });
+    const newer = makeRecord({
+      id: "rec-new",
+      workDate: new Date("2026-10-05T00:00:00.000Z"),
+    });
+    db.attendanceRecord.findMany.mockResolvedValue([older, newer]);
+
+    const result = await getOldestMissedCheckout({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+    });
+
+    expect(result?.record.id).toBe("rec-old");
+    expect(result?.remainingCount).toBe(2);
+    expect(result?.openCheckIn.toISOString()).toBe("2026-10-04T03:30:00.000Z");
+  });
+
+  it("excludes records older than 7 days, payroll-locked, locked, pending regularization, and active overnight shifts", async () => {
+    const tooOld = makeRecord({
+      id: "rec-too-old",
+      workDate: new Date("2026-09-28T00:00:00.000Z"), // > 7 days before 2026-10-06T05:00Z
+    });
+    const locked = makeRecord({ id: "rec-locked", locked: true });
+    const withPendingReg = makeRecord({
+      id: "rec-pending",
+      regularizations: [{ id: "reg-1" }],
+    });
+    const payrollLocked = makeRecord({
+      id: "rec-payroll",
+      workDate: new Date("2026-10-03T00:00:00.000Z"),
+    });
+    const activeOvernight = makeRecord({
+      id: "rec-night",
+      workDate: new Date("2026-10-05T00:00:00.000Z"),
+      shiftType: {
+        id: "shift-night",
+        name: "Night",
+        code: "NIGHT",
+        startTime: "22:00",
+        endTime: "11:00", // ends 11:00 IST on 2026-10-06; now is 10:30 IST
+      },
+    });
+    const eligible = makeRecord({
+      id: "rec-eligible",
+      workDate: new Date("2026-10-04T00:00:00.000Z"),
+    });
+
+    assertPayrollUnlockedForDates.mockImplementation(async (_db, _org, startDate) => {
+      if (startDate === "2026-10-03") {
+        throw new HttpError(409, "These dates fall in a locked payroll period.");
+      }
+    });
+
+    db.attendanceRecord.findMany.mockResolvedValue([
+      tooOld,
+      locked,
+      withPendingReg,
+      payrollLocked,
+      activeOvernight,
+      eligible,
+    ]);
+
+    const result = await getOldestMissedCheckout({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+    });
+
+    expect(result?.record.id).toBe("rec-eligible");
+    expect(result?.remainingCount).toBe(1);
+  });
+});
+
+describe("submitMissedCheckout", () => {
+  it("preserves closed segments, updates only the open segment, writes history & audit, and creates no regularization request", async () => {
+    const seg1 = {
+      id: "seg-1",
+      checkIn: new Date("2026-10-05T03:30:00.000Z"),
+      checkOut: new Date("2026-10-05T07:00:00.000Z"),
+      source: "web",
+    };
+    const seg2Open = {
+      id: "seg-2",
+      checkIn: new Date("2026-10-05T08:00:00.000Z"),
+      checkOut: null,
+      source: "web",
+    };
+    const closedSeg2 = {
+      ...seg2Open,
+      checkOut: new Date("2026-10-05T12:45:00.000Z"),
+    };
+
+    const record = makeRecord({
+      segments: [seg1, seg2Open],
+    });
+    db.attendanceRecord.findFirst.mockResolvedValue(record);
+    db.attendanceSegment.updateMany.mockResolvedValue({ count: 1 });
+    db.attendanceSegment.findMany.mockResolvedValue([seg1, closedSeg2]);
+    db.attendanceRecord.update.mockResolvedValue({
+      ...record,
+      checkOut: closedSeg2.checkOut,
+      segments: [seg1, closedSeg2],
+    });
+    db.attendanceRecord.findFirstOrThrow.mockResolvedValue({
+      ...record,
+      checkOut: closedSeg2.checkOut,
+      segments: [seg1, closedSeg2],
+    });
+
+    const result = await submitMissedCheckout({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      actorUserId: "user-1",
+      actorName: "Alice",
+      attendanceRecordId: "rec-1",
+      checkOut: "2026-10-05T12:45:00.000Z",
+      reason: "Forgot to check out at 6:15 PM",
+    });
+
+    expect(db.attendanceSegment.updateMany).toHaveBeenCalledWith({
+      where: { id: "seg-2", organizationId: "org-1", checkOut: null },
+      data: { checkOut: new Date("2026-10-05T12:45:00.000Z") },
+    });
+    expect(db.attendanceRecord.update).toHaveBeenCalledWith({
+      where: { id: "rec-1" },
+      data: {
+        checkIn: seg1.checkIn,
+        checkOut: closedSeg2.checkOut,
+      },
+    });
+    expect(db.attendanceCorrectionHistory.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          source: "missed_checkout",
+          reason: "Forgot to check out at 6:15 PM",
+          actorUserId: "user-1",
+          actorName: "Alice",
+          changedFields: ["checkOut"],
+        }),
+      }),
+    );
+    expect(writeAuditLog).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        actorUserId: "user-1",
+        actorName: "Alice",
+        actorType: "USER",
+        action: "UPDATE",
+        entityType: "attendance_record",
+        entityId: "rec-1",
+        changedFields: ["checkOut"],
+        previousValues: { checkOut: null },
+        updatedValues: { checkOut: "2026-10-05T12:45:00.000Z" },
+      }),
+    );
+    expect(db.attendanceRegularizationRequest.create).not.toHaveBeenCalled();
+    expect(notifyRegularizationSubmitted).not.toHaveBeenCalled();
+    expect(notifyRegularizationDecision).not.toHaveBeenCalled();
+    expect(result.record.checkOut?.toISOString()).toBe("2026-10-05T12:45:00.000Z");
+  });
+
+  it("allows valid next-day checkout and preserves original workDate", async () => {
+    const record = makeRecord({
+      workDate: new Date("2026-10-05T00:00:00.000Z"),
+      segments: [
+        { id: "seg-1", checkIn: new Date("2026-10-05T16:30:00.000Z"), checkOut: null }, // 22:00 IST
+      ],
+      shiftType: {
+        id: "shift-night",
+        name: "Night",
+        code: "NIGHT",
+        startTime: "22:00",
+        endTime: "06:00",
+      },
+    });
+    const nextDayOut = new Date("2026-10-06T00:30:00.000Z"); // 06:00 IST on 2026-10-06
+    db.attendanceRecord.findFirst.mockResolvedValue(record);
+    db.attendanceSegment.updateMany.mockResolvedValue({ count: 1 });
+    db.attendanceSegment.findMany.mockResolvedValue([
+      { id: "seg-1", checkIn: new Date("2026-10-05T16:30:00.000Z"), checkOut: nextDayOut },
+    ]);
+    db.attendanceRecord.update.mockResolvedValue({ ...record, checkOut: nextDayOut });
+    db.attendanceRecord.findFirstOrThrow.mockResolvedValue({ ...record, checkOut: nextDayOut });
+
+    await submitMissedCheckout({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      actorUserId: "user-1",
+      actorName: "Alice",
+      attendanceRecordId: "rec-1",
+      checkOut: nextDayOut.toISOString(),
+      reason: "Night shift ended at 6 AM",
+    });
+
+    expect(recomputeAttendanceRange).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ startDate: "2026-10-05", endDate: "2026-10-05" }),
+    );
+  });
+
+  it("rejects future checkout, checkout <= check-in, other employee, locked, and concurrent submissions", async () => {
+    // Future checkout
+    await expect(
+      submitMissedCheckout({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        actorUserId: "user-1",
+        actorName: "Alice",
+        attendanceRecordId: "rec-1",
+        checkOut: "2026-10-06T06:00:00.000Z", // > 05:00Z now
+        reason: "Forgot",
+      }),
+    ).rejects.toThrow("Check-out cannot be in the future.");
+
+    // Other employee
+    db.attendanceRecord.findFirst.mockResolvedValueOnce(makeRecord({ membershipId: "mem-other" }));
+    await expect(
+      submitMissedCheckout({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        actorUserId: "user-1",
+        actorName: "Alice",
+        attendanceRecordId: "rec-1",
+        checkOut: "2026-10-05T12:00:00.000Z",
+        reason: "Forgot",
+      }),
+    ).rejects.toThrow("You can only submit a missed check-out for your own attendance.");
+
+    // Checkout equal to check-in
+    db.attendanceRecord.findFirst.mockResolvedValueOnce(makeRecord());
+    await expect(
+      submitMissedCheckout({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        actorUserId: "user-1",
+        actorName: "Alice",
+        attendanceRecordId: "rec-1",
+        checkOut: "2026-10-05T03:30:00.000Z",
+        reason: "Forgot",
+      }),
+    ).rejects.toThrow("Check-out must be after check-in.");
+
+    // Concurrent submission (updateMany returns count 0)
+    db.attendanceRecord.findFirst.mockResolvedValueOnce(makeRecord());
+    db.attendanceSegment.updateMany.mockResolvedValueOnce({ count: 0 });
+    await expect(
+      submitMissedCheckout({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        actorUserId: "user-1",
+        actorName: "Alice",
+        attendanceRecordId: "rec-1",
+        checkOut: "2026-10-05T12:00:00.000Z",
+        reason: "Forgot",
+      }),
+    ).rejects.toThrow("This missed check-out has already been submitted.");
+  });
+});

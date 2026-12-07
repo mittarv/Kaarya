@@ -739,7 +739,11 @@ export default function OrgMyAttendancePage({
                 <div className="att-glance-copy">
                   <span className="att-glance-label">Total hours</span>
                   <strong className="att-glance-value">
-                    {formatAttendanceHours(todayRecord, now.getTime())}
+                    {formatAttendanceHours(
+                      todayRecord,
+                      now.getTime(),
+                      activeMembership(readUser())?.organization.timezone,
+                    )}
                   </strong>
                 </div>
               </article>
@@ -1184,7 +1188,13 @@ export default function OrgMyAttendancePage({
                           <td className="att-td-date">{formatWorkDate(row.workDate)}</td>
                           <td>{formatTime(row.checkIn)}</td>
                           <td>{formatTime(row.checkOut)}</td>
-                          <td>{formatAttendanceHours(row, now.getTime())}</td>
+                          <td>
+                            {formatAttendanceHours(
+                              row,
+                              now.getTime(),
+                              activeMembership(readUser())?.organization.timezone,
+                            )}
+                          </td>
                           <td>
                             {statusLabel(row.status) ? (
                               <span className={`att-badge-pill ${statusClass}`}>
