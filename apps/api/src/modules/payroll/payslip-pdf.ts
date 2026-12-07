@@ -3,6 +3,7 @@ import PDFDocument from "pdfkit";
 import { getLogoStorage } from "../../lib/storage/create-logo-storage.js";
 import { isInlineLogoUrl, parseInlineLogoDataUrl } from "../../lib/storage/logo-mime.js";
 import { amountInWords } from "./amount-in-words.js";
+import { formatPayrollMoney, roundPayrollAmount } from "./money-display.js";
 import type { PayslipDetail } from "./serialize-payslip.js";
 
 const NAVY = "#18284c";
@@ -10,7 +11,7 @@ const BLUE = "#294379";
 const MUTED = "#66718b";
 const LINE = "#dce2ed";
 const SOFT = "#f3f6fc";
-const PAGE = { width: 595.28, margin: 28, bodyEnd: 755, footerTop: 770 };
+const PAGE = { width: 595.28, height: 841.89, margin: 28, footerHeight: 72 };
 const CONTENT = PAGE.width - PAGE.margin * 2;
 const LEFT = PAGE.margin;
 const NORMAL = "Poppins";
@@ -29,25 +30,6 @@ const TAX_ICON =
 
 export const pdfText = (value: string | null | undefined) =>
   value?.normalize("NFC").replace(/\p{Cc}/gu, " ") ?? "";
-
-export const formatPdfMoney = (value: number, currency: string) => {
-  const code = currency.toUpperCase();
-  const locale = code === "INR" ? "en-IN" : "en-US";
-  const digits = {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  };
-  try {
-    return new Intl.NumberFormat(locale, {
-      style: "currency",
-      currency: code,
-      currencyDisplay: "narrowSymbol",
-      ...digits,
-    }).format(value);
-  } catch {
-    return code + " " + value.toLocaleString(locale, digits);
-  }
-};
 
 const formatDays = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
 const formatDate = (iso: string | null) =>
@@ -85,7 +67,7 @@ const loadLogo = async (slip: PayslipDetail) => {
   }
 };
 
-/** Render a single A4 document for the drawer, ZIP and email download paths. */
+/** Render one page for the drawer, ZIP and email download paths. */
 export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => {
   const logo = await loadLogo(slip);
   const title = pdfText(slip.documentTitle);
@@ -95,17 +77,58 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
     timeStyle: "short",
     timeZone: "UTC",
   }).format(new Date());
-  const money = (value: number) => formatPdfMoney(value, slip.currency);
+  const money = (value: number) => formatPayrollMoney(value, slip.currency);
   const section = (name: string) => slip.items.filter((item) => item.section === name);
-  const reimbursements = section("reimbursement");
+  const reimbursements = slip.reimbursementTotal !== 0 ? section("reimbursement") : [];
   const employer = section("employer_contribution");
-  const compact = reimbursements.length + employer.length > 0;
+  type Table = { label: string; rows: PayslipDetail["items"]; total: [string, number] };
+  const tables: Table[] = [
+    { label: "Earnings", rows: section("earning"), total: ["Total Earnings", slip.grossEarnings] },
+    {
+      label: "Deductions",
+      rows: section("deduction"),
+      total: ["Total Deductions", slip.totalDeductions],
+    },
+  ];
+  if (reimbursements.length) {
+    tables.push({
+      label: "Reimbursements",
+      rows: reimbursements,
+      total: ["Total Reimbursements", slip.reimbursementTotal],
+    });
+  }
+  if (employer.length) {
+    tables.push({
+      label: "Employer contributions (part of CTC)",
+      rows: employer,
+      total: ["Total Employer Contributions", slip.employerContributions],
+    });
+  }
+  const bank = [slip.identity.bankName, slip.identity.bankAccount, slip.identity.bankCode]
+    .filter(Boolean)
+    .join(" / ");
+  const paymentDetails = [
+    { label: "Bank Account", value: bank, icon: BANK_ICON },
+    { label: "PAN / Tax ID", value: slip.identity.taxIdentifier, icon: TAX_ICON },
+    ...(slip.identity.uan ? [{ label: "UAN", value: slip.identity.uan, icon: TAX_ICON }] : []),
+    ...(slip.identity.pfNumber
+      ? [{ label: "PF Number", value: slip.identity.pfNumber, icon: TAX_ICON }]
+      : []),
+    ...(slip.identity.esicNumber
+      ? [{ label: "ESIC Number", value: slip.identity.esicNumber, icon: TAX_ICON }]
+      : []),
+  ];
+  const words = pdfText(amountInWords(roundPayrollAmount(slip.netPay), slip.currency));
+  const periodCaption = "Payroll for the month of " + slip.period.label;
+  const attendance = [
+    `Paid days: ${formatDays(slip.paidDays)} / ${slip.daysInPeriod}`,
+    `Employed days: ${formatDays(slip.employedDays)}`,
+    `Loss-of-pay days: ${formatDays(slip.unpaidLeaveDays + slip.manualLopDays)}`,
+  ].join("  |  ");
 
   return new Promise((resolve, reject) => {
     const doc = new PDFDocument({
-      size: "A4",
-      margins: { top: PAGE.margin, left: PAGE.margin, right: PAGE.margin, bottom: 12 },
-      bufferPages: true,
+      autoFirstPage: false,
       info: {
         Title: title + " " + slip.period.label + " - " + pdfText(slip.employee.name),
         Author: entity,
@@ -118,7 +141,74 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
 
-    let y = 108;
+    const tableHeading = 16;
+    const tableHeader = 19;
+    const tableTotal = 20;
+    const tableGap = 8;
+    const pad = 10;
+    const amountWidth = 100;
+    const amountX = LEFT + CONTENT - pad - amountWidth;
+    const labelWidth = amountX - LEFT - pad * 2;
+    const detailWidth = CONTENT - 133;
+    const heightOf = (font: string, size: number, value: string, width = CONTENT) =>
+      doc.font(font).fontSize(size).heightOfString(value, { width });
+    const measuredTables = tables.map(({ label, rows, total }) => ({
+      label,
+      total,
+      rows: (rows.length
+        ? rows.map((row) => [pdfText(row.label), money(row.amount)])
+        : [["None", ""]]
+      ).map(([description, value]) => ({
+        description: description!,
+        value: value!,
+        height:
+          Math.max(
+            heightOf(NORMAL, 9, description!, labelWidth),
+            heightOf(NORMAL, 9, value!, amountWidth),
+          ) + 7,
+      })),
+    }));
+    const measuredPayment = paymentDetails.map(({ label, value, icon }) => {
+      const detail = pdfText(value) || "-";
+      return {
+        label,
+        detail,
+        icon,
+        height: Math.max(21, heightOf(NORMAL, 9, detail, detailWidth) + 8),
+      };
+    });
+    const wordsHeight = heightOf(NORMAL, 8, words, CONTENT - 24);
+    let y = 97;
+    const bodyHeight =
+      y +
+      heightOf(BOLD, 19, title) +
+      5 +
+      heightOf(NORMAL, 11, periodCaption) +
+      12 +
+      86 +
+      70 +
+      measuredTables.reduce(
+        (height, table) =>
+          height +
+          tableHeading +
+          tableHeader +
+          tableTotal +
+          tableGap +
+          table.rows.reduce((sum, row) => sum + row.height, 0),
+        0,
+      ) +
+      58 +
+      wordsHeight +
+      measuredPayment.reduce((sum, row) => sum + row.height, 0) +
+      4 +
+      heightOf(NORMAL, 8, attendance);
+    // Keep the A4 width and extend the page only when the full content cannot fit.
+    const footerTop = Math.max(PAGE.height - PAGE.footerHeight, Math.ceil(bodyHeight + 12));
+    doc.addPage({
+      size: [PAGE.width, footerTop + PAGE.footerHeight],
+      margins: { top: PAGE.margin, left: PAGE.margin, right: PAGE.margin, bottom: 12 },
+    });
+
     const divider = (x: number, top: number, width: number) =>
       doc
         .moveTo(x, top)
@@ -126,27 +216,6 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
         .lineWidth(0.6)
         .strokeColor(LINE)
         .stroke();
-    const watermark = () => {
-      if (slip.status === "published") return;
-      const status = slip.status === "skipped" ? "SKIPPED" : "DRAFT";
-      doc.save().rotate(-30, { origin: [PAGE.width / 2, 420] });
-      doc.opacity(0.08).font(BOLD).fontSize(72).fillColor("#e11d48");
-      doc.text(status, 0, 380, { width: PAGE.width, align: "center", lineBreak: false });
-      doc.restore();
-    };
-    const nextPage = () => {
-      doc.addPage();
-      watermark();
-      doc.font(BOLD).fontSize(10).fillColor(BLUE);
-      doc.text(entity, LEFT, 28, { width: CONTENT * 0.6, height: 15, ellipsis: true });
-      doc.font(NORMAL).fontSize(8).fillColor(MUTED);
-      doc.text(title + " / " + slip.period.label, LEFT, 29, { width: CONTENT, align: "right" });
-      divider(LEFT, 48, CONTENT);
-      y = 62;
-    };
-    const reserve = (height: number) => {
-      if (y + height > PAGE.bodyEnd) nextPage();
-    };
     const fitText = (
       value: string,
       x: number,
@@ -212,37 +281,32 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
         8,
       );
     }
-    watermark();
-
     doc.font(BOLD).fontSize(19).fillColor(NAVY).text(title, LEFT, y, { width: CONTENT });
     y = doc.y + 5;
     doc.font(NORMAL).fontSize(11).fillColor(MUTED);
-    doc.text("Payroll for the month of " + slip.period.label, LEFT, y, { width: CONTENT });
-    y = doc.y + 15;
+    doc.text(periodCaption, LEFT, y, { width: CONTENT });
+    y = doc.y + 12;
 
     const facts: Array<[string, string | null]> = [
       ["Department", slip.employee.department],
       ["Designation", slip.employee.designation],
       ["Date of Joining", formatDate(slip.employee.joinedOn)],
     ];
-    doc.roundedRect(LEFT, y, CONTENT, 88, 8).fillAndStroke(SOFT, "#d0dcfb");
-    mark(initials(slip.employee.name), LEFT + 18, y + 22, 40);
+    doc.roundedRect(LEFT, y, CONTENT, 75, 8).fillAndStroke(SOFT, "#d0dcfb");
+    mark(initials(slip.employee.name), LEFT + 18, y + 18, 40);
     doc.font(BOLD).fontSize(15).fillColor(NAVY);
-    doc.text(pdfText(slip.employee.name), LEFT + 68, y + 16, {
-      width: 174,
-      height: 34,
-      ellipsis: true,
-    });
+    fitText(pdfText(slip.employee.name), LEFT + 68, y + 13, 174, 36, 15);
+    const employeeIdY = doc.y + 2;
     doc.font(NORMAL).fontSize(9).fillColor(MUTED);
-    doc.text(pdfText(slip.employee.employeeNumber) || "-", LEFT + 68, y + 54, { width: 174 });
+    fitText(pdfText(slip.employee.employeeNumber) || "-", LEFT + 68, employeeIdY, 174, 15, 9);
     const factsX = LEFT + 262;
     doc
       .moveTo(factsX - 13, y + 8)
-      .lineTo(factsX - 13, y + 80)
+      .lineTo(factsX - 13, y + 67)
       .strokeColor("#d0dcfb")
       .stroke();
     facts.forEach(([label, value], index) => {
-      const top = y + 16 + index * 21;
+      const top = y + 13 + index * 19;
       doc.font(NORMAL).fontSize(9).fillColor(MUTED).text(label, factsX, top);
       doc.fillColor(NAVY).text(":   " + (pdfText(value) || "-"), factsX + 98, top, {
         width: CONTENT - 372,
@@ -250,16 +314,25 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
         ellipsis: true,
       });
     });
-    y += 101;
+    y += 86;
 
     const totals = [
       { label: "Net Pay", value: slip.netPay, color: BLUE, operator: "" },
       { label: "Gross Pay", value: slip.grossEarnings, color: "#16864f", operator: "=" },
-      { label: "Reimbursements", value: slip.reimbursementTotal, color: "#79a625", operator: "+" },
+      ...(slip.reimbursementTotal !== 0
+        ? [
+            {
+              label: "Reimbursements",
+              value: slip.reimbursementTotal,
+              color: "#79a625",
+              operator: "+",
+            },
+          ]
+        : []),
       { label: "Deductions", value: slip.totalDeductions, color: "#db3945", operator: "-" },
     ];
     doc.roundedRect(LEFT, y, CONTENT, 60, 8).fill(SOFT);
-    const boxWidth = (CONTENT - 16 - 66) / totals.length;
+    const boxWidth = (CONTENT - 16 - 22 * (totals.length - 1)) / totals.length;
     totals.forEach(({ label, value, color, operator }, index) => {
       const x = LEFT + 8 + (boxWidth + 22) * index;
       if (operator) {
@@ -274,96 +347,40 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
       doc.font(BOLD).fillColor(index === 0 ? BLUE : NAVY);
       fitText(money(value), x + 10, y + 30, boxWidth - 10, 17, index === 0 ? 13 : 10);
     });
-    y += 80;
+    y += 70;
 
-    const table = (label: string, rows: PayslipDetail["items"], total?: [string, number]) => {
-      const pad = 10;
-      const headingGap = compact ? 14 : 17;
-      const headerHeight = compact ? 19 : 22;
-      const totalHeight = compact ? 20 : 23;
-      const amountWidth = 100;
-      const amountX = LEFT + CONTENT - pad - amountWidth;
-      const labelWidth = amountX - LEFT - pad * 2;
-      const header = () => {
-        doc.font(BOLD).fontSize(11).fillColor(NAVY).text(label, LEFT, y, { width: CONTENT });
-        y += headingGap;
-        doc.roundedRect(LEFT, y, CONTENT, headerHeight, 3).fill("#eef1f6");
-        doc
-          .font(BOLD)
-          .fontSize(8)
-          .fillColor(MUTED)
-          .text("Description", LEFT + pad, y + 7);
-        doc.text("Amount (" + slip.currency + ")", amountX, y + 7, {
-          width: amountWidth,
-          align: "right",
-        });
-        y += headerHeight;
-      };
-      reserve(63);
-      header();
-      const data = rows.length ? rows.map((row) => [row.label, money(row.amount)]) : [["None", ""]];
-      data.forEach(([description, value]) => {
-        const text = pdfText(description);
-        doc.font(NORMAL).fontSize(9);
-        const rowHeight = doc.heightOfString(text, { width: labelWidth }) + (compact ? 7 : 11);
-        if (y + rowHeight > PAGE.bodyEnd) {
-          nextPage();
-          header();
-        }
-        doc.font(NORMAL).fontSize(9).fillColor(NAVY);
-        doc.text(text, LEFT + pad, y + 6, { width: labelWidth });
-        doc.text(value, amountX, y + 6, { width: amountWidth, align: "right" });
-        y += rowHeight;
-        divider(LEFT, y, CONTENT);
+    for (const { label, rows, total } of measuredTables) {
+      doc.font(BOLD).fontSize(11).fillColor(NAVY).text(label, LEFT, y, { width: CONTENT });
+      y += tableHeading;
+      doc.roundedRect(LEFT, y, CONTENT, tableHeader, 3).fill("#eef1f6");
+      doc
+        .font(BOLD)
+        .fontSize(8)
+        .fillColor(MUTED)
+        .text("Description", LEFT + pad, y + 5);
+      doc.text("Amount (" + slip.currency + ")", amountX, y + 5, {
+        width: amountWidth,
+        align: "right",
       });
-      if (total) {
-        if (y + totalHeight > PAGE.bodyEnd) {
-          nextPage();
-          header();
-        }
-        doc.roundedRect(LEFT, y, CONTENT, totalHeight, 3).fill("#e2e9fa");
-        doc
-          .font(BOLD)
-          .fontSize(9)
-          .fillColor(BLUE)
-          .text(total[0], LEFT + pad, y + 6);
-        doc.text(money(total[1]), amountX, y + 6, { width: amountWidth, align: "right" });
-        y += totalHeight;
+      y += tableHeader;
+      for (const { description, value, height } of rows) {
+        doc.font(NORMAL).fontSize(9).fillColor(NAVY);
+        doc.text(description, LEFT + pad, y + 3, { width: labelWidth });
+        doc.text(value, amountX, y + 3, { width: amountWidth, align: "right" });
+        y += height;
         divider(LEFT, y, CONTENT);
       }
-      y += compact ? 8 : 13;
-    };
-
-    table("Earnings", section("earning"), ["Total Earnings", slip.grossEarnings]);
-    table("Deductions", section("deduction"), ["Total Deductions", slip.totalDeductions]);
-    if (reimbursements.length) {
-      table("Reimbursements", reimbursements, ["Total Reimbursements", slip.reimbursementTotal]);
+      doc.roundedRect(LEFT, y, CONTENT, tableTotal, 3).fill("#e2e9fa");
+      doc
+        .font(BOLD)
+        .fontSize(9)
+        .fillColor(BLUE)
+        .text(total[0], LEFT + pad, y + 4);
+      doc.text(money(total[1]), amountX, y + 4, { width: amountWidth, align: "right" });
+      y += tableTotal;
+      divider(LEFT, y, CONTENT);
+      y += tableGap;
     }
-    if (employer.length) {
-      table("Employer contributions (part of CTC)", employer, [
-        "Total Employer Contributions",
-        slip.employerContributions,
-      ]);
-    }
-
-    const bank = [slip.identity.bankName, slip.identity.bankAccount, slip.identity.bankCode]
-      .filter(Boolean)
-      .join(" / ");
-    const paymentDetails = [
-      { label: "Bank Account", value: bank, icon: BANK_ICON },
-      { label: "PAN / Tax ID", value: slip.identity.taxIdentifier, icon: TAX_ICON },
-      ...(slip.identity.uan ? [{ label: "UAN", value: slip.identity.uan, icon: TAX_ICON }] : []),
-      ...(slip.identity.pfNumber
-        ? [{ label: "PF Number", value: slip.identity.pfNumber, icon: TAX_ICON }]
-        : []),
-      ...(slip.identity.esicNumber
-        ? [{ label: "ESIC Number", value: slip.identity.esicNumber, icon: TAX_ICON }]
-        : []),
-    ];
-    const words = pdfText(amountInWords(slip.netPay, slip.currency));
-    doc.font(NORMAL).fontSize(8);
-    const wordsHeight = doc.heightOfString(words, { width: CONTENT - 24 });
-    reserve(58 + wordsHeight);
     doc.roundedRect(LEFT, y, CONTENT, 46 + wordsHeight, 5).fill("#e0e6fa");
     doc
       .font(BOLD)
@@ -380,12 +397,7 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
       .text(words, LEFT + 12, y + 35, { width: CONTENT - 24 });
     y += 58 + wordsHeight;
 
-    paymentDetails.forEach(({ label, value, icon }) => {
-      const detailWidth = CONTENT - 133;
-      const detail = pdfText(value) || "-";
-      doc.font(NORMAL).fontSize(9);
-      const rowHeight = Math.max(21, doc.heightOfString(detail, { width: detailWidth }) + 8);
-      reserve(rowHeight);
+    measuredPayment.forEach(({ label, detail, icon, height }) => {
       doc
         .save()
         .translate(LEFT + 2, y + 2)
@@ -399,44 +411,24 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
         .fillColor(NAVY)
         .text(label, LEFT + 22, y + 4);
       doc.font(NORMAL).text(detail, LEFT + 128, y + 4, { width: detailWidth });
-      y += rowHeight;
+      y += height;
     });
 
-    const lopDays = slip.unpaidLeaveDays + slip.manualLopDays;
-    reserve(16);
     doc.font(NORMAL).fontSize(8).fillColor(MUTED);
+    doc.text(attendance, LEFT, y + 4, { width: CONTENT });
+
+    doc.rect(0, footerTop, PAGE.width, PAGE.footerHeight).fill("#eaf0f9");
+    doc.font(NORMAL).fontSize(7.5).fillColor(MUTED);
     doc.text(
-      "Paid days: " +
-        formatDays(slip.paidDays) +
-        " / " +
-        slip.daysInPeriod +
-        "  |  Employed days: " +
-        formatDays(slip.employedDays) +
-        "  |  Loss-of-pay days: " +
-        formatDays(lopDays),
+      "This document is computer-generated and does not require a signature.",
       LEFT,
-      y + 4,
+      footerTop + 16,
       { width: CONTENT },
     );
-
-    const pages = doc.bufferedPageRange();
-    for (let index = pages.start; index < pages.start + pages.count; index += 1) {
-      doc.switchToPage(index);
-      doc.rect(0, PAGE.footerTop, PAGE.width, doc.page.height - PAGE.footerTop).fill("#eaf0f9");
-      doc.font(NORMAL).fontSize(7.5).fillColor(MUTED);
-      doc.text(
-        "This document is computer-generated and does not require a signature.",
-        LEFT,
-        PAGE.footerTop + 16,
-        {
-          width: CONTENT,
-        },
-      );
-      doc.text("Generated on " + generated + " UTC", LEFT, PAGE.footerTop + 36, {
-        width: CONTENT,
-        lineBreak: false,
-      });
-    }
+    doc.text("Generated on " + generated + " UTC", LEFT, footerTop + 36, {
+      width: CONTENT,
+      lineBreak: false,
+    });
     doc.end();
   });
 };

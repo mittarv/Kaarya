@@ -7,7 +7,6 @@ import Select from "./Select";
 import {
   amountInWords,
   breakupTotals,
-  compactAmount,
   COMPONENT_TYPE_INFO,
   COMPONENT_TYPE_ORDER,
   currencySymbol,
@@ -142,7 +141,7 @@ export function SampleCtcCheck({
   const usingExample = sample === EXAMPLE_CTC && Number(sampleCtc) !== EXAMPLE_CTC;
   const totals = preview.ok ? breakupTotals(preview.lines) : null;
   const words = amountInWords(sample, currency);
-  const money = (value: number) => formatAmount(value, currency, { whole: true });
+  const money = (value: number) => formatAmount(value, currency);
 
   return (
     <div className="sal-check">
@@ -160,7 +159,7 @@ export function SampleCtcCheck({
       {fixedCtc !== null && !loading ? (
         <div className="sal-fixed-ctc">
           <span className="sal-label">Annual total from selected components</span>
-          <strong>{formatAmount(fixedCtc, currency, { whole: true })}</strong>
+          <strong>{formatAmount(fixedCtc, currency)}</strong>
           <p>This total comes from the components in this template. It is not a sample salary.</p>
         </div>
       ) : scalesWithEmployee && !loading ? (
@@ -202,7 +201,7 @@ export function SampleCtcCheck({
                 onClick={() => onSampleCtcChange(String(value))}
                 disabled={loading}
               >
-                {compactAmount(value, currency)}
+                {formatAmount(value, currency)}
               </button>
             ))}
           </div>
@@ -230,9 +229,8 @@ export function SampleCtcCheck({
                   "These components add up to the annual total above."
                 ) : (
                   <>
-                    For an annual salary budget of{" "}
-                    <strong>{formatAmount(sample, currency, { whole: true })}</strong>, your
-                    selected components add up to the full amount.
+                    For an annual salary budget of <strong>{formatAmount(sample, currency)}</strong>
+                    , your selected components add up to the full amount.
                   </>
                 )}
               </span>
@@ -249,11 +247,10 @@ export function SampleCtcCheck({
             <div className="sal-status is-warn" role="status">
               <Info size={16} aria-hidden />
               <span>
-                For an annual salary budget of{" "}
-                <strong>{formatAmount(sample, currency, { whole: true })}</strong>, your selected
-                components add up to{" "}
-                <strong>{formatAmount(preview.allocationTotal, currency, { whole: true })}</strong>.{" "}
-                <strong>{formatAmount(preview.gap, currency, { whole: true })}</strong> (
+                For an annual salary budget of <strong>{formatAmount(sample, currency)}</strong>,
+                your selected components add up to{" "}
+                <strong>{formatAmount(preview.allocationTotal, currency)}</strong>.{" "}
+                <strong>{formatAmount(preview.gap, currency)}</strong> (
                 {formatPlainNumber(Math.round((100 - preview.allocatedPct) * 10) / 10, currency)}
                 %) is still unassigned.
               </span>
@@ -262,13 +259,11 @@ export function SampleCtcCheck({
             <div className="sal-status is-error" role="status">
               <AlertTriangle size={16} aria-hidden />
               <span>
-                For an annual salary budget of{" "}
-                <strong>{formatAmount(sample, currency, { whole: true })}</strong>, your selected
-                components total{" "}
-                <strong>{formatAmount(preview.allocationTotal, currency, { whole: true })}</strong>.
-                That is{" "}
-                <strong>{formatAmount(Math.abs(preview.gap), currency, { whole: true })}</strong>{" "}
-                over budget. Reduce one or more component amounts or percentages.
+                For an annual salary budget of <strong>{formatAmount(sample, currency)}</strong>,
+                your selected components total{" "}
+                <strong>{formatAmount(preview.allocationTotal, currency)}</strong>. That is{" "}
+                <strong>{formatAmount(Math.abs(preview.gap), currency)}</strong> over budget. Reduce
+                one or more component amounts or percentages.
               </span>
             </div>
           )}
@@ -301,7 +296,7 @@ export function SampleCtcCheck({
                       </span>
                     </td>
                     <td>{money(totals.monthly.earnings)}</td>
-                    <td>{formatAmount(totals.earnings, currency, { whole: true })}</td>
+                    <td>{formatAmount(totals.earnings, currency)}</td>
                   </tr>
                   {totals.employer > 0 ? (
                     <tr>
@@ -311,13 +306,13 @@ export function SampleCtcCheck({
                         </span>
                       </td>
                       <td>{money(totals.monthly.employer)}</td>
-                      <td>{formatAmount(totals.employer, currency, { whole: true })}</td>
+                      <td>{formatAmount(totals.employer, currency)}</td>
                     </tr>
                   ) : null}
                   <tr className="is-total">
                     <td>Annual total</td>
-                    <td>{money(totals.monthly.earnings + totals.monthly.employer)}</td>
-                    <td>{formatAmount(totals.ctc, currency, { whole: true })}</td>
+                    <td>{money(totals.monthly.ctc)}</td>
+                    <td>{formatAmount(totals.ctc, currency)}</td>
                   </tr>
                   {totals.deductions > 0 ? (
                     <tr>
@@ -327,13 +322,13 @@ export function SampleCtcCheck({
                         </span>
                       </td>
                       <td>− {money(totals.monthly.deductions)}</td>
-                      <td>− {formatAmount(totals.deductions, currency, { whole: true })}</td>
+                      <td>− {formatAmount(totals.deductions, currency)}</td>
                     </tr>
                   ) : null}
                   <tr className="is-takehome">
                     <td>Take-home (before tax)</td>
                     <td>{money(totals.monthly.takeHome)}</td>
-                    <td>{formatAmount(totals.takeHome, currency, { whole: true })}</td>
+                    <td>{formatAmount(totals.takeHome, currency)}</td>
                   </tr>
                 </tbody>
               </table>
@@ -1050,9 +1045,7 @@ function TemplateLineRow({
       <div className="sal-line-result">
         <strong>
           {annual !== undefined
-            ? formatAmount(annual / PAY_FREQUENCY_INFO[frequency].perYear, currency, {
-                whole: true,
-              })
+            ? formatAmount(annual / PAY_FREQUENCY_INFO[frequency].perYear, currency)
             : "—"}
         </strong>
       </div>

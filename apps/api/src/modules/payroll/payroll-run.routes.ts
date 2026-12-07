@@ -803,7 +803,7 @@ const editDraft = async (
   change: (
     tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
     payslip: { id: string; membershipId: string },
-  ) => Promise<void>,
+  ) => Promise<void | string>,
 ) => {
   const run = await findRun(req);
   if (!run) {
@@ -822,11 +822,12 @@ const editDraft = async (
       if (payslip.status !== "draft") {
         throw new HttpError(409, "Only draft payslips can be changed. Reopen it first.");
       }
-      await change(tx, payslip);
+      const changedAdjustmentId = await change(tx, payslip);
       const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
       await calculateRun(tx, fresh, {
         actorUserId: req.user!.id,
         membershipIds: [payslip.membershipId],
+        checkAdjustmentId: changedAdjustmentId ?? undefined,
       });
     }, RUN_TX);
   } catch (error) {
@@ -913,7 +914,7 @@ router.post("/:id/payslips/:payslipId/adjustments", ...edit, async (req: AuthedR
   const done = await editDraft(req, res, async (tx, payslip) => {
     const count = await tx.payslipAdjustment.count({ where: { payslipId: payslip.id } });
     if (count >= 50) throw new HttpError(409, "A payslip can have at most 50 adjustments.");
-    await tx.payslipAdjustment.create({
+    const adjustment = await tx.payslipAdjustment.create({
       data: {
         payslipId: payslip.id,
         kind: parsed.data.kind,
@@ -923,7 +924,9 @@ router.post("/:id/payslips/:payslipId/adjustments", ...edit, async (req: AuthedR
         note: parsed.data.note || null,
         createdByUserId: req.user!.id,
       },
+      select: { id: true },
     });
+    return adjustment.id;
   });
   if (done) await respondWithPayslip(req, res);
 });
@@ -973,6 +976,7 @@ router.patch(
         },
       });
       if (updated.count === 0) throw new HttpError(404, "Adjustment not found.");
+      return paramId(req.params.adjustmentId);
     });
     if (done) await respondWithPayslip(req, res);
   },

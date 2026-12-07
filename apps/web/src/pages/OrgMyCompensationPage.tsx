@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useState } from "react";
 import { Calendar, ChevronDown, FileText, History, Layers, Wallet, X } from "lucide-react";
 import { api } from "../lib/api";
+import { formatFinanceNumber as money } from "../lib/finance-money";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { breakupTotals, formatPayout } from "../lib/salary-structure";
@@ -21,13 +22,6 @@ type Compensation = {
     payFrequency?: string;
     taxable: boolean;
   }>;
-};
-
-const money = (value: string | number | null | undefined, currency = "INR") => {
-  if (value === null || value === undefined || value === "") return "—";
-  const n = Number(value);
-  if (!Number.isFinite(n)) return String(value);
-  return n.toLocaleString(currency === "INR" ? "en-IN" : undefined, { maximumFractionDigits: 0 });
 };
 
 const getCurrencySymbol = (currencyCode: string) => {
@@ -141,7 +135,7 @@ export default function OrgMyCompensationPage() {
     const amount = Number(annual);
     if (!Number.isFinite(amount)) return "—";
     if (frequency && frequency !== "monthly") return formatPayout(annual, frequency, data.currency);
-    return `${sym}${money(Math.round(amount / 12), data.currency)}`;
+    return `${sym}${money(amount / 12, data.currency)}`;
   };
 
   return (
@@ -182,9 +176,7 @@ export default function OrgMyCompensationPage() {
             <FileText size={18} />
           </span>
           <span className="mycomp-summary-label">Monthly gross salary</span>
-          <strong>
-            {monthlyGross !== null ? money(Math.round(monthlyGross), data.currency) : "—"}
-          </strong>
+          <strong>{money(monthlyGross, data.currency)}</strong>
           <span className="mycomp-summary-period">Before deductions</span>
         </article>
         <article className="mycomp-stat-card">

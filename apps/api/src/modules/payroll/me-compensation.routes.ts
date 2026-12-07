@@ -5,6 +5,7 @@ import { requireAuth, requirePermission, type AuthedRequest } from "../../middle
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { promoteDueCompensations } from "./compensation-lifecycle.js";
 import { maskCompensationAmounts } from "./compensation-mask.js";
+import { COMPENSATION_TIMELINE_STATUSES } from "./payroll.helpers.js";
 import { serializeCompensation } from "./serialize-payroll.js";
 
 const router = Router();
@@ -66,6 +67,7 @@ router.get("/history", ...self, async (req: AuthedRequest, res) => {
     where: {
       entityId: req.organizationId!,
       membershipId: req.membershipId,
+      status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
     },
     include,
     orderBy: { effectiveFrom: "desc" },

@@ -3,6 +3,8 @@ import { endOfDayInTimeZone, todayInTimeZone } from "../../lib/date-only.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import { HttpError } from "../../lib/http.js";
+import { isEmployeePf } from "./employee-pf.js";
+import { filterPayslipNotes } from "./payslip-notes.js";
 import type { Prisma } from "../../lib/prisma.js";
 import { holidayDatesInRange, workingDaysForOrg } from "../leave/leave.service.js";
 import {
@@ -18,7 +20,7 @@ import {
   type CalculationMethod,
   type ComponentType,
 } from "./calculation-engine.js";
-import { decimalToNumber, toDateOnly } from "./payroll.helpers.js";
+import { COMPENSATION_TIMELINE_STATUSES, decimalToNumber, toDateOnly } from "./payroll.helpers.js";
 import {
   calculatePayslip,
   earliestPayoutStart,
@@ -319,7 +321,7 @@ const compensationSlice = (row: {
 export const calculateRun = async (
   tx: Tx,
   run: PayrollRunRow,
-  options: { actorUserId: string; membershipIds?: string[] | null },
+  options: { actorUserId: string; membershipIds?: string[] | null; checkAdjustmentId?: string },
 ) => {
   const scope = options.membershipIds ?? null;
   const period = payrollPeriod(run.periodYear, run.periodMonth);
@@ -396,6 +398,7 @@ export const calculateRun = async (
       where: {
         entityId: run.entityId,
         membershipId: { in: targetIds },
+        status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
         effectiveFrom: { lte: toDate(period.end) },
         OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(bucketStart) } }],
       },
@@ -708,6 +711,13 @@ export const calculateRun = async (
       continue;
     }
 
+    if (
+      options.checkAdjustmentId &&
+      result.excludedEmployeePfAdjustmentIds.includes(options.checkAdjustmentId)
+    ) {
+      throw new HttpError(409, "Payroll already deducts employee PF for this payslip.");
+    }
+
     const latestCompensation = memberCompensations.find(
       (compensation) => compensation.id === result.latestCompensationId,
     );
@@ -729,7 +739,7 @@ export const calculateRun = async (
       lopAmount: result.lopAmount,
       netPay: result.netPay,
       employee: employeeSnapshot(member, period),
-      notes: [...result.notes, ...payrollNotes],
+      notes: [...result.notes, ...filterPayslipNotes(payrollNotes, result.items)],
       calculatedAt: now,
     };
     const payslipId = slip
@@ -933,6 +943,23 @@ export const applyPayslipAction = async (
       },
     });
   } else {
+    const deductions = await tx.payslipItem.findMany({
+      where: { payslipId: { in: ids }, section: "deduction", amount: { gt: 0 } },
+      select: { payslipId: true, source: true, label: true },
+    });
+    const automaticPf = new Set<string>();
+    const adjustedPf = new Set<string>();
+    for (const row of deductions) {
+      if (!isEmployeePf(row.label)) continue;
+      if (row.source === "structure" || row.source === "payroll") automaticPf.add(row.payslipId);
+      if (row.source === "adjustment") adjustedPf.add(row.payslipId);
+    }
+    if ([...adjustedPf].some((id) => automaticPf.has(id))) {
+      throw new HttpError(
+        409,
+        "Reopen and recalculate payslips with duplicate employee PF before publishing.",
+      );
+    }
     await tx.payslip.updateMany({
       where: { id: { in: ids } },
       data: { status: "published", publishedAt: now, publishedByUserId: input.actorUserId },
@@ -1095,6 +1122,7 @@ export const estimateArrears = async (tx: Tx, entityId: string, membershipId: st
       where: {
         entityId,
         membershipId,
+        status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
         effectiveFrom: { lte: toDate(periodEnd) },
         OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(lookbackStart) } }],
       },

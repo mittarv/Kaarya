@@ -113,6 +113,6 @@ describe("arrearsDue", () => {
     const warning = arrearsWarning(arrearsDue(input()));
     expect(warning.code).toBe("arrears_due");
     expect(warning.message).toContain("August 2026");
-    expect(warning.message).toContain("INR 10000.00");
+    expect(warning.message).toContain("INR 10,000");
   });
 });
