@@ -37,8 +37,7 @@ import {
   type Period,
 } from "../lib/leave-tracker";
 import type { LeaveRequest } from "../lib/types";
-import { useClientTablePage } from "../lib/useClientTablePage";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
+import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import Button from "../ui/Button";
 import CsvExportDialog from "../ui/CsvExportDialog";
 import LeaveRequestModal, { LeaveDecisionDialog } from "../ui/LeaveRequestModal";
@@ -160,7 +159,7 @@ export default function OrgLeaveTrackerPage({
   const [tile, setTile] = useState<Tile | null>(null);
   const [sortColumn, setSortColumn] = useState<LeaveSortColumn>("applied");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const { pageSize: responsivePageSize, tableRef } = useResponsivePageSize();
+  const { page, setPage, pageSize, tableRef } = useResponsiveTablePagination();
   const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState<LeaveRequest[] | null>(null);
   const [loadingRows, setLoadingRows] = useState(true);
@@ -270,6 +269,10 @@ export default function OrgLeaveTrackerPage({
     };
   }, [rangeFrom, rangeTo, rangeValid, status, leaveTypeId, reloadKey, showError, rememberTypes]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [rangeFrom, rangeTo, status, leaveTypeId, departmentId, query, setPage]);
+
   const stats = useMemo(() => {
     if (!summary) return null;
     const current = monthRange(thisMonth);
@@ -341,6 +344,7 @@ export default function OrgLeaveTrackerPage({
       setSortColumn(column);
       setSortDir(column === "applied" || column === "dates" ? "desc" : "asc");
     }
+    setPage(1);
   };
 
   const filtered = useMemo(() => {
@@ -378,14 +382,9 @@ export default function OrgLeaveTrackerPage({
     });
   }, [baseFiltered, status, sortColumn, sortDir]);
 
-  const paginationResetKey = `${rangeFrom}|${rangeTo}|${status}|${leaveTypeId}|${departmentId}|${query}|${sortColumn}|${sortDir}`;
-  const {
-    page: currentPage,
-    setPage,
-    pageSize,
-    totalPages: pageCount,
-    rows: pageRows,
-  } = useClientTablePage(filtered, paginationResetKey, responsivePageSize);
+  const pageCount = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pageCount);
+  const pageRows = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
   const hasFilters = Boolean(
     tile || period !== "any" || status !== "all" || leaveTypeId || departmentId || query.trim(),
   );
