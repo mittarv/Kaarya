@@ -13,6 +13,7 @@ const { tx, db } = vi.hoisted(() => {
     payrollRun: { findFirst: vi.fn(), findMany: vi.fn() },
     organization: { findUniqueOrThrow: vi.fn(), findUnique: vi.fn() },
     payslip: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+    salaryComponent: { findMany: vi.fn() },
     salaryTemplate: { findFirst: vi.fn(), create: vi.fn() },
     user: { findMany: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -83,6 +84,35 @@ const call = async (
 
 beforeEach(() => {
   vi.clearAllMocks();
+});
+
+describe("payroll adjustment components", () => {
+  it("lists only active earnings and deductions for the authenticated entity", async () => {
+    db.salaryComponent.findMany.mockResolvedValue([
+      { name: "Performance bonus", componentType: "earning", defaultAmount: 100 },
+      { name: "Advance recovery", componentType: "deduction" },
+    ]);
+    const res = await call(payrollRunRouter, "get", "/adjustment-components", {
+      query: { entityId: "another-entity" },
+    });
+
+    expect(db.salaryComponent.findMany).toHaveBeenCalledWith({
+      where: {
+        entityId: "o1",
+        status: "active",
+        componentType: { in: ["earning", "deduction"] },
+      },
+      select: { name: true, componentType: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    });
+    expect(res.body).toEqual({
+      success: true,
+      data: [
+        { name: "Performance bonus", componentType: "earning" },
+        { name: "Advance recovery", componentType: "deduction" },
+      ],
+    });
+  });
 });
 
 describe("salary template document titles", () => {

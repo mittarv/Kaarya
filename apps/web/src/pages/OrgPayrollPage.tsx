@@ -34,10 +34,12 @@ import {
   type PayrollRun,
   type PayrollRunDetail,
   type PayslipAction,
+  type PayslipAdjustment,
   type PayslipDetail,
   type PayslipItem,
   type PayslipStatus,
 } from "../lib/payroll";
+import type { SalaryComponent } from "../lib/salary-structure";
 import Button from "../ui/Button";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
@@ -52,6 +54,10 @@ type Props = { permissions: string[] };
 type StatusFilter = "all" | PayslipStatus;
 
 type PendingAction = { action: PayslipAction; ids: string[] };
+
+type AdjustmentComponent = Pick<SalaryComponent, "name" | "componentType">;
+type AdjustmentDraft = Pick<PayslipAdjustment, "kind" | "label"> & { amount: string };
+const emptyAdjustment: AdjustmentDraft = { kind: "earning", label: "", amount: "" };
 
 const ACTION_COPY: Record<PayslipAction, { title: string; body: string; confirm: string }> = {
   finalize: {
@@ -152,9 +158,50 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [slip, setSlip] = useState<PayslipDetail | null>(null);
   const [slipLoadingId, setSlipLoadingId] = useState<string | null>(null);
   const [lopDraft, setLopDraft] = useState("");
-  const [adjustment, setAdjustment] = useState({ kind: "earning", label: "", amount: "" });
-  const [editingAdjustmentId, setEditingAdjustmentId] = useState<string | null>(null);
+  const [adjustment, setAdjustment] = useState(emptyAdjustment);
+  const [editingAdjustment, setEditingAdjustment] = useState<Pick<
+    PayslipAdjustment,
+    "id" | "kind" | "label"
+  > | null>(null);
+  const [adjustmentComponents, setAdjustmentComponents] = useState<
+    AdjustmentComponent[] | "unavailable" | null
+  >(null);
+  const [componentLoadAttempt, setComponentLoadAttempt] = useState(0);
   const slipTicket = useRef(0);
+  const slipEditable = Boolean(slip && slip.status === "draft" && canEdit);
+
+  useEffect(() => {
+    if (!slipEditable) return;
+    const controller = new AbortController();
+    setAdjustmentComponents(null);
+    api<{ success: true; data: AdjustmentComponent[] }>(
+      "/api/org/payroll/runs/adjustment-components",
+      { signal: controller.signal },
+    )
+      .then((res) => {
+        if (!controller.signal.aborted) setAdjustmentComponents(res.data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAdjustmentComponents("unavailable");
+      });
+    return () => controller.abort();
+  }, [runId, slipEditable, componentLoadAttempt]);
+
+  const adjustmentNameOptions = Array.isArray(adjustmentComponents)
+    ? adjustmentComponents
+        .filter((component) => component.componentType === adjustment.kind)
+        .map((component) => ({ value: component.name, label: component.name }))
+    : [];
+  // Existing one-off labels may predate the component catalogue or have been renamed.
+  if (
+    editingAdjustment?.kind === adjustment.kind &&
+    !adjustmentNameOptions.some((option) => option.value === editingAdjustment.label)
+  ) {
+    adjustmentNameOptions.unshift({
+      value: editingAdjustment.label,
+      label: editingAdjustment.label,
+    });
+  }
 
   const loadRuns = useCallback(async () => {
     try {
@@ -400,8 +447,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
       setSlip(res.data);
       setLopDraft(String(res.data.manualLopDays || ""));
       if (!keepOpen) {
-        setAdjustment({ kind: "earning", label: "", amount: "" });
-        setEditingAdjustmentId(null);
+        setAdjustment(emptyAdjustment);
+        setEditingAdjustment(null);
       }
     } catch (err) {
       if (ticket === slipTicket.current) {
@@ -457,8 +504,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
 
   const addAdjustment = async () => {
     const amount = Number(adjustment.amount);
-    if (!adjustment.label.trim()) {
-      showError("Give the adjustment a name.");
+    if (!adjustmentNameOptions.some((option) => option.value === adjustment.label)) {
+      showError("Select a salary component.");
       return;
     }
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -466,36 +513,36 @@ export default function OrgPayrollPage({ permissions }: Props) {
       return;
     }
     const ok = await editSlip(
-      editingAdjustmentId ? `/adjustments/${editingAdjustmentId}` : "/adjustments",
+      editingAdjustment ? `/adjustments/${editingAdjustment.id}` : "/adjustments",
       {
-        method: editingAdjustmentId ? "PATCH" : "POST",
+        method: editingAdjustment ? "PATCH" : "POST",
         body: JSON.stringify({
           kind: adjustment.kind,
-          label: adjustment.label.trim(),
+          label: adjustment.label,
           amount: Math.round(amount * 100) / 100,
         }),
       },
-      editingAdjustmentId ? "Adjustment updated." : "Adjustment added.",
+      editingAdjustment ? "Adjustment updated." : "Adjustment added.",
     );
     if (ok) {
       setAdjustment({ kind: adjustment.kind, label: "", amount: "" });
-      setEditingAdjustmentId(null);
+      setEditingAdjustment(null);
     }
   };
 
   const editAdjustment = (item: PayslipItem) => {
     if (!item.sourceId || (item.section !== "earning" && item.section !== "deduction")) return;
     setAdjustment({ kind: item.section, label: item.label, amount: String(item.amount) });
-    setEditingAdjustmentId(item.sourceId);
+    setEditingAdjustment({ id: item.sourceId, kind: item.section, label: item.label });
   };
 
   const cancelEditAdjustment = () => {
-    setAdjustment({ kind: "earning", label: "", amount: "" });
-    setEditingAdjustmentId(null);
+    setAdjustment(emptyAdjustment);
+    setEditingAdjustment(null);
   };
 
   const removeAdjustment = (item: PayslipItem) => {
-    if (item.sourceId === editingAdjustmentId) cancelEditAdjustment();
+    if (item.sourceId === editingAdjustment?.id) cancelEditAdjustment();
     void editSlip(`/adjustments/${item.sourceId}`, { method: "DELETE" }, "Adjustment removed.");
   };
 
@@ -853,7 +900,6 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const monthEnded = monthHasEnded(detail.year, detail.month, today);
   const showLockOption =
     pending?.action === "publish" && !detail.periodLocked && publishLeavesNothingOpen(pending.ids);
-  const slipEditable = Boolean(slip && slip.status === "draft" && canEdit);
 
   return (
     <div className="payrun-page">
@@ -1242,29 +1288,41 @@ export default function OrgPayrollPage({ permissions }: Props) {
                           <span>Type</span>
                           <Select
                             value={adjustment.kind}
-                            onChange={(kind) => setAdjustment((current) => ({ ...current, kind }))}
+                            onChange={(value) => {
+                              const kind = value === "deduction" ? "deduction" : "earning";
+                              setAdjustment((current) =>
+                                current.kind === kind ? current : { ...current, kind, label: "" },
+                              );
+                            }}
                             options={[
                               { value: "earning", label: "Earning" },
                               { value: "deduction", label: "Deduction" },
                             ]}
                             aria-label="Adjustment type"
+                            disabled={busy}
                           />
                         </label>
-                        <label className="payrun-field payrun-field-grow">
+                        <label
+                          className="payrun-field payrun-field-grow"
+                          htmlFor="payrun-adjustment-name"
+                        >
                           <span>Name</span>
-                          <input
+                          <Select
+                            id="payrun-adjustment-name"
                             value={adjustment.label}
-                            maxLength={120}
-                            onChange={(event) =>
-                              setAdjustment((current) => ({
-                                ...current,
-                                label: event.target.value,
-                              }))
+                            onChange={(label) =>
+                              setAdjustment((current) => ({ ...current, label }))
                             }
+                            options={adjustmentNameOptions}
+                            disabled={busy || adjustmentNameOptions.length === 0}
                             placeholder={
-                              adjustment.kind === "earning"
-                                ? "e.g. Performance bonus"
-                                : "e.g. Advance recovery"
+                              adjustmentComponents === null
+                                ? "Loading components…"
+                                : adjustmentComponents === "unavailable"
+                                  ? "Components unavailable"
+                                  : adjustmentNameOptions.length
+                                    ? "Select salary component"
+                                    : `No active ${adjustment.kind} components`
                             }
                           />
                         </label>
@@ -1275,6 +1333,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                             min={0}
                             step="0.01"
                             value={adjustment.amount}
+                            disabled={busy}
                             onChange={(event) =>
                               setAdjustment((current) => ({
                                 ...current,
@@ -1288,9 +1347,9 @@ export default function OrgPayrollPage({ permissions }: Props) {
                           <Button
                             variant="ghost"
                             onClick={() => void addAdjustment()}
-                            disabled={busy}
+                            disabled={busy || !adjustment.label}
                           >
-                            {editingAdjustmentId ? (
+                            {editingAdjustment ? (
                               "Save"
                             ) : (
                               <>
@@ -1298,13 +1357,26 @@ export default function OrgPayrollPage({ permissions }: Props) {
                               </>
                             )}
                           </Button>
-                          {editingAdjustmentId ? (
+                          {editingAdjustment ? (
                             <Button variant="ghost" onClick={cancelEditAdjustment} disabled={busy}>
                               Cancel
                             </Button>
                           ) : null}
                         </div>
                       </div>
+                      {adjustmentComponents === "unavailable" ? (
+                        <div className="payrun-edit-row">
+                          <p className="payrun-hint" role="status">
+                            Could not load salary components.
+                          </p>
+                          <Button
+                            variant="ghost"
+                            onClick={() => setComponentLoadAttempt((attempt) => attempt + 1)}
+                          >
+                            Retry
+                          </Button>
+                        </div>
+                      ) : null}
                       <p className="payrun-hint">
                         One-off amounts for this month only. Recurring pay belongs in Salary
                         Structure.
