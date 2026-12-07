@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { formatFinanceNumber } from "./finance-money";
 import {
   actionsForSelection,
   filterPayslipsByMonthRange,
@@ -32,8 +33,17 @@ describe("openPayrollMonths", () => {
 });
 
 describe("formatting", () => {
-  it("formats rupees with Indian grouping and days with halves", () => {
-    assert.equal(formatMoney(123456.5, "INR"), "₹1,23,456.50");
+  it("rounds displayed money to whole units with currency-specific grouping", () => {
+    assert.equal(formatMoney(123456.49, "INR"), "₹1,23,456");
+    assert.equal(formatMoney(123456.5, "INR"), "₹1,23,457");
+    assert.equal(formatMoney(123456.51, "INR"), "₹1,23,457");
+    assert.equal(formatMoney(-1250.5, "INR"), "-₹1,251");
+    assert.equal(formatMoney(-0.49, "INR"), "₹0");
+    assert.equal(formatFinanceNumber("1250.50", "INR"), "1,251");
+    assert.equal(formatFinanceNumber("0.49", "INR"), "0");
+  });
+
+  it("keeps half-day values", () => {
     assert.equal(formatDays(28.5), "28.5");
     assert.equal(formatDays(30), "30");
   });

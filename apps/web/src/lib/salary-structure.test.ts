@@ -14,14 +14,15 @@ import {
 describe("salary-structure helpers", () => {
   it("describes amounts in lakh and crore for INR", () => {
     assert.equal(amountInWords(800_000, "INR"), "8 lakh");
-    assert.equal(amountInWords(1_250_000, "INR"), "12.5 lakh");
-    assert.equal(amountInWords(25_000_000, "INR"), "2.5 crore");
+    assert.equal(amountInWords(1_250_000, "INR"), "12 lakh 50 thousand");
+    assert.equal(amountInWords(25_000_000, "INR"), "2 crore 50 lakh");
     assert.equal(amountInWords(75_000, "INR"), "75 thousand");
+    assert.equal(amountInWords(75_000.5, "INR"), "75 thousand 1");
     assert.equal(amountInWords(999, "INR"), "");
   });
 
   it("describes other currencies in thousands and millions", () => {
-    assert.equal(amountInWords(1_500_000, "USD"), "1.5 million");
+    assert.equal(amountInWords(1_500_000, "USD"), "1 million 500 thousand");
     assert.equal(amountInWords(60_000, "USD"), "60 thousand");
   });
 
@@ -72,7 +73,13 @@ describe("salary-structure helpers", () => {
       deductions: 21_600,
       ctc: 621_600,
       takeHome: 578_400,
-      monthly: { earnings: 50_000, employer: 1_800, deductions: 1_800, takeHome: 48_200 },
+      monthly: {
+        earnings: 50_000,
+        employer: 1_800,
+        deductions: 1_800,
+        ctc: 51_800,
+        takeHome: 48_200,
+      },
       periodic: [],
     });
     assert.equal(breakupTotals([{ componentType: "earning", annualAmount: "••••" }]), null);
@@ -116,6 +123,15 @@ describe("salary-structure helpers", () => {
     assert.equal(totals?.earnings, 204_000);
     assert.equal(totals?.ctc, 204_000);
     assert.equal(totals?.monthly.earnings, 17_000);
+  });
+
+  it("preserves half-unit totals before annual and monthly display rounding", () => {
+    const totals = breakupTotals(
+      ["0.12", "0.95", "0.43"].map((annualAmount) => ({ componentType: "earning", annualAmount })),
+    );
+    assert.equal(totals?.earnings, 1.5);
+    assert.equal(formatAmount(totals?.earnings, "INR"), "₹2");
+    assert.equal(formatMonthly("18", "INR"), "₹2");
   });
 
   it("keeps components paid less often than monthly out of the monthly figures", () => {

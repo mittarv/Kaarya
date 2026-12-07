@@ -103,9 +103,6 @@ function SheetLines({
                 <tr key={item.id}>
                   <td>
                     {item.label}
-                    {item.source === "adjustment" ? (
-                      <span className="payslip-tag">One-off</span>
-                    ) : null}
                     {item.payFrequency && FREQUENCY_TAG[item.payFrequency] ? (
                       <span className="payslip-tag">{FREQUENCY_TAG[item.payFrequency]}</span>
                     ) : null}
@@ -166,12 +163,16 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
   const formula = [
     { name: "Net Pay", value: slip.netPay, style: "net" },
     { name: "Gross Pay", value: slip.grossEarnings, style: "gross", operator: "=" },
-    {
-      name: "Reimbursements",
-      value: slip.reimbursementTotal,
-      style: "reimbursement",
-      operator: "+",
-    },
+    ...(slip.reimbursementTotal !== 0
+      ? [
+          {
+            name: "Reimbursements",
+            value: slip.reimbursementTotal,
+            style: "reimbursement",
+            operator: "+",
+          },
+        ]
+      : []),
     { name: "Deductions", value: slip.totalDeductions, style: "deduction", operator: "−" },
   ];
   const sections = [
@@ -192,7 +193,7 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
     },
     {
       title: "Reimbursements",
-      items: bySection("reimbursement"),
+      items: slip.reimbursementTotal !== 0 ? bySection("reimbursement") : [],
       total: slip.reimbursementTotal,
       totalLabel: "Total Reimbursements",
       optional: true,

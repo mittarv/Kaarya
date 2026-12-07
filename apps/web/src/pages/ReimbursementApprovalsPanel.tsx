@@ -4,6 +4,7 @@ import { ExternalLink, Receipt } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
+import { formatFinanceMoney as formatAmount } from "../lib/finance-money";
 import LoadingMark from "../ui/LoadingMark";
 import PagedTable from "../ui/PagedTable";
 
@@ -29,16 +30,6 @@ const AWAITING_REVIEW = new Set(["submitted", "under_review"]);
 const STATUS_LABEL: Record<string, string> = {
   submitted: "Pending",
   under_review: "Under review",
-};
-
-const formatAmount = (amount: string, currency: string) => {
-  const value = Number(amount);
-  if (!Number.isFinite(value)) return `${currency} ${amount}`;
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(value);
-  } catch {
-    return `${currency} ${value.toFixed(2)}`;
-  }
 };
 
 /**

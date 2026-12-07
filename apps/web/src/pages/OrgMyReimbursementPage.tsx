@@ -14,6 +14,7 @@ import {
 import { api, getToken } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
+import { formatFinanceNumber as formatMoney } from "../lib/finance-money";
 import {
   badgeClass,
   bucketFor,
@@ -152,16 +153,6 @@ const STATUS_LABELS: Record<string, string> = {
 
 const statusLabel = (status: string) => STATUS_LABELS[status] ?? status.replace(/_/g, " ");
 
-const formatMoney = (value: string | number | null | undefined, currency = "INR") => {
-  if (value === null || value === undefined || value === "") return "—";
-  const amount = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(amount)) return "—";
-  return amount.toLocaleString(currency.toUpperCase() === "INR" ? "en-IN" : undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-};
-
 const localDateString = (date = new Date()) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -256,14 +247,14 @@ function ClaimLimitNotice({
   currency: string;
 }) {
   if (!warning) return null;
-  const { limit, monthly, usage } = warning;
+  const { limit, monthly, usage, remaining } = warning;
 
   return (
     <small className="myr-hint myr-limit-notice" role="status">
       Amount exceeds the policy limit of {formatMoney(limit, currency)}{" "}
       {monthly ? "per month" : "per claim"}.
       {usage > 0
-        ? ` ${formatMoney(usage, currency)} used, ${formatMoney(Math.max(0, limit - usage), currency)} remaining.`
+        ? ` ${formatMoney(usage, currency)} used, ${formatMoney(remaining, currency)} remaining.`
         : null}
     </small>
   );

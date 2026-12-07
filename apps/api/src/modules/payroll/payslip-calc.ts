@@ -1,4 +1,5 @@
 import { roundMoney } from "./calculation-engine.js";
+import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
 
 /**
  * Monthly payslip arithmetic. Pure: every input is passed in, so the rules can be
@@ -148,6 +149,7 @@ export type PayslipCalcResult =
       netPay: number;
       items: PayslipItemDraft[];
       notes: PayslipNote[];
+      excludedEmployeePfAdjustmentIds: string[];
     }
   | { ok: false; code: "not_employed" | "no_compensation" | "currency_mismatch"; message: string };
 
@@ -493,7 +495,18 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     });
   });
 
+  const notes: PayslipNote[] = [];
+  const excludedEmployeePfAdjustmentIds: string[] = [];
+  const automaticEmployeePf = hasAutomaticEmployeePf(items);
   input.adjustments.forEach((adjustment, index) => {
+    if (automaticEmployeePf && adjustment.kind === "deduction" && isEmployeePf(adjustment.label)) {
+      excludedEmployeePfAdjustmentIds.push(adjustment.id);
+      notes.push({
+        code: "duplicate_employee_pf",
+        message: `One-off ${adjustment.label} was excluded because payroll already deducted employee PF.`,
+      });
+      return;
+    }
     items.push({
       section: adjustment.kind,
       source: "adjustment",
@@ -537,7 +550,6 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   const reimbursementTotal = total("reimbursement");
   const netPay = sumMoney([grossEarnings, reimbursementTotal, -totalDeductions]);
 
-  const notes: PayslipNote[] = [];
   stints.forEach((stint, index) => {
     if (stint.from && stint.from > period.start && stint.from <= period.end) {
       notes.push({
@@ -621,5 +633,6 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     netPay,
     items,
     notes,
+    excludedEmployeePfAdjustmentIds,
   };
 };
