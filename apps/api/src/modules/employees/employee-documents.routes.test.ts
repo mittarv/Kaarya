@@ -484,4 +484,25 @@ describe("POST /:documentId/decision", () => {
     });
     expect(res.statusCode).toBe(200);
   });
+
+  it.each(["approved", "rejected"] as const)(
+    "rejects direct %s decision on a withdrawn document",
+    async (decision) => {
+      mockPrisma.employeeDocument.findFirst.mockResolvedValueOnce({
+        ...mockEmployeeDocument,
+        verificationStatus: "withdrawn",
+      });
+
+      const res = await callDecision({
+        membershipId: "mem-admin",
+        user: { id: "u-admin", firstName: "Admin", lastName: "User" },
+        body: { decision, reason: decision === "rejected" ? "Reason" : undefined },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(res.body).toEqual({
+        success: false,
+        message: "Only pending documents can be reviewed.",
+      });
+    },
+  );
 });
