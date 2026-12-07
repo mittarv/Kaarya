@@ -408,40 +408,6 @@ router.post(
     const rejected = decision === "rejected";
     const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : null;
     if (rejected) {
-      await writeAuditLog(prisma, {
-        organizationId: req.organizationId!,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "UPDATE",
-        entityType: "employee_document",
-        entityId: row.id,
-        feature: "employee_records",
-        description: `Rejected document ${row.title}.${reason ? ` Reason: ${reason}` : ""}`,
-        metadata: {
-          membershipId: membership.id,
-          title: row.title,
-          documentType: row.documentType,
-          decision,
-          reason,
-        },
-      });
-      await notifyDocumentDecision(
-        row,
-        decision,
-        { membershipId: req.membershipId ?? null, name: actorDisplayName(req.user!) },
-        reason,
-      );
-      await recordProfileDocumentDecision({
-        organizationId: req.organizationId!,
-        membershipId: membership.id,
-        documentId: row.id,
-        documentType: row.documentType,
-        title: row.title,
-        decision: "rejected",
-        reason,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-      });
       const outcome = await revertOrDeleteRejectedDocument({
         organizationId: req.organizationId!,
         membershipId: membership.id,
@@ -459,6 +425,40 @@ router.post(
         await syncProfileIdentity(membership.id);
         await refreshIdentityProfileComplete(membership.id);
       }
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "UPDATE",
+        entityType: "employee_document",
+        entityId: row.id,
+        feature: "employee_records",
+        description: `Rejected document ${row.title}.${reason ? ` Reason: ${reason}` : ""}`,
+        metadata: {
+          membershipId: membership.id,
+          title: row.title,
+          documentType: row.documentType,
+          decision,
+          reason,
+        },
+      });
+      await recordProfileDocumentDecision({
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        documentId: row.id,
+        documentType: row.documentType,
+        title: row.title,
+        decision: "rejected",
+        reason,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+      });
+      await notifyDocumentDecision(
+        row,
+        decision,
+        { membershipId: req.membershipId ?? null, name: actorDisplayName(req.user!) },
+        reason,
+      );
       emitProfileUpdated({
         organizationId: req.organizationId!,
         membershipId: membership.id,
