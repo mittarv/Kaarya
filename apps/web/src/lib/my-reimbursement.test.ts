@@ -51,6 +51,11 @@ describe("card totals and list amounts", () => {
   it("keeps the claimed amount when nothing was approved", () => {
     assert.equal(cardTotal([claim("submitted", "80.00")], "pending", "INR"), 80);
   });
+
+  it("keeps an exact half-unit in the total before display rounding", () => {
+    const rows = ["0.12", "0.95", "0.43"].map((amount) => claim("submitted", amount));
+    assert.equal(cardTotal(rows, "pending", "INR"), 1.5);
+  });
 });
 
 describe("filterClaims", () => {
@@ -87,6 +92,7 @@ describe("exceededClaimLimit", () => {
       limit: 5000,
       monthly: false,
       usage: 0,
+      remaining: 5000,
     });
   });
 
@@ -108,6 +114,7 @@ describe("exceededClaimLimit", () => {
       limit: 5000,
       monthly: true,
       usage: 4000,
+      remaining: 1000,
     });
   });
 });

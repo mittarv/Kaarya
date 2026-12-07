@@ -31,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
+import { formatFinanceMoney as money, formatFinanceNumber } from "../lib/finance-money";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
@@ -105,17 +106,6 @@ type Claim = {
     policyLimit?: string | null;
     limitType?: string | null;
   };
-};
-
-const money = (value: string | number | null | undefined, currency = "INR") => {
-  if (value === null || value === undefined || value === "") return "—";
-  const n = Number(value);
-  if (!Number.isFinite(n)) return `${currency} ${value}`;
-  try {
-    return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(n);
-  } catch {
-    return `${currency} ${n.toFixed(2)}`;
-  }
 };
 
 const statusLabel = (status: string) => status.replace(/_/g, " ");
@@ -1155,7 +1145,7 @@ export default function OrgReimbursementPage({
                 <span
                   title={
                     threshold !== null
-                      ? `Claims above ${threshold.toLocaleString()} require second-level finance approval`
+                      ? `Claims above ${formatFinanceNumber(threshold, orgCurrency)} require second-level finance approval`
                       : "Claims above this limit will require second-level finance approval"
                   }
                 >
@@ -1166,7 +1156,13 @@ export default function OrgReimbursementPage({
                 <div className="reim-threshold-input-wrap">
                   <input
                     className="reim-threshold-input"
-                    value={thresholdDraft}
+                    value={
+                      thresholdEditing
+                        ? thresholdDraft
+                        : threshold === null
+                          ? ""
+                          : formatFinanceNumber(threshold, orgCurrency)
+                    }
                     onChange={(e) => setThresholdDraft(e.target.value)}
                     placeholder="Amount"
                     title="Enter threshold amount"

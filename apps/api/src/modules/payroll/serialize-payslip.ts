@@ -1,4 +1,6 @@
 import { maskValue, type ResolvedFieldPolicy } from "../../lib/field-sensitivity.js";
+import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
+import { filterPayslipNotes } from "./payslip-notes.js";
 import { decimalToNumber, toDateOnly } from "./payroll.helpers.js";
 import { maskAccountNumber, periodLabel } from "./payroll-run.rules.js";
 
@@ -315,8 +317,15 @@ export const serializePayslipDetail = (
   },
 ) => {
   const summary = serializePayslipSummary(row);
+  const lines = row.items.map((item) => ({ ...item, amount: money(item.amount) }));
   return {
     ...summary,
+    notes: filterPayslipNotes(summary.notes, lines),
+    ...(row.status === "draft"
+      ? {
+          automaticEmployeePf: hasAutomaticEmployeePf(lines),
+        }
+      : {}),
     period: {
       year: row.run.periodYear,
       month: row.run.periodMonth,
@@ -350,6 +359,9 @@ export const serializePayslipDetail = (
         note: adjustment.note,
         arrearsFor: adjustment.arrearsFor,
         createdAt: iso(adjustment.createdAt),
+        ...(row.status === "draft"
+          ? { employeePf: adjustment.kind === "deduction" && isEmployeePf(adjustment.label) }
+          : {}),
       })),
     identity: extra.identity,
     company: extra.company,

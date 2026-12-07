@@ -1,3 +1,4 @@
+import { formatPayrollNumber } from "./money-display.js";
 import { decimalToNumber } from "./payroll.helpers.js";
 
 export const CLAIM_STATUSES = [
@@ -53,6 +54,7 @@ export type PolicyCategory = {
 export type LimitCheckInput = {
   category: PolicyCategory;
   amount: number;
+  currency?: string;
   /** Sum of other claims in the calendar month (same membership+category), excluding this claim. */
   monthOtherTotal: number;
   hasReceipt: boolean;
@@ -116,12 +118,15 @@ export const evaluateClaimLimits = (input: LimitCheckInput): LimitCheckResult =>
     return { ok: true, exceededLimit: false };
   }
 
+  const displayAmount = (value: number) => formatPayrollNumber(cents(value) / 100, input.currency);
   const limitMsg =
     input.category.limitType === "per_month"
-      ? `Amount of ${input.amount} exceeds the monthly policy limit of ${limit}${
-          input.monthOtherTotal > 0 ? ` (current monthly usage: ${input.monthOtherTotal})` : ""
+      ? `Amount of ${displayAmount(input.amount)} exceeds the monthly policy limit of ${displayAmount(limit)}${
+          input.monthOtherTotal > 0
+            ? ` (current monthly usage: ${displayAmount(input.monthOtherTotal)})`
+            : ""
         }.`
-      : `Amount exceeds the per-claim policy limit of ${limit}.`;
+      : `Amount exceeds the per-claim policy limit of ${displayAmount(limit)}.`;
 
   if (input.category.excessPolicy === "allow_with_flag") {
     return {
