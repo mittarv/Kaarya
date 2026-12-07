@@ -1,4 +1,5 @@
 import { getToken } from "./api";
+import { formatFinanceMoney as formatMoney } from "./finance-money";
 import { readStoredOrganizationId } from "./org-routes";
 
 export type PayslipStatus = "draft" | "finalized" | "published" | "skipped";
@@ -70,6 +71,7 @@ export type PayslipAdjustment = {
   /** YYYY-MM of the published month this corrects, for arrears added automatically. */
   arrearsFor: string | null;
   createdAt: string | null;
+  employeePf?: boolean;
 };
 
 export type PayslipDetail = PayslipSummary & {
@@ -77,6 +79,7 @@ export type PayslipDetail = PayslipSummary & {
   period: { year: number; month: number; label: string; start: string; end: string };
   items: PayslipItem[];
   adjustments: PayslipAdjustment[];
+  automaticEmployeePf?: boolean;
   identity: {
     taxIdentifier: string | null;
     uan: string | null;
@@ -275,20 +278,7 @@ export const hasPayslipRangeChanged = (
   defaultRange: { from: string; to: string },
 ) => fromMonth !== defaultRange.from || toMonth !== defaultRange.to;
 
-export const formatMoney = (value: number, currency: string) => {
-  const code = (currency || "INR").toUpperCase();
-  try {
-    return new Intl.NumberFormat(code === "INR" ? "en-IN" : undefined, {
-      style: "currency",
-      currency: code,
-      currencyDisplay: "narrowSymbol",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(value);
-  } catch {
-    return `${code} ${value.toFixed(2)}`;
-  }
-};
+export { formatMoney };
 
 export const formatDays = (value: number) =>
   Number.isInteger(value) ? String(value) : value.toFixed(1);

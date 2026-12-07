@@ -321,6 +321,7 @@ const createOrUpdateClaim = async (
     const limit = evaluateClaimLimits({
       category,
       amount: amountClaimed,
+      currency,
       monthOtherTotal: monthTotal,
       hasReceipt:
         Boolean(existing?.receiptStorageKey) ||
