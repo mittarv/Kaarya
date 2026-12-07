@@ -30,6 +30,7 @@ import {
   COMPONENT_TYPE_INFO,
   componentTypeInfo,
   formatAmount,
+  formatCtcEmployeeDetails,
   formatDisplayDate,
   formatPlainNumber,
   FORMULA_PRESETS,
@@ -207,7 +208,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         (templateStatusFilter === "all" || t.status === templateStatusFilter) &&
         (!q ||
           t.name.toLowerCase().includes(q) ||
-          (t.description && t.description.toLowerCase().includes(q)) ||
           t.currency.toLowerCase().includes(q) ||
           t.status.toLowerCase().includes(q)),
     );
@@ -217,10 +217,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     () => (components ?? []).filter((c) => c.status === "active"),
     [components],
   );
-  const templateVersions = useMemo(
-    () => new Map((templates ?? []).map((t) => [t.id, t.version])),
-    [templates],
-  );
   const upcomingByMember = useMemo(() => {
     const map = new Map<string, Compensation>();
     for (const row of scheduledCompensations) {
@@ -229,16 +225,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
     return map;
   }, [scheduledCompensations]);
-  const templateChanged = (row: Compensation) => {
-    const latest = templateVersions.get(row.templateId);
-    return (
-      !upcomingByMember.has(row.membershipId) &&
-      typeof row.templateVersion === "number" &&
-      latest !== undefined &&
-      latest > row.templateVersion
-    );
-  };
-
   const activeTemplates = useMemo(
     () => (templates ?? []).filter((t) => t.status === "active"),
     [templates],
@@ -303,7 +289,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             email: string;
             avatarUrl: string | null;
             employeeNumber: string | null;
-            designation: string | null;
             department: string | null;
           }>;
           pagination?: { total: number };
@@ -318,7 +303,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           email: row.email,
           avatarUrl: row.avatarUrl,
           employeeNumber: row.employeeNumber,
-          designation: row.designation,
           department: row.department,
         })),
       );
@@ -903,9 +887,6 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                         <td className="salary-td-name">
                           <div className="salary-td-template-name">
                             <span className="salary-template-title">{row.name}</span>
-                            <span className="salary-template-desc">
-                              {row.description || "No description"}
-                            </span>
                           </div>
                         </td>
                         <td>
@@ -1051,12 +1032,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                       const person = employeeById.get(row.membershipId);
                       const name = row.employee?.name || row.employee?.email || "Employee";
                       const [first, ...rest] = name.split(" ");
-                      const detail = [
-                        person?.designation,
-                        row.employee?.employeeNumber ? `#${row.employee.employeeNumber}` : null,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ");
+                      const detail = formatCtcEmployeeDetails(
+                        person?.department,
+                        person?.employeeNumber ?? row.employee?.employeeNumber,
+                      );
                       const upcoming = upcomingByMember.get(row.membershipId);
                       return (
                         <tr key={row.id}>
@@ -1080,25 +1059,20 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           <td>
                             <div className="salary-td-template-name">
                               <span className="salary-template-title">{row.templateName}</span>
-                              {templateChanged(row) ? (
-                                <span
-                                  className="sal-template-changed"
-                                  title="The template was edited after this CTC was assigned. Revise the CTC to use the latest version."
-                                >
-                                  Template updated since
-                                </span>
-                              ) : null}
                             </div>
                           </td>
                           <td>
                             <span className="salary-template-title">
-                              {formatAmount(row.annualCtc, row.currency)}
+                              {formatAmount(row.annualCtc, row.currency, { whole: true })}
                               <span className="sal-per"> / year</span>
                             </span>
                             {upcoming ? (
                               <span className="sal-upcoming-ctc">
-                                Changes to {formatAmount(upcoming.annualCtc, upcoming.currency)} on{" "}
-                                {formatDisplayDate(upcoming.effectiveFrom)}
+                                Changes to{" "}
+                                {formatAmount(upcoming.annualCtc, upcoming.currency, {
+                                  whole: true,
+                                })}{" "}
+                                on {formatDisplayDate(upcoming.effectiveFrom)}
                               </span>
                             ) : null}
                           </td>
@@ -1561,7 +1535,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                           <td>
                             <div className="salary-td-template-name">
                               <span className="salary-template-title">
-                                {formatAmount(row.annualCtc, row.currency)}
+                                {formatAmount(row.annualCtc, row.currency, { whole: true })}
                               </span>
                             </div>
                           </td>
