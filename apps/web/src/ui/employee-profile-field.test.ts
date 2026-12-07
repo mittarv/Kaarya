@@ -653,6 +653,43 @@ describe("document load error handling and cached profile sections", () => {
     assert.match(rejectedHeadHtml, /employee-status-badge is-rejected/);
     assert.match(rejectedHeadHtml, /Changes Rejected/);
     assert.equal(rejectedHeadHtml.includes("Acknowledge"), false);
+
+    const editingPendingHeadHtml = renderToStaticMarkup(
+      createElement(ProfilePanelHead, {
+        activeSection: "bank",
+        canEdit: true,
+        editing: true,
+        saving: false,
+        pendingBadges: [
+          {
+            id: "doc-pending-bank",
+            key: "bank:pending:documents",
+            status: "pending",
+            label: "Awaiting Admin Approval",
+            tone: "progress",
+          },
+          {
+            id: "req-1",
+            key: "bank:approved:req-1",
+            status: "approved",
+            label: "Changes Approved",
+            tone: "active",
+          },
+          {
+            id: "req-2",
+            key: "bank:rejected:req-2",
+            status: "rejected",
+            label: "Changes Rejected",
+            tone: "rejected",
+          },
+        ],
+        onStartEdit: () => {},
+        onCancel: () => {},
+      }),
+    );
+    assert.match(editingPendingHeadHtml, /Awaiting Admin Approval/);
+    assert.match(editingPendingHeadHtml, /Changes Rejected/);
+    assert.equal(editingPendingHeadHtml.includes("Changes Approved"), false);
   });
 
   it("wraps FormModal fields inside a scrollable container above footer actions", () => {

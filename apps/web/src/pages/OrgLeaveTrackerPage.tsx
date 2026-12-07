@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CalendarClock,
   CalendarDays,
@@ -37,16 +37,20 @@ import {
   type Period,
 } from "../lib/leave-tracker";
 import type { LeaveRequest } from "../lib/types";
+import { useClientTablePage } from "../lib/useClientTablePage";
+import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import Button from "../ui/Button";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import CsvExportDialog from "../ui/CsvExportDialog";
+import FormModal from "../ui/FormModal";
 import LeaveRequestModal, { LeaveDecisionDialog } from "../ui/LeaveRequestModal";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
+import RowActions from "../ui/RowActions";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
 const LIST_LIMIT = 1000;
-const PAGE_SIZE = 10;
 
 type StatusFilter = "all" | LeaveTrackerStatus;
 type Tile = "today" | "soon" | "pending" | "month";
@@ -132,6 +136,8 @@ function StatTile({
 
 export default function OrgLeaveTrackerPage({
   canApprove,
+  canEdit = false,
+  canCancel = false,
   canExport,
   canRecord = false,
   onAdjustBalance,
@@ -159,7 +165,8 @@ export default function OrgLeaveTrackerPage({
   const [tile, setTile] = useState<Tile | null>(null);
   const [sortColumn, setSortColumn] = useState<LeaveSortColumn>("applied");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
-  const [page, setPage] = useState(1);
+  const tableViewportRef = useRef<HTMLDivElement>(null);
+  const responsivePageSize = useResponsivePageSize({ containerRef: tableViewportRef });
   const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState<LeaveRequest[] | null>(null);
   const [loadingRows, setLoadingRows] = useState(true);
@@ -174,6 +181,9 @@ export default function OrgLeaveTrackerPage({
   } | null>(null);
   const [approving, setApproving] = useState<LeaveRequest | null>(null);
   const [approvingBusy, setApprovingBusy] = useState(false);
+  const [cancellingRow, setCancellingRow] = useState<LeaveRequest | null>(null);
+  const [cancellingBusy, setCancellingBusy] = useState(false);
+  const [editingRow, setEditingRow] = useState<LeaveRequest | null>(null);
   const [typeNames, setTypeNames] = useState<ReadonlyMap<string, string>>(() => new Map());
 
   /** The list is fetched by leave type, so remember every type seen to keep the filter options stable. */
@@ -269,10 +279,6 @@ export default function OrgLeaveTrackerPage({
     };
   }, [rangeFrom, rangeTo, rangeValid, status, leaveTypeId, reloadKey, showError, rememberTypes]);
 
-  useEffect(() => {
-    setPage(1);
-  }, [rangeFrom, rangeTo, status, leaveTypeId, departmentId, query]);
-
   const stats = useMemo(() => {
     if (!summary) return null;
     const current = monthRange(thisMonth);
@@ -344,7 +350,6 @@ export default function OrgLeaveTrackerPage({
       setSortColumn(column);
       setSortDir(column === "applied" || column === "dates" ? "desc" : "asc");
     }
-    setPage(1);
   };
 
   const filtered = useMemo(() => {
@@ -382,9 +387,14 @@ export default function OrgLeaveTrackerPage({
     });
   }, [baseFiltered, status, sortColumn, sortDir]);
 
-  const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const currentPage = Math.min(page, pageCount);
-  const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const paginationResetKey = `${rangeFrom}|${rangeTo}|${status}|${leaveTypeId}|${departmentId}|${query}|${sortColumn}|${sortDir}`;
+  const {
+    page: currentPage,
+    setPage,
+    pageSize,
+    totalPages: pageCount,
+    rows: pageRows,
+  } = useClientTablePage(filtered, paginationResetKey, responsivePageSize);
   const hasFilters = Boolean(
     tile || period !== "any" || status !== "all" || leaveTypeId || departmentId || query.trim(),
   );
@@ -420,6 +430,24 @@ export default function OrgLeaveTrackerPage({
     } else {
       setPeriod("month");
       setStatus("approved");
+    }
+  };
+
+  const confirmCancel = async () => {
+    if (!cancellingRow || cancellingBusy) return;
+    setCancellingBusy(true);
+    try {
+      await api(`/api/org/leave/requests/${cancellingRow.id}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({ cancelReason: "Cancelled by manager/admin" }),
+      });
+      showSuccess("Leave request cancelled.");
+      setCancellingRow(null);
+      refresh();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not cancel leave.");
+    } finally {
+      setCancellingBusy(false);
     }
   };
 
@@ -665,158 +693,187 @@ export default function OrgLeaveTrackerPage({
           ) : null}
         </div>
 
-        {!rangeValid ? (
-          <p className="muted la-empty">Choose a start date on or before the end date.</p>
-        ) : loadingRows && !rows ? (
-          <LoadingMark label="Loading leave" />
-        ) : filtered.length ? (
-          <>
-            <div className={`data-table-wrap${loadingRows ? " lt-refreshing" : ""}`}>
-              <table className="data-table la-table lt-table">
-                <thead>
-                  <tr>
-                    {(
-                      [
-                        ["employee", "Employee"],
-                        ["department", "Department"],
-                        ["leaveType", "Leave type"],
-                        ["dates", "Dates"],
-                        ["days", "Days"],
-                        ["status", "Status"],
-                        ["applied", "Applied"],
-                      ] as const
-                    ).map(([column, label]) => (
-                      <th
-                        key={column}
-                        className={`is-sortable${column === "days" ? " lt-num" : ""}`}
-                        aria-sort={
-                          sortColumn === column
-                            ? sortDir === "asc"
-                              ? "ascending"
-                              : "descending"
-                            : "none"
-                        }
-                        onClick={() => toggleSort(column)}
-                      >
-                        <span className="la-th-content">
-                          {label}{" "}
-                          <ArrowUpDown
-                            size={12}
-                            className={`la-sort-icon ${sortColumn === column ? "is-active" : ""}`}
-                          />
-                        </span>
-                      </th>
-                    ))}
-                    <th className="lt-actions-col">Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {pageRows.map((row) => {
-                    const actionMode = leaveTrackerRowAction({
-                      canApprove,
-                      status: row.status,
-                      membershipId: row.membershipId,
-                      currentMembershipId,
-                    });
-                    const openAction = () =>
-                      actionMode === "review" ? reviewRow(row) : openRow(row);
-                    return (
-                      <tr
-                        key={row.id}
-                        className="lt-row"
-                        tabIndex={0}
-                        onClick={openAction}
-                        onKeyDown={(event) => {
-                          if (event.target !== event.currentTarget) return;
-                          if (event.key === "Enter" || event.key === " ") {
-                            event.preventDefault();
-                            openAction();
+        <div ref={tableViewportRef}>
+          {!rangeValid ? (
+            <p className="muted la-empty">Choose a start date on or before the end date.</p>
+          ) : loadingRows && !rows ? (
+            <LoadingMark label="Loading leave" />
+          ) : filtered.length ? (
+            <>
+              <div className={`data-table-wrap${loadingRows ? " lt-refreshing" : ""}`}>
+                <table className="data-table la-table lt-table">
+                  <thead>
+                    <tr>
+                      {(
+                        [
+                          ["employee", "Employee"],
+                          ["department", "Department"],
+                          ["leaveType", "Leave type"],
+                          ["dates", "Dates"],
+                          ["days", "Days"],
+                          ["status", "Status"],
+                          ["applied", "Applied"],
+                        ] as const
+                      ).map(([column, label]) => (
+                        <th
+                          key={column}
+                          className={`is-sortable${column === "days" ? " lt-num" : ""}`}
+                          aria-sort={
+                            sortColumn === column
+                              ? sortDir === "asc"
+                                ? "ascending"
+                                : "descending"
+                              : "none"
                           }
-                        }}
-                      >
-                        <td>
-                          <Person row={row} />
-                        </td>
-                        <td>
-                          {row.membership?.departmentName || <span className="muted">—</span>}
-                        </td>
-                        <td>
-                          <span className="lt-type">
-                            <i style={{ background: colorFor(row.leaveTypeId) }} aria-hidden />
-                            {row.leaveType?.name ?? "Leave"}
+                          onClick={() => toggleSort(column)}
+                        >
+                          <span className="la-th-content">
+                            {label}{" "}
+                            <ArrowUpDown
+                              size={12}
+                              className={`la-sort-icon ${sortColumn === column ? "is-active" : ""}`}
+                            />
                           </span>
-                        </td>
-                        <td>
-                          <span className="lt-dates">
-                            <span>{formatRange(row.startDate, row.endDate)}</span>
-                            {halfNote(row) ? <small>{halfNote(row)}</small> : null}
-                          </span>
-                        </td>
-                        <td className="lt-num">{formatDays(row.dayCount)}</td>
-                        <td>
-                          <span className={`la-status ${statusClass(row.status)}`}>
-                            {statusLabel(row.status)}
-                          </span>
-                        </td>
-                        <td className="muted lt-nowrap">{formatDay(appliedOn(row))}</td>
-                        <td className="lt-actions-col">
-                          <button
-                            type="button"
-                            className="text-btn lt-action-link"
-                            aria-label={`${actionMode === "review" ? "Review" : "View"} leave for ${personName(row)}`}
-                            onClick={(event) => {
-                              event.stopPropagation();
+                        </th>
+                      ))}
+                      <th className="lt-actions-col">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pageRows.map((row) => {
+                      const actionMode = leaveTrackerRowAction({
+                        canApprove,
+                        status: row.status,
+                        membershipId: row.membershipId,
+                        currentMembershipId,
+                      });
+                      const openAction = () =>
+                        actionMode === "review" ? reviewRow(row) : openRow(row);
+                      const canEditRow = canEdit && row.status === "pending";
+                      const canCancelRow =
+                        canCancel && (row.status === "pending" || row.status === "approved");
+                      return (
+                        <tr
+                          key={row.id}
+                          className="lt-row"
+                          tabIndex={0}
+                          onClick={openAction}
+                          onKeyDown={(event) => {
+                            if (event.target !== event.currentTarget) return;
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
                               openAction();
-                            }}
-                          >
-                            {actionMode === "review" ? "Review" : "view"}
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            {filtered.length > 0 ? (
-              <TablePagination
-                page={currentPage}
-                pageSize={PAGE_SIZE}
-                totalItems={filtered.length}
-                totalPages={pageCount}
-                onPageChange={setPage}
-                itemLabel="requests"
-                detail={
-                  rows && rows.length >= LIST_LIMIT
-                    ? `only the first ${LIST_LIMIT} requests are loaded, narrow the period to see more`
-                    : undefined
-                }
+                            }
+                          }}
+                        >
+                          <td>
+                            <Person row={row} />
+                          </td>
+                          <td>
+                            {row.membership?.departmentName || <span className="muted">—</span>}
+                          </td>
+                          <td>
+                            <span className="lt-type">
+                              <i style={{ background: colorFor(row.leaveTypeId) }} aria-hidden />
+                              {row.leaveType?.name ?? "Leave"}
+                            </span>
+                          </td>
+                          <td>
+                            <span className="lt-dates">
+                              <span>{formatRange(row.startDate, row.endDate)}</span>
+                              {halfNote(row) ? <small>{halfNote(row)}</small> : null}
+                            </span>
+                          </td>
+                          <td className="lt-num">{formatDays(row.dayCount)}</td>
+                          <td>
+                            <span className={`la-status ${statusClass(row.status)}`}>
+                              {statusLabel(row.status)}
+                            </span>
+                          </td>
+                          <td className="muted lt-nowrap">{formatDay(appliedOn(row))}</td>
+                          <td className="lt-actions-col">
+                            <span
+                              className="lt-row-actions"
+                              onClick={(event) => event.stopPropagation()}
+                              onKeyDown={(event) => event.stopPropagation()}
+                            >
+                              <button
+                                type="button"
+                                className="text-btn lt-action-link"
+                                aria-label={`${actionMode === "review" ? "Review" : "View"} leave for ${personName(row)}`}
+                                onClick={openAction}
+                              >
+                                {actionMode === "review" ? "Review" : "view"}
+                              </button>
+                              {canEditRow || canCancelRow ? (
+                                <RowActions
+                                  subject={`leave for ${personName(row)}`}
+                                  items={[
+                                    ...(canEditRow
+                                      ? ([
+                                          { kind: "edit", onSelect: () => setEditingRow(row) },
+                                        ] as const)
+                                      : []),
+                                    ...(canCancelRow
+                                      ? ([
+                                          {
+                                            kind: "cancel",
+                                            label: "Cancel leave",
+                                            onSelect: () => setCancellingRow(row),
+                                          },
+                                        ] as const)
+                                      : []),
+                                  ]}
+                                />
+                              ) : null}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              {filtered.length > 0 ? (
+                <TablePagination
+                  page={currentPage}
+                  pageSize={pageSize}
+                  totalItems={filtered.length}
+                  totalPages={pageCount}
+                  onPageChange={setPage}
+                  itemLabel="requests"
+                  detail={
+                    rows && rows.length >= LIST_LIMIT
+                      ? `only the first ${LIST_LIMIT} requests are loaded, narrow the period to see more`
+                      : undefined
+                  }
+                />
+              ) : null}
+            </>
+          ) : (
+            <div className="lt-empty">
+              <CalendarDays
+                size={28}
+                strokeWidth={1.6}
+                aria-hidden
+                className="muted"
+                style={{ marginBottom: "0.4rem" }}
               />
-            ) : null}
-          </>
-        ) : (
-          <div className="lt-empty">
-            <CalendarDays
-              size={28}
-              strokeWidth={1.6}
-              aria-hidden
-              className="muted"
-              style={{ marginBottom: "0.4rem" }}
-            />
-            <p>
-              {hasFilters
-                ? "No leave matches these filters."
-                : period === "any"
-                  ? "No leave requests yet."
-                  : "No leave requests in this period."}
-            </p>
-            {hasFilters ? (
-              <button type="button" className="text-btn" onClick={clearFilters}>
-                Clear filters
-              </button>
-            ) : null}
-          </div>
-        )}
+              <p>
+                {hasFilters
+                  ? "No leave matches these filters."
+                  : period === "any"
+                    ? "No leave requests yet."
+                    : "No leave requests in this period."}
+              </p>
+              {hasFilters ? (
+                <button type="button" className="text-btn" onClick={clearFilters}>
+                  Clear filters
+                </button>
+              ) : null}
+            </div>
+          )}
+        </div>
       </section>
 
       {selected ? (
@@ -825,10 +882,14 @@ export default function OrgLeaveTrackerPage({
           mode={selected.mode}
           today={today}
           canApprove={canApprove}
+          canEdit={canEdit}
+          canCancel={canCancel}
           canRecord={canRecordLeaveInRequestModal(canRecord, selected.row.status)}
           confirmingApproval={approving?.id === selected.row.id}
           colorFor={colorFor}
           onApprove={() => setApproving(selected.row)}
+          onEdit={(row) => setEditingRow(row)}
+          onCancel={(row) => setCancellingRow(row)}
           onDecided={refresh}
           onClose={closeDrawer}
         />
@@ -848,6 +909,30 @@ export default function OrgLeaveTrackerPage({
             : ""}
         </p>
       </LeaveDecisionDialog>
+      <ConfirmDialog
+        open={Boolean(cancellingRow)}
+        title="Cancel this leave?"
+        description={
+          cancellingRow
+            ? `${personName(cancellingRow)} · ${cancellingRow.leaveType?.name ?? "Leave"} · ${formatRange(cancellingRow.startDate, cancellingRow.endDate)} (${formatDays(cancellingRow.dayCount)})`
+            : undefined
+        }
+        confirmLabel="Cancel leave"
+        busy={cancellingBusy}
+        onClose={() => !cancellingBusy && setCancellingRow(null)}
+        onConfirm={() => void confirmCancel()}
+      />
+      {editingRow ? (
+        <EditLeaveDialog
+          request={editingRow}
+          open={Boolean(editingRow)}
+          onClose={() => setEditingRow(null)}
+          onSaved={() => {
+            setEditingRow(null);
+            refresh();
+          }}
+        />
+      ) : null}
       <CsvExportDialog
         open={csvOpen}
         defaultName={range ? `leave-${range.from}-to-${range.to}.csv` : "leave-all.csv"}
@@ -855,5 +940,100 @@ export default function OrgLeaveTrackerPage({
         onDownload={exportCsv}
       />
     </div>
+  );
+}
+
+function EditLeaveDialog({
+  request,
+  open,
+  onClose,
+  onSaved,
+}: {
+  request: LeaveRequest;
+  open: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { showError, showSuccess } = useAppSnackbar();
+  const [startDate, setStartDate] = useState(() =>
+    request.startDate ? request.startDate.slice(0, 10) : "",
+  );
+  const [endDate, setEndDate] = useState(() =>
+    request.endDate ? request.endDate.slice(0, 10) : "",
+  );
+  const [reason, setReason] = useState(request.reason || "");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setStartDate(request.startDate ? request.startDate.slice(0, 10) : "");
+    setEndDate(request.endDate ? request.endDate.slice(0, 10) : "");
+    setReason(request.reason || "");
+  }, [request]);
+
+  const handleSubmit = async () => {
+    if (saving) return;
+    if (endDate < startDate) {
+      showError("End date cannot be before start date.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await api(`/api/org/leave/requests/${request.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          startDate,
+          endDate,
+          reason,
+        }),
+      });
+      showSuccess("Leave request updated.");
+      onSaved();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not update leave request.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <FormModal
+      open={open}
+      title="Edit leave request"
+      description={`${personName(request)} · ${request.leaveType?.name ?? "Leave"}`}
+      submitLabel="Save changes"
+      busy={saving}
+      onClose={onClose}
+      onSubmit={handleSubmit}
+    >
+      <div className="form-grid edit-leave-form-grid">
+        <label>
+          <span>Start date</span>
+          <input
+            type="date"
+            required
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+          />
+        </label>
+        <label>
+          <span>End date</span>
+          <input
+            type="date"
+            required
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+          />
+        </label>
+        <label className="form-full">
+          <span>Reason / Remark</span>
+          <textarea
+            rows={3}
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            placeholder="Reason for leave"
+          />
+        </label>
+      </div>
+    </FormModal>
   );
 }

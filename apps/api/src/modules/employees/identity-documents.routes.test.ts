@@ -178,6 +178,13 @@ describe("GET /identity-documents", () => {
     const res = await callGet();
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ success: true, data: [] });
+    expect(mocks.mockPrisma.employeeIdentityDocument.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          verificationStatus: { not: "rejected" },
+        }),
+      }),
+    );
   });
 
   it("returns full document numbers for the profile owner", async () => {

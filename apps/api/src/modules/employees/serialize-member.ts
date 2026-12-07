@@ -577,6 +577,9 @@ const TAB_SECTION_BY_REQUEST_SECTION: Record<string, ProfileTabSectionId> = {
   statutory: "bank",
 };
 
+export const profileTabSectionForSection = (section: string): ProfileTabSectionId | null =>
+  TAB_SECTION_BY_REQUEST_SECTION[section.trim()] ?? null;
+
 /** Returns every ProfileChangeRequest section belonging to the same profile tab. */
 export const sectionsForProfileTab = (section: string): string[] => {
   const normalized = section.trim();
@@ -800,8 +803,22 @@ export const mergeProfileDocumentDecisionStatuses = async (
         };
         orderBy?: Array<{ id: "desc" }>;
         take?: number;
-        select: { id?: boolean; resourceId: boolean; action?: boolean; metadata?: boolean; createdAt?: boolean };
-      }) => Promise<Array<{ id?: bigint; resourceId: string; action?: string; metadata?: unknown; createdAt?: Date }>>;
+        select: {
+          id?: boolean;
+          resourceId: boolean;
+          action?: boolean;
+          metadata?: boolean;
+          createdAt?: boolean;
+        };
+      }) => Promise<
+        Array<{
+          id?: bigint;
+          resourceId: string;
+          action?: string;
+          metadata?: unknown;
+          createdAt?: Date;
+        }>
+      >;
     };
   },
   organizationId: string,
@@ -832,21 +849,25 @@ export const mergeProfileDocumentDecisionStatuses = async (
   });
   const ackSet = new Set(ackedRows.map((row) => row.resourceId));
 
-  const next = new Map<ProfileTabSectionId, ProfileSectionChangeStatus>(
-    baseStatuses.map((item) => [item.tabSection, item]),
-  );
+  const statusesByTab = new Map<ProfileTabSectionId, ProfileSectionChangeStatus[]>();
+  for (const item of baseStatuses) {
+    const list = statusesByTab.get(item.tabSection);
+    if (list) list.push(item);
+    else statusesByTab.set(item.tabSection, [item]);
+  }
+  const seenDocTabs = new Set<ProfileTabSectionId>();
 
   for (const row of decisionRows) {
     const meta = (row.metadata ?? {}) as {
       tabSection?: unknown;
       decision?: unknown;
       reason?: unknown;
+      documentId?: unknown;
     };
     const tabSection =
-      meta.tabSection === "identity" || meta.tabSection === "bank"
-        ? meta.tabSection
-        : null;
-    if (!tabSection) continue;
+      meta.tabSection === "identity" || meta.tabSection === "bank" ? meta.tabSection : null;
+    if (!tabSection || seenDocTabs.has(tabSection)) continue;
+    seenDocTabs.add(tabSection);
     const decision =
       meta.decision === "approved" || meta.decision === "rejected"
         ? meta.decision
@@ -854,29 +875,51 @@ export const mergeProfileDocumentDecisionStatuses = async (
           ? "approved"
           : "rejected";
     const decidedAtIso = toIsoString(row.createdAt) ?? new Date().toISOString();
-    const existing = next.get(tabSection);
-    if (existing?.status === "pending") continue;
-    if (existing) {
-      const existingTime = new Date(existing.decidedAt ?? existing.createdAt).getTime() || 0;
-      const docTime = new Date(decidedAtIso).getTime() || 0;
-      if (existingTime > docTime) continue;
-    }
     const statusId = `docdec:${String(row.id)}`;
-    next.set(tabSection, {
+    const docAcknowledged = ackSet.has(statusId);
+    const documentId =
+      typeof meta.documentId === "string" && meta.documentId.trim() ? meta.documentId.trim() : null;
+    const docEntry: ProfileSectionChangeStatus = {
       id: statusId,
       section: tabSection,
       tabSection,
       status: decision,
-      modifiedFields: [],
-      acknowledged: ackSet.has(statusId),
+      modifiedFields: decision === "approved" && documentId ? [documentId] : [],
+      acknowledged: docAcknowledged,
       decisionReason: typeof meta.reason === "string" ? meta.reason : null,
       createdAt: decidedAtIso,
       decidedAt: decidedAtIso,
-    });
+    };
+
+    const existingList = statusesByTab.get(tabSection) ?? [];
+    const existing = existingList[0];
+    if (!existing) {
+      statusesByTab.set(tabSection, [docEntry]);
+      continue;
+    }
+    if (existing.status === "pending") {
+      // Keep the pending field pill AND surface an unacknowledged document rejection beside it
+      // so rejecting an uploaded file while text fields remain pending is never swallowed.
+      if (decision === "rejected" && !docAcknowledged) {
+        statusesByTab.set(tabSection, [existing, docEntry]);
+      }
+      continue;
+    }
+    if (!existing.acknowledged && docAcknowledged) continue;
+    if (existing.acknowledged && !docAcknowledged) {
+      statusesByTab.set(tabSection, [docEntry]);
+      continue;
+    }
+    if (!existing.acknowledged && !docAcknowledged && existing.status !== docEntry.status) {
+      // Preserve both unacknowledged statuses (e.g. approved fields alongside a rejected document).
+      statusesByTab.set(tabSection, [existing, docEntry]);
+      continue;
+    }
+    const existingTime = new Date(existing.decidedAt ?? existing.createdAt).getTime() || 0;
+    const docTime = new Date(decidedAtIso).getTime() || 0;
+    if (existingTime >= docTime) continue;
+    statusesByTab.set(tabSection, [docEntry]);
   }
 
-  return TAB_SECTION_ORDER.flatMap((tab) => {
-    const item = next.get(tab);
-    return item ? [item] : [];
-  });
+  return TAB_SECTION_ORDER.flatMap((tab) => statusesByTab.get(tab) ?? []);
 };

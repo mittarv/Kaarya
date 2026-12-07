@@ -42,6 +42,7 @@ export default function OrgIdentityDocuments({
   onLoaded,
   onChanged,
   showRejectedHighlight = true,
+  approvedDocumentIds,
 }: {
   endpoint: string;
   canEdit: boolean;
@@ -51,6 +52,7 @@ export default function OrgIdentityDocuments({
   onLoaded?: (rows: IdentityDocument[]) => void;
   onChanged?: () => void;
   showRejectedHighlight?: boolean;
+  approvedDocumentIds?: ReadonlySet<string>;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [rows, setRows] = useState<IdentityDocument[]>(() => initialRows ?? []);
@@ -218,7 +220,10 @@ export default function OrgIdentityDocuments({
       ) : null}
       {rows.map((row) => {
         const rowStatusClass = profileChangeStatusClass(
-          documentRowHighlightStatus(row, { includeRejected: showRejectedHighlight }),
+          documentRowHighlightStatus(row, {
+            includeRejected: showRejectedHighlight,
+            approvedIds: approvedDocumentIds,
+          }),
         );
         return (
           <div

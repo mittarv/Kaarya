@@ -79,11 +79,13 @@ import {
   loadProfileSectionStatuses,
   memberInclude,
   mergeProfileDocumentDecisionStatuses,
+  profileTabSectionForSection,
   sectionsForProfileTab,
   SELF_PROFILE_MASK_KEYS,
   serializeMember,
 } from "../employees/serialize-member.js";
 import { reindexRequestSource, reindexRequestSources } from "../employees/request-index.js";
+import { attachProfileEventsStream, emitProfileUpdated } from "../../lib/profile-events.js";
 
 const workspaceRouter = Router();
 const member = [requireAuth, requireOrgMember] as const;
@@ -583,6 +585,11 @@ export const changedSelfProfileFields = (
   return changed;
 };
 
+workspaceRouter.get("/me/profile/events", ...member, (req: AuthedRequest, res) => {
+  if (rejectWithoutMembership(req, res)) return;
+  attachProfileEventsStream(req, res, req.organizationId!, req.membershipId!);
+});
+
 workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   if (rejectWithoutMembership(req, res)) return;
@@ -594,37 +601,34 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     res.status(404).json({ success: false, message: "Membership not found." });
     return;
   }
-  const [
-    modules,
-    departmentTools,
-    customFields,
-    documents,
-    centers,
-    pendingRows,
-    baseStatuses,
-  ] = await Promise.all([
-    prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
-    loadDepartmentTools(membership.departmentId),
-    loadCustomFieldValues(membership.id),
-    prisma.employeeDocument.findMany({
-      where: { organizationId: req.organizationId!, membershipId: membership.id },
-      include: {
-        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
-    loadCurrentMemberCenters(req.organizationId!, membership.id),
-    prisma.profileChangeRequest.findMany({
-      where: {
-        organizationId: req.organizationId!,
-        membershipId: membership.id,
-        status: "pending",
-      },
-      select: { id: true, section: true, payload: true, createdAt: true },
-      orderBy: { createdAt: "asc" },
-    }),
-    loadProfileSectionStatuses(prisma, req.organizationId!, membership.id),
-  ]);
+  const [modules, departmentTools, customFields, documents, centers, pendingRows, baseStatuses] =
+    await Promise.all([
+      prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
+      loadDepartmentTools(membership.departmentId),
+      loadCustomFieldValues(membership.id),
+      prisma.employeeDocument.findMany({
+        where: {
+          organizationId: req.organizationId!,
+          membershipId: membership.id,
+          verificationStatus: { not: "rejected" },
+        },
+        include: {
+          uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+        },
+        orderBy: { createdAt: "desc" },
+      }),
+      loadCurrentMemberCenters(req.organizationId!, membership.id),
+      prisma.profileChangeRequest.findMany({
+        where: {
+          organizationId: req.organizationId!,
+          membershipId: membership.id,
+          status: "pending",
+        },
+        select: { id: true, section: true, payload: true, createdAt: true },
+        orderBy: { createdAt: "asc" },
+      }),
+      loadProfileSectionStatuses(prisma, req.organizationId!, membership.id),
+    ]);
   const profileChangeStatuses = await mergeProfileDocumentDecisionStatuses(
     prisma,
     req.organizationId!,
@@ -1092,6 +1096,11 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
           "profile_change",
           existing.map((row) => row.id),
         );
+        emitProfileUpdated({
+          organizationId: req.organizationId!,
+          membershipId: membership.id,
+          kind: "profile_change",
+        });
         res.json({
           success: true,
           message: "Pending changes cancelled. Your profile matches the saved values.",
@@ -1114,6 +1123,11 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
       return;
     }
     await queueProfileChange(section, onlyChanged as Prisma.InputJsonValue);
+    emitProfileUpdated({
+      organizationId: req.organizationId!,
+      membershipId: membership.id,
+      kind: "profile_change",
+    });
     res.json({
       success: true,
       message: "Submitted for admin approval. Your current profile is unchanged.",
@@ -1194,6 +1208,11 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     ...snapshotDiff(before, after),
   });
 
+  emitProfileUpdated({
+    organizationId: req.organizationId!,
+    membershipId: membership.id,
+    kind: "profile",
+  });
   res.json({
     success: true,
     message: "Profile saved.",
@@ -1278,7 +1297,9 @@ workspaceRouter.post(
         where: {
           organizationId: req.organizationId!,
           resourceType: "profile_doc_decision",
-          resourceId: { startsWith: `${req.membershipId!}:${tabSections[0] ?? targetSection}:` },
+          resourceId: {
+            startsWith: `${req.membershipId!}:${profileTabSectionForSection(targetSection) ?? tabSections[0] ?? targetSection}:`,
+          },
         },
         orderBy: [{ id: "desc" }],
         take: 25,
@@ -1421,9 +1442,14 @@ const ownDocument = async (req: AuthedRequest, documentId: string) =>
 workspaceRouter.use("/me/profile/identity-documents", identityDocumentsRouter);
 
 workspaceRouter.get("/me/profile/documents", ...member, async (req: AuthedRequest, res) => {
+  res.setHeader("Cache-Control", "private, no-store");
   if (rejectWithoutMembership(req, res)) return;
   const rows = await prisma.employeeDocument.findMany({
-    where: { organizationId: req.organizationId!, membershipId: req.membershipId },
+    where: {
+      organizationId: req.organizationId!,
+      membershipId: req.membershipId,
+      verificationStatus: { not: "rejected" },
+    },
     include: {
       uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
     },
@@ -1560,6 +1586,11 @@ workspaceRouter.post(
           name: actorDisplayName(req.user),
         });
       }
+      emitProfileUpdated({
+        organizationId: req.organizationId!,
+        membershipId: req.membershipId!,
+        kind: "document",
+      });
       res.status(existingTarget ? 200 : 201).json({
         success: true,
         message: existingTarget ? "Document replaced." : "Document uploaded.",
@@ -1992,6 +2023,11 @@ workspaceRouter.delete(
         title: row.title,
         documentType: row.documentType,
       },
+    });
+    emitProfileUpdated({
+      organizationId: req.organizationId!,
+      membershipId: row.membershipId,
+      kind: "document",
     });
     res.json({ success: true, message: "Document deleted." });
   },

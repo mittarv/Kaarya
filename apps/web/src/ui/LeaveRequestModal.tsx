@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Ban, ChevronLeft, ChevronRight, Pencil, X } from "lucide-react";
 import { api } from "../lib/api";
 import { activeMembership, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -156,10 +156,14 @@ type Props = {
   mode: "view" | "review";
   today: string;
   canApprove: boolean;
+  canEdit?: boolean;
+  canCancel?: boolean;
   canRecord?: boolean;
   confirmingApproval?: boolean;
   colorFor: (leaveTypeId: string) => string;
   onApprove: () => void;
+  onEdit?: (request: LeaveRequest) => void;
+  onCancel?: (request: LeaveRequest) => void;
   onDecided: () => void;
   onClose: () => void;
 };
@@ -309,9 +313,13 @@ export default function LeaveRequestModal({
   mode,
   today,
   canApprove,
+  canEdit = false,
+  canCancel = false,
   canRecord = false,
   confirmingApproval = false,
   onApprove,
+  onEdit,
+  onCancel,
   onDecided,
   onClose,
 }: Props) {
@@ -548,10 +556,12 @@ export default function LeaveRequestModal({
           </section>
         </div>
 
-        {mode === "review" && (pendingForMe || selfDecisionBlocked) ? (
+        {(mode === "review" && (pendingForMe || selfDecisionBlocked)) ||
+        (canEdit && row.status === "pending") ||
+        (canCancel && (row.status === "pending" || row.status === "approved")) ? (
           <footer className="lt-modal-foot">
             <div className="lt-modal-foot-content">
-              {pendingForMe ? (
+              {mode === "review" && pendingForMe ? (
                 <div className="lt-decide-actions">
                   <button
                     type="button"
@@ -574,11 +584,41 @@ export default function LeaveRequestModal({
                     Approve
                   </button>
                 </div>
-              ) : selfDecisionBlocked ? (
+              ) : mode === "review" && selfDecisionBlocked ? (
                 <p className="muted lt-note" role="status">
                   You cannot approve or reject your own leave request. This request must be reviewed
                   by the Super Admin or another authorized approver.
                 </p>
+              ) : null}
+              {(canEdit && row.status === "pending") ||
+              (canCancel && (row.status === "pending" || row.status === "approved")) ? (
+                <div className="lt-modal-secondary-actions">
+                  {canEdit && row.status === "pending" ? (
+                    <Button
+                      type="button"
+                      onClick={() => {
+                        onClose();
+                        onEdit?.(row);
+                      }}
+                    >
+                      <Pencil size={15} aria-hidden />
+                      Edit request
+                    </Button>
+                  ) : null}
+                  {canCancel && (row.status === "pending" || row.status === "approved") ? (
+                    <button
+                      type="button"
+                      className="btn-danger-outline"
+                      onClick={() => {
+                        onClose();
+                        onCancel?.(row);
+                      }}
+                    >
+                      <Ban size={15} aria-hidden />
+                      Cancel leave
+                    </button>
+                  ) : null}
+                </div>
               ) : null}
             </div>
           </footer>
