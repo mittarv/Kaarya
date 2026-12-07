@@ -196,7 +196,7 @@ const cleanupUnreferencedPolicyFile = async (
 ) => {
   if (!storageKey) return;
   const stillReferenced = await prisma.companyPolicyVersion.count({
-    where: { storageKey },
+    where: { organizationId, storageKey },
   });
   if (stillReferenced > 0) return;
   await getBlobStorage()
