@@ -416,6 +416,8 @@ export default function OrgKnowledgePage({
   const [showCreatePolicy, setShowCreatePolicy] = useState(false);
   const [editingPolicyId, setEditingPolicyId] = useState<string | null>(null);
   const [editingHasFile, setEditingHasFile] = useState(false);
+  const [editingFileName, setEditingFileName] = useState<string | null>(null);
+  const [removeExistingDraftFile, setRemoveExistingDraftFile] = useState(false);
   const [policyFieldErrors, setPolicyFieldErrors] = useState<{
     title?: boolean;
     effectiveOn?: boolean;
@@ -532,6 +534,8 @@ export default function OrgKnowledgePage({
     setShowCreatePolicy(false);
     setEditingPolicyId(null);
     setEditingHasFile(false);
+    setEditingFileName(null);
+    setRemoveExistingDraftFile(false);
     setPolicyFieldErrors({});
     setModalError(null);
     clearSnackbar();
@@ -992,6 +996,8 @@ export default function OrgKnowledgePage({
     const version = policy.currentVersion;
     setEditingPolicyId(policy.id);
     setEditingHasFile(Boolean(version?.hasFile));
+    setEditingFileName(version?.fileName ?? null);
+    setRemoveExistingDraftFile(false);
     setPolicyFieldErrors({});
     setModalError(null);
     setPolicyForm({
@@ -1074,6 +1080,9 @@ export default function OrgKnowledgePage({
       form.append("publish", mode === "publish" ? "true" : "false");
       form.append("targets", JSON.stringify([{ targetType: "organization", targetValue: "*" }]));
       if (policyForm.file) form.append("file", policyForm.file, policyForm.file.name);
+      if (editingPolicyId && removeExistingDraftFile && !policyForm.file) {
+        form.append("removeFile", "true");
+      }
       if (editingPolicyId) {
         await api(`/api/org/company-policies/${editingPolicyId}/draft`, {
           method: "PATCH",
@@ -1793,6 +1802,7 @@ export default function OrgKnowledgePage({
                             <span className="ep-filter-label">Status</span>
                             <Select
                               className="ep-status-select"
+                              matchTrigger
                               aria-label="Status"
                               value={statusFilter}
                               onChange={(val) => {
@@ -1812,6 +1822,7 @@ export default function OrgKnowledgePage({
                             <span className="ep-filter-label">Category</span>
                             <Select
                               className="ep-status-select"
+                              matchTrigger
                               aria-label="Category"
                               value={categoryFilter}
                               onChange={(val) => {
@@ -1881,7 +1892,31 @@ export default function OrgKnowledgePage({
                               const ackFormatted = formatAckDateTime(ackDate);
 
                               return (
-                                <tr key={policy.id} className="ep-table-row">
+                                <tr
+                                  key={policy.id}
+                                  className={`ep-table-row${!isAdminView ? " is-clickable" : ""}`}
+                                  tabIndex={!isAdminView ? 0 : undefined}
+                                  onClick={
+                                    !isAdminView
+                                      ? () => {
+                                          setAckAgreed(false);
+                                          void openPolicy(policy);
+                                        }
+                                      : undefined
+                                  }
+                                  onKeyDown={
+                                    !isAdminView
+                                      ? (e) => {
+                                          if (e.target !== e.currentTarget) return;
+                                          if (e.key === "Enter" || e.key === " ") {
+                                            e.preventDefault();
+                                            setAckAgreed(false);
+                                            void openPolicy(policy);
+                                          }
+                                        }
+                                      : undefined
+                                  }
+                                >
                                   <td className="ep-td-name">
                                     <div className="ep-policy-cell">
                                       <div className="ep-policy-info">
@@ -1980,7 +2015,7 @@ export default function OrgKnowledgePage({
                                     ) : (
                                       <button
                                         type="button"
-                                        className="ep-btn-table-view view-action"
+                                        className="ep-btn-table-view"
                                         onClick={(e) => {
                                           e.stopPropagation();
                                           setAckAgreed(false);
@@ -2039,8 +2074,7 @@ export default function OrgKnowledgePage({
                                 ) ||
                                 selectedPolicy.category.trim() ||
                                 "Company Policies"}
-                            {!policyNeedsAck(selectedPolicy, acks, isEmployed) &&
-                            selectedPolicy.currentVersion?.versionLabel
+                            {selectedPolicy.currentVersion?.versionLabel
                               ? ` • ${getVersionLabel(selectedPolicy)}`
                               : ""}
                             {" • Updated on "}
@@ -2058,21 +2092,31 @@ export default function OrgKnowledgePage({
                         </button>
                       </div>
 
-                      {/* Document Card (Image 2 & 3) */}
-                      <div className="ep-drawer-doc-card">
-                        <div className="ep-doc-card-head">
-                          <div className="ep-doc-card-left">
-                            <div className="ep-icon-box is-blue">
-                              <FileText size={20} />
+                      {/* Policy Description (if available) */}
+                      {selectedPolicy.currentVersion?.body?.trim() ? (
+                        <section className="ep-description-section" aria-label="Policy description">
+                          <h3 className="ep-description-title">Policy description</h3>
+                          <p className="ep-description-body">
+                            {selectedPolicy.currentVersion.body.trim()}
+                          </p>
+                        </section>
+                      ) : null}
+
+                      {/* Uploaded Policy Document (if available) */}
+                      {selectedPolicy.currentVersion?.hasFile ? (
+                        <div className="ep-drawer-doc-card">
+                          <div className="ep-doc-card-head">
+                            <div className="ep-doc-card-left">
+                              <div className="ep-icon-box is-blue">
+                                <FileText size={20} />
+                              </div>
+                              <div className="ep-doc-card-info">
+                                <h3 className="ep-doc-card-title">Document</h3>
+                                <p className="ep-doc-card-desc">
+                                  {selectedPolicy.currentVersion.fileName || selectedPolicy.title}
+                                </p>
+                              </div>
                             </div>
-                            <div className="ep-doc-card-info">
-                              <h3 className="ep-doc-card-title">Document</h3>
-                              <p className="ep-doc-card-desc">
-                                {selectedPolicy.currentVersion?.fileName || selectedPolicy.title}
-                              </p>
-                            </div>
-                          </div>
-                          {selectedPolicy.currentVersion?.hasFile ? (
                             <button
                               type="button"
                               className="ep-doc-link"
@@ -2100,7 +2144,25 @@ export default function OrgKnowledgePage({
                                 </>
                               )}
                             </button>
-                          ) : selectedPolicy.currentVersion?.externalUrl ? (
+                          </div>
+                        </div>
+                      ) : null}
+
+                      {/* Policy Link (if available) */}
+                      {selectedPolicy.currentVersion?.externalUrl ? (
+                        <div className="ep-drawer-doc-card">
+                          <div className="ep-doc-card-head">
+                            <div className="ep-doc-card-left">
+                              <div className="ep-icon-box is-blue">
+                                <ExternalLink size={20} />
+                              </div>
+                              <div className="ep-doc-card-info">
+                                <h3 className="ep-doc-card-title">Policy link</h3>
+                                <p className="ep-doc-card-desc">
+                                  {selectedPolicy.currentVersion.externalUrl}
+                                </p>
+                              </div>
+                            </div>
                             <a
                               href={selectedPolicy.currentVersion.externalUrl}
                               target="_blank"
@@ -2110,9 +2172,9 @@ export default function OrgKnowledgePage({
                               <span>Open policy link</span>
                               <ArrowRight size={15} />
                             </a>
-                          ) : null}
+                          </div>
                         </div>
-                      </div>
+                      ) : null}
 
                       {/* Acknowledgement Section (Employee only) */}
                       {!isAdminView ? (
@@ -2145,7 +2207,7 @@ export default function OrgKnowledgePage({
                                   checked={ackAgreed}
                                   onChange={(e) => setAckAgreed(e.target.checked)}
                                 />
-                                <span>I have read and understood the {selectedPolicy.title}.</span>
+                                <span>I have read and understood {selectedPolicy.title}.</span>
                               </label>
                               <button
                                 type="button"
@@ -2160,7 +2222,8 @@ export default function OrgKnowledgePage({
                         ) : selectedPolicy.acknowledged ||
                           acks.some(
                             (ack) =>
-                              ack.policyId === selectedPolicy.id && ack.status === "acknowledged",
+                              ack.policyVersionId === selectedPolicy.currentVersionId &&
+                              ack.status === "acknowledged",
                           ) ? (
                           <div className="ep-ack-done-card">
                             <div className="ep-ack-done-head">
@@ -2168,14 +2231,15 @@ export default function OrgKnowledgePage({
                                 <User size={20} />
                               </div>
                               <div>
-                                <h3 className="ep-ack-done-title">Acknowledgement</h3>
+                                <h3 className="ep-ack-done-title">Acknowledged</h3>
                                 <p className="ep-ack-done-desc">
-                                  You have already acknowledged this policy.
+                                  You have acknowledged this policy.
                                 </p>
                               </div>
                             </div>
                           </div>
-                        ) : (
+                        ) : selectedPolicy.currentVersion?.requiresAcknowledgement &&
+                          !isEmployed ? (
                           <div className="ep-detail-card">
                             <div className="ep-detail-card-head">
                               <div className="ep-icon-box is-slate">
@@ -2184,92 +2248,13 @@ export default function OrgKnowledgePage({
                               <div>
                                 <h3 className="ep-detail-card-title">Acknowledgement</h3>
                                 <p className="ep-detail-card-desc">
-                                  {!isEmployed
-                                    ? "Acknowledgement is for employed members. Your admin account is operator-only, so this action does not apply to you."
-                                    : "Acknowledgement is not required for this policy."}
+                                  Acknowledgement is for employed members. Your admin account is
+                                  operator-only, so this action does not apply to you.
                                 </p>
                               </div>
                             </div>
                           </div>
-                        )
-                      ) : null}
-
-                      {/* Version History (Employee view) */}
-                      {!isAdminView &&
-                      selectedPolicy.versions &&
-                      selectedPolicy.versions.length > 0 ? (
-                        <div className="ep-version-history-box">
-                          <h3 className="ep-version-history-title">
-                            Version history ({selectedPolicy.versions.length})
-                          </h3>
-                          <div className="ep-version-cards-list">
-                            {selectedPolicy.versions.map((ver) => (
-                              <div key={ver.id} className="ep-version-row-card">
-                                <div className="ep-version-row-top">
-                                  <span className="ep-version-row-badge">
-                                    <strong>v{ver.versionLabel}</strong> {ver.status}
-                                  </span>
-                                  <span className="ep-version-row-date">
-                                    {formatPolicyDate(ver.publishedAt || ver.effectiveOn)}
-                                  </span>
-                                </div>
-                                <p className="ep-version-row-desc">
-                                  {ver.body || selectedPolicy.title}
-                                </p>
-                                <div className="ep-version-actions">
-                                  {ver.hasFile ? (
-                                    <button
-                                      type="button"
-                                      className="ep-btn-subtle"
-                                      disabled={openingDocVersionId === ver.id}
-                                      onClick={() =>
-                                        void openVersionDocument(ver.id, {
-                                          title: selectedPolicy.title,
-                                          fileName: ver.fileName,
-                                          mimeType: ver.mimeType,
-                                        })
-                                      }
-                                    >
-                                      {openingDocVersionId === ver.id ? (
-                                        <Loader2 size={13} className="ep-spin" />
-                                      ) : (
-                                        <Eye size={13} />
-                                      )}
-                                      <span>Preview</span>
-                                    </button>
-                                  ) : null}
-                                  {ver.externalUrl ? (
-                                    <a
-                                      href={ver.externalUrl}
-                                      target="_blank"
-                                      rel="noopener noreferrer"
-                                      className="ep-btn-subtle"
-                                    >
-                                      <ExternalLink size={13} />
-                                      <span>Open link</span>
-                                    </a>
-                                  ) : null}
-                                  {!ver.hasFile && !ver.externalUrl && ver.body ? (
-                                    <button
-                                      type="button"
-                                      className="ep-btn-subtle"
-                                      disabled={openingDocVersionId === ver.id}
-                                      onClick={() =>
-                                        void openVersionDocument(ver.id, {
-                                          title: selectedPolicy.title,
-                                          body: ver.body,
-                                        })
-                                      }
-                                    >
-                                      <Eye size={13} />
-                                      <span>Preview</span>
-                                    </button>
-                                  ) : null}
-                                </div>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
+                        ) : null
                       ) : null}
 
                       {/* Policy Rules Configuration Card */}
@@ -2528,9 +2513,25 @@ export default function OrgKnowledgePage({
                                   >
                                     Choose File
                                   </label>
-                                  <span className="ep-file-name">
+                                  <span
+                                    className="ep-file-name"
+                                    title={versionForm.file ? versionForm.file.name : undefined}
+                                  >
                                     {versionForm.file ? versionForm.file.name : "No file chosen"}
                                   </span>
+                                  {versionForm.file ? (
+                                    <button
+                                      type="button"
+                                      className="ep-btn-remove-file"
+                                      onClick={() => {
+                                        setVersionForm((prev) => ({ ...prev, file: null }));
+                                        setVersionFileKey((k) => k + 1);
+                                        clearSnackbar();
+                                      }}
+                                    >
+                                      Remove
+                                    </button>
+                                  ) : null}
                                 </div>
                                 <span className="ep-file-hint">Minimum 1 KB, Maximum 10 MB.</span>
                               </div>
@@ -2843,6 +2844,8 @@ export default function OrgKnowledgePage({
                                 } else {
                                   setModalError(null);
                                 }
+                                setRemoveExistingDraftFile(false);
+                                setPolicyFieldErrors((prev) => ({ ...prev, document: false }));
                                 setPolicyForm((prev) => ({
                                   ...prev,
                                   file,
@@ -2852,9 +2855,46 @@ export default function OrgKnowledgePage({
                             <label htmlFor="ep-modal-doc-file" className="ep-btn-choose-file">
                               Choose file
                             </label>
-                            <span className="ep-file-name">
-                              {policyForm.file ? policyForm.file.name : "No file chosen"}
-                            </span>
+                            {(() => {
+                              const activeFileName = policyForm.file
+                                ? policyForm.file.name
+                                : editingPolicyId && editingHasFile && !removeExistingDraftFile
+                                  ? editingFileName || "Existing draft document"
+                                  : null;
+                              return (
+                                <>
+                                  <span
+                                    className="ep-file-name"
+                                    title={activeFileName ?? undefined}
+                                  >
+                                    {activeFileName ?? "No file chosen"}
+                                  </span>
+                                  {activeFileName ? (
+                                    <button
+                                      type="button"
+                                      className="ep-btn-remove-file"
+                                      onClick={() => {
+                                        if (policyForm.file) {
+                                          setPolicyForm((prev) => ({ ...prev, file: null }));
+                                        } else {
+                                          setRemoveExistingDraftFile(true);
+                                          setEditingHasFile(false);
+                                          setEditingFileName(null);
+                                        }
+                                        setModalFileKey((k) => k + 1);
+                                        setModalError(null);
+                                        setPolicyFieldErrors((prev) => ({
+                                          ...prev,
+                                          document: false,
+                                        }));
+                                      }}
+                                    >
+                                      Remove
+                                    </button>
+                                  ) : null}
+                                </>
+                              );
+                            })()}
                           </div>
                           <div className="ep-doc-upload-right">
                             <Info size={14} className="ep-info-icon" />
