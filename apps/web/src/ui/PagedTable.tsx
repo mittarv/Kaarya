@@ -1,6 +1,6 @@
 import { type ReactNode } from "react";
 import { useClientTablePage } from "../lib/useClientTablePage";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
+import { MAX_TABLE_PAGE_SIZE } from "../lib/table-page";
 import TablePagination from "./TablePagination";
 
 type Props<T> = {
@@ -15,7 +15,7 @@ type Props<T> = {
 
 /**
  * Renders a data table in a scroll viewport and pages its rows.
- * The page size fits the available space and is capped at 10 rows.
+ * Every page shows 10 rows. Shorter lists stay on one page.
  */
 export default function PagedTable<T>({
   items,
@@ -25,12 +25,11 @@ export default function PagedTable<T>({
   detail,
   children,
 }: Props<T>) {
-  const { pageSize, tableRef } = useResponsivePageSize();
-  const paging = useClientTablePage(items, resetKey, pageSize);
+  const paging = useClientTablePage(items, resetKey, MAX_TABLE_PAGE_SIZE);
 
   return (
     <>
-      <div ref={tableRef} className={className} data-paginated-table>
+      <div className={className} data-paginated-table>
         {children(paging.rows)}
       </div>
       <TablePagination

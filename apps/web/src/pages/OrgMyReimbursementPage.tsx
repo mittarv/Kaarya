@@ -27,7 +27,6 @@ import { readStoredOrganizationId } from "../lib/org-routes";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
-import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
@@ -76,6 +75,7 @@ type Claim = {
 
 type Bucket = ReimbursementBucket;
 
+const PAGE_SIZE = 10;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const FILE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".pdf"];
 
@@ -258,7 +258,7 @@ export default function OrgMyReimbursementPage() {
   const [search, setSearch] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const { page, setPage, pageSize, tableRef } = useResponsiveTablePagination();
+  const [page, setPage] = useState(1);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [preview, setPreview] = useState<{
     url: string;
@@ -391,15 +391,15 @@ export default function OrgMyReimbursementPage() {
     });
   }, [bucket, grouped, search, fromDate, toDate, datesInvalid]);
 
-  const totalPages = Math.max(1, Math.ceil(visibleClaims.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(visibleClaims.length / PAGE_SIZE));
   useEffect(() => {
     setPage((current) => Math.min(current, totalPages));
   }, [totalPages]);
 
   const pageClaims = useMemo(() => {
-    const start = (page - 1) * pageSize;
-    return visibleClaims.slice(start, start + pageSize);
-  }, [visibleClaims, page, pageSize]);
+    const start = (page - 1) * PAGE_SIZE;
+    return visibleClaims.slice(start, start + PAGE_SIZE);
+  }, [visibleClaims, page]);
 
   const selectedCategory = categories.find((category) => category.id === form.categoryId) ?? null;
 
@@ -896,7 +896,7 @@ export default function OrgMyReimbursementPage() {
                 </div>
               ) : (
                 <>
-                  <div ref={tableRef} className="myr-table-wrap" data-paginated-table>
+                  <div className="myr-table-wrap" data-paginated-table>
                     <table className="myr-table">
                       <thead>
                         <tr>
@@ -952,7 +952,7 @@ export default function OrgMyReimbursementPage() {
                   {visibleClaims.length > 0 ? (
                     <TablePagination
                       page={page}
-                      pageSize={pageSize}
+                      pageSize={PAGE_SIZE}
                       totalItems={visibleClaims.length}
                       totalPages={totalPages}
                       onPageChange={setPage}
