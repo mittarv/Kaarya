@@ -684,13 +684,20 @@ export type AttendanceRecord = {
   statusNote: string | null;
   statusSource?: string | null;
   locked: boolean;
-  shiftType?: { id: string; name: string; code: string };
+  shiftType?: { id: string; name: string; code: string; startTime?: string; endTime?: string };
   membership?: {
     id: string;
     employeeNumber: string | null;
     departmentId?: string | null;
     name: string | null;
   };
+};
+
+export type MissedCheckoutPrompt = {
+  record: AttendanceRecord;
+  openCheckIn: string;
+  remainingCount: number;
+  timeZone: string;
 };
 
 export type AttendanceRegularization = {
