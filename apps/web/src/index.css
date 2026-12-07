@@ -53790,14 +53790,6 @@ button.lt-cal-cell:focus-visible {
   gap: 0.75rem;
 }
 
-.lt-modal-secondary-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-}
-
 .lt-review-btn {
   display: inline-flex;
   align-items: center;
@@ -53986,13 +53978,6 @@ button.lt-cal-cell:focus-visible {
 .lt-decision-actions .btn.btn-danger:hover:not(:disabled) {
   background: #991b1b;
   border-color: #991b1b;
-}
-
-.lt-actions-col .lt-row-actions {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 0.5rem;
 }
 
 .lt-actions-col .lt-action-link {

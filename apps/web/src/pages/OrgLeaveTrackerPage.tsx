@@ -40,13 +40,10 @@ import type { LeaveRequest } from "../lib/types";
 import { useClientTablePage } from "../lib/useClientTablePage";
 import { useResponsivePageSize } from "../lib/useResponsivePageSize";
 import Button from "../ui/Button";
-import ConfirmDialog from "../ui/ConfirmDialog";
 import CsvExportDialog from "../ui/CsvExportDialog";
-import FormModal from "../ui/FormModal";
 import LeaveRequestModal, { LeaveDecisionDialog } from "../ui/LeaveRequestModal";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
-import RowActions from "../ui/RowActions";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
@@ -136,8 +133,6 @@ function StatTile({
 
 export default function OrgLeaveTrackerPage({
   canApprove,
-  canEdit = false,
-  canCancel = false,
   canExport,
   canRecord = false,
   onAdjustBalance,
@@ -180,9 +175,6 @@ export default function OrgLeaveTrackerPage({
   } | null>(null);
   const [approving, setApproving] = useState<LeaveRequest | null>(null);
   const [approvingBusy, setApprovingBusy] = useState(false);
-  const [cancellingRow, setCancellingRow] = useState<LeaveRequest | null>(null);
-  const [cancellingBusy, setCancellingBusy] = useState(false);
-  const [editingRow, setEditingRow] = useState<LeaveRequest | null>(null);
   const [typeNames, setTypeNames] = useState<ReadonlyMap<string, string>>(() => new Map());
 
   /** The list is fetched by leave type, so remember every type seen to keep the filter options stable. */
@@ -429,24 +421,6 @@ export default function OrgLeaveTrackerPage({
     } else {
       setPeriod("month");
       setStatus("approved");
-    }
-  };
-
-  const confirmCancel = async () => {
-    if (!cancellingRow || cancellingBusy) return;
-    setCancellingBusy(true);
-    try {
-      await api(`/api/org/leave/requests/${cancellingRow.id}/cancel`, {
-        method: "POST",
-        body: JSON.stringify({ cancelReason: "Cancelled by manager/admin" }),
-      });
-      showSuccess("Leave request cancelled.");
-      setCancellingRow(null);
-      refresh();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not cancel leave.");
-    } finally {
-      setCancellingBusy(false);
     }
   };
 
@@ -751,9 +725,6 @@ export default function OrgLeaveTrackerPage({
                     });
                     const openAction = () =>
                       actionMode === "review" ? reviewRow(row) : openRow(row);
-                    const canEditRow = canEdit && row.status === "pending";
-                    const canCancelRow =
-                      canCancel && (row.status === "pending" || row.status === "approved");
                     return (
                       <tr
                         key={row.id}
@@ -794,41 +765,17 @@ export default function OrgLeaveTrackerPage({
                         </td>
                         <td className="muted lt-nowrap">{formatDay(appliedOn(row))}</td>
                         <td className="lt-actions-col">
-                          <span
-                            className="lt-row-actions"
-                            onClick={(event) => event.stopPropagation()}
-                            onKeyDown={(event) => event.stopPropagation()}
+                          <button
+                            type="button"
+                            className="text-btn lt-action-link"
+                            aria-label={`${actionMode === "review" ? "Review" : "View"} leave for ${personName(row)}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openAction();
+                            }}
                           >
-                            <button
-                              type="button"
-                              className="text-btn lt-action-link"
-                              aria-label={`${actionMode === "review" ? "Review" : "View"} leave for ${personName(row)}`}
-                              onClick={openAction}
-                            >
-                              {actionMode === "review" ? "Review" : "view"}
-                            </button>
-                            {canEditRow || canCancelRow ? (
-                              <RowActions
-                                subject={`leave for ${personName(row)}`}
-                                items={[
-                                  ...(canEditRow
-                                    ? ([
-                                        { kind: "edit", onSelect: () => setEditingRow(row) },
-                                      ] as const)
-                                    : []),
-                                  ...(canCancelRow
-                                    ? ([
-                                        {
-                                          kind: "cancel",
-                                          label: "Cancel leave",
-                                          onSelect: () => setCancellingRow(row),
-                                        },
-                                      ] as const)
-                                    : []),
-                                ]}
-                              />
-                            ) : null}
-                          </span>
+                            {actionMode === "review" ? "Review" : "view"}
+                          </button>
                         </td>
                       </tr>
                     );
@@ -883,14 +830,10 @@ export default function OrgLeaveTrackerPage({
           mode={selected.mode}
           today={today}
           canApprove={canApprove}
-          canEdit={canEdit}
-          canCancel={canCancel}
           canRecord={canRecordLeaveInRequestModal(canRecord, selected.row.status)}
           confirmingApproval={approving?.id === selected.row.id}
           colorFor={colorFor}
           onApprove={() => setApproving(selected.row)}
-          onEdit={(row) => setEditingRow(row)}
-          onCancel={(row) => setCancellingRow(row)}
           onDecided={refresh}
           onClose={closeDrawer}
         />
@@ -910,30 +853,6 @@ export default function OrgLeaveTrackerPage({
             : ""}
         </p>
       </LeaveDecisionDialog>
-      <ConfirmDialog
-        open={Boolean(cancellingRow)}
-        title="Cancel this leave?"
-        description={
-          cancellingRow
-            ? `${personName(cancellingRow)} · ${cancellingRow.leaveType?.name ?? "Leave"} · ${formatRange(cancellingRow.startDate, cancellingRow.endDate)} (${formatDays(cancellingRow.dayCount)})`
-            : undefined
-        }
-        confirmLabel="Cancel leave"
-        busy={cancellingBusy}
-        onClose={() => !cancellingBusy && setCancellingRow(null)}
-        onConfirm={() => void confirmCancel()}
-      />
-      {editingRow ? (
-        <EditLeaveDialog
-          request={editingRow}
-          open={Boolean(editingRow)}
-          onClose={() => setEditingRow(null)}
-          onSaved={() => {
-            setEditingRow(null);
-            refresh();
-          }}
-        />
-      ) : null}
       <CsvExportDialog
         open={csvOpen}
         defaultName={range ? `leave-${range.from}-to-${range.to}.csv` : "leave-all.csv"}
@@ -941,100 +860,5 @@ export default function OrgLeaveTrackerPage({
         onDownload={exportCsv}
       />
     </div>
-  );
-}
-
-function EditLeaveDialog({
-  request,
-  open,
-  onClose,
-  onSaved,
-}: {
-  request: LeaveRequest;
-  open: boolean;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const { showError, showSuccess } = useAppSnackbar();
-  const [startDate, setStartDate] = useState(() =>
-    request.startDate ? request.startDate.slice(0, 10) : "",
-  );
-  const [endDate, setEndDate] = useState(() =>
-    request.endDate ? request.endDate.slice(0, 10) : "",
-  );
-  const [reason, setReason] = useState(request.reason || "");
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setStartDate(request.startDate ? request.startDate.slice(0, 10) : "");
-    setEndDate(request.endDate ? request.endDate.slice(0, 10) : "");
-    setReason(request.reason || "");
-  }, [request]);
-
-  const handleSubmit = async () => {
-    if (saving) return;
-    if (endDate < startDate) {
-      showError("End date cannot be before start date.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await api(`/api/org/leave/requests/${request.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          startDate,
-          endDate,
-          reason,
-        }),
-      });
-      showSuccess("Leave request updated.");
-      onSaved();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not update leave request.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <FormModal
-      open={open}
-      title="Edit leave request"
-      description={`${personName(request)} · ${request.leaveType?.name ?? "Leave"}`}
-      submitLabel="Save changes"
-      busy={saving}
-      onClose={onClose}
-      onSubmit={handleSubmit}
-    >
-      <div className="form-grid edit-leave-form-grid">
-        <label>
-          <span>Start date</span>
-          <input
-            type="date"
-            required
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-          />
-        </label>
-        <label>
-          <span>End date</span>
-          <input
-            type="date"
-            required
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-          />
-        </label>
-        <label className="form-full">
-          <span>Reason / Remark</span>
-          <textarea
-            rows={3}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Reason for leave"
-          />
-        </label>
-      </div>
-    </FormModal>
   );
 }
