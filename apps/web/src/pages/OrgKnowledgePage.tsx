@@ -415,6 +415,8 @@ export default function OrgKnowledgePage({
   const [showCreatePolicy, setShowCreatePolicy] = useState(false);
   const [editingPolicyId, setEditingPolicyId] = useState<string | null>(null);
   const [editingHasFile, setEditingHasFile] = useState(false);
+  const [editingFileName, setEditingFileName] = useState<string | null>(null);
+  const [removeExistingDraftFile, setRemoveExistingDraftFile] = useState(false);
   const [policyFieldErrors, setPolicyFieldErrors] = useState<{
     title?: boolean;
     effectiveOn?: boolean;
@@ -525,6 +527,8 @@ export default function OrgKnowledgePage({
     setShowCreatePolicy(false);
     setEditingPolicyId(null);
     setEditingHasFile(false);
+    setEditingFileName(null);
+    setRemoveExistingDraftFile(false);
     setPolicyFieldErrors({});
     setModalError(null);
     clearSnackbar();
@@ -983,6 +987,8 @@ export default function OrgKnowledgePage({
     const version = policy.currentVersion;
     setEditingPolicyId(policy.id);
     setEditingHasFile(Boolean(version?.hasFile));
+    setEditingFileName(version?.fileName ?? null);
+    setRemoveExistingDraftFile(false);
     setPolicyFieldErrors({});
     setModalError(null);
     setPolicyForm({
@@ -1065,6 +1071,9 @@ export default function OrgKnowledgePage({
       form.append("publish", mode === "publish" ? "true" : "false");
       form.append("targets", JSON.stringify([{ targetType: "organization", targetValue: "*" }]));
       if (policyForm.file) form.append("file", policyForm.file, policyForm.file.name);
+      if (editingPolicyId && removeExistingDraftFile && !policyForm.file) {
+        form.append("removeFile", "true");
+      }
       if (editingPolicyId) {
         await api(`/api/org/company-policies/${editingPolicyId}/draft`, {
           method: "PATCH",
@@ -2493,9 +2502,25 @@ export default function OrgKnowledgePage({
                                   >
                                     Choose File
                                   </label>
-                                  <span className="ep-file-name">
+                                  <span
+                                    className="ep-file-name"
+                                    title={versionForm.file ? versionForm.file.name : undefined}
+                                  >
                                     {versionForm.file ? versionForm.file.name : "No file chosen"}
                                   </span>
+                                  {versionForm.file ? (
+                                    <button
+                                      type="button"
+                                      className="ep-btn-remove-file"
+                                      onClick={() => {
+                                        setVersionForm((prev) => ({ ...prev, file: null }));
+                                        setVersionFileKey((k) => k + 1);
+                                        clearSnackbar();
+                                      }}
+                                    >
+                                      Remove
+                                    </button>
+                                  ) : null}
                                 </div>
                                 <span className="ep-file-hint">Minimum 1 KB, Maximum 10 MB.</span>
                               </div>
@@ -2808,6 +2833,8 @@ export default function OrgKnowledgePage({
                                 } else {
                                   setModalError(null);
                                 }
+                                setRemoveExistingDraftFile(false);
+                                setPolicyFieldErrors((prev) => ({ ...prev, document: false }));
                                 setPolicyForm((prev) => ({
                                   ...prev,
                                   file,
@@ -2817,9 +2844,46 @@ export default function OrgKnowledgePage({
                             <label htmlFor="ep-modal-doc-file" className="ep-btn-choose-file">
                               Choose file
                             </label>
-                            <span className="ep-file-name">
-                              {policyForm.file ? policyForm.file.name : "No file chosen"}
-                            </span>
+                            {(() => {
+                              const activeFileName = policyForm.file
+                                ? policyForm.file.name
+                                : editingPolicyId && editingHasFile && !removeExistingDraftFile
+                                  ? editingFileName || "Existing draft document"
+                                  : null;
+                              return (
+                                <>
+                                  <span
+                                    className="ep-file-name"
+                                    title={activeFileName ?? undefined}
+                                  >
+                                    {activeFileName ?? "No file chosen"}
+                                  </span>
+                                  {activeFileName ? (
+                                    <button
+                                      type="button"
+                                      className="ep-btn-remove-file"
+                                      onClick={() => {
+                                        if (policyForm.file) {
+                                          setPolicyForm((prev) => ({ ...prev, file: null }));
+                                        } else {
+                                          setRemoveExistingDraftFile(true);
+                                          setEditingHasFile(false);
+                                          setEditingFileName(null);
+                                        }
+                                        setModalFileKey((k) => k + 1);
+                                        setModalError(null);
+                                        setPolicyFieldErrors((prev) => ({
+                                          ...prev,
+                                          document: false,
+                                        }));
+                                      }}
+                                    >
+                                      Remove
+                                    </button>
+                                  ) : null}
+                                </>
+                              );
+                            })()}
                           </div>
                           <div className="ep-doc-upload-right">
                             <Info size={14} className="ep-info-icon" />

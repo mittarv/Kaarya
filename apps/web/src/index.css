@@ -44786,11 +44786,15 @@ html[data-theme="dark"] .ep-btn-primary {
 .ep-file-dropzone-inner {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
   gap: 0.65rem;
+  max-width: 100%;
 }
 
 .ep-btn-choose-file {
   display: inline-block;
+  flex-shrink: 0;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 6px;
@@ -44809,6 +44813,29 @@ html[data-theme="dark"] .ep-btn-primary {
 .ep-file-name {
   font-size: 0.82rem;
   color: var(--muted);
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ep-btn-remove-file {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: var(--danger);
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.2rem 0.45rem;
+  border-radius: 5px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.ep-btn-remove-file:hover {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
 }
 
 .ep-file-hint {
@@ -45142,6 +45169,7 @@ textarea.ep-textarea:focus {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   background: var(--surface);
   gap: 0.5rem;
 }
@@ -45150,10 +45178,13 @@ textarea.ep-textarea:focus {
   display: flex;
   align-items: center;
   gap: 0.65rem;
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .ep-paperclip-icon {
   color: var(--muted);
+  flex-shrink: 0;
 }
 
 .ep-doc-upload-right {
