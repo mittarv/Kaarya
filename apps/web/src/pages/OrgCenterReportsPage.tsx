@@ -3,6 +3,7 @@ import { Download, TrendingUp, Users, Wallet, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { getToken } from "../lib/auth";
+import { formatFinanceMoney as formatAmount } from "../lib/finance-money";
 import { readStoredOrganizationId } from "../lib/org-routes";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
@@ -66,22 +67,6 @@ type CenterOption = {
   id: string;
   name: string;
   code: string;
-};
-
-const formatAmount = (val: number | null | undefined, currency = "INR") => {
-  if (val === null || val === undefined) return "—";
-  try {
-    const code = (currency || "INR").toUpperCase();
-    return new Intl.NumberFormat(code === "INR" ? "en-IN" : undefined, {
-      style: "currency",
-      currency: code,
-      currencyDisplay: "narrowSymbol",
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(val);
-  } catch {
-    return val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  }
 };
 
 export default function OrgCenterReportsPage({ permissions }: { permissions: string[] }) {

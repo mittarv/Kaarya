@@ -286,6 +286,52 @@ describe("calculatePayslip", () => {
     expect(result.items.find((i) => i.label === "Advance recovery")?.taxable).toBe(false);
   });
 
+  it.each(["structure", "payroll", "no automatic PF"] as const)(
+    "only excludes a duplicate employee PF adjustment with %s",
+    (source) => {
+      const pf = { ...line("employee-pf", "deduction", 11_268), name: "Employee PF Contribution" };
+      const salary = standard();
+      salary.lines = salary.lines.filter((component) => component.componentType !== "deduction");
+      if (source === "structure") salary.lines.push(pf);
+      const result = ok(
+        base({
+          slices: [salary],
+          payrollDeductions:
+            source === "payroll"
+              ? [
+                  {
+                    componentId: pf.componentId,
+                    label: pf.name,
+                    taxable: false,
+                    byCompensationId: [
+                      { compensationId: salary.compensationId, annualAmount: 11_268 },
+                    ],
+                  },
+                ]
+              : [],
+          adjustments: [
+            {
+              id: "duplicate",
+              label: "PF (Employee's Contribution)",
+              kind: "deduction",
+              amount: 939,
+              taxable: false,
+            },
+            { id: "pt", label: "Professional Tax", kind: "deduction", amount: 200, taxable: false },
+            { id: "vpf", label: "Voluntary PF", kind: "deduction", amount: 100, taxable: false },
+          ],
+        }),
+      );
+      expect(result.totalDeductions).toBe(1_239);
+      expect(result.items.some((item) => item.sourceId === "pt")).toBe(true);
+      expect(result.items.some((item) => item.sourceId === "vpf")).toBe(true);
+      const excluded = source !== "no automatic PF";
+      expect(result.items.some((item) => item.sourceId === "duplicate")).toBe(!excluded);
+      expect(result.excludedEmployeePfAdjustmentIds).toEqual(excluded ? ["duplicate"] : []);
+      expect(result.notes.some((note) => note.code === "duplicate_employee_pf")).toBe(excluded);
+    },
+  );
+
   it("keeps totals equal to the sum of the rounded lines", () => {
     const result = ok(
       base({

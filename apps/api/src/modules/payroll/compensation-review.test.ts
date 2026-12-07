@@ -47,6 +47,26 @@ describe("reviewCompensation", () => {
 });
 
 describe("planCompensationRevision", () => {
+  it("keeps a future assignment when an employee moves templates in the current period", () => {
+    const today = day("2026-09-16");
+    const plan = planCompensationRevision(
+      [
+        { id: "current", status: "current", effectiveFrom: day("2026-01-01") },
+        { id: "future", status: "scheduled", effectiveFrom: day("2026-10-01") },
+      ],
+      today,
+      today,
+      undefined,
+      true,
+    );
+    expect(plan).toMatchObject({
+      ok: true,
+      closeCurrentId: "current",
+      newEffectiveTo: day("2026-09-30"),
+      removeScheduledIds: [],
+    });
+  });
+
   it("rejects an effective date that overlaps the current version start", () => {
     const plan = planCompensationRevision(
       [{ id: "current", status: "current", effectiveFrom: day("2026-04-01") }],
@@ -92,19 +112,56 @@ describe("planCompensationRevision", () => {
     expect(plan.boundPreviousEffectiveTo).toEqual(day("2026-11-30"));
   });
 
-  it("still replaces a scheduled CTC on its effective date", () => {
+  it("corrects a scheduled CTC while preserving a later scheduled version", () => {
     const plan = planCompensationRevision(
       [
         { id: "current", status: "current", effectiveFrom: day("2026-01-01") },
         { id: "scheduled", status: "scheduled", effectiveFrom: day("2026-12-01") },
+        { id: "later", status: "scheduled", effectiveFrom: day("2027-01-01") },
       ],
       day("2026-12-01"),
       day("2026-09-16"),
+      "scheduled",
     );
-    expect(plan.ok).toBe(true);
-    if (!plan.ok) return;
-    expect(plan.removeScheduledIds).toEqual(["scheduled"]);
+    expect(plan).toEqual({
+      ok: true,
+      status: "scheduled",
+      supersedesId: "scheduled",
+      replaceVersionId: "scheduled",
+      newEffectiveTo: day("2026-12-31"),
+      closeCurrentId: null,
+      boundPreviousId: null,
+      boundPreviousEffectiveTo: null,
+      removeScheduledIds: [],
+    });
   });
+
+  it.each(["current", "historical"] as const)(
+    "corrects a %s version only after confirming its id",
+    (status) => {
+      const versions = [
+        {
+          id: "previous",
+          status,
+          effectiveFrom: day("2026-04-01"),
+          effectiveTo: day("2026-05-31"),
+        },
+        { id: "next", status: "scheduled" as const, effectiveFrom: day("2026-06-01") },
+      ];
+      expect(
+        planCompensationRevision(versions, day("2026-04-01"), day("2026-05-15"), "previous"),
+      ).toMatchObject({
+        ok: true,
+        status,
+        replaceVersionId: "previous",
+        newEffectiveTo: day("2026-05-31"),
+        removeScheduledIds: [],
+      });
+      expect(
+        planCompensationRevision(versions, day("2026-04-01"), day("2026-05-15"), "old-preview"),
+      ).toMatchObject({ ok: false, code: "replacement_changed" });
+    },
+  );
 
   it("ends the latest scheduled version, not the current one, when stacking a later raise", () => {
     const plan = planCompensationRevision(

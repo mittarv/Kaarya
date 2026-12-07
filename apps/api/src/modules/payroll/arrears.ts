@@ -1,4 +1,5 @@
 import { roundMoney } from "./calculation-engine.js";
+import { formatPayrollNumber } from "./money-display.js";
 import {
   calculatePayslip,
   payrollPeriod,
@@ -127,7 +128,7 @@ export const arrearsWarning = (lines: ArrearsLine[]) => {
     totals.set(line.currency, roundMoney((totals.get(line.currency) ?? 0) + line.amount));
   }
   const amounts = [...totals]
-    .map(([currency, amount]) => `${currency} ${amount.toFixed(2)}`)
+    .map(([currency, amount]) => `${currency} ${formatPayrollNumber(amount, currency)}`)
     .join(" and ");
   return {
     code: "arrears_due",

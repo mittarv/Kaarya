@@ -86,7 +86,7 @@ export const exceededClaimLimit = (
 
   const monthly = category.limitType === "per_month";
   const expenseMonth = expenseDate.slice(0, 7);
-  const usage =
+  const usedCents =
     monthly && expenseMonth
       ? claims.reduce((sum, claim) => {
           if (
@@ -97,11 +97,19 @@ export const exceededClaimLimit = (
           ) {
             return sum;
           }
-          return sum + (asNumber(claim.amountApproved ?? claim.amountClaimed) ?? 0);
+          return sum + cents(asNumber(claim.amountApproved ?? claim.amountClaimed) ?? 0);
         }, 0)
       : 0;
 
-  return cents(usage + amount) > cents(limit) ? { limit, monthly, usage } : null;
+  const limitCents = cents(limit);
+  return usedCents + cents(amount) > limitCents
+    ? {
+        limit,
+        monthly,
+        usage: usedCents / 100,
+        remaining: Math.max(0, limitCents - usedCents) / 100,
+      }
+    : null;
 };
 
 /** Amount shown in Approved and Paid lists: what will be paid, when that differs. */
@@ -121,12 +129,8 @@ export const cardTotal = (
   claims.reduce((sum, claim) => {
     const claimCurrency = (claim.currency || orgCurrency).toUpperCase();
     if (claimCurrency !== orgCurrency.toUpperCase()) return sum;
-    const claimed = asNumber(claim.amountClaimed) ?? 0;
-    if (bucket === "approved" || bucket === "paid") {
-      return sum + (asNumber(claim.amountApproved) ?? claimed);
-    }
-    return sum + claimed;
-  }, 0);
+    return sum + cents(asNumber(listAmount(claim, bucket)) ?? 0);
+  }, 0) / 100;
 
 export const filterClaims = <
   T extends { expenseDate: string; title?: string | null; category?: { name: string } | null },
