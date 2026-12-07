@@ -10,6 +10,9 @@ import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 
 type Row = FieldSensitivityPolicy;
+type PolicyEdits = Partial<
+  Pick<Row, "sensitive" | "sensitivityLevel" | "maskPattern" | "maskFirstN">
+>;
 
 const MASK_OPTIONS = [
   { value: "phone", label: "Last 4 (phone)" },
@@ -52,7 +55,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
   const { showError, showSuccess } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [rows, setRows] = useState<Row[]>([]);
+  const [savedRows, setSavedRows] = useState<Row[]>([]);
+  const [draftEdits, setDraftEdits] = useState<Record<string, PolicyEdits>>({});
   const [customDefinitions, setCustomDefinitions] = useState<EmployeeCustomFieldDefinition[]>([]);
   const [customModal, setCustomModal] = useState(false);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
@@ -67,26 +71,27 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
   const [pendingDeleteFieldId, setPendingDeleteFieldId] = useState<string | null>(null);
   const [deletingField, setDeletingField] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [baselineRows, setBaselineRows] = useState<Row[]>([]);
+  const rows = savedRows.map((row) => {
+    const draft = draftEdits[row.key];
+    return draft ? Object.assign({}, row, draft) : row;
+  });
 
   const load = async () => {
     const body = await api<{
       success: true;
       data: { policies: Row[]; customDefinitions: EmployeeCustomFieldDefinition[] };
     }>("/api/org/field-sensitivity");
-    setRows(body.data.policies);
-    setBaselineRows(body.data.policies);
+    setSavedRows(body.data.policies);
     setCustomDefinitions(body.data.customDefinitions);
   };
 
   const onStartEdit = () => {
-    setBaselineRows(rows);
     setIsEditing(true);
   };
 
   const onCancel = () => {
     setCustomModal(false);
-    setRows(baselineRows);
+    setDraftEdits({});
     setIsEditing(false);
   };
 
@@ -96,8 +101,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
       .finally(() => setLoading(false));
   }, [showError]);
 
-  const setRow = (key: string, patch: Partial<Row>) => {
-    setRows((current) => current.map((row) => (row.key === key ? { ...row, ...patch } : row)));
+  const setRow = (key: string, patch: PolicyEdits) => {
+    setDraftEdits((current) => ({ ...current, [key]: { ...current[key], ...patch } }));
   };
 
   const onSave = async () => {
@@ -125,8 +130,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
           }),
         }),
       });
-      setRows(body.data.policies);
-      setBaselineRows(body.data.policies);
+      setSavedRows(body.data.policies);
+      setDraftEdits({});
       setIsEditing(false);
       showSuccess(body.message || "Settings changed.");
     } catch (err) {
@@ -145,25 +150,25 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
     }
     setSaving(true);
     try {
-      const res = await api<{ success: true; message?: string }>(
-        "/api/org/field-sensitivity/custom-fields",
-        {
-          method: "POST",
-          body: JSON.stringify({
-            fieldKey: customForm.fieldKey.trim(),
-            label: customForm.label.trim(),
-            defaultSensitive: customForm.defaultSensitive,
-            sensitivityLevel: customForm.sensitivityLevel,
-            maskPattern: customForm.maskPattern,
-            maskFirstN:
-              customForm.maskPattern === "firstN"
-                ? Number.parseInt(customForm.maskFirstN, 10) || 2
-                : null,
-          }),
-        },
-      );
+      const res = await api<{
+        success: true;
+        message?: string;
+        data: EmployeeCustomFieldDefinition;
+      }>("/api/org/field-sensitivity/custom-fields", {
+        method: "POST",
+        body: JSON.stringify({
+          fieldKey: customForm.fieldKey.trim(),
+          label: customForm.label.trim(),
+          defaultSensitive: customForm.defaultSensitive,
+          sensitivityLevel: customForm.sensitivityLevel,
+          maskPattern: customForm.maskPattern,
+          maskFirstN:
+            customForm.maskPattern === "firstN"
+              ? Number.parseInt(customForm.maskFirstN, 10) || 2
+              : null,
+        }),
+      });
       setCustomModal(false);
-      setIsEditing(false);
       setCustomForm({
         fieldKey: "",
         label: "",
@@ -172,8 +177,13 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
         maskPattern: "full",
         maskFirstN: "2",
       });
-      await load();
-      showSuccess(res.message || "Custom field created.");
+      await load().then(
+        () => showSuccess(res.message || "Custom field created."),
+        () => {
+          setCustomDefinitions((current) => [...current, res.data]);
+          showError("Custom field was created, but the field list could not refresh.");
+        },
+      );
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not create custom field.");
     } finally {
@@ -193,6 +203,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
         { method: "DELETE" },
       );
       setIsEditing(false);
+      setDraftEdits({});
       await load();
       showSuccess(res.message || "Custom field deleted.");
       setPendingDeleteFieldId(null);
@@ -330,6 +341,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                           <button
                             type="button"
                             className="settings-btn-delete"
+                            disabled={saving || deletingField}
                             onClick={() => setPendingDeleteFieldId(item.id)}
                           >
                             Delete
