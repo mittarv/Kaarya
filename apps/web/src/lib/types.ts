@@ -1288,6 +1288,11 @@ export type UnifiedMyRequestItem = {
   updatedAt: string;
   assignedTo?: string | null;
   details?: string | null;
+  leaveDetails?: {
+    typeName: string | null;
+    startDate: string;
+    endDate: string;
+  };
   decisionReason?: string | null;
   canWithdraw: boolean;
   canReupload?: boolean;

@@ -30,6 +30,7 @@ import { api, getToken } from "../lib/api";
 import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
+import { formatRange } from "../lib/leave-tracker";
 import { CATEGORY_LABELS, executeWithdrawRequest, markMyRequestSeen } from "../lib/my-requests";
 import { downloadFromApi } from "../lib/payroll";
 import type {
@@ -39,7 +40,6 @@ import type {
 } from "../lib/types";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
-import { useResponsiveTablePagination } from "../lib/useResponsivePageSize";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
 
@@ -73,7 +73,8 @@ export default function OrgMyRequestsPage({
   const [searchQuery, setSearchQuery] = useState("");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const { page, setPage, pageSize: limit, tableRef } = useResponsiveTablePagination();
+  const [page, setPage] = useState(1);
+  const limit = 10;
   const listRequestId = useRef(0);
 
   // Data
@@ -218,7 +219,7 @@ export default function OrgMyRequestsPage({
     } finally {
       if (requestId === listRequestId.current) setLoading(false);
     }
-  }, [statusTab, categoryFilter, searchQuery, dateFrom, dateTo, page, limit, showError]);
+  }, [statusTab, categoryFilter, searchQuery, dateFrom, dateTo, page, showError]);
 
   useEffect(() => {
     void fetchRequests();
@@ -859,7 +860,7 @@ export default function OrgMyRequestsPage({
           <LoadingMark label="Loading your requests..." />
         ) : items.length ? (
           <div className="mr-table-container">
-            <div ref={tableRef} className="data-table-wrap" data-paginated-table>
+            <div className="data-table-wrap" data-paginated-table>
               <table className="data-table mr-table">
                 <thead>
                   <tr>
@@ -1332,6 +1333,25 @@ export default function OrgMyRequestsPage({
 
             <div className="mr-summary-body">
               <div className="mr-summary-meta-grid">
+                {selectedSummaryItem.leaveDetails ? (
+                  <>
+                    <div>
+                      <span className="mr-summary-meta-label">Leave type</span>
+                      <strong className="mr-summary-meta-value">
+                        {selectedSummaryItem.leaveDetails.typeName ?? "—"}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="mr-summary-meta-label">Requested dates</span>
+                      <strong className="mr-summary-meta-value">
+                        {formatRange(
+                          selectedSummaryItem.leaveDetails.startDate,
+                          selectedSummaryItem.leaveDetails.endDate,
+                        )}
+                      </strong>
+                    </div>
+                  </>
+                ) : null}
                 <div>
                   <span className="mr-summary-meta-label">Status</span>
                   <span
