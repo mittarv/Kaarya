@@ -38,6 +38,7 @@ import {
 } from "../lib/leave-tracker";
 import type { LeaveRequest } from "../lib/types";
 import Button from "../ui/Button";
+import CompactTableDetails from "../ui/CompactTableDetails";
 import CsvExportDialog from "../ui/CsvExportDialog";
 import LeaveRequestModal, { LeaveDecisionDialog } from "../ui/LeaveRequestModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -672,7 +673,7 @@ export default function OrgLeaveTrackerPage({
         ) : filtered.length ? (
           <>
             <div
-              className={`data-table-wrap${loadingRows ? " lt-refreshing" : ""}`}
+              className={`data-table-wrap lt-table-wrap${loadingRows ? " lt-refreshing" : ""}`}
               data-paginated-table
             >
               <table className="data-table la-table lt-table">
@@ -691,7 +692,7 @@ export default function OrgLeaveTrackerPage({
                     ).map(([column, label]) => (
                       <th
                         key={column}
-                        className={`is-sortable${column === "days" ? " lt-num" : ""}`}
+                        className={`is-sortable lt-col-${column}${column === "days" ? " lt-num" : ""}`}
                         aria-sort={
                           sortColumn === column
                             ? sortDir === "asc"
@@ -715,6 +716,17 @@ export default function OrgLeaveTrackerPage({
                 </thead>
                 <tbody>
                   {pageRows.map((row) => {
+                    const department = row.membership?.departmentName || "—";
+                    const leaveType = row.leaveType?.name ?? "Leave";
+                    const halfDay = halfNote(row);
+                    const dates = (
+                      <span className="lt-dates">
+                        <span>{formatRange(row.startDate, row.endDate)}</span>
+                        {halfDay ? <small>{halfDay}</small> : null}
+                      </span>
+                    );
+                    const days = formatDays(row.dayCount);
+                    const applied = formatDay(appliedOn(row));
                     const actionMode = leaveTrackerRowAction({
                       canApprove,
                       status: row.status,
@@ -739,29 +751,31 @@ export default function OrgLeaveTrackerPage({
                       >
                         <td>
                           <Person row={row} />
+                          <CompactTableDetails
+                            items={[
+                              { label: "Department", value: department },
+                              { label: "Leave type", value: leaveType },
+                              { label: "Dates", value: dates },
+                              { label: "Days", value: days },
+                              { label: "Applied", value: applied },
+                            ]}
+                          />
                         </td>
-                        <td>
-                          {row.membership?.departmentName || <span className="muted">—</span>}
-                        </td>
-                        <td>
+                        <td className="lt-col-department">{department}</td>
+                        <td className="lt-col-leaveType">
                           <span className="lt-type">
                             <i style={{ background: colorFor(row.leaveTypeId) }} aria-hidden />
-                            {row.leaveType?.name ?? "Leave"}
+                            {leaveType}
                           </span>
                         </td>
-                        <td>
-                          <span className="lt-dates">
-                            <span>{formatRange(row.startDate, row.endDate)}</span>
-                            {halfNote(row) ? <small>{halfNote(row)}</small> : null}
-                          </span>
-                        </td>
-                        <td className="lt-num">{formatDays(row.dayCount)}</td>
+                        <td className="lt-col-dates">{dates}</td>
+                        <td className="lt-num lt-col-days">{days}</td>
                         <td>
                           <span className={`la-status ${statusClass(row.status)}`}>
                             {statusLabel(row.status)}
                           </span>
                         </td>
-                        <td className="muted lt-nowrap">{formatDay(appliedOn(row))}</td>
+                        <td className="muted lt-col-applied">{applied}</td>
                         <td className="lt-actions-col">
                           <button
                             type="button"
@@ -772,7 +786,7 @@ export default function OrgLeaveTrackerPage({
                               openAction();
                             }}
                           >
-                            {actionMode === "review" ? "Review" : "view"}
+                            {actionMode === "review" ? "Review" : "View"}
                           </button>
                         </td>
                       </tr>
