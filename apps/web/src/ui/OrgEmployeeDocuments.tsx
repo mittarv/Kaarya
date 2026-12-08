@@ -18,7 +18,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
 import { getToken } from "../lib/auth";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { displayDate, displayLabel } from "../lib/profile-display";
 import type { EmployeeDocument, EmployeeDocumentType } from "../lib/types";
@@ -64,7 +64,7 @@ const categoryTheme = (category?: string) => {
 
 const authHeaders = () => {
   const token = getToken();
-  const orgId = readStoredOrganizationId();
+  const orgId = readRequestOrganizationId();
   const headers: Record<string, string> = {};
   if (token) {
     headers.Authorization = `Bearer ${token}`;

@@ -15,7 +15,7 @@ import {
   X,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
-import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import Button from "./Button";
 import PagedTable from "./PagedTable";
 
@@ -96,7 +96,7 @@ type Props = {
 
 const downloadFile = async (url: string, filename: string) => {
   const token = getToken();
-  const org = readSessionItem(SESSION_ORG_KEY);
+  const org = readRequestOrganizationId();
   const response = await fetch(url, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -231,7 +231,7 @@ export default function UploadAttendanceModal({
       const formData = new FormData();
       formData.append("file", selectedFile);
       const token = getToken();
-      const org = readSessionItem(SESSION_ORG_KEY);
+      const org = readRequestOrganizationId();
 
       const res = await fetch(`/api/org/attendance/upload/validate?format=${format}`, {
         method: "POST",

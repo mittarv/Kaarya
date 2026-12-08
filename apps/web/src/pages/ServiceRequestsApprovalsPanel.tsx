@@ -19,7 +19,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
-import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
 import { downloadFromApi } from "../lib/payroll";
@@ -39,7 +39,7 @@ const formatUpdated = (date: Date | null) => {
 
 const authHeaders = () => {
   const token = getToken();
-  const orgId = readSessionItem(SESSION_ORG_KEY);
+  const orgId = readRequestOrganizationId();
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (orgId) headers["x-organization-id"] = orgId;

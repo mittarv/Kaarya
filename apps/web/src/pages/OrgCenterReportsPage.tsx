@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { getToken } from "../lib/auth";
 import { formatFinanceMoney as formatAmount } from "../lib/finance-money";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import PagedTable from "../ui/PagedTable";
@@ -219,7 +219,7 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
       if (selectedDepartmentId) params.set("departmentId", selectedDepartmentId);
 
       const token = getToken();
-      const org = readStoredOrganizationId();
+      const org = readRequestOrganizationId();
       const response = await fetch(`${endpoint}?${params.toString()}`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -257,7 +257,7 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
       if (selectedDepartmentId) params.set("departmentId", selectedDepartmentId);
 
       const token = getToken();
-      const org = readStoredOrganizationId();
+      const org = readRequestOrganizationId();
       const response = await fetch(`${endpoint}?${params.toString()}`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
