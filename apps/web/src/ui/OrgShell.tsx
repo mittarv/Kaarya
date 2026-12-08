@@ -803,7 +803,7 @@ export default function OrgShell({
             <Select
               aria-label={"Switch entity, current entity " + orgName}
               className="workspace-entity-switch"
-              menuClassName="workspace-entity-switch-menu"
+              menuClassName={sidebarCollapsed ? "is-entity-sidebar-collapsed" : undefined}
               disabled={switchingEntity}
               value={activeEntityId}
               onChange={(id) => void switchEntity(id)}
@@ -813,9 +813,13 @@ export default function OrgShell({
                 description: roleLabelForMembership(row),
               }))}
               matchTrigger
+              menuMinWidth={sidebarCollapsed ? 248 : undefined}
               leadingIcon={entityMark}
               renderLabel={(option) => (
                 <>
+                  <span className="workspace-entity-option-icon" aria-hidden>
+                    <Building2 size={16} />
+                  </span>
                   <span className="workspace-entity-option-text">
                     <strong>{option.label}</strong>
                     <small className="workspace-entity-product">Kaarya</small>
