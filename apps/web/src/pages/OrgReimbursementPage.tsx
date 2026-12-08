@@ -36,9 +36,10 @@ import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
 import { EXTERNAL_REIMBURSEMENT_EXAMPLE_JSON } from "../lib/external-reimbursement-contract";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { orgPath } from "../lib/paths";
 import Button from "../ui/Button";
+import CompactTableDetails from "../ui/CompactTableDetails";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
@@ -853,7 +854,7 @@ export default function OrgReimbursementPage({
     const headers = new Headers();
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    const organizationId = readStoredOrganizationId();
+    const organizationId = readRequestOrganizationId();
     if (organizationId) headers.set("x-organization-id", organizationId);
     const path = attachmentId
       ? `/api/org/payroll/reimbursement-claims/${claim.id}/receipts/${attachmentId}`
@@ -1574,82 +1575,96 @@ export default function OrgReimbursementPage({
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedReviewClaims.map((row) => (
-                    <tr key={row.id}>
-                      <td className="reim-review-col-title" title={row.title || undefined}>
-                        <div className="reim-review-title-text">{row.title || "—"}</div>
-                      </td>
-                      <td className="reim-review-col-emp">
-                        <div className="reim-cell-employee">
-                          <span
-                            className="reim-employee-name"
-                            title={row.membership?.name || "Employee"}
-                          >
-                            {row.membership?.name || "Employee"}
-                          </span>
-                          <span className="reim-employee-meta">
-                            {row.membership?.employeeNumber || row.membership?.email || ""}
-                          </span>
-                        </div>
-                      </td>
-                      <td className="reim-review-col-date">
-                        {formatDate(row.submittedAt || row.createdAt || row.expenseDate)}
-                      </td>
-                      <td className="reim-review-col-type" title={row.category?.name || undefined}>
-                        <div className="reim-review-type-text">{row.category?.name || "—"}</div>
-                      </td>
-                      <td className="reim-review-col-reason" title={row.description || undefined}>
-                        <div className="reim-review-reason-text">{row.description}</div>
-                      </td>
-                      <td className="reim-cell-bold reim-review-col-amount">
-                        {money(row.amountClaimed, row.currency)}
-                      </td>
-                      <td className="reim-review-col-attach">
-                        {row.hasReceipt ? (
-                          <button
-                            type="button"
-                            className="reim-link-action view-action"
-                            onClick={() => void openReceipt(row)}
-                          >
-                            View
-                          </button>
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td className="reim-review-col-status">
-                        <span
-                          className={`reim-pill ${row.status === "under_review" ? "is-queued" : "is-pending"}`}
-                        >
-                          {row.status === "under_review" ? "Under Review" : "Pending"}
-                        </span>
-                      </td>
-                      <td className="reim-review-col-actions">
-                        {canReview ? (
-                          <div className="reim-actions-row">
-                            <button
-                              type="button"
-                              className="reim-icon-btn is-check"
-                              title="Review and approve"
-                              onClick={() => void openReview(row)}
+                  {paginatedReviewClaims.map((row) => {
+                    const requestedOn = formatDate(
+                      row.submittedAt || row.createdAt || row.expenseDate,
+                    );
+                    const amount = money(row.amountClaimed, row.currency);
+                    const receipt = row.hasReceipt ? (
+                      <button
+                        type="button"
+                        className="reim-link-action view-action"
+                        onClick={() => void openReceipt(row)}
+                      >
+                        View
+                      </button>
+                    ) : (
+                      "—"
+                    );
+                    return (
+                      <tr key={row.id}>
+                        <td className="reim-review-col-title" title={row.title || undefined}>
+                          <div className="reim-review-title-text">{row.title || "—"}</div>
+                          <CompactTableDetails
+                            items={[
+                              { label: "Employee", value: row.membership?.name || "Employee" },
+                              { label: "Requested On", value: requestedOn },
+                              { label: "Type", value: row.category?.name || "—" },
+                              { label: "Reason", value: row.description || "—" },
+                              { label: "Amount", value: amount },
+                              { label: "Attachment(s)", value: receipt },
+                            ]}
+                          />
+                        </td>
+                        <td className="reim-review-col-emp">
+                          <div className="reim-cell-employee">
+                            <span
+                              className="reim-employee-name"
+                              title={row.membership?.name || "Employee"}
                             >
-                              <Check size={16} />
-                            </button>
-                            <button
-                              type="button"
-                              className="reim-icon-btn is-cross"
-                              title="Review and reject"
-                              onClick={() => void openReview(row, "reject")}
-                            >
-                              <X size={16} />
-                            </button>
+                              {row.membership?.name || "Employee"}
+                            </span>
+                            <span className="reim-employee-meta">
+                              {row.membership?.employeeNumber || row.membership?.email || ""}
+                            </span>
                           </div>
-                        ) : (
-                          <span className="muted">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="reim-review-col-date">{requestedOn}</td>
+                        <td
+                          className="reim-review-col-type"
+                          title={row.category?.name || undefined}
+                        >
+                          <div className="reim-review-type-text">{row.category?.name || "—"}</div>
+                        </td>
+                        <td className="reim-review-col-reason" title={row.description || undefined}>
+                          <div className="reim-review-reason-text">{row.description}</div>
+                        </td>
+                        <td className="reim-cell-bold reim-review-col-amount">{amount}</td>
+                        <td className="reim-review-col-attach">{receipt}</td>
+                        <td className="reim-review-col-status">
+                          <span
+                            className={`reim-pill ${row.status === "under_review" ? "is-queued" : "is-pending"}`}
+                          >
+                            {row.status === "under_review" ? "Under Review" : "Pending"}
+                          </span>
+                        </td>
+                        <td className="reim-review-col-actions">
+                          {canReview ? (
+                            <div className="reim-actions-row">
+                              <button
+                                type="button"
+                                className="reim-icon-btn is-check"
+                                title="Review and approve"
+                                onClick={() => void openReview(row)}
+                              >
+                                <Check size={16} />
+                              </button>
+                              <button
+                                type="button"
+                                className="reim-icon-btn is-cross"
+                                title="Review and reject"
+                                onClick={() => void openReview(row, "reject")}
+                              >
+                                <X size={16} />
+                              </button>
+                            </div>
+                          ) : (
+                            <span className="muted">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -1,5 +1,5 @@
 import { ApiError, getToken } from "./api";
-import { readStoredOrganizationId } from "./org-routes";
+import { readRequestOrganizationId } from "./org-routes";
 
 export type Form16DocumentType = "form16_part_a" | "form16_part_b" | "form16_combined";
 
@@ -14,7 +14,7 @@ export const postWithProgress = <T>(
     xhr.open("POST", path);
     const token = getToken();
     if (token) xhr.setRequestHeader("Authorization", `Bearer ${token}`);
-    const organizationId = readStoredOrganizationId();
+    const organizationId = readRequestOrganizationId();
     if (organizationId) xhr.setRequestHeader("x-organization-id", organizationId);
     xhr.upload.addEventListener("progress", (event) => {
       if (event.lengthComputable) onProgress(event.loaded / event.total);

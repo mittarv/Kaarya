@@ -3,12 +3,19 @@ import { Download, TrendingUp, Users, Wallet, X } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { getToken } from "../lib/auth";
-import { formatFinanceMoney as formatAmount } from "../lib/finance-money";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { formatFinanceNumber } from "../lib/finance-money";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import Button from "../ui/Button";
+import CompactTableDetails from "../ui/CompactTableDetails";
 import LoadingMark from "../ui/LoadingMark";
 import PagedTable from "../ui/PagedTable";
+import RowActions from "../ui/RowActions";
 import Select from "../ui/Select";
+
+const formatAmount = (amount: number, currency = "INR") => {
+  const code = currency.trim().toUpperCase() || "INR";
+  return `${code} ${formatFinanceNumber(amount, code)}`;
+};
 
 type CenterReportRow = {
   centerId: string;
@@ -219,7 +226,7 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
       if (selectedDepartmentId) params.set("departmentId", selectedDepartmentId);
 
       const token = getToken();
-      const org = readStoredOrganizationId();
+      const org = readRequestOrganizationId();
       const response = await fetch(`${endpoint}?${params.toString()}`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -257,7 +264,7 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
       if (selectedDepartmentId) params.set("departmentId", selectedDepartmentId);
 
       const token = getToken();
-      const org = readStoredOrganizationId();
+      const org = readRequestOrganizationId();
       const response = await fetch(`${endpoint}?${params.toString()}`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -470,64 +477,69 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
             items={rows}
             resetKey={`${centerType}|${period}|${selectedCenterId}|${selectedDepartmentId}`}
             itemLabel="centers"
-            className="data-table-wrap"
+            className="data-table-wrap center-reports-table-wrap"
           >
             {(pageRows) => (
-              <table className="data-table" style={{ width: "100%", margin: 0 }}>
+              <table className="data-table center-reports-table">
                 <thead>
                   <tr>
-                    <th>{isCost ? "Cost Center" : "Revenue Center"}</th>
-                    <th>Code</th>
-                    <th>Owner</th>
-                    <th style={{ textAlign: "right" }}>Headcount</th>
-                    {canViewPayroll ? <th style={{ textAlign: "right" }}>Payroll Cost</th> : null}
-                    {isCost ? <th style={{ textAlign: "right" }}>Budget Amount</th> : null}
-                    <th>Status</th>
-                    <th style={{ textAlign: "center" }}>Actions</th>
+                    <th className="center-reports-name">
+                      {isCost ? "Cost Center" : "Revenue Center"}
+                    </th>
+                    <th className="center-reports-code center-reports-detail">Code</th>
+                    <th className="center-reports-detail">Owner</th>
+                    <th className="center-reports-headcount">Headcount</th>
+                    {canViewPayroll ? (
+                      <th className="center-reports-money center-reports-detail">Payroll Cost</th>
+                    ) : null}
+                    {isCost ? (
+                      <th className="center-reports-money center-reports-detail">Budget Amount</th>
+                    ) : null}
+                    <th className="center-reports-status">Status</th>
+                    <th className="center-reports-actions">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pageRows.map((row) => {
                     const isUnassigned = row.isUnassigned || row.centerId === "unassigned";
+                    const owner = row.owner ? (
+                      <>
+                        {row.owner.name}
+                        {row.owner.inactive ? (
+                          <span className="badge is-inactive">Inactive</span>
+                        ) : null}
+                      </>
+                    ) : (
+                      "—"
+                    );
+                    const payroll =
+                      row.payrollCost === null
+                        ? "—"
+                        : formatAmount(row.payrollCost, report?.currency);
+                    const budget =
+                      row.budgetAmount === null
+                        ? "—"
+                        : formatAmount(row.budgetAmount, report?.currency);
                     return (
-                      <tr
-                        key={row.centerId}
-                        style={
-                          isUnassigned
-                            ? { backgroundColor: "rgba(241, 245, 249, 0.6)", fontWeight: 500 }
-                            : undefined
-                        }
-                      >
+                      <tr key={row.centerId}>
                         <td>
-                          <span style={{ fontWeight: isUnassigned ? 600 : 500 }}>{row.name}</span>
+                          <strong>{row.name}</strong>
+                          <CompactTableDetails
+                            items={[
+                              { label: "Code", value: row.code || "—" },
+                              { label: "Owner", value: owner },
+                              ...(canViewPayroll
+                                ? [{ label: "Payroll Cost", value: payroll }]
+                                : []),
+                              ...(isCost ? [{ label: "Budget Amount", value: budget }] : []),
+                            ]}
+                          />
                         </td>
-                        <td>
+                        <td className="center-reports-detail">
                           <span style={{ color: "var(--muted)" }}>{row.code}</span>
                         </td>
-                        <td>
-                          {row.owner ? (
-                            <span>
-                              {row.owner.name}
-                              {row.owner.inactive ? (
-                                <span
-                                  style={{
-                                    marginLeft: "0.35rem",
-                                    fontSize: "0.75rem",
-                                    color: "#dc2626",
-                                    backgroundColor: "#fee2e2",
-                                    padding: "0.1rem 0.35rem",
-                                    borderRadius: "0.25rem",
-                                  }}
-                                >
-                                  Inactive
-                                </span>
-                              ) : null}
-                            </span>
-                          ) : (
-                            <span style={{ color: "var(--muted)" }}>—</span>
-                          )}
-                        </td>
-                        <td style={{ textAlign: "right" }}>
+                        <td className="center-reports-detail">{owner}</td>
+                        <td className="center-reports-headcount">
                           <button
                             type="button"
                             onClick={() => void openDrilldown(row.centerId)}
@@ -546,17 +558,13 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
                           </button>
                         </td>
                         {canViewPayroll ? (
-                          <td style={{ textAlign: "right", fontFamily: "monospace" }}>
-                            {row.payrollCost !== null
-                              ? formatAmount(row.payrollCost, report?.currency)
-                              : "—"}
+                          <td className="center-reports-money center-reports-detail">
+                            <bdi dir="ltr">{payroll}</bdi>
                           </td>
                         ) : null}
                         {isCost ? (
-                          <td style={{ textAlign: "right", fontFamily: "monospace" }}>
-                            {row.budgetAmount !== null
-                              ? formatAmount(row.budgetAmount, report?.currency)
-                              : "—"}
+                          <td className="center-reports-money center-reports-detail">
+                            <bdi dir="ltr">{budget}</bdi>
                           </td>
                         ) : null}
                         <td>
@@ -572,23 +580,17 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
                             </span>
                           )}
                         </td>
-                        <td style={{ textAlign: "center" }}>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            className="btn-sm"
-                            onClick={() => void openDrilldown(row.centerId)}
-                            style={{
-                              padding: "0.3rem 0.65rem",
-                              fontSize: "0.8rem",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              gap: "0.35rem",
-                            }}
-                          >
-                            <Users size={14} />
-                            View Employees
-                          </Button>
+                        <td className="center-reports-actions">
+                          <RowActions
+                            subject={`in ${row.name}`}
+                            items={[
+                              {
+                                kind: "view",
+                                label: "View employees",
+                                onSelect: () => void openDrilldown(row.centerId),
+                              },
+                            ]}
+                          />
                         </td>
                       </tr>
                     );

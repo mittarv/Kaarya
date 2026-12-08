@@ -36,6 +36,7 @@ import type {
   LeaveRequest,
   ShiftType,
 } from "../lib/types";
+import AttendanceCheckoutButton from "../ui/AttendanceCheckoutButton";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
@@ -483,7 +484,21 @@ export default function OrgMyAttendancePage({
 
   const todayKey = orgTodayKey(now);
   const checkedOut = Boolean(todayRecord?.checkOut);
-  const inProgress = Boolean(openAttendanceSegment(todayRecord));
+  const openSegment = openAttendanceSegment(todayRecord);
+  const inProgress = Boolean(openSegment);
+  const biometricCheckout = openSegment?.source === "biometric";
+  useEffect(() => {
+    if (!isEmployed || punchBusy) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadToday().catch(() => {});
+    };
+    const interval = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [isEmployed, loadToday, punchBusy]);
   const monthRecordsByDate = useMemo(() => {
     const map = new Map<string, AttendanceRecord>();
     for (const row of calendarRecords) map.set(row.workDate, row);
@@ -636,15 +651,13 @@ export default function OrgMyAttendancePage({
               </div>
               <div className="att-hero-buttons">
                 {inProgress ? (
-                  <button
-                    type="button"
+                  <AttendanceCheckoutButton
                     className="att-btn-checkout"
-                    disabled={punchBusy || !isEmployed}
-                    onClick={() => void punch("check_out")}
-                  >
-                    <LogOut size={16} aria-hidden />
-                    <span>{punchBusy ? "Saving…" : "Check Out"}</span>
-                  </button>
+                    biometricOnly={biometricCheckout}
+                    busy={punchBusy}
+                    disabled={!isEmployed}
+                    onCheckOut={() => void punch("check_out")}
+                  />
                 ) : (
                   <button
                     type="button"
@@ -696,15 +709,13 @@ export default function OrgMyAttendancePage({
                     <LogIn size={16} aria-hidden />
                     <span>{punchBusy && !inProgress ? "Saving…" : "Check In"}</span>
                   </button>
-                  <button
-                    type="button"
+                  <AttendanceCheckoutButton
                     className="att-btn-checkout"
-                    disabled={punchBusy || !isEmployed || !inProgress}
-                    onClick={() => void punch("check_out")}
-                  >
-                    <LogOut size={16} aria-hidden />
-                    <span>{punchBusy && inProgress ? "Saving…" : "Check Out"}</span>
-                  </button>
+                    biometricOnly={biometricCheckout}
+                    busy={punchBusy && inProgress}
+                    disabled={!isEmployed || !inProgress}
+                    onCheckOut={() => void punch("check_out")}
+                  />
                 </div>
               </div>
             </section>

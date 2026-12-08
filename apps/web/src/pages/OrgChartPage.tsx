@@ -601,7 +601,7 @@ export default function OrgChartPage({ permissions = [], orgSlug: propOrgSlug }:
                 value={selectedLocationFilter}
                 onChange={setSelectedLocationFilter}
                 options={filterOptions.locations}
-                menuMinWidth={260}
+                matchTrigger
               />
             ) : null}
 

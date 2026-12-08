@@ -31,7 +31,12 @@ import { submitHandler } from "../lib/catalog";
 import { ORG_DATA_EVENT } from "../lib/org-events";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { membershipBySlug, SELECT_ENTITY_PATH, writeStoredOrganizationId } from "../lib/org-routes";
+import {
+  membershipBySlug,
+  readRequestOrganizationId,
+  SELECT_ENTITY_PATH,
+  writeStoredOrganizationId,
+} from "../lib/org-routes";
 import type {
   MissedCheckoutPrompt,
   OrgSetupProgress,
@@ -168,6 +173,11 @@ const canOpenPeopleDirectory = (permissions: string[] | undefined) =>
   can(permissions, "people.reveal_sensitive");
 
 export default function OrgHomePage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  return <OrgWorkspacePage key={orgSlug} />;
+}
+
+function OrgWorkspacePage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { orgSlug: urlSlug } = useParams<{ orgSlug: string }>();
@@ -194,7 +204,9 @@ export default function OrgHomePage() {
   const loadWorkspace = async () => {
     const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
     setWorkspace(body.data);
-    applyColorScheme(body.data.organization.colorScheme);
+    if (readRequestOrganizationId() === orgId) {
+      applyColorScheme(body.data.organization.colorScheme);
+    }
     return body.data;
   };
 
@@ -1909,20 +1921,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                           email={invite.email}
                                           size="sm"
                                         />
-                                        <div
-                                          style={{
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: "0.15rem",
-                                          }}
-                                        >
+                                        <span className="people-table-person-copy">
                                           <span style={{ fontWeight: 600 }}>{name}</span>
-                                          <span
-                                            style={{ fontSize: "0.75rem", color: "var(--muted)" }}
-                                          >
+                                          <span className="people-table-email" title={invite.email}>
                                             {invite.email}
                                           </span>
-                                        </div>
+                                        </span>
                                       </span>
                                     </td>
                                     <td
@@ -2137,22 +2141,17 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                           avatarUrl={member.avatarUrl}
                                           size="sm"
                                         />
-                                        <div
-                                          style={{
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: "0.15rem",
-                                          }}
-                                        >
+                                        <span className="people-table-person-copy">
                                           <span style={{ fontWeight: 600 }}>{personName}</span>
                                           {member.email && (
                                             <span
-                                              style={{ fontSize: "0.75rem", color: "var(--muted)" }}
+                                              className="people-table-email"
+                                              title={member.email}
                                             >
                                               {member.email}
                                             </span>
                                           )}
-                                        </div>
+                                        </span>
                                       </span>
                                     </td>
                                     <td

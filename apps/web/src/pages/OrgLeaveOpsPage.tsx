@@ -16,7 +16,7 @@ import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, getToken } from "../lib/api";
 import { notifyProfileUpdatedCrossTab } from "../lib/profile-live-sync";
 import { activeMembership, readUser } from "../lib/auth";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Select from "../ui/Select";
@@ -96,7 +96,7 @@ function formatSlashDate(value: string | null | undefined) {
 
 const documentAuthHeaders = () => {
   const token = getToken();
-  const orgId = readStoredOrganizationId();
+  const orgId = readRequestOrganizationId();
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (orgId) headers["x-organization-id"] = orgId;
@@ -1243,7 +1243,7 @@ export default function OrgLeaveOpsPage({
     const headers = new Headers();
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    const organizationId = readStoredOrganizationId();
+    const organizationId = readRequestOrganizationId();
     if (organizationId) headers.set("x-organization-id", organizationId);
     try {
       const response = await fetch(`/api/org/leave/export?${params}`, { headers });
