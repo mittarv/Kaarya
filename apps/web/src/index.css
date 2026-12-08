@@ -75611,8 +75611,8 @@ body:has(.workspace)
 
 .policies-page [data-paginated-table] > table.data-table.policies-table {
   width: 100%;
-  min-width: 50rem;
-  max-width: none;
+  min-width: 0;
+  max-width: 100%;
   table-layout: fixed;
 }
 
@@ -75640,7 +75640,6 @@ body:has(.workspace)
 .policies-page.is-config .policies-table td.is-actions {
   text-align: right;
   white-space: nowrap !important;
-  width: 5.75rem;
 }
 
 .policies-page.is-config .policies-row-actions {
