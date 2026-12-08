@@ -1,7 +1,7 @@
+import { readRequestOrganizationId } from "./org-routes";
 import {
   readSessionItem,
   removeSessionItem,
-  SESSION_ORG_KEY,
   SESSION_TOKEN_KEY,
   writeSessionItem,
 } from "./session-store";
@@ -80,7 +80,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  const organizationId = readSessionItem(SESSION_ORG_KEY);
+  const organizationId = readRequestOrganizationId();
   if (organizationId) {
     headers.set("x-organization-id", organizationId);
   }
@@ -129,7 +129,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         : response.status >= 500
           ? nested?.message || errorBody.message || "Something went wrong. Please try again."
           : errorBody.message || nested?.message || "Request failed.";
-    if (errorBody.code === "membership_ended") {
+    if (errorBody.code === "membership_ended" && organizationId === readRequestOrganizationId()) {
       window.dispatchEvent(new CustomEvent(MEMBERSHIP_ENDED_EVENT, { detail: message }));
     }
     throw new ApiError(

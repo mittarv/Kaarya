@@ -11,8 +11,11 @@ const {
 } = vi.hoisted(() => {
   const tx = {
     $queryRaw: vi.fn(),
+    membership: { findUnique: vi.fn().mockResolvedValue({ shiftTypeId: "shift-1" }) },
     attendanceRecord: {
       findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      create: vi.fn(),
       update: vi.fn(),
     },
     attendanceSegment: {
@@ -82,7 +85,7 @@ vi.mock("../employees/request-index.js", () => ({
 }));
 
 import { HttpError } from "../../lib/http.js";
-import { getOldestMissedCheckout, submitMissedCheckout } from "./attendance.service.js";
+import { getOldestMissedCheckout, punchToday, submitMissedCheckout } from "./attendance.service.js";
 
 const makeRecord = (overrides: Record<string, unknown> = {}) => ({
   id: "rec-1",
@@ -132,6 +135,67 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe("Kaarya punches", () => {
+  const scope = { organizationId: "org-1", membershipId: "mem-1" };
+  const checkIn = new Date("2026-10-06T03:30:00Z");
+  const checkOut = new Date("2026-10-06T14:30:00Z");
+
+  it("records a Kaarya check-in and closes it at 8 PM after a 6 PM shift end", async () => {
+    const open = { id: "seg-1", checkIn, checkOut: null, source: "web" };
+    const record = makeRecord({
+      workDate: new Date("2026-10-06T00:00:00Z"),
+      checkIn,
+      segments: [open],
+    });
+    vi.setSystemTime(checkIn);
+    db.attendanceRecord.findUnique.mockResolvedValueOnce(null);
+    db.attendanceRecord.create.mockResolvedValueOnce(record);
+    db.attendanceRecord.findFirstOrThrow.mockResolvedValueOnce(record);
+    expect((await punchToday({ ...scope, action: "check_in" })).checkIn).toEqual(checkIn);
+    expect(db.attendanceRecord.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        checkIn,
+        segments: { create: { organizationId: "org-1", checkIn, source: "web" } },
+      }),
+    });
+
+    vi.setSystemTime(checkOut);
+    db.attendanceRecord.findUnique.mockResolvedValueOnce(record);
+    db.attendanceSegment.updateMany.mockResolvedValueOnce({ count: 1 });
+    db.attendanceSegment.findMany.mockResolvedValueOnce([{ ...open, checkOut }]);
+    db.attendanceRecord.findFirstOrThrow.mockResolvedValueOnce({ ...record, checkOut });
+    expect((await punchToday({ ...scope, action: "check_out" })).checkOut).toEqual(checkOut);
+    expect(db.attendanceSegment.updateMany).toHaveBeenCalledWith({
+      where: { id: "seg-1", organizationId: "org-1", checkOut: null },
+      data: { checkOut },
+    });
+    expect(db.$queryRaw).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(["segmented", "legacy"])(
+    "blocks Kaarya checkout for a %s biometric check-in",
+    async (shape) => {
+      db.attendanceRecord.findUnique.mockResolvedValueOnce(
+        makeRecord({
+          checkIn,
+          statusSource: "biometric",
+          segments:
+            shape === "segmented"
+              ? [{ id: "bio", checkIn, checkOut: null, source: "biometric" }]
+              : [],
+        }),
+      );
+      vi.setSystemTime(checkOut);
+      await expect(punchToday({ ...scope, action: "check_out" })).rejects.toMatchObject({
+        message: "Check out using a biometric device.",
+        status: 409,
+      });
+      expect(db.attendanceSegment.updateMany).not.toHaveBeenCalled();
+      expect(db.attendanceSegment.create).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("getOldestMissedCheckout", () => {
