@@ -1,5 +1,5 @@
 import { ApiError, getToken } from "./api";
-import { readStoredOrganizationId } from "./org-routes";
+import { readRequestOrganizationId } from "./org-routes";
 
 type UploadLogoResponse = {
   success: true;
@@ -29,7 +29,7 @@ export async function removeProfilePhoto(): Promise<void> {
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  const organizationId = readStoredOrganizationId();
+  const organizationId = readRequestOrganizationId();
   if (organizationId) {
     headers.set("x-organization-id", organizationId);
   }
@@ -57,7 +57,7 @@ async function uploadLogoFile(
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  const organizationId = readStoredOrganizationId();
+  const organizationId = readRequestOrganizationId();
   if (organizationId) {
     headers.set("x-organization-id", organizationId);
   }

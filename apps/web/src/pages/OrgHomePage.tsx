@@ -31,7 +31,12 @@ import { submitHandler } from "../lib/catalog";
 import { ORG_DATA_EVENT } from "../lib/org-events";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { membershipBySlug, SELECT_ENTITY_PATH, writeStoredOrganizationId } from "../lib/org-routes";
+import {
+  membershipBySlug,
+  readRequestOrganizationId,
+  SELECT_ENTITY_PATH,
+  writeStoredOrganizationId,
+} from "../lib/org-routes";
 import type {
   MissedCheckoutPrompt,
   OrgSetupProgress,
@@ -168,6 +173,11 @@ const canOpenPeopleDirectory = (permissions: string[] | undefined) =>
   can(permissions, "people.reveal_sensitive");
 
 export default function OrgHomePage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  return <OrgWorkspacePage key={orgSlug} />;
+}
+
+function OrgWorkspacePage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { orgSlug: urlSlug } = useParams<{ orgSlug: string }>();
@@ -194,7 +204,9 @@ export default function OrgHomePage() {
   const loadWorkspace = async () => {
     const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
     setWorkspace(body.data);
-    applyColorScheme(body.data.organization.colorScheme);
+    if (readRequestOrganizationId() === orgId) {
+      applyColorScheme(body.data.organization.colorScheme);
+    }
     return body.data;
   };
 

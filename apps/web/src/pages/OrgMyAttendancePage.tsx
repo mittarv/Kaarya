@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import {
+  BIOMETRIC_CHECKOUT_REQUIRED,
   formatAttendanceHours,
   openAttendanceSegment,
   todayInTimeZone,
@@ -483,7 +484,21 @@ export default function OrgMyAttendancePage({
 
   const todayKey = orgTodayKey(now);
   const checkedOut = Boolean(todayRecord?.checkOut);
-  const inProgress = Boolean(openAttendanceSegment(todayRecord));
+  const openSegment = openAttendanceSegment(todayRecord);
+  const inProgress = Boolean(openSegment);
+  const biometricCheckout = openSegment?.source === "biometric";
+  useEffect(() => {
+    if (!isEmployed || punchBusy) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadToday().catch(() => {});
+    };
+    const interval = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [isEmployed, loadToday, punchBusy]);
   const monthRecordsByDate = useMemo(() => {
     const map = new Map<string, AttendanceRecord>();
     for (const row of calendarRecords) map.set(row.workDate, row);
@@ -639,7 +654,7 @@ export default function OrgMyAttendancePage({
                   <button
                     type="button"
                     className="att-btn-checkout"
-                    disabled={punchBusy || !isEmployed}
+                    disabled={punchBusy || !isEmployed || biometricCheckout}
                     onClick={() => void punch("check_out")}
                   >
                     <LogOut size={16} aria-hidden />
@@ -699,7 +714,7 @@ export default function OrgMyAttendancePage({
                   <button
                     type="button"
                     className="att-btn-checkout"
-                    disabled={punchBusy || !isEmployed || !inProgress}
+                    disabled={punchBusy || !isEmployed || !inProgress || biometricCheckout}
                     onClick={() => void punch("check_out")}
                   >
                     <LogOut size={16} aria-hidden />
@@ -710,6 +725,7 @@ export default function OrgMyAttendancePage({
             </section>
           )}
 
+          {biometricCheckout ? <p className="field-help">{BIOMETRIC_CHECKOUT_REQUIRED}</p> : null}
           <section className="att-glance-section">
             <h3 className="att-section-title">Today at a glance</h3>
             <div className="att-glance-cards">
