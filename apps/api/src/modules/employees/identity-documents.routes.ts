@@ -415,11 +415,11 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
       storageKey: row.document.storageKey,
     });
   } catch (err: unknown) {
-    const errorObj = err as { name?: string; code?: string; $fault?: string };
+    const errorObj = err as { name?: string; code?: string };
     if (
       errorObj?.name === "NoSuchKey" ||
-      errorObj?.code === "ENOENT" ||
-      errorObj?.$fault === "client"
+      errorObj?.name === "NotFound" ||
+      errorObj?.code === "ENOENT"
     ) {
       res.status(404).json({ success: false, message: "Document file not found on storage." });
       return;
