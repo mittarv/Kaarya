@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import { getToken } from "../lib/auth";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { useBodyScrollLock } from "../lib/useBodyScrollLock";
 import { displayDate } from "../lib/profile-display";
 import type { EmployeeDocument } from "../lib/types";
@@ -23,7 +23,7 @@ import LoadingMark from "./LoadingMark";
 
 const buildDocumentAuthHeaders = () => {
   const token = getToken();
-  const orgId = readStoredOrganizationId();
+  const orgId = readRequestOrganizationId();
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (orgId) headers["x-organization-id"] = orgId;

@@ -583,4 +583,72 @@ describe("POST /identity-documents error classification", () => {
     );
     expect(forbiddenRes.statusCode).toBe(403);
   });
+
+  it("maps missing-object storage errors to 404 and rethrows AccessDenied client faults", async () => {
+    mocks.mockPrisma.employeeIdentityDocument.findFirst.mockResolvedValue({
+      ...mocks.mockIdentityRow,
+      document: {
+        id: "doc-1",
+        fileName: "Aadhaar.png",
+        mimeType: "image/png",
+        storageKey: "aadhaar.png",
+      },
+    });
+    const makeDownloadRes = () => ({
+      statusCode: 200,
+      headers: new Map<string, string>(),
+      body: null as unknown,
+      setHeader(name: string, value: string) {
+        this.headers.set(name.toLowerCase(), value);
+        return this;
+      },
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+      send(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+    });
+
+    mocks.mockReadDocumentFile.mockRejectedValueOnce(
+      Object.assign(new Error("Missing"), { name: "NotFound" }),
+    );
+    const missingRes = makeDownloadRes();
+    await downloadHandler(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        params: { identityId: "ident-1" },
+        query: {},
+        permissions: ["profile.edit"],
+        user: { id: "user-1", firstName: "Pavan", lastName: "Daravath" },
+      } as never,
+      missingRes as never,
+    );
+    expect(missingRes.statusCode).toBe(404);
+
+    mocks.mockReadDocumentFile.mockRejectedValueOnce(
+      Object.assign(new Error("Access Denied"), { name: "AccessDenied", $fault: "client" }),
+    );
+    const deniedRes = makeDownloadRes();
+    await expect(
+      downloadHandler(
+        {
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          params: { identityId: "ident-1" },
+          query: {},
+          permissions: ["profile.edit"],
+          user: { id: "user-1", firstName: "Pavan", lastName: "Daravath" },
+        } as never,
+        deniedRes as never,
+      ),
+    ).rejects.toThrow("Access Denied");
+  });
 });
