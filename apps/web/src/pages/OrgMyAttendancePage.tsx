@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import {
-  BIOMETRIC_CHECKOUT_REQUIRED,
   formatAttendanceHours,
   openAttendanceSegment,
   todayInTimeZone,
@@ -37,6 +36,7 @@ import type {
   LeaveRequest,
   ShiftType,
 } from "../lib/types";
+import AttendanceCheckoutButton from "../ui/AttendanceCheckoutButton";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
@@ -651,15 +651,13 @@ export default function OrgMyAttendancePage({
               </div>
               <div className="att-hero-buttons">
                 {inProgress ? (
-                  <button
-                    type="button"
+                  <AttendanceCheckoutButton
                     className="att-btn-checkout"
-                    disabled={punchBusy || !isEmployed || biometricCheckout}
-                    onClick={() => void punch("check_out")}
-                  >
-                    <LogOut size={16} aria-hidden />
-                    <span>{punchBusy ? "Saving…" : "Check Out"}</span>
-                  </button>
+                    biometricOnly={biometricCheckout}
+                    busy={punchBusy}
+                    disabled={!isEmployed}
+                    onCheckOut={() => void punch("check_out")}
+                  />
                 ) : (
                   <button
                     type="button"
@@ -711,21 +709,18 @@ export default function OrgMyAttendancePage({
                     <LogIn size={16} aria-hidden />
                     <span>{punchBusy && !inProgress ? "Saving…" : "Check In"}</span>
                   </button>
-                  <button
-                    type="button"
+                  <AttendanceCheckoutButton
                     className="att-btn-checkout"
-                    disabled={punchBusy || !isEmployed || !inProgress || biometricCheckout}
-                    onClick={() => void punch("check_out")}
-                  >
-                    <LogOut size={16} aria-hidden />
-                    <span>{punchBusy && inProgress ? "Saving…" : "Check Out"}</span>
-                  </button>
+                    biometricOnly={biometricCheckout}
+                    busy={punchBusy && inProgress}
+                    disabled={!isEmployed || !inProgress}
+                    onCheckOut={() => void punch("check_out")}
+                  />
                 </div>
               </div>
             </section>
           )}
 
-          {biometricCheckout ? <p className="field-help">{BIOMETRIC_CHECKOUT_REQUIRED}</p> : null}
           <section className="att-glance-section">
             <h3 className="att-section-title">Today at a glance</h3>
             <div className="att-glance-cards">

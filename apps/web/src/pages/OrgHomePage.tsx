@@ -1921,20 +1921,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                           email={invite.email}
                                           size="sm"
                                         />
-                                        <div
-                                          style={{
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: "0.15rem",
-                                          }}
-                                        >
+                                        <span className="people-table-person-copy">
                                           <span style={{ fontWeight: 600 }}>{name}</span>
-                                          <span
-                                            style={{ fontSize: "0.75rem", color: "var(--muted)" }}
-                                          >
+                                          <span className="people-table-email" title={invite.email}>
                                             {invite.email}
                                           </span>
-                                        </div>
+                                        </span>
                                       </span>
                                     </td>
                                     <td
@@ -2149,22 +2141,17 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                           avatarUrl={member.avatarUrl}
                                           size="sm"
                                         />
-                                        <div
-                                          style={{
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: "0.15rem",
-                                          }}
-                                        >
+                                        <span className="people-table-person-copy">
                                           <span style={{ fontWeight: 600 }}>{personName}</span>
                                           {member.email && (
                                             <span
-                                              style={{ fontSize: "0.75rem", color: "var(--muted)" }}
+                                              className="people-table-email"
+                                              title={member.email}
                                             >
                                               {member.email}
                                             </span>
                                           )}
-                                        </div>
+                                        </span>
                                       </span>
                                     </td>
                                     <td

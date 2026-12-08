@@ -9,14 +9,12 @@ import {
   ClipboardList,
   Clock,
   LogIn,
-  LogOut,
   Mail,
   User,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import {
-  BIOMETRIC_CHECKOUT_REQUIRED,
   formatAttendanceHours,
   openAttendanceSegment,
   todayInTimeZone,
@@ -33,6 +31,7 @@ import {
   payrollModuleEnabled,
 } from "../lib/module-access";
 import type { AttendanceRecord, OrgSetupProgress, Workspace } from "../lib/types";
+import AttendanceCheckoutButton from "../ui/AttendanceCheckoutButton";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
 import FormModal from "../ui/FormModal";
@@ -996,17 +995,12 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
   return (
     <div className="dash-punch" aria-label="Daily attendance" title={statusText}>
       {checkedIn ? (
-        <button
-          type="button"
+        <AttendanceCheckoutButton
           className="dash-punch-btn is-checkout"
-          disabled={busy || biometricCheckout}
-          onClick={() => void punch("check_out")}
-        >
-          <LogOut size={16} aria-hidden />
-          <span>
-            {biometricCheckout ? BIOMETRIC_CHECKOUT_REQUIRED : busy ? "Saving…" : "Check-Out"}
-          </span>
-        </button>
+          biometricOnly={biometricCheckout}
+          busy={busy}
+          onCheckOut={() => void punch("check_out")}
+        />
       ) : (
         <button
           type="button"
