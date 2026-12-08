@@ -36,7 +36,7 @@ import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
 import { EXTERNAL_REIMBURSEMENT_EXAMPLE_JSON } from "../lib/external-reimbursement-contract";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { orgPath } from "../lib/paths";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
@@ -853,7 +853,7 @@ export default function OrgReimbursementPage({
     const headers = new Headers();
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    const organizationId = readStoredOrganizationId();
+    const organizationId = readRequestOrganizationId();
     if (organizationId) headers.set("x-organization-id", organizationId);
     const path = attachmentId
       ? `/api/org/payroll/reimbursement-claims/${claim.id}/receipts/${attachmentId}`

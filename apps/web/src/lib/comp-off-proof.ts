@@ -1,10 +1,10 @@
 import { getToken } from "./api";
-import { readStoredOrganizationId } from "./org-routes";
+import { readRequestOrganizationId } from "./org-routes";
 
 /** Opens a comp-off request's proof in a new tab. The file sits behind auth, so it goes via a blob URL. */
 export const openCompOffProof = async (requestId: string) => {
   const token = getToken();
-  const organizationId = readStoredOrganizationId();
+  const organizationId = readRequestOrganizationId();
   const res = await fetch(`/api/org/leave/comp-off/requests/${requestId}/proof`, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
