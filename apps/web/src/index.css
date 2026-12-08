@@ -75822,13 +75822,13 @@ body:has(.workspace)
   width: 100%;
   min-width: 0;
   max-width: 100%;
-  table-layout: fixed;
+  table-layout: auto;
 }
 
 .policies-page [data-paginated-table] > table.policies-table :is(th, td) {
   padding: 0.82rem 0.75rem;
   white-space: normal !important;
-  overflow-wrap: break-word;
+  overflow-wrap: normal;
   word-break: normal;
   vertical-align: middle;
 }
@@ -75847,12 +75847,12 @@ body:has(.workspace)
 
 .policies-page.is-config .policies-table th.is-actions,
 .policies-page.is-config .policies-table td.is-actions {
-  text-align: right;
+  text-align: left;
   white-space: nowrap !important;
 }
 
 .policies-page.is-config .policies-row-actions {
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 
 .entity-catalog-table thead th.th-col-actions,

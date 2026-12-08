@@ -106,7 +106,7 @@ const OrgNamedDocuments = forwardRef<
     hint,
     hasQuickDocuments: Boolean(quickDocuments?.length),
   });
-  const allowView = editing && canView;
+  const allowView = canView;
   const rawDocumentsRef = useRef<EmployeeDocument[]>(initialDocuments ?? []);
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;

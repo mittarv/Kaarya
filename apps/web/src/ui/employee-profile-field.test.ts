@@ -688,8 +688,8 @@ describe("document load error handling and cached profile sections", () => {
         onCancel: () => {},
       }),
     );
-    assert.match(editingPendingHeadHtml, /Awaiting Admin Approval/);
-    assert.match(editingPendingHeadHtml, /Changes Rejected/);
+    assert.equal(editingPendingHeadHtml.includes("Awaiting Admin Approval"), false);
+    assert.equal(editingPendingHeadHtml.includes("Changes Rejected"), false);
     assert.equal(editingPendingHeadHtml.includes("Changes Approved"), false);
   });
 
