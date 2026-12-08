@@ -841,7 +841,7 @@ describe("employee profile sections", () => {
     );
     assert.deepEqual(
       filterVisibleProfileBadges(badges, true).map((b) => b.label),
-      ["Changes Rejected"],
+      [],
     );
     assert.deepEqual(
       filterVisibleProfileBadges(badges, false).map((b) => b.label),

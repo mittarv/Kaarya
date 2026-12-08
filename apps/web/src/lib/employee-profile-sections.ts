@@ -706,21 +706,15 @@ export const fieldChangeHighlightStatus = (
 export type DocumentHighlightStatus = "staged" | "pending" | "approved" | "rejected" | null;
 
 /**
- * Filters section status badges for header rendering: shows all badges while viewing,
- * and preserves unacknowledged `"pending"` / `"rejected"` badges while editing.
+ * Filters section status badges for header rendering: hides all status pills while
+ * editing so pills only appear in view mode after changes are saved.
  */
 export const filterVisibleProfileBadges = <
   T extends { status?: string | null; tone?: ProfileChangeStatusTone },
 >(
   badges: ReadonlyArray<T> | null | undefined,
   editing: boolean,
-): T[] =>
-  (badges ?? []).filter((badge) => {
-    if (!editing) return true;
-    const status = badge.status?.trim().toLowerCase();
-    if (status) return status === "pending" || status === "rejected";
-    return badge.tone === "progress" || badge.tone === "rejected";
-  });
+): T[] => (editing ? [] : [...(badges ?? [])]);
 
 /** Maps a field or document highlight status to its shared profile CSS class. */
 export const profileChangeStatusClass = (status: DocumentHighlightStatus): string =>

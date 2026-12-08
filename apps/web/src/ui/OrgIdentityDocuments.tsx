@@ -278,7 +278,7 @@ export default function OrgIdentityDocuments({
               <p>Expiry : {row.expiresOn || "Not provided"}</p>
               <p>File : {row.file?.fileName || "Not uploaded"}</p>
             </div>
-            {editing && ((canView && row.file) || canEdit) ? (
+            {(canView && row.file) || (editing && canEdit) ? (
               <div className="identity-documents-row-actions">
                 {canView && row.file ? (
                   <DocumentViewButton
@@ -289,7 +289,7 @@ export default function OrgIdentityDocuments({
                     ariaLabel={`View ${row.documentTypeLabel}`}
                   />
                 ) : null}
-                {canEdit ? (
+                {editing && canEdit ? (
                   <DocumentRemoveButton
                     onClick={() => void remove(row.id)}
                     ariaLabel={`Remove ${row.documentTypeLabel}`}
