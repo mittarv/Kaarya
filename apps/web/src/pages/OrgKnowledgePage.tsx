@@ -22,7 +22,7 @@ import {
   X,
 } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import type { PeopleOptions } from "../lib/types";
@@ -816,7 +816,7 @@ export default function OrgKnowledgePage({
       const token = getToken();
       const headers = new Headers();
       if (token) headers.set("Authorization", `Bearer ${token}`);
-      const organizationId = readStoredOrganizationId();
+      const organizationId = readRequestOrganizationId();
       if (organizationId) headers.set("x-organization-id", organizationId);
       const res = await fetch(`/api/org/company-policies/versions/${versionId}/download`, {
         headers,
@@ -1244,7 +1244,7 @@ export default function OrgKnowledgePage({
   const exportCompliance = async (versionId: string) => {
     try {
       const token = getToken();
-      const organizationId = readStoredOrganizationId();
+      const organizationId = readRequestOrganizationId();
       const headers = new Headers();
       if (token) headers.set("Authorization", `Bearer ${token}`);
       if (organizationId) headers.set("x-organization-id", organizationId);

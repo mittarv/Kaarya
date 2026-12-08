@@ -13,11 +13,13 @@ import { assertActiveMembership, assertMembershipInOrg } from "../leave/leave.se
 import { formatUnits, parseUnits } from "../leave/leave-units.js";
 import { recomputeAttendanceRange, todayInTimeZone } from "./attendance-day-engine.js";
 import { parentClocksFromSegments } from "./attendance-segments.js";
+import { lockAttendanceMembership } from "./attendance-punch-lock.js";
 import {
   ATTENDANCE_MESSAGES,
   ATTENDANCE_SOURCE_MISSED_CHECKOUT,
   ATTENDANCE_SOURCE_PUNCH,
   ATTENDANCE_STATUSES,
+  BIOMETRIC_CHECKOUT_REQUIRED,
   COMP_OFF_SOURCE,
   DEFAULT_REGULARIZATION_WINDOW_DAYS,
   isCorrectableDay,
@@ -557,17 +559,17 @@ export const punchToday = async (args: {
   payroll?: PayrollWriteContext;
 }) => {
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
-  const workDate = todayInTimeZone(await orgTimeZone(args.organizationId));
-  await assertPayrollUnlockedForDates(
-    prisma,
-    args.organizationId,
-    workDate,
-    workDate,
-    payrollCtx(args.payroll),
-  );
-
   const now = new Date();
+  const workDate = todayInTimeZone(await orgTimeZone(args.organizationId), now);
   const recordId = await prisma.$transaction(async (tx) => {
+    await lockAttendanceMembership(tx, args.organizationId, args.membershipId);
+    await assertPayrollUnlockedForDates(
+      tx,
+      args.organizationId,
+      workDate,
+      workDate,
+      payrollCtx(args.payroll),
+    );
     const existing = await tx.attendanceRecord.findUnique({
       where: {
         membershipId_workDate: { membershipId: args.membershipId, workDate: toDate(workDate) },
@@ -600,6 +602,9 @@ export const punchToday = async (args: {
           : "You must check in first before checking out.",
       );
     }
+    if (open && (storedOpen?.source ?? legacyOpen?.statusSource) === "biometric") {
+      throw new HttpError(409, BIOMETRIC_CHECKOUT_REQUIRED);
+    }
     if (existing?.locked) {
       throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
     }
@@ -629,7 +634,7 @@ export const punchToday = async (args: {
           status: "present",
           statusSource: ATTENDANCE_SOURCE_PUNCH,
           segments: {
-            create: { organizationId: args.organizationId, checkIn: now },
+            create: { organizationId: args.organizationId, checkIn: now, source: "web" },
           },
         },
       });
@@ -637,10 +642,11 @@ export const punchToday = async (args: {
     }
 
     if (open && storedOpen) {
-      await tx.attendanceSegment.update({
-        where: { id: storedOpen.id },
+      const closed = await tx.attendanceSegment.updateMany({
+        where: { id: storedOpen.id, organizationId: args.organizationId, checkOut: null },
         data: { checkOut: now },
       });
+      if (!closed.count) throw new HttpError(409, "This check-in has already been closed.");
     } else if (open && legacyOpen?.checkIn) {
       await tx.attendanceSegment.create({
         data: {
@@ -648,6 +654,7 @@ export const punchToday = async (args: {
           attendanceRecordId: existing.id,
           checkIn: legacyOpen.checkIn,
           checkOut: now,
+          source: "web",
         },
       });
     } else {
@@ -656,6 +663,7 @@ export const punchToday = async (args: {
           organizationId: args.organizationId,
           attendanceRecordId: existing.id,
           checkIn: now,
+          source: "web",
         },
       });
     }

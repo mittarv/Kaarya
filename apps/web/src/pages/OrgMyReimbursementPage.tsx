@@ -25,7 +25,7 @@ import {
   previewKind,
   type ReimbursementBucket,
 } from "../lib/my-reimbursement";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
 import RowActions, { type RowAction } from "../ui/RowActions";
@@ -229,7 +229,7 @@ const authHeaders = () => {
   const headers = new Headers();
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const organizationId = readStoredOrganizationId();
+  const organizationId = readRequestOrganizationId();
   if (organizationId) headers.set("x-organization-id", organizationId);
   return headers;
 };

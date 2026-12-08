@@ -47,6 +47,15 @@ type MeResponse = {
   data: User;
 };
 
+/** Revalidate switcher options without dropping the current session on a failed request. */
+export const refreshEntityMemberships = async () => {
+  const token = getToken();
+  const { data } = await api<MeResponse>("/api/auth/me");
+  if (!token || token !== getToken()) throw new Error("Your session changed. Please try again.");
+  saveSession(token, data);
+  return data;
+};
+
 /** Move a legacy platform-only session out of entity keys so both apps can stay signed in. */
 const reclaimPlatformSessionFromOrgKeys = () => {
   if (typeof localStorage === "undefined" || typeof localStorage.getItem !== "function") {

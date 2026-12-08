@@ -1,5 +1,5 @@
 import { getToken } from "./api";
-import { readSessionItem, SESSION_ORG_KEY } from "./session-store";
+import { readRequestOrganizationId } from "./org-routes";
 
 export type CrossTabProfileUpdate = {
   userId?: string | null;
@@ -83,7 +83,7 @@ export const subscribeProfileLiveUpdates = ({
         if (token) {
           headers.set("Authorization", `Bearer ${token}`);
         }
-        const organizationId = readSessionItem(SESSION_ORG_KEY);
+        const organizationId = readRequestOrganizationId();
         if (organizationId) {
           headers.set("x-organization-id", organizationId);
         }

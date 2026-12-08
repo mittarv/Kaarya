@@ -1,6 +1,6 @@
 import { getToken } from "./api";
 import { formatFinanceMoney as formatMoney } from "./finance-money";
-import { readStoredOrganizationId } from "./org-routes";
+import { readRequestOrganizationId } from "./org-routes";
 
 export type PayslipStatus = "draft" | "finalized" | "published" | "skipped";
 export type PayslipAction = "finalize" | "reopen" | "skip" | "restore" | "publish";
@@ -311,7 +311,7 @@ export const downloadFromApi = async (path: string, fallbackName: string, init?:
   const headers = new Headers(init?.headers);
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const organizationId = readStoredOrganizationId();
+  const organizationId = readRequestOrganizationId();
   if (organizationId) headers.set("x-organization-id", organizationId);
   const res = await fetch(path, {
     ...init,
