@@ -18,7 +18,7 @@ import { api, getToken } from "../lib/api";
 import { todayInTimeZone } from "../lib/attendance-time";
 import { activeMembership, readUser } from "../lib/auth";
 import type { PeopleDirectory } from "../lib/types";
-import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "./Button";
 import ConfirmDialog from "./ConfirmDialog";
@@ -281,6 +281,8 @@ type PunchSession = {
   checkIn: string | null;
   checkOut: string | null;
   sortKey: string;
+  ignoredReason?: string;
+  ignoredAt?: string;
 };
 
 function sessionFrom(checkIn: PunchLog | null, checkOut: PunchLog | null): PunchSession {
@@ -301,6 +303,7 @@ function sessionFrom(checkIn: PunchLog | null, checkOut: PunchLog | null): Punch
 function pairPunches(punches: PunchLog[]): PunchSession[] {
   const groups = new Map<string, PunchLog[]>();
   for (const punch of punches) {
+    if (punch.status !== "processed" && punch.status !== "locked") continue;
     const day = (punch.deviceLocalTime || punch.punchedAt).slice(0, 10);
     const key = `${punch.membershipId || punch.deviceUserId}|${day}`;
     const list = groups.get(key) ?? [];
@@ -314,9 +317,7 @@ function pairPunches(punches: PunchLog[]): PunchSession[] {
     const toggle = list.some((punch) => punch.directionLabel === "Punch");
     let openCheckIn: PunchLog | null = null;
     list.forEach((punch, index) => {
-      const checkOut = toggle
-        ? index % 2 === 1
-        : punch.inOutMode === 1 || punch.directionLabel === "Check Out";
+      const checkOut = toggle ? index % 2 === 1 : [1, 2, 5].includes(punch.inOutMode);
       if (checkOut && openCheckIn) {
         sessions.push(sessionFrom(openCheckIn, punch));
         openCheckIn = null;
@@ -333,7 +334,7 @@ function pairPunches(punches: PunchLog[]): PunchSession[] {
   return sessions;
 }
 
-const SUCCESSFUL_PUNCH_STATUS = "processed,locked";
+const PUNCH_LOG_STATUSES = "processed,locked,ignored";
 const PUNCH_FETCH_PAGE = 200;
 
 async function fetchAllPunches(base: URLSearchParams): Promise<PunchLog[]> {
@@ -342,7 +343,7 @@ async function fetchAllPunches(base: URLSearchParams): Promise<PunchLog[]> {
   let total = Number.POSITIVE_INFINITY;
   while (offset < total) {
     const params = new URLSearchParams(base);
-    params.set("status", SUCCESSFUL_PUNCH_STATUS);
+    params.set("status", PUNCH_LOG_STATUSES);
     params.set("limit", String(PUNCH_FETCH_PAGE));
     params.set("offset", String(offset));
     const res = await api<{
@@ -941,7 +942,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     try {
       const range = boundedPunchRange(punchFilters.from, punchFilters.to, todayStr);
       const params = new URLSearchParams({
-        status: SUCCESSFUL_PUNCH_STATUS,
+        status: PUNCH_LOG_STATUSES,
         from: range.from,
         to: range.to,
       });
@@ -952,7 +953,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
       headers.set("Accept", "text/csv");
       const token = getToken();
       if (token) headers.set("Authorization", `Bearer ${token}`);
-      const orgId = readSessionItem(SESSION_ORG_KEY);
+      const orgId = readRequestOrganizationId();
       if (orgId) headers.set("x-organization-id", orgId);
 
       const res = await fetch(`/api/org/attendance/biometric/punches/export?${params.toString()}`, {
@@ -1023,17 +1024,24 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     return unmatched.filter((u) => u.deviceUserId.toLowerCase().includes(q));
   }, [unmatchedQuery, unmatched]);
 
-  const punchSessions = useMemo(
-    () =>
-      pairPunches(
-        punches.filter((punch) => punch.status === "processed" || punch.status === "locked"),
-      ),
-    [punches],
-  );
+  const punchLog = useMemo(() => {
+    const ignored = punches
+      .filter((punch) => punch.status === "ignored")
+      .map((punch) => ({
+        ...sessionFrom(punch, null),
+        checkIn: null,
+        ignoredAt: punch.deviceLocalTime || punch.punchedAt,
+        ignoredReason: punch.failureReason || "This punch was ignored.",
+      }));
+    return [...pairPunches(punches), ...ignored].toSorted((a, b) =>
+      b.sortKey.localeCompare(a.sortKey),
+    );
+  }, [punches]);
+  const hasIgnoredPunches = punchLog.some((row) => row.ignoredReason);
   const visiblePunchSessions = useMemo(() => {
     const start = (punchFilters.page - 1) * punchFilters.limit;
-    return punchSessions.slice(start, start + punchFilters.limit);
-  }, [punchFilters.limit, punchFilters.page, punchSessions]);
+    return punchLog.slice(start, start + punchFilters.limit);
+  }, [punchFilters.limit, punchFilters.page, punchLog]);
   const latestSessionByMember = useMemo(() => {
     const grouped = new Map<string, PunchSession[]>();
     for (const session of pairPunches(mappingHistory)) {
@@ -1272,7 +1280,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               <Button
                 variant="primary"
                 onClick={handleExportCsv}
-                disabled={exportingCsv || punchSessions.length === 0}
+                disabled={exportingCsv || punchLog.length === 0}
                 title="Download the punches for the current filters"
               >
                 <Download size={16} aria-hidden />
@@ -1747,12 +1755,12 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 </button>
               </div>
 
-              {punchSessions.length === 0 ? (
+              {punchLog.length === 0 ? (
                 <div className="la-empty-state">
                   <Fingerprint size={36} className="muted" style={{ marginBottom: "0.5rem" }} />
-                  <strong className="la-empty-title">No successful punches</strong>
+                  <strong className="la-empty-title">No punches</strong>
                   <p className="la-empty-message">
-                    No successful punches match the selected dates and filters.
+                    No punches match the selected dates and filters.
                   </p>
                 </div>
               ) : (
@@ -1766,13 +1774,15 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                         <th className="compact-table-column bio-punch-date-col">Date</th>
                         <th className="bio-punch-time-col">Check-in</th>
                         <th className="bio-punch-time-col">Check-out</th>
+                        {hasIgnoredPunches ? <th>Ignored punch</th> : null}
                       </tr>
                     </thead>
                     <tbody>
                       {visiblePunchSessions.map((session) => {
                         const checkIn = stampFromLocal(session.checkIn);
                         const checkOut = stampFromLocal(session.checkOut);
-                        const punchDate = checkIn?.date || checkOut?.date || "—";
+                        const ignored = stampFromLocal(session.ignoredAt);
+                        const punchDate = checkIn?.date || checkOut?.date || ignored?.date || "—";
                         const deviceUser = (
                           <code style={{ fontSize: "0.85rem", fontWeight: 600 }}>
                             {session.deviceUserId}
@@ -1801,6 +1811,13 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                             <td className="bio-punch-time-col">
                               <span>{checkOut?.time || "—"}</span>
                             </td>
+                            {hasIgnoredPunches ? (
+                              <td>
+                                {session.ignoredReason
+                                  ? `${ignored?.time ?? ""} · ${session.ignoredReason}`
+                                  : "—"}
+                              </td>
+                            ) : null}
                           </tr>
                         );
                       })}
@@ -1810,8 +1827,8 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                   <TablePagination
                     page={punchFilters.page}
                     pageSize={punchFilters.limit}
-                    totalItems={punchSessions.length}
-                    itemLabel="sessions"
+                    totalItems={punchLog.length}
+                    itemLabel="records"
                     onPageChange={(nextPage) =>
                       setPunchFilters((prev) => ({ ...prev, page: nextPage }))
                     }

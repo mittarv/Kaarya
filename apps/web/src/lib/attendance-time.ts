@@ -1,7 +1,10 @@
 export type AttendanceSegmentSpan = {
   checkIn: string;
   checkOut: string | null;
+  source?: string | null;
 };
+
+export const BIOMETRIC_CHECKOUT_REQUIRED = "Check out using a biometric device.";
 
 type AttendanceClockSource = {
   workDate?: string | null;
@@ -9,6 +12,7 @@ type AttendanceClockSource = {
   segments?: readonly AttendanceSegmentSpan[] | null;
   checkIn: string | null;
   checkOut: string | null;
+  statusSource?: string | null;
 };
 
 /** Prefer stored segments. A missing list falls back to the single day pair. */
@@ -16,9 +20,9 @@ export const attendanceSegments = (
   record: AttendanceClockSource | null | undefined,
 ): AttendanceSegmentSpan[] => {
   if (!record) return [];
-  if (record.segments) return [...record.segments];
+  if (record.segments?.length) return [...record.segments];
   if (!record.checkIn) return [];
-  return [{ checkIn: record.checkIn, checkOut: record.checkOut }];
+  return [{ checkIn: record.checkIn, checkOut: record.checkOut, source: record.statusSource }];
 };
 
 export const openAttendanceSegment = (record: AttendanceClockSource | null | undefined) =>

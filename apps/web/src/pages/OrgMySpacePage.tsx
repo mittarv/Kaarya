@@ -16,6 +16,7 @@ import {
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import {
+  BIOMETRIC_CHECKOUT_REQUIRED,
   formatAttendanceHours,
   openAttendanceSegment,
   todayInTimeZone,
@@ -973,6 +974,19 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
       ? openAttendanceSegment(todayRecord)
       : null;
   const checkedIn = Boolean(open);
+  const biometricCheckout = open?.source === "biometric";
+  useEffect(() => {
+    if (busy) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadToday();
+    };
+    const interval = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [busy, loadToday]);
   const statusText = open
     ? `In since ${new Date(open.checkIn).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
     : todayRecord?.checkOut
@@ -985,11 +999,13 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
         <button
           type="button"
           className="dash-punch-btn is-checkout"
-          disabled={busy}
+          disabled={busy || biometricCheckout}
           onClick={() => void punch("check_out")}
         >
           <LogOut size={16} aria-hidden />
-          <span>{busy ? "Saving…" : "Check-Out"}</span>
+          <span>
+            {biometricCheckout ? BIOMETRIC_CHECKOUT_REQUIRED : busy ? "Saving…" : "Check-Out"}
+          </span>
         </button>
       ) : (
         <button
