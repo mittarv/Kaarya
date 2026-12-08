@@ -1,21 +1,240 @@
 import DOMPurify from "dompurify";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   AlertCircle,
   BookOpen,
   Download,
   ExternalLink,
+  Eye,
   FileText,
   RefreshCw,
   ShieldCheck,
+  Trash2,
   X,
 } from "lucide-react";
+import { getToken } from "../lib/auth";
+import { readStoredOrganizationId } from "../lib/org-routes";
 import { useBodyScrollLock } from "../lib/useBodyScrollLock";
 import { displayDate } from "../lib/profile-display";
 import type { EmployeeDocument } from "../lib/types";
 import Button from "./Button";
 import LoadingMark from "./LoadingMark";
+
+const buildDocumentAuthHeaders = () => {
+  const token = getToken();
+  const orgId = readStoredOrganizationId();
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  if (orgId) headers["x-organization-id"] = orgId;
+  return headers;
+};
+
+const downloadFileName = (doc: Pick<EmployeeDocument, "title" | "fileName">) => {
+  if (doc.fileName) return doc.fileName;
+  return doc.title || "document";
+};
+
+/** Shared View action button matching the project-wide document preview trigger. */
+export function DocumentViewButton({
+  onClick,
+  ariaLabel = "View document",
+  title = "View document",
+}: {
+  onClick: () => void;
+  ariaLabel?: string;
+  title?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="doc-table-btn is-view"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      title={title}
+    >
+      <Eye size={13} aria-hidden />
+      <span>View</span>
+    </button>
+  );
+}
+
+/** Shared Remove action button matching `DocumentViewButton` typography and size. */
+export function DocumentRemoveButton({
+  onClick,
+  ariaLabel = "Remove document",
+  title = "Remove document",
+}: {
+  onClick: () => void;
+  ariaLabel?: string;
+  title?: string;
+}) {
+  return (
+    <button
+      type="button"
+      className="doc-table-btn is-delete"
+      onClick={onClick}
+      aria-label={ariaLabel}
+      title={title}
+    >
+      <Trash2 size={13} aria-hidden />
+      <span>Remove</span>
+    </button>
+  );
+}
+
+/**
+ * Reusable controller that fetches authenticated document blobs, manages object URLs,
+ * and renders the shared `EmployeeDocumentModal` for preview, download, and new-tab view.
+ */
+export function useEmployeeDocumentPreview<T extends EmployeeDocument = EmployeeDocument>(
+  getDownloadUrl: (doc: T) => string,
+  onError?: (message: string) => void,
+) {
+  const [previewDoc, setPreviewDoc] = useState<T | null>(null);
+  const [blobUrl, setBlobUrl] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const blobUrlRef = useRef<string | null>(null);
+  const requestRef = useRef(0);
+  const getDownloadUrlRef = useRef(getDownloadUrl);
+  getDownloadUrlRef.current = getDownloadUrl;
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+
+  const revokeBlobUrl = useCallback(() => {
+    if (blobUrlRef.current) {
+      URL.revokeObjectURL(blobUrlRef.current);
+      blobUrlRef.current = null;
+    }
+  }, []);
+
+  const closePreview = useCallback(() => {
+    requestRef.current += 1;
+    revokeBlobUrl();
+    setPreviewDoc(null);
+    setBlobUrl(null);
+    setLoading(false);
+    setError(null);
+  }, [revokeBlobUrl]);
+
+  useEffect(() => () => revokeBlobUrl(), [revokeBlobUrl]);
+
+  const fetchDocumentBlob = useCallback(async (doc: T, inline: boolean) => {
+    const baseUrl = getDownloadUrlRef.current(doc);
+    const separator = baseUrl.includes("?") ? "&" : "?";
+    const url = inline ? `${baseUrl}${separator}inline=1` : baseUrl;
+    const response = await fetch(url, {
+      headers: buildDocumentAuthHeaders(),
+      credentials: "include",
+      cache: "no-store",
+    });
+    const contentType = response.headers.get("content-type") || "";
+    if (contentType.includes("application/json")) {
+      const body = (await response.json().catch(() => null)) as { message?: string } | null;
+      throw new Error(
+        body?.message || (inline ? "Could not preview document." : "Could not download document."),
+      );
+    }
+    if (!response.ok || contentType.includes("text/html")) {
+      throw new Error(
+        response.status === 404 || contentType.includes("text/html")
+          ? "Document file not found."
+          : inline
+            ? "Could not preview document."
+            : "Could not download document.",
+      );
+    }
+    const raw = await response.blob();
+    return doc.mimeType ? new Blob([raw], { type: doc.mimeType }) : raw;
+  }, []);
+
+  const openPreview = useCallback(
+    async (doc: T) => {
+      const requestId = requestRef.current + 1;
+      requestRef.current = requestId;
+      setPreviewDoc(doc);
+      setLoading(true);
+      setError(null);
+      revokeBlobUrl();
+      setBlobUrl(null);
+      try {
+        const typedBlob = await fetchDocumentBlob(doc, true);
+        if (requestId !== requestRef.current) return;
+        const nextUrl = URL.createObjectURL(typedBlob);
+        if (requestId !== requestRef.current) {
+          URL.revokeObjectURL(nextUrl);
+          return;
+        }
+        revokeBlobUrl();
+        blobUrlRef.current = nextUrl;
+        setBlobUrl(nextUrl);
+      } catch (err) {
+        if (requestId !== requestRef.current) return;
+        const message = err instanceof Error ? err.message : "Could not preview document.";
+        setError(message);
+        onErrorRef.current?.(message);
+      } finally {
+        if (requestId === requestRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [fetchDocumentBlob, revokeBlobUrl],
+  );
+
+  const downloadDocument = useCallback(
+    async (doc: T) => {
+      try {
+        const typedBlob = await fetchDocumentBlob(doc, false);
+        const url = URL.createObjectURL(typedBlob);
+        const anchor = globalThis.document.createElement("a");
+        anchor.href = url;
+        anchor.download = downloadFileName(doc);
+        anchor.click();
+        URL.revokeObjectURL(url);
+      } catch (err) {
+        onErrorRef.current?.(err instanceof Error ? err.message : "Could not download document.");
+      }
+    },
+    [fetchDocumentBlob],
+  );
+
+  const openInNewTab = useCallback(
+    async (doc: T) => {
+      if (blobUrlRef.current) {
+        window.open(blobUrlRef.current, "_blank", "noopener,noreferrer");
+        return;
+      }
+      try {
+        const typedBlob = await fetchDocumentBlob(doc, true);
+        const url = URL.createObjectURL(typedBlob);
+        window.open(url, "_blank", "noopener,noreferrer");
+        setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      } catch (err) {
+        onErrorRef.current?.(
+          err instanceof Error ? err.message : "Could not open document in new tab.",
+        );
+      }
+    },
+    [fetchDocumentBlob],
+  );
+
+  const previewModal = previewDoc ? (
+    <EmployeeDocumentModal
+      document={previewDoc}
+      blobUrl={blobUrl}
+      loading={loading}
+      error={error}
+      onClose={closePreview}
+      onDownload={() => void downloadDocument(previewDoc)}
+      onRetry={() => void openPreview(previewDoc)}
+      onOpenInNewTab={() => void openInNewTab(previewDoc)}
+    />
+  ) : null;
+
+  return { openPreview, closePreview, previewModal };
+}
 
 export type EmployeeDocumentModalProps = {
   document: EmployeeDocument;
@@ -193,12 +412,16 @@ export default function EmployeeDocumentModal({
                     <span className="doc-meta-item">{formattedSize}</span>
                   </>
                 ) : null}
-                <span className="doc-meta-dot" aria-hidden>
-                  •
-                </span>
-                <span className="doc-meta-item">
-                  Uploaded {displayDate(document.uploadedAt.slice(0, 10))}
-                </span>
+                {document.uploadedAt ? (
+                  <>
+                    <span className="doc-meta-dot" aria-hidden>
+                      •
+                    </span>
+                    <span className="doc-meta-item">
+                      Uploaded {displayDate(document.uploadedAt.slice(0, 10))}
+                    </span>
+                  </>
+                ) : null}
                 {document.expiresOn ? (
                   <>
                     <span className="doc-meta-dot" aria-hidden>
@@ -333,7 +556,9 @@ export default function EmployeeDocumentModal({
           <div className="employee-doc-footer-meta">
             <span>
               {document.category ? `${document.category} · ` : ""}
-              Uploaded {displayDate(document.uploadedAt.slice(0, 10))}
+              {document.uploadedAt
+                ? `Uploaded ${displayDate(document.uploadedAt.slice(0, 10))}`
+                : ""}
               {document.uploadedBy ? ` by ${document.uploadedBy.name}` : ""}
             </span>
           </div>

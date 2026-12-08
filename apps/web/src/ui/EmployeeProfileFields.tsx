@@ -470,6 +470,7 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
             label="Work Type"
             formKey="workType"
             placeholder="Select work type"
+            required
             options={WORK_TYPE_OPTIONS}
           />
           <ProfileText

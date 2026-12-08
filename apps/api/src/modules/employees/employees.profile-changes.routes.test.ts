@@ -189,4 +189,185 @@ describe("profile-changes decision and queue self-approval rules", () => {
       }),
     );
   });
+
+  it("marks bankVerificationStatus as verified when an employee bank change request is approved", async () => {
+    db.membership.findFirst.mockResolvedValueOnce({
+      id: "mem-emp",
+      userId: "u-emp",
+      roleSlug: "employee",
+      user: {
+        firstName: "Pavan",
+        lastName: "Kumar",
+        email: "pavan@example.com",
+        phone: "9876543210",
+      },
+      profile: {
+        bankAccountHolderName: "pavan",
+        bankAccountNumber: "1234",
+        bankVerificationStatus: "unverified",
+      },
+    });
+    db.profileChangeRequest.findFirst.mockResolvedValueOnce({
+      id: "pcr-bank",
+      organizationId: "org-1",
+      membershipId: "mem-emp",
+      section: "bank",
+      payload: {
+        bankAccountHolderName: "pavan",
+        bankName: "punb bank",
+        bankAccountNumber: "4090",
+        bankCode: "punb",
+        bankBranch: "suryapett",
+        bankAccountType: "Savings",
+      },
+      status: "pending",
+      createdAt: new Date("2026-01-15T00:00:00Z"),
+    });
+
+    const res = makeRes();
+    await handlerFor(
+      employeesRouter,
+      "post",
+      "/:id/profile-changes/:requestId/decision",
+    )(
+      {
+        params: { id: "mem-emp", requestId: "pcr-bank" },
+        organizationId: "org-1",
+        membershipId: "mem-admin",
+        membershipRole: "org_admin",
+        platformEntityAccessActive: false,
+        permissions: ["people.edit"],
+        user: { id: "u-admin", isPlatformSuperadmin: false },
+        body: { decision: "approved" },
+      } as never,
+      res as never,
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(db.employeeProfile.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          bankAccountNumber: "4090",
+          bankVerificationStatus: "verified",
+        }),
+      }),
+    );
+  });
+
+  it("marks identityVerificationStatus as verified when an identity change request is approved", async () => {
+    db.membership.findFirst.mockResolvedValueOnce({
+      id: "mem-emp",
+      userId: "u-emp",
+      roleSlug: "employee",
+      user: {
+        firstName: "Pavan",
+        lastName: "Kumar",
+        email: "pavan@example.com",
+        phone: "9876543210",
+      },
+      profile: {
+        identityDocumentType: "pan",
+        governmentId: "OLD1234",
+        identityVerificationStatus: "unverified",
+      },
+    });
+    db.profileChangeRequest.findFirst.mockResolvedValueOnce({
+      id: "pcr-id",
+      organizationId: "org-1",
+      membershipId: "mem-emp",
+      section: "identity",
+      payload: {
+        identityDocumentType: "aadhaar",
+        governmentId: "44837960459",
+      },
+      status: "pending",
+      createdAt: new Date("2026-01-15T00:00:00Z"),
+    });
+
+    const res = makeRes();
+    await handlerFor(
+      employeesRouter,
+      "post",
+      "/:id/profile-changes/:requestId/decision",
+    )(
+      {
+        params: { id: "mem-emp", requestId: "pcr-id" },
+        organizationId: "org-1",
+        membershipId: "mem-admin",
+        membershipRole: "org_admin",
+        platformEntityAccessActive: false,
+        permissions: ["people.edit"],
+        user: { id: "u-admin", isPlatformSuperadmin: false },
+        body: { decision: "approved" },
+      } as never,
+      res as never,
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(db.employeeProfile.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: expect.objectContaining({
+          governmentId: "44837960459",
+          identityVerificationStatus: "verified",
+        }),
+      }),
+    );
+  });
+
+  it("revises bankVerificationStatus to unverified when an employee bank change request is rejected", async () => {
+    db.membership.findFirst.mockResolvedValueOnce({
+      id: "mem-emp",
+      userId: "u-emp",
+      roleSlug: "employee",
+      user: {
+        firstName: "Pavan",
+        lastName: "Kumar",
+        email: "pavan@example.com",
+        phone: "9876543210",
+      },
+      profile: {
+        bankAccountHolderName: "pavan",
+        bankAccountNumber: "4090",
+        bankVerificationStatus: "verified",
+      },
+    });
+    db.profileChangeRequest.findFirst.mockResolvedValueOnce({
+      id: "pcr-bank-reject",
+      organizationId: "org-1",
+      membershipId: "mem-emp",
+      section: "bank",
+      payload: {
+        bankAccountHolderName: "pavan d",
+        bankAccountNumber: "70321",
+      },
+      status: "pending",
+      createdAt: new Date("2026-01-15T00:00:00Z"),
+    });
+
+    const res = makeRes();
+    await handlerFor(
+      employeesRouter,
+      "post",
+      "/:id/profile-changes/:requestId/decision",
+    )(
+      {
+        params: { id: "mem-emp", requestId: "pcr-bank-reject" },
+        organizationId: "org-1",
+        membershipId: "mem-admin",
+        membershipRole: "org_admin",
+        platformEntityAccessActive: false,
+        permissions: ["people.edit"],
+        user: { id: "u-admin", isPlatformSuperadmin: false },
+        body: { decision: "rejected", reason: "Mismatch" },
+      } as never,
+      res as never,
+    );
+
+    expect(res.statusCode).toBe(200);
+    expect(db.employeeProfile.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        update: { bankVerificationStatus: "unverified" },
+      }),
+    );
+  });
 });

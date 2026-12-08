@@ -355,6 +355,7 @@ export const validateProfileSection = (
     if (ctx.pending && !ctx.isAdmin && !form.designationId) return "Job title is required.";
     if (ctx.pending && !form.departmentId) return "Department is required.";
     if (ctx.joiningDateRequired && !form.joinedOn?.trim()) return "Joining date is required.";
+    if (!ctx.pending && !form.workType?.trim()) return "Work type is required.";
   }
   if (id === "personal") {
     if (!form.firstName?.trim()) return "First name is required.";
@@ -814,6 +815,38 @@ export const identityUploadHighlightStatus = (_input: {
   editing?: boolean;
 }): DocumentHighlightStatus => null;
 
+const hasPendingDocumentsForSection = (
+  activeSection: string,
+  input: {
+    documents?: ReadonlyArray<{
+      documentType?: string | null;
+      verificationStatus?: string | null;
+    }> | null;
+    identityDocuments?: ReadonlyArray<{
+      verificationStatus?: string | null;
+      file?: { verificationStatus?: string | null } | null;
+    }> | null;
+    identityVerificationStatus?: string | null;
+  },
+) =>
+  activeSection === "bank"
+    ? Boolean(
+        input.documents?.some(
+          (doc) =>
+            (!doc.documentType || REQUIRED_BANK_DOC_TYPES.has(doc.documentType)) &&
+            normalizeDocumentHighlight(doc.verificationStatus) === "pending",
+        ),
+      )
+    : activeSection === "identity"
+      ? Boolean(
+          input.identityDocuments?.some(
+            (row) =>
+              normalizeDocumentHighlight(row.verificationStatus ?? row.file?.verificationStatus) ===
+              "pending",
+          ) || normalizeDocumentHighlight(input.identityVerificationStatus) === "pending",
+        )
+      : false;
+
 /**
  * Ensures the section header shows `"Awaiting Admin Approval"` whenever an upload
  * in Bank & Statutory or Identity Details is pending verification, even if no
@@ -838,25 +871,7 @@ export const mergePendingDocumentBadges = (
   const existing = statuses?.length
     ? profileChangeStatusPillsForSection(statuses, activeSection)
     : pendingApprovalPillsForSection(input.fallbackPendingChanges, activeSection);
-  const hasPendingDoc =
-    activeSection === "bank"
-      ? Boolean(
-          input.documents?.some(
-            (doc) =>
-              (!doc.documentType || REQUIRED_BANK_DOC_TYPES.has(doc.documentType)) &&
-              normalizeDocumentHighlight(doc.verificationStatus) === "pending",
-          ),
-        )
-      : activeSection === "identity"
-        ? Boolean(
-            input.identityDocuments?.some(
-              (row) =>
-                normalizeDocumentHighlight(
-                  row.verificationStatus ?? row.file?.verificationStatus,
-                ) === "pending",
-            ) || normalizeDocumentHighlight(input.identityVerificationStatus) === "pending",
-          )
-        : false;
+  const hasPendingDoc = hasPendingDocumentsForSection(activeSection, input);
 
   if (
     !hasPendingDoc ||
@@ -882,4 +897,27 @@ export const mergePendingDocumentBadges = (
     },
     ...existing,
   ];
+};
+
+/**
+ * Status pills for the Related Documents container only: shows pending/approved/rejected
+ * pills strictly for uploaded or edited documents, ignoring field-only bank/profile edits.
+ */
+export const documentSectionStatusBadges = (
+  statuses: ReadonlyArray<ProfileSectionChangeStatus> | null | undefined,
+  activeSection: string,
+  input: {
+    documents?: ReadonlyArray<{
+      documentType?: string | null;
+      verificationStatus?: string | null;
+    }> | null;
+    identityDocuments?: ReadonlyArray<{
+      verificationStatus?: string | null;
+      file?: { verificationStatus?: string | null } | null;
+    }> | null;
+    identityVerificationStatus?: string | null;
+  },
+): Array<ProfileChangeStatusBadge | PendingApprovalBadge> => {
+  const docOnlyStatuses = (statuses ?? []).filter((entry) => entry.section === "documents");
+  return mergePendingDocumentBadges(docOnlyStatuses, activeSection, input);
 };

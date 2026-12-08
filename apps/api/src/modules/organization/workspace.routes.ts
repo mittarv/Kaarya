@@ -1147,13 +1147,26 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
         },
       });
     }
+    const directSectionUpdate = { ...sectionUpdate } as Record<string, unknown>;
+    if (section === "identity" && (values.governmentId || values.identityDocumentType)) {
+      directSectionUpdate.identityVerificationStatus = "verified";
+    }
+    if (
+      section === "bank" &&
+      (values.bankAccountNumber ||
+        values.bankAccountHolderName ||
+        values.bankName ||
+        values.bankCode)
+    ) {
+      directSectionUpdate.bankVerificationStatus = "verified";
+    }
     await tx.employeeProfile.upsert({
       where: { membershipId: membership.id },
       create: {
         membershipId: membership.id,
-        ...sectionUpdate,
+        ...directSectionUpdate,
       },
-      update: sectionUpdate,
+      update: directSectionUpdate,
     });
     const profileRow = await tx.employeeProfile.findUnique({
       where: { membershipId: membership.id },
