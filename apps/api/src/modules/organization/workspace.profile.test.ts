@@ -325,7 +325,9 @@ describe("profile completion after approval", () => {
     expect(serialized.lastName).toBe("NewLast");
     expect(serialized.profile.bloodGroup).toBe("O+");
     expect(serialized.profile.identityDocumentType).toBe("OCI Card");
+    expect(serialized.profile.identityVerificationStatus).toBe("pending");
     expect(serialized.profile.bankName).toBe("New Bank");
+    expect(serialized.profile.bankVerificationStatus).toBe("pending");
     expect(serialized.profile.taxIdentifier).toBe("ABCDE1234F");
 
     // Committed rows remain unchanged so rejecting restores previous values immediately.
@@ -339,7 +341,9 @@ describe("profile completion after approval", () => {
     );
     expect(restored.user.lastName).toBe("Old");
     expect(restored.profile.bankName).toBe("Old Bank");
+    expect(restored.profile.bankVerificationStatus).toBe("verified");
     expect(restored.profile.identityDocumentType).toBe("aadhaar");
+    expect(restored.profile.identityVerificationStatus).toBe("verified");
   });
 
   it("summarizes pending, approved, and unacknowledged/acknowledged rejected statuses per tab section", () => {

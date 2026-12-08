@@ -1361,18 +1361,14 @@ export function LeaveBalanceTable({ onApply }: { onApply?: () => void }) {
         <LoadingMark label="Loading leave" />
       ) : balances.length ? (
         <ul className="lb-rows">
-          {balances.map((row) => {
-            const unpaid = row.paid === false && !row.compOff;
-            return (
-              <li key={row.leaveTypeId}>
-                <span>
-                  <strong>{row.leaveTypeName}</strong>
-                  {unpaid ? <small>Not applicable to paid balance</small> : null}
-                </span>
-                {unpaid ? null : <b>{balanceDays(row)}</b>}
-              </li>
-            );
-          })}
+          {balances.map((row) => (
+            <li key={row.leaveTypeId}>
+              <span>
+                <strong>{row.leaveTypeName}</strong>
+              </span>
+              <b>{balanceDays(row)}</b>
+            </li>
+          ))}
         </ul>
       ) : (
         <p className="att-leave-details-empty">No leave balances are available yet.</p>

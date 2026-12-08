@@ -15,6 +15,7 @@ import { isDialCodeOnlyPhone } from "../lib/country-options";
 import { employeeCompletionSections } from "../lib/employee-profile-completion";
 import {
   approvedDocumentIdsForSection,
+  documentSectionStatusBadges,
   fieldChangeHighlightStatus,
   mergePendingDocumentBadges,
   profileNavGroups,
@@ -1207,6 +1208,15 @@ export default function OrgProfilePage({
         (meta.pendingProfileChange ? [meta.pendingProfileChange] : []),
     },
   );
+  const relatedDocumentBadges = documentSectionStatusBadges(
+    meta.profileChangeStatuses,
+    activeSection,
+    {
+      documents: profileDocuments,
+      identityDocuments,
+      identityVerificationStatus: meta.profile.identityVerificationStatus,
+    },
+  );
   const approvedDocumentIds = approvedDocumentIdsForSection(
     meta.profileChangeStatuses,
     activeSection,
@@ -1346,7 +1356,7 @@ export default function OrgProfilePage({
                     onChanged={() => void refreshDocumentsAndStatuses()}
                     onPendingChange={setHasPendingUploadFiles}
                     title="Related Documents"
-                    statusBadges={sectionPendingBadges}
+                    statusBadges={relatedDocumentBadges}
                     showRejectedHighlight={false}
                     approvedDocumentIds={approvedDocumentIds}
                     quickDocuments={[

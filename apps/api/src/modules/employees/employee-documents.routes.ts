@@ -424,6 +424,32 @@ router.post(
         }
         await syncProfileIdentity(membership.id);
         await refreshIdentityProfileComplete(membership.id);
+      } else if (
+        (row.documentType === "bank_statutory" || row.documentType === "tax_form") &&
+        prisma.employeeProfile?.findUnique &&
+        prisma.employeeProfile?.updateMany
+      ) {
+        const existingProfile = await prisma.employeeProfile.findUnique({
+          where: { membershipId: membership.id },
+          select: {
+            bankAccountNumber: true,
+            bankAccountHolderName: true,
+            bankName: true,
+            bankCode: true,
+          },
+        });
+        if (
+          existingProfile &&
+          (existingProfile.bankAccountNumber ||
+            existingProfile.bankAccountHolderName ||
+            existingProfile.bankName ||
+            existingProfile.bankCode)
+        ) {
+          await prisma.employeeProfile.updateMany({
+            where: { membershipId: membership.id },
+            data: { bankVerificationStatus: "unverified" },
+          });
+        }
       }
       await writeAuditLog(prisma, {
         organizationId: req.organizationId!,
@@ -507,6 +533,32 @@ router.post(
       }
       await syncProfileIdentity(membership.id);
       await refreshIdentityProfileComplete(membership.id);
+    } else if (
+      (updated.documentType === "bank_statutory" || updated.documentType === "tax_form") &&
+      prisma.employeeProfile?.findUnique &&
+      prisma.employeeProfile?.updateMany
+    ) {
+      const existingProfile = await prisma.employeeProfile.findUnique({
+        where: { membershipId: membership.id },
+        select: {
+          bankAccountNumber: true,
+          bankAccountHolderName: true,
+          bankName: true,
+          bankCode: true,
+        },
+      });
+      if (
+        existingProfile &&
+        (existingProfile.bankAccountNumber ||
+          existingProfile.bankAccountHolderName ||
+          existingProfile.bankName ||
+          existingProfile.bankCode)
+      ) {
+        await prisma.employeeProfile.updateMany({
+          where: { membershipId: membership.id },
+          data: { bankVerificationStatus: "verified" },
+        });
+      }
     }
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,

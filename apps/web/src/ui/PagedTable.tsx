@@ -10,6 +10,7 @@ type Props<T> = {
   itemLabel?: string;
   className?: string;
   detail?: string;
+  showSinglePage?: boolean;
   children: (rows: readonly T[]) => ReactNode;
 };
 
@@ -23,6 +24,7 @@ export default function PagedTable<T>({
   itemLabel = "results",
   className = "data-table-wrap",
   detail,
+  showSinglePage = false,
   children,
 }: Props<T>) {
   const paging = useClientTablePage(items, resetKey, MAX_TABLE_PAGE_SIZE);
@@ -40,6 +42,7 @@ export default function PagedTable<T>({
         onPageChange={paging.setPage}
         itemLabel={itemLabel}
         detail={detail}
+        showSinglePage={showSinglePage}
       />
     </>
   );
