@@ -4,7 +4,7 @@ export type AttendanceSegmentSpan = {
   source?: string | null;
 };
 
-export const BIOMETRIC_CHECKOUT_REQUIRED = "Check out using a biometric device.";
+export const BIOMETRIC_CHECKOUT_REQUIRED = "Check out using a biometric device";
 
 type AttendanceClockSource = {
   workDate?: string | null;
