@@ -83,7 +83,7 @@ cd hrms
 
 Download the source archive from [`github.com/mittarv/hrms/archive/refs/heads/main.zip`](https://github.com/mittarv/hrms/archive/refs/heads/main.zip), extract it, and open a terminal inside the extracted folder.
 
-### 3. Install & Run Locally
+### 3. Install & Configure
 
 ```bash
 # 1. Enable pnpm (if not already installed) and install dependencies
@@ -93,38 +93,63 @@ pnpm install
 # 2. Start local MySQL 8.4 and Mailpit (email catcher)
 docker compose up -d
 
-# 3. Create your API env file (pre-configured for the Docker MySQL above)
+# 3. Create your API env file (MySQL settings work out of the box with Docker above)
 cp apps/api/.env.example apps/api/.env
+```
 
-# 4. Run database migrations (and optionally seed the country catalog)
+Before starting the app, configure **Google sign-in** and (optionally) **local SMTP** in `apps/api/.env` — both are commented out in `.env.example`:
+
+- **Google sign-in (required for first-run `/superadmin` signup):** Leaving both options unset disables the signup button on `/superadmin`. Pick one:
+  - **Local auth relay (`http://localhost`):** Clone and run [`mittarv/hrms-google-auth-relay`](https://github.com/mittarv/hrms-google-auth-relay) on port `4300`, then uncomment:
+    ```env
+    GOOGLE_AUTH_RELAY_URL=http://localhost:4300
+    GOOGLE_AUTH_RELAY_ISSUER_URL=http://localhost:4300
+    ```
+  - **Own Google Cloud OAuth client:** Uncomment `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and register `http://localhost:3000/superadmin/auth/complete` (plus `http://localhost:3000/login/google/callback` for employee sign-in) in Google Cloud Console.
+- **Local email via Mailpit (optional):** To capture invites and notifications in Mailpit instead of leaving SMTP unconfigured, uncomment:
+  ```env
+  SMTP_HOST=localhost
+  SMTP_PORT=1025
+  SMTP_FROM_EMAIL=noreply@localhost
+  SMTP_FROM_NAME=Kaarya HRMS
+  ```
+
+### 4. Migrate & Start Dev Servers
+
+```bash
+# Run database migrations (and optionally seed the country catalog)
 pnpm db:migrate
 pnpm db:seed
 
-# 5. Start the API, web app, and superadmin app in watch mode
+# Start the API, web app, and superadmin app in watch mode
 pnpm dev
 ```
 
 > **Production reminder:** Replace the placeholder `JWT_SECRET` in `apps/api/.env` with a strong random secret before deploying (`openssl rand -base64 48`).
 
-### 4. Open Kaarya in Your Browser
+### 5. Open Kaarya in Your Browser
 
 In development, `apps/web` (`3000`) proxies `/superadmin` to `apps/superadmin` (`3001`) and `/api` to `apps/api` (`4000`) so paths match production:
 
-| Service                 | Local URL                                                              | Purpose                                                                           |
-| ----------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
-| **Instance Superadmin** | [`http://localhost:3000/superadmin`](http://localhost:3000/superadmin) | **Open first:** first-run Google signup, instance settings, and creating entities |
-| **Organization App**    | [`http://localhost:3000`](http://localhost:3000)                       | Entity login & workspace (`/{orgSlug}`) for Admin, HR, Finance, and Employees     |
-| **Backend API**         | [`http://localhost:4000`](http://localhost:4000)                       | REST API & health check (`GET /health` or `GET /api/v1/health`)                   |
-| **Mailpit (SMTP UI)**   | [`http://localhost:8025`](http://localhost:8025)                       | View all local invite & notification emails sent via `localhost:1025`             |
-| **MySQL 8.4**           | `localhost:3306`                                                       | Default DB `hrms`, user `hrms`, password `hrms`                                   |
+| Service                 | Local URL                                                              | Purpose                                                                                                                     |
+| ----------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| **Instance Superadmin** | [`http://localhost:3000/superadmin`](http://localhost:3000/superadmin) | **Open first:** first-run Google signup, instance settings, and creating entities                                           |
+| **Organization App**    | [`http://localhost:3000`](http://localhost:3000)                       | Entity login & workspace (`/{orgSlug}`) for Admin, HR, Finance, and Employees                                               |
+| **Backend API**         | [`http://localhost:4000`](http://localhost:4000)                       | REST API & health check (`GET /health` or `GET /api/v1/health`)                                                             |
+| **Mailpit (SMTP UI)**   | [`http://localhost:8025`](http://localhost:8025)                       | View invite & notification emails sent via `localhost:1025` (once `SMTP_*` above is enabled or configured in `/superadmin`) |
+| **MySQL 8.4**           | `localhost:3306`                                                       | Default DB `hrms`, user `hrms`, password `hrms`                                                                             |
 
-To use custom ports if `3000`, `3001`, or `4000` are busy (ports fail fast instead of drifting silently):
+To use custom ports if `3000`, `3001`, or `4000` are busy (ports fail fast instead of drifting silently), update the API port and public callback URLs to match:
 
 ```bash
-WEB_PORT=3100 SUPERADMIN_PORT=3101 API_PORT=4000 pnpm dev
+WEB_PORT=3100 SUPERADMIN_PORT=3101 API_PORT=4100 PORT=4100 \
+  WEB_APP_URL=http://localhost:3100 \
+  SUPERADMIN_APP_URL=http://localhost:3100/superadmin \
+  APP_URL=http://localhost:3100 \
+  pnpm dev
 ```
 
-_(Kaarya API defaults to `4000` instead of `5000` to avoid macOS AirPlay Receiver conflicts. `PORT` in `apps/api/.env` sets the API port; `API_PORT` tells the frontend proxies where to connect.)_
+_(Kaarya API defaults to `4000` instead of `5000` to avoid macOS AirPlay Receiver conflicts. `PORT` sets the API's listening port, `API_PORT` tells the Vite proxies where to connect, and `WEB_APP_URL` / `SUPERADMIN_APP_URL` keep CORS and Google OAuth callbacks aligned with the chosen web port — you can also set `PORT`, `WEB_APP_URL`, `SUPERADMIN_APP_URL`, and `APP_URL` directly in `apps/api/.env`.)_
 
 ---
 
@@ -262,7 +287,7 @@ See [`apps/api/.env.example`](./apps/api/.env.example) for an annotated template
 
 - **`pnpm: command not found`:** Run `corepack enable` (comes bundled with Node 22+).
 - **`pnpm db:migrate` fails to connect to MySQL:** Make sure Docker is running and `docker compose ps` shows the `mysql` container as `healthy` before migrating.
-- **Port `3000`, `3001`, or `4000` already in use:** Override ports with `WEB_PORT=3100 SUPERADMIN_PORT=3101 API_PORT=4000 pnpm dev`.
+- **Port `3000`, `3001`, or `4000` already in use:** Update `PORT`, `WEB_APP_URL`, `SUPERADMIN_APP_URL`, and `APP_URL` to match (e.g. `WEB_PORT=3100 SUPERADMIN_PORT=3101 API_PORT=4100 PORT=4100 WEB_APP_URL=http://localhost:3100 SUPERADMIN_APP_URL=http://localhost:3100/superadmin APP_URL=http://localhost:3100 pnpm dev`).
 - **Google Sign-In unavailable on `http://localhost:3000/superadmin`:** Either run [`mittarv/hrms-google-auth-relay`](https://github.com/mittarv/hrms-google-auth-relay) locally on port `4300` with `GOOGLE_AUTH_RELAY_URL=http://localhost:4300` in `apps/api/.env`, or set your own `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` with `http://localhost:3000/superadmin/auth/complete` registered in Google Cloud Console.
 
 ---
