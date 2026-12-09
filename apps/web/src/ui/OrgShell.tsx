@@ -48,6 +48,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   activeMembership,
   homePathForMembership,
+  membershipByOrganizationId,
   roleLabelForMembership,
   switchableEntityMemberships,
 } from "../lib/org-routes";
@@ -429,6 +430,20 @@ const isItemActive = (to: string, pathname: string, search: string, end?: boolea
   }
   return true;
 };
+
+function EntityOptionLogo({ logoUrl }: { logoUrl?: string | null }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  return (
+    <span className="workspace-entity-option-icon" aria-hidden>
+      {logoUrl && logoUrl !== failedUrl ? (
+        <img src={logoUrl} alt="" loading="lazy" onError={() => setFailedUrl(logoUrl)} />
+      ) : (
+        <Building2 size={16} />
+      )}
+    </span>
+  );
+}
 
 export default function OrgShell({
   orgName,
@@ -815,21 +830,25 @@ export default function OrgShell({
               matchTrigger
               menuMinWidth={sidebarCollapsed ? 248 : undefined}
               leadingIcon={entityMark}
-              renderLabel={(option) => (
-                <>
-                  <span className="workspace-entity-option-icon" aria-hidden>
-                    <Building2 size={16} />
-                  </span>
-                  <span className="workspace-entity-option-text">
-                    <strong>{option.label}</strong>
-                    <small className="workspace-entity-product">Kaarya</small>
-                    <small className="workspace-entity-role">{option.description}</small>
-                  </span>
-                  {option.value === activeEntityId ? (
-                    <Check className="workspace-entity-check" size={16} aria-hidden />
-                  ) : null}
-                </>
-              )}
+              renderLabel={(option) => {
+                const selected = option.value === activeEntityId;
+                const optionLogo = selected
+                  ? logoUrl
+                  : membershipByOrganizationId(sessionUser, option.value)?.organization.logoUrl;
+                return (
+                  <>
+                    <EntityOptionLogo logoUrl={optionLogo} />
+                    <span className="workspace-entity-option-text">
+                      <strong>{option.label}</strong>
+                      <small className="workspace-entity-product">Kaarya</small>
+                      <small className="workspace-entity-role">{option.description}</small>
+                    </span>
+                    {selected ? (
+                      <Check className="workspace-entity-check" size={16} aria-hidden />
+                    ) : null}
+                  </>
+                );
+              }}
             />
           ) : (
             <>

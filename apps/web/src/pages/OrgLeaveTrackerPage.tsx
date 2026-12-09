@@ -769,8 +769,10 @@ export default function OrgLeaveTrackerPage({
                           </span>
                         </td>
                         <td className="lt-col-dates">{dates}</td>
-                        <td className="lt-num lt-col-days">{days}</td>
-                        <td>
+                        <td className="lt-num lt-col-days">
+                          <span className="lt-day-count">{days}</span>
+                        </td>
+                        <td className="lt-col-status">
                           <span className={`la-status ${statusClass(row.status)}`}>
                             {statusLabel(row.status)}
                           </span>
