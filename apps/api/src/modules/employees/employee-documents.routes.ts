@@ -474,6 +474,8 @@ router.post(
         documentId: row.id,
         documentType: row.documentType,
         title: row.title,
+        fileName: row.fileName,
+        submittedAt: row.createdAt ? row.createdAt.toISOString() : null,
         decision: "rejected",
         reason,
         actorUserId: req.user!.id,
