@@ -13,6 +13,7 @@ import {
   type CompOffFilters,
 } from "../lib/comp-off";
 import type { CompOffRequest } from "../lib/types";
+import CompactTableDetails from "../ui/CompactTableDetails";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import PagedTable from "../ui/PagedTable";
 import FormModal from "../ui/FormModal";
@@ -326,7 +327,7 @@ export default function CompOffTeamPanel({
               <thead>
                 <tr>
                   {showSelection ? (
-                    <th>
+                    <th className="comp-off-select-column">
                       <input
                         type="checkbox"
                         aria-label="Select all pending requests"
@@ -338,25 +339,64 @@ export default function CompOffTeamPanel({
                     </th>
                   ) : null}
                   <th>Employee</th>
-                  <th>Worked on</th>
-                  <th>Duration</th>
-                  <th>Attendance</th>
-                  <th>Remarks</th>
-                  <th className="comp-off-date-column">Requested on</th>
+                  <th className="comp-off-date-column comp-off-detail-on-small">Worked on</th>
+                  <th className="comp-off-duration-column comp-off-detail-on-small">Duration</th>
+                  <th className="comp-off-attendance-column comp-off-detail-on-medium">
+                    Attendance
+                  </th>
+                  <th className="comp-off-detail-on-medium">Remarks</th>
+                  <th className="comp-off-date-column comp-off-detail-on-small">Requested on</th>
                   {showReview ? (
                     <>
-                      <th>Approval</th>
-                      <th>Decision by</th>
-                      <th className="comp-off-date-column">Valid till</th>
-                      <th className="comp-off-credit-column">Credit / used</th>
+                      <th className="comp-off-status-column">Approval</th>
+                      <th className="comp-off-reviewer-column comp-off-detail-column">
+                        Decision by
+                      </th>
+                      <th className="comp-off-date-column comp-off-detail-column">Valid till</th>
+                      <th className="comp-off-credit-column comp-off-detail-column">
+                        Credit / used
+                      </th>
                     </>
                   ) : null}
-                  <th>Actions</th>
+                  <th className="comp-off-actions-column">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {pageRows.map((row) => {
                   const isPending = row.status === "pending";
+                  const workedOn = (
+                    <span className="la-date-cell">
+                      <span className="la-date-main">{formatDay(row.workDate)}</span>
+                      <span className="la-date-sub">{weekday(row.workDate)}</span>
+                    </span>
+                  );
+                  const duration = compOffDurationLabel(row.dayPortion);
+                  const attendance = row.attendance ? (
+                    <span className="la-comp-off-attendance">
+                      <span>{attendanceLabel(row.attendance.status)}</span>
+                      <span>{workedTimeLabel(row.attendance.workedMinutes)}</span>
+                    </span>
+                  ) : (
+                    <span className="la-date-sub">No attendance recorded</span>
+                  );
+                  const requestedOn = formatDay(row.createdAt);
+                  const validTill = formatDay(row.credit?.expiresOn);
+                  const credit = row.credit
+                    ? formatCompOffDays(row.credit.amount) +
+                      " / " +
+                      formatCompOffDays(row.credit.used)
+                    : "—";
+                  const decisionBy = row.reviewedByName ?? "—";
+                  const decisionDetails = [
+                    { label: "Decision by", value: decisionBy },
+                    ...(row.decisionNote
+                      ? [{ label: "Decision note", value: row.decisionNote }]
+                      : []),
+                  ];
+                  const creditDetails = [
+                    { label: "Valid till", value: validTill },
+                    { label: "Credit / used", value: credit },
+                  ];
                   return (
                     <tr key={row.id}>
                       {showSelection ? (
@@ -372,52 +412,80 @@ export default function CompOffTeamPanel({
                         </td>
                       ) : null}
                       <td>
-                        <div className="la-employee-cell">
-                          <strong className="la-employee-name">
-                            {row.membership?.name ?? "—"}
-                          </strong>
-                        </div>
+                        <strong className="la-employee-name">{row.membership?.name ?? "—"}</strong>
+                        <CompactTableDetails
+                          items={[
+                            {
+                              label: "Worked on",
+                              value: workedOn,
+                              className: "comp-off-small-detail",
+                            },
+                            {
+                              label: "Duration",
+                              value: duration,
+                              className: "comp-off-small-detail",
+                            },
+                            {
+                              label: "Attendance",
+                              value: attendance,
+                              className: "comp-off-medium-detail",
+                            },
+                            {
+                              label: "Remarks",
+                              value: row.reason,
+                              className: "comp-off-medium-detail",
+                            },
+                            {
+                              label: "Requested on",
+                              value: requestedOn,
+                              className: "comp-off-small-detail",
+                            },
+                            ...(showReview
+                              ? [...decisionDetails, ...creditDetails].map((detail) => ({
+                                  ...detail,
+                                  className: "comp-off-medium-detail",
+                                }))
+                              : []),
+                          ]}
+                        />
                       </td>
-                      <td>
-                        <div className="la-date-cell">
-                          <span className="la-date-main">{formatDay(row.workDate)}</span>
-                          <span className="la-date-sub">{weekday(row.workDate)}</span>
-                        </div>
+                      <td className="comp-off-date-column comp-off-detail-on-small">{workedOn}</td>
+                      <td className="comp-off-duration-column comp-off-detail-on-small">
+                        {duration}
                       </td>
-                      <td>{compOffDurationLabel(row.dayPortion)}</td>
-                      <td>
-                        {row.attendance ? (
-                          <div className="la-comp-off-attendance">
-                            <span>{attendanceLabel(row.attendance.status)}</span>
-                            <span>{workedTimeLabel(row.attendance.workedMinutes)}</span>
-                          </div>
-                        ) : (
-                          <span className="la-date-sub">No attendance recorded</span>
-                        )}
+                      <td className="comp-off-attendance-column comp-off-detail-on-medium">
+                        {attendance}
                       </td>
-                      <td className="la-reason-cell" title={row.reason}>
+                      <td className="la-reason-cell comp-off-detail-on-medium" title={row.reason}>
                         {row.reason}
+                        {showReview ? <CompactTableDetails items={decisionDetails} /> : null}
                       </td>
-                      <td className="comp-off-date-column">{formatDay(row.createdAt)}</td>
+                      <td className="comp-off-date-column comp-off-detail-on-small comp-off-requested-column">
+                        {requestedOn}
+                        {showReview ? <CompactTableDetails items={creditDetails} /> : null}
+                      </td>
                       {showReview ? (
                         <>
-                          <td>
-                            <span className={`la-status-badge is-${row.status}`}>
+                          <td className="comp-off-status-column">
+                            <span className={"la-status-badge is-" + row.status}>
                               {COMP_OFF_STATUS_LABELS[row.status]}
                             </span>
                           </td>
-                          <td title={row.decisionNote ?? undefined}>{row.reviewedByName ?? "—"}</td>
-                          <td className="comp-off-date-column">
-                            {formatDay(row.credit?.expiresOn)}
+                          <td className="comp-off-reviewer-column comp-off-detail-column">
+                            {decisionBy}
+                            {row.decisionNote ? (
+                              <div className="la-date-sub">{row.decisionNote}</div>
+                            ) : null}
                           </td>
-                          <td className="comp-off-credit-column">
-                            {row.credit
-                              ? `${formatCompOffDays(row.credit.amount)} / ${formatCompOffDays(row.credit.used)}`
-                              : "—"}
+                          <td className="comp-off-date-column comp-off-detail-column">
+                            {validTill}
+                          </td>
+                          <td className="comp-off-credit-column comp-off-detail-column">
+                            {credit}
                           </td>
                         </>
                       ) : null}
-                      <td>
+                      <td className="comp-off-actions-column">
                         {isPending && canApprove ? (
                           <div className="la-action-buttons">
                             <button
@@ -441,9 +509,7 @@ export default function CompOffTeamPanel({
                             </button>
                           </div>
                         ) : (
-                          <span className="la-date-sub" title={row.decisionNote ?? undefined}>
-                            {row.decisionNote ? `Note: ${row.decisionNote}` : "—"}
-                          </span>
+                          <span className="la-date-sub">—</span>
                         )}
                       </td>
                     </tr>
