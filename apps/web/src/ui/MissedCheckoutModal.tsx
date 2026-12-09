@@ -2,20 +2,14 @@ import { useEffect, useState } from "react";
 import { Clock } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { expectedMissedCheckoutDate } from "../lib/attendance-time";
 import { formatDmy } from "../lib/dates";
 import type { MissedCheckoutPrompt } from "../lib/types";
 import FormModal from "./FormModal";
-import Select from "./Select";
 
 type Props = {
   prompt: MissedCheckoutPrompt | null;
   onSubmitted: () => Promise<void> | void;
-};
-
-const nextIsoDate = (isoDate: string) => {
-  const date = new Date(`${isoDate}T00:00:00.000Z`);
-  date.setUTCDate(date.getUTCDate() + 1);
-  return date.toISOString().slice(0, 10);
 };
 
 const zonedWallTimeToIso = (date: string, time: string, timeZone: string): string | null => {
@@ -76,15 +70,17 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
 
   const recordId = prompt?.record.id ?? "";
   const workDate = prompt?.record.workDate ?? "";
-  const nextDate = workDate ? nextIsoDate(workDate) : "";
+  const expectedDate = workDate
+    ? expectedMissedCheckoutDate(workDate, prompt?.record.shiftType)
+    : "";
 
   useEffect(() => {
     if (!prompt) return;
-    setCheckOutDate(prompt.record.workDate);
+    setCheckOutDate(expectedDate);
     setCheckOutTime(prompt.record.shiftType?.endTime?.slice(0, 5) || "");
     setReason("");
     setError("");
-  }, [prompt, recordId]);
+  }, [prompt, recordId, expectedDate]);
 
   if (!prompt) {
     return null;
@@ -104,10 +100,6 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
       setError("Enter your actual check-out date and time.");
       return;
     }
-    if (!trimmedReason) {
-      setError("Enter a reason for the missed check-out.");
-      return;
-    }
     const iso = zonedWallTimeToIso(checkOutDate, checkOutTime, prompt.timeZone);
     if (!iso) {
       setError("Enter a valid check-out date and time.");
@@ -122,7 +114,7 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
         body: JSON.stringify({
           attendanceRecordId: prompt.record.id,
           checkOut: iso,
-          reason: trimmedReason,
+          ...(trimmedReason ? { reason: trimmedReason } : {}),
         }),
       });
       showSuccess(`Check-out recorded for ${formatDmy(workDate)}.`);
@@ -182,15 +174,7 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
         <label className="policy-form-field">
           <span>Check-out date</span>
-          <Select
-            value={checkOutDate}
-            onChange={setCheckOutDate}
-            options={[
-              { value: workDate, label: `${formatDmy(workDate)} (Same day)` },
-              { value: nextDate, label: `${formatDmy(nextDate)} (Next day)` },
-            ]}
-            required
-          />
+          <input type="text" value={formatDmy(checkOutDate)} readOnly aria-readonly="true" />
         </label>
 
         <label className="policy-form-field">
@@ -212,7 +196,6 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
           placeholder="Explain why you missed checking out…"
           value={reason}
           onChange={(event) => setReason(event.target.value)}
-          required
         />
       </label>
 
