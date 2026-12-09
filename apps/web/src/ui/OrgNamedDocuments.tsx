@@ -27,6 +27,18 @@ import {
 } from "./DocumentLoadError";
 import FilePicker from "./FilePicker";
 
+export const resolveNamedDocumentTitle = (enteredName: string, fileName: string): string => {
+  const trimmed = enteredName.trim();
+  if (trimmed) return trimmed;
+  const baseName = fileName
+    .trim()
+    .replace(/\.[^.]+$/, "")
+    .trim();
+  if (baseName.length >= 2) return baseName;
+  const fullName = fileName.trim();
+  return fullName.length >= 2 ? fullName : "Document";
+};
+
 type QuickDocumentSlot = {
   title: string;
   required?: boolean;
@@ -219,30 +231,32 @@ const OrgNamedDocuments = forwardRef<
         }
       }
       if (file || titleValue) {
-        if (titleValue.length < 2) {
-          showError("Enter a document name.");
-          return false;
-        }
         if (!file) {
           showError("Choose a file to upload.");
           return false;
         }
-        queue.push({ kind: "other", file, title: titleValue });
+        const resolvedTitle = resolveNamedDocumentTitle(titleValue, file.name);
+        if (resolvedTitle.length < 2) {
+          showError("Enter a document name.");
+          return false;
+        }
+        queue.push({ kind: "other", file, title: resolvedTitle });
       }
       if (!queue.length) {
         showError("Choose a file to upload.");
         return false;
       }
     } else {
-      if (titleValue.length < 2) {
-        showError("Enter a document name.");
-        return false;
-      }
       if (!file) {
         showError("Choose a file to upload.");
         return false;
       }
-      queue.push({ kind: "other", file, title: titleValue });
+      const resolvedTitle = resolveNamedDocumentTitle(titleValue, file.name);
+      if (resolvedTitle.length < 2) {
+        showError("Enter a document name.");
+        return false;
+      }
+      queue.push({ kind: "other", file, title: resolvedTitle });
     }
 
     setUploading(true);
