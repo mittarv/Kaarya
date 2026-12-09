@@ -1,4 +1,5 @@
 import { writeAuditLog } from "../../lib/audit.js";
+import { toDate, todayInTimeZone } from "../../lib/date-only.js";
 import { loadOffboardCheck } from "../../lib/employee-offboard.js";
 import { seedExitFieldDefinitions } from "../../lib/exit-seeds.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
@@ -601,6 +602,44 @@ export const bypassExitCase = withRequestIndex(
       { isolationLevel: "ReadCommitted" },
     );
   },
+  ([organizationId], record) => ({ organizationId, ids: [record.id] }),
+);
+
+export const offboardEmployeeImmediately = withRequestIndex(
+  "resignation",
+  async (
+    organizationId: string,
+    membershipId: string,
+    actorMembershipId: string | null,
+    actor: BypassActor,
+  ): Promise<ExitCaseRecord> =>
+    prisma.$transaction(
+      async (tx) => {
+        await requireNoActiveCase(tx, organizationId, membershipId);
+        const organization = await tx.organization.findUniqueOrThrow({
+          where: { id: organizationId },
+          select: { timezone: true },
+        });
+        const lastWorkingDay = toDate(todayInTimeZone(organization.timezone || "Asia/Kolkata"));
+        const opened = await tx.exitCase.create({
+          data: {
+            organizationId,
+            membershipId,
+            exitType: "offboarding",
+            status: "draft",
+            lastWorkingDay,
+            noticeApplicable: false,
+            noticeDays: 0,
+            initiatedByMembershipId: actorMembershipId,
+          },
+        });
+        return finalizeExit(tx, opened, actorMembershipId, undefined, {
+          actor,
+          stages: [...BYPASS_STAGES],
+        });
+      },
+      { isolationLevel: "ReadCommitted" },
+    ),
   ([organizationId], record) => ({ organizationId, ids: [record.id] }),
 );
 

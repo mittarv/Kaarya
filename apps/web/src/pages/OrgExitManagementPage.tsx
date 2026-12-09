@@ -44,6 +44,11 @@ import PagedTable from "../ui/PagedTable";
 import TablePagination from "../ui/TablePagination";
 import FieldLabel from "../ui/FieldLabel";
 import FormModal from "../ui/FormModal";
+import ImmediateOffboardDialog, {
+  blockerItems,
+  ExitBlockerList,
+  type ExitBlocker,
+} from "../ui/ImmediateOffboardDialog";
 import LoadingMark from "../ui/LoadingMark";
 import TypingLoader from "../ui/TypingLoader";
 import ExitPipeline from "../ui/ExitPipeline";
@@ -102,38 +107,6 @@ const amountFieldValue = (raw: string) => {
   if (dot === -1) return whole;
   return `${whole || "0"}.${fraction}`;
 };
-
-type ExitBlocker = { label: string; detail: string };
-
-const blockerItems = (message: string): ExitBlocker[] | null => {
-  const prefix = "Cannot close exit case due to organizational blockers:";
-  if (!message.startsWith(prefix)) return null;
-  const items = message
-    .slice(prefix.length)
-    .split(";")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  if (!items.length) return null;
-  return items.map((item) => {
-    const separator = item.indexOf(": ");
-    return separator === -1
-      ? { label: "", detail: item }
-      : { label: item.slice(0, separator), detail: item.slice(separator + 2) };
-  });
-};
-
-function ExitBlockerList({ items }: { items: ExitBlocker[] }) {
-  return (
-    <ul className="exit-blocker-list">
-      {items.map(({ label, detail }) => (
-        <li key={`${label}:${detail}`}>
-          {label && <strong>{label}</strong>}
-          <span>{detail}</span>
-        </li>
-      ))}
-    </ul>
-  );
-}
 
 const exitEmployeeName = (c: ExitCase) => {
   if (c.employee?.name) return c.employee.name;
@@ -200,10 +173,6 @@ export default function OrgExitManagementPage({
     lastWorkingDay: string | null;
     stages: string[];
   } | null>(null);
-  const [bypassReason, setBypassReason] = useState("");
-  const [bypassing, setBypassing] = useState(false);
-  const [bypassError, setBypassError] = useState("");
-  const bypassBlockers = blockerItems(bypassError);
   const [tab, setTab] = useState<Tab>(() => initialPeopleRoster ?? "cases");
   const [loading, setLoading] = useState(true);
 
@@ -635,8 +604,6 @@ export default function OrgExitManagementPage({
       const state = exitStageState(exitCase, key);
       return state !== "Completed" && state !== "Skipped";
     }).map(({ label }) => label);
-    setBypassReason("");
-    setBypassError("");
     setBypassTarget({
       caseId: exitCase.id,
       name: exitEmployeeName(exitCase),
@@ -645,27 +612,18 @@ export default function OrgExitManagementPage({
     });
   };
 
-  const handleBypassOffboarding = async () => {
-    if (!bypassTarget || !bypassReason.trim()) return;
-    setBypassing(true);
-    setBypassError("");
-    try {
-      const res = await api<{ success: true; message: string; data: ExitCase }>(
-        `/api/org/exit/cases/${bypassTarget.caseId}/bypass`,
-        { method: "POST", body: JSON.stringify({ reason: bypassReason.trim() }) },
-      );
-      setBypassTarget(null);
-      showSuccess(res.message);
-      onCaseClosed?.();
-      void loadRosterCounts();
-      void loadCases();
-      setTab("cases");
-      void loadCaseDetail(res.data.id);
-    } catch (err) {
-      setBypassError(err instanceof Error ? err.message : "Could not offboard the employee.");
-    } finally {
-      setBypassing(false);
-    }
+  const handleBypassOffboarding = async (caseId: string, reason: string) => {
+    const res = await api<{ success: true; message: string; data: ExitCase }>(
+      "/api/org/exit/cases/" + encodeURIComponent(caseId) + "/bypass",
+      { method: "POST", body: JSON.stringify({ reason }) },
+    );
+    setBypassTarget(null);
+    showSuccess(res.message);
+    onCaseClosed?.();
+    void loadRosterCounts();
+    void loadCases();
+    setTab("cases");
+    void loadCaseDetail(res.data.id);
   };
 
   const handleInitiateOffboard = async () => {
@@ -2245,61 +2203,17 @@ export default function OrgExitManagementPage({
         </div>
       )}
 
-      <FormModal
-        open={bypassTarget !== null}
-        title="Offboard employee immediately?"
-        description="This closes the exit case and marks the employee as exited now."
-        className="immediate-offboard-dialog offboarding-flow"
-        portal
-        busy={bypassing}
-        submitLabel="Offboard Immediately"
-        submitDanger
-        submitDisabled={!bypassReason.trim()}
-        onClose={() => setBypassTarget(null)}
-        onSubmit={handleBypassOffboarding}
-      >
-        {bypassTarget && (
-          <>
-            <div className="immediate-offboard-summary">
-              <dl>
-                <dt>Employee</dt>
-                <dd>{bypassTarget.name}</dd>
-                <dt>Last working day</dt>
-                <dd>
-                  {bypassTarget.lastWorkingDay
-                    ? formatDmy(bypassTarget.lastWorkingDay)
-                    : "Not recorded"}
-                </dd>
-              </dl>
-              {bypassTarget.stages.length > 0 && (
-                <p>Stages to skip: {bypassTarget.stages.join(", ")}.</p>
-              )}
-            </div>
-            <label className="immediate-offboard-reason">
-              <FieldLabel required>Reason for immediate offboarding</FieldLabel>
-              <textarea
-                required
-                maxLength={500}
-                rows={3}
-                value={bypassReason}
-                onChange={(event) => setBypassReason(event.target.value)}
-              />
-            </label>
-            {bypassError && (
-              <div className="immediate-offboard-error" role="alert">
-                {bypassBlockers ? (
-                  <>
-                    <strong>Resolve these items before offboarding</strong>
-                    <ExitBlockerList items={bypassBlockers} />
-                  </>
-                ) : (
-                  <p>{bypassError}</p>
-                )}
-              </div>
-            )}
-          </>
-        )}
-      </FormModal>
+      {bypassTarget ? (
+        <ImmediateOffboardDialog
+          employeeName={bypassTarget.name}
+          lastWorkingDay={
+            bypassTarget.lastWorkingDay ? formatDmy(bypassTarget.lastWorkingDay) : "Not recorded"
+          }
+          stages={bypassTarget.stages}
+          onClose={() => setBypassTarget(null)}
+          onConfirm={(reason) => handleBypassOffboarding(bypassTarget.caseId, reason)}
+        />
+      ) : null}
 
       {(tab === "offboarding" || tab === "offboarded") && (
         <>

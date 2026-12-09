@@ -3,6 +3,7 @@ import {
   advanceCaseStage,
   bypassExitCase,
   createOffboardingCase,
+  offboardEmployeeImmediately,
   returnCaseStage,
   skipNoticePeriod,
 } from "./exit.service.js";
@@ -18,6 +19,7 @@ const { db, checkOffboard, checkSettlement, audit } = vi.hoisted(() => ({
     $queryRaw: vi.fn(),
     exitCase: { findFirst: vi.fn(), findUnique: vi.fn(), create: vi.fn(), update: vi.fn() },
     membership: { findFirst: vi.fn(), update: vi.fn() },
+    organization: { findUniqueOrThrow: vi.fn() },
     employeeType: { findFirst: vi.fn() },
     exitNoticePolicy: { findUnique: vi.fn() },
     exitFieldDefinition: { count: vi.fn(), findMany: vi.fn() },
@@ -132,6 +134,64 @@ describe("Exit finalization", () => {
         updatedValues: { status: "closed", bypassedStages: closed.bypassedStages },
       }),
     );
+  });
+
+  it("creates and closes an immediate exit in one transaction using the entity date", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-03T21:00:00Z"));
+    try {
+      db.exitCase.findFirst.mockResolvedValue(null);
+      db.organization.findUniqueOrThrow.mockResolvedValue({ timezone: "Asia/Kolkata" });
+      db.exitCase.create.mockImplementation(async ({ data }) => ({ id: "case", ...data }));
+      const closed = await offboardEmployeeImmediately("org", "employee", "hr", actor);
+      expect(db.$transaction).toHaveBeenCalledTimes(1);
+      expect(db.exitCase.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          organizationId: "org",
+          membershipId: "employee",
+          lastWorkingDay: new Date("2026-12-04T00:00:00Z"),
+          noticeApplicable: false,
+          noticeDays: 0,
+        }),
+      });
+      expect(closed.status).toBe("closed");
+      expect(closed.bypassedStages).toEqual(["acknowledged", "notice", "clearance", "settlement"]);
+      expect(db.membership.update).toHaveBeenCalledWith({
+        where: { id: "employee", organizationId: "org" },
+        data: { employmentStatus: "exited", lastWorkingDay: new Date("2026-12-04T00:00:00Z") },
+      });
+      expect(audit).toHaveBeenCalledWith(
+        db,
+        expect.objectContaining({
+          metadata: { bypassReason: actor.reason },
+        }),
+      );
+      expect(checkSettlement).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("rejects a duplicate exit and organizational blockers before updating employment", async () => {
+    db.exitCase.findFirst.mockResolvedValueOnce({ id: "open-case" });
+    await expect(offboardEmployeeImmediately("org", "employee", "hr", actor)).rejects.toThrow(
+      "An active exit case already exists",
+    );
+    expect(db.exitCase.create).not.toHaveBeenCalled();
+
+    db.exitCase.findFirst.mockResolvedValue(null);
+    db.organization.findUniqueOrThrow.mockResolvedValue({ timezone: "Asia/Kolkata" });
+    db.exitCase.create.mockImplementation(async ({ data }) => ({ id: "case", ...data }));
+    checkOffboard.mockResolvedValue({
+      canOffboard: false,
+      blockers: [{ label: "Department head", detail: "Reassign the department head first." }],
+    });
+    await expect(offboardEmployeeImmediately("org", "employee", "hr", actor)).rejects.toThrow(
+      "Reassign the department head first",
+    );
+    expect(db.exitCase.update).not.toHaveBeenCalled();
+    expect(db.membership.update).not.toHaveBeenCalled();
+    expect(audit).not.toHaveBeenCalled();
   });
 
   it("preserves completed clearance when bypassing an open case", async () => {
