@@ -288,7 +288,10 @@ const updateSchema = z.object({
   employmentStatus: z.enum(["active", "on_leave", "exited"]).optional(),
   joinedOn: dateOnly,
   workLocation: optionalText,
-  workType: z.enum(["onsite", "offsite"]).optional().nullable(),
+  workType: z
+    .enum(["onsite", "offsite"], { error: "Select a valid work type." })
+    .optional()
+    .nullable(),
   primaryWorkLocation: optionalText,
   secondaryWorkLocation: optionalText,
   confirmedOn: dateOnly,
@@ -2834,19 +2837,59 @@ employeesRouter.post(
         }
       }
     }
-    if (payload && (request.section === "identity" || request.section === "bank")) {
-      Object.assign(
-        profileData,
-        verificationResetsForNumberChange({
-          current: membership.profile,
-          next: profileData as {
-            governmentId?: string | null;
-            identityDocumentType?: string | null;
-            bankAccountNumber?: string | null;
-            bankCode?: string | null;
-          },
-        }),
-      );
+    const rawPayload =
+      request.payload && typeof request.payload === "object"
+        ? (request.payload as Record<string, unknown>)
+        : null;
+    if (rawPayload && request.section === "identity") {
+      const touchesIdentity = [
+        "identityDocumentType",
+        "identityIssuingCountry",
+        "identityExpiresOn",
+        "governmentId",
+      ].some((key) => Object.prototype.hasOwnProperty.call(rawPayload, key));
+      const nextGovernmentId =
+        "governmentId" in profileData ? profileData.governmentId : membership.profile?.governmentId;
+      const nextIdentityType =
+        "identityDocumentType" in profileData
+          ? profileData.identityDocumentType
+          : membership.profile?.identityDocumentType;
+      if (touchesIdentity) {
+        if (decision === "rejected") {
+          profileData.identityVerificationStatus = "unverified";
+        } else if (nextGovernmentId || nextIdentityType) {
+          profileData.identityVerificationStatus = "verified";
+        }
+      }
+    }
+    if (rawPayload && request.section === "bank") {
+      const touchesBank = [
+        "bankAccountHolderName",
+        "bankName",
+        "bankCode",
+        "bankBranch",
+        "bankAccountType",
+        "bankAccountNumber",
+      ].some((key) => Object.prototype.hasOwnProperty.call(rawPayload, key));
+      const nextBankNumber =
+        "bankAccountNumber" in profileData
+          ? profileData.bankAccountNumber
+          : membership.profile?.bankAccountNumber;
+      const nextHolder =
+        "bankAccountHolderName" in profileData
+          ? profileData.bankAccountHolderName
+          : membership.profile?.bankAccountHolderName;
+      const nextBankName =
+        "bankName" in profileData ? profileData.bankName : membership.profile?.bankName;
+      const nextBankCode =
+        "bankCode" in profileData ? profileData.bankCode : membership.profile?.bankCode;
+      if (touchesBank) {
+        if (decision === "rejected") {
+          profileData.bankVerificationStatus = "unverified";
+        } else if (nextBankNumber || nextHolder || nextBankName || nextBankCode) {
+          profileData.bankVerificationStatus = "verified";
+        }
+      }
     }
     const decided = await prisma.$transaction(async (tx) => {
       const claimed = await tx.profileChangeRequest.updateMany({
