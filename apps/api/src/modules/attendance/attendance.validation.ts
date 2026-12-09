@@ -139,7 +139,13 @@ export const parseSubmitMissedCheckout = (body: unknown) => {
   const schema = z.object({
     attendanceRecordId: z.string().trim().min(1, "Attendance record is required."),
     checkOut: dateTimeSchema,
-    reason: z.string().trim().min(1, "A reason is required.").max(500),
+    reason: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .nullable()
+      .transform((value) => (value && value.length > 0 ? value : null)),
   });
   const parsed = schema.safeParse(body);
   if (!parsed.success) {
