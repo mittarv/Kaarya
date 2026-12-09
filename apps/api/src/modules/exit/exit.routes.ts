@@ -31,6 +31,7 @@ import {
   getExitCaseById,
   getFieldDefinitions,
   listExitCases,
+  offboardEmployeeImmediately,
   reorderFieldDefinitions,
   returnCaseStage,
   skipNoticePeriod,
@@ -127,6 +128,7 @@ exitRouter.get(
   requireAnyPermission(
     "exit.view",
     "exit.create_voluntary",
+    "exit.create_offboarding",
     "exit.configure_fields",
     "people.invite",
     "people.edit",
@@ -860,6 +862,78 @@ exitRouter.post(
         message: err instanceof Error ? err.message : "Could not initiate offboarding.",
       });
     }
+  }),
+);
+
+exitRouter.post(
+  "/cases/offboarding/:membershipId/immediate",
+  requireAuth,
+  requirePermission("exit.create_offboarding"),
+  requirePermission("exit.bypass_offboarding"),
+  runAsync(async (req, res) => {
+    const parsed = parseBypassOffboarding(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message });
+      return;
+    }
+
+    const viewer = await viewerFromReq(req);
+    if (!viewer || (!req.membershipId && !req.platformEntityAccessActive)) {
+      res.status(403).json({ success: false, message: "Offboarding access is required." });
+      return;
+    }
+
+    const organizationId = req.organizationId!;
+    const membershipId = String(req.params.membershipId);
+    const [initiationScope, bypassScope] = await Promise.all([
+      resolvePermissionScope(organizationId, viewer, "exit.create_offboarding"),
+      resolvePermissionScope(organizationId, viewer, "exit.bypass_offboarding"),
+    ]);
+    const scopeFilters = await Promise.all([
+      directoryScopeFilter(organizationId, initiationScope, viewer),
+      directoryScopeFilter(organizationId, bypassScope, viewer),
+    ]);
+    const target = await prisma.membership.findFirst({
+      where: {
+        id: membershipId,
+        organizationId,
+        isEmployed: true,
+        AND: scopeFilters.filter((filter) => filter !== null),
+      },
+      select: { id: true },
+    });
+    if (!target) {
+      res.status(404).json({ success: false, message: "Employee not found." });
+      return;
+    }
+
+    const actor = {
+      reason: parsed.data.reason,
+      userId: req.user?.id,
+      name: actorDisplayName(req.user),
+    };
+    const actorMembershipId = req.membershipId ?? null;
+    let closed;
+    try {
+      closed = await offboardEmployeeImmediately(
+        organizationId,
+        target.id,
+        actorMembershipId,
+        actor,
+      );
+    } catch (err) {
+      res.status(400).json({
+        success: false,
+        message: err instanceof Error ? err.message : "Could not offboard the employee.",
+      });
+      return;
+    }
+    await notifyExitStage(closed, { membershipId: actorMembershipId, name: actor.name });
+    res.status(201).json({
+      success: true,
+      message: "Employee offboarded and exit case closed.",
+      data: serializeExitCase(closed, { callerIsOps: true }),
+    });
   }),
 );
 

@@ -487,7 +487,7 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
                       {isCost ? "Cost Center" : "Revenue Center"}
                     </th>
                     <th className="center-reports-code center-reports-detail">Code</th>
-                    <th className="center-reports-detail">Owner</th>
+                    <th className="center-reports-owner center-reports-detail">Owner</th>
                     <th className="center-reports-headcount">Headcount</th>
                     {canViewPayroll ? (
                       <th className="center-reports-money center-reports-detail">Payroll Cost</th>
@@ -535,23 +535,18 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
                             ]}
                           />
                         </td>
-                        <td className="center-reports-detail">
-                          <span style={{ color: "var(--muted)" }}>{row.code}</span>
+                        <td className="center-reports-code center-reports-detail muted">
+                          {row.code || "—"}
                         </td>
-                        <td className="center-reports-detail">{owner}</td>
+                        <td className="center-reports-owner center-reports-detail">{owner}</td>
                         <td className="center-reports-headcount">
                           <button
                             type="button"
                             onClick={() => void openDrilldown(row.centerId)}
-                            style={{
-                              background: "none",
-                              border: "none",
-                              color: "#2563eb",
-                              fontWeight: 600,
-                              cursor: "pointer",
-                              textDecoration: "underline",
-                              padding: 0,
-                            }}
+                            className="text-btn"
+                            aria-label={
+                              "View " + row.headcount + " assigned employees in " + row.name
+                            }
                             title="View assigned employees"
                           >
                             {row.headcount}
@@ -567,14 +562,12 @@ export default function OrgCenterReportsPage({ permissions }: { permissions: str
                             <bdi dir="ltr">{budget}</bdi>
                           </td>
                         ) : null}
-                        <td>
+                        <td className="center-reports-status">
                           {isUnassigned ? (
-                            <span style={{ color: "var(--muted)" }}>—</span>
+                            <span className="muted">—</span>
                           ) : (
                             <span
-                              className={`badge ${
-                                row.status === "active" ? "is-active" : "is-inactive"
-                              }`}
+                              className={row.status === "active" ? "badge is-success" : "badge"}
                             >
                               {row.status}
                             </span>
