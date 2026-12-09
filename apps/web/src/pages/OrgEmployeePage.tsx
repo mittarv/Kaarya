@@ -1,4 +1,4 @@
-import { ArrowLeft, X } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -784,38 +784,26 @@ export default function OrgEmployeePage({
             <ArrowLeft size={16} strokeWidth={2.2} aria-hidden />
           </Link>
         )}
-        <div className="employee-hero-actions">
-          {pending && canManageInvite ? (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={inviteBusy || !form.email}
-                onClick={() => void onResendInvite()}
-              >
-                {inviteBusy ? "Sending…" : "Resend invitation"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={inviteBusy}
-                onClick={() => setConfirmCancelInvite(true)}
-              >
-                Cancel invitation
-              </Button>
-            </>
-          ) : null}
-          {onClose ? (
-            <button
+        {pending && canManageInvite ? (
+          <div className="employee-hero-actions">
+            <Button
               type="button"
-              className="workspace-icon-btn profile-modal-close"
-              aria-label="Close"
-              onClick={requestClose}
+              variant="ghost"
+              disabled={inviteBusy || !form.email}
+              onClick={() => void onResendInvite()}
             >
-              <X size={18} strokeWidth={2.2} aria-hidden />
-            </button>
-          ) : null}
-        </div>
+              {inviteBusy ? "Sending…" : "Resend invitation"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={inviteBusy}
+              onClick={() => setConfirmCancelInvite(true)}
+            >
+              Cancel invitation
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {pending ? (

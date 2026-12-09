@@ -1,4 +1,4 @@
-import { Trash2, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -12,6 +12,11 @@ import {
 } from "../lib/employee-profile-sections";
 import type { EmployeeDocument } from "../lib/types";
 import Button from "./Button";
+import {
+  DocumentRemoveButton,
+  DocumentViewButton,
+  useEmployeeDocumentPreview,
+} from "./EmployeeDocumentModal";
 import { ProfileStatusBadges, type ProfileSectionBadge } from "./EmployeeProfileChrome";
 import {
   DocumentLoadError,
@@ -101,6 +106,7 @@ const OrgNamedDocuments = forwardRef<
     hint,
     hasQuickDocuments: Boolean(quickDocuments?.length),
   });
+  const allowView = canView;
   const rawDocumentsRef = useRef<EmployeeDocument[]>(initialDocuments ?? []);
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
@@ -109,6 +115,10 @@ const OrgNamedDocuments = forwardRef<
   const onPendingChangeRef = useRef(onPendingChange);
   onPendingChangeRef.current = onPendingChange;
   const retryAbortRef = useRef<AbortController | null>(null);
+  const { openPreview, previewModal } = useEmployeeDocumentPreview<EmployeeDocument>(
+    (doc) => `${endpoint}/${doc.id}/download`,
+    showError,
+  );
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -345,10 +355,21 @@ const OrgNamedDocuments = forwardRef<
               <strong>{row.title}</strong>
               <span>{row.fileName}</span>
             </span>
-            {allowDelete ? (
-              <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
-                <Trash2 size={14} /> Remove
-              </Button>
+            {allowView || allowDelete ? (
+              <div className="named-documents-row-actions">
+                {allowView ? (
+                  <DocumentViewButton
+                    onClick={() => void openPreview(row)}
+                    ariaLabel={`View ${row.title}`}
+                  />
+                ) : null}
+                {allowDelete ? (
+                  <DocumentRemoveButton
+                    onClick={() => void remove(row.id)}
+                    ariaLabel={`Remove ${row.title}`}
+                  />
+                ) : null}
+              </div>
             ) : null}
           </div>
         );
@@ -463,6 +484,7 @@ const OrgNamedDocuments = forwardRef<
           </div>
         </div>
       ) : null}
+      {previewModal}
     </div>
   );
 });

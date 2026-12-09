@@ -11,6 +11,8 @@ export type TablePaginationProps = {
   itemLabel?: string;
   /** Extra clause after the range, such as a truncated-result note. */
   detail?: ReactNode;
+  /** Show the 1–N pagination footer even when all items fit on a single page. */
+  showSinglePage?: boolean;
 };
 
 export default function TablePagination({
@@ -22,6 +24,7 @@ export default function TablePagination({
   className = "",
   itemLabel = "results",
   detail,
+  showSinglePage = false,
 }: TablePaginationProps) {
   const safePageSize = Math.max(1, pageSize);
   const calculatedTotalPages = Math.max(1, Math.ceil(totalItems / safePageSize));
@@ -29,7 +32,7 @@ export default function TablePagination({
   const currentPage = Math.min(Math.max(1, page), totalPages);
   const singlePage = totalItems <= safePageSize;
 
-  if (singlePage && !detail) return null;
+  if ((singlePage && !detail && !showSinglePage) || totalItems === 0) return null;
 
   const startItem = totalItems === 0 ? 0 : (currentPage - 1) * safePageSize + 1;
   const endItem = Math.min(currentPage * safePageSize, totalItems);
@@ -55,7 +58,7 @@ export default function TablePagination({
         Showing {startItem}–{endItem} of {totalItems} {itemLabel}
         {detail ? <span className="la-table-foot-detail"> {detail}</span> : null}
       </span>
-      {singlePage ? null : (
+      {singlePage && !showSinglePage ? null : (
         <div className="la-pager" role="navigation" aria-label="Pagination" onKeyDown={onKeyDown}>
           <button
             type="button"

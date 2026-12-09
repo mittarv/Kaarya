@@ -47,6 +47,7 @@ const mocks = vi.hoisted(() => {
   };
 
   const mockSaveDocument = vi.fn().mockResolvedValue(mockIdentityRow.document);
+  const mockReadDocumentFile = vi.fn().mockResolvedValue(Buffer.from("png-bytes"));
   const mockDeleteDocumentFile = vi.fn().mockResolvedValue(undefined);
 
   const mockPrisma = {
@@ -85,7 +86,14 @@ const mocks = vi.hoisted(() => {
     .mockResolvedValue({ id: "mem-1", userId: "user-1", roleSlug: "employee" });
   (mockPrisma.membership as Record<string, unknown>).update = vi.fn().mockResolvedValue({});
 
-  return { mockDeleteDocumentFile, mockIdentityRow, mockMembership, mockPrisma, mockSaveDocument };
+  return {
+    mockDeleteDocumentFile,
+    mockIdentityRow,
+    mockMembership,
+    mockPrisma,
+    mockReadDocumentFile,
+    mockSaveDocument,
+  };
 });
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -98,6 +106,7 @@ vi.mock("../../lib/employee-documents.js", async (importOriginal) => {
   return {
     ...actual,
     saveEmployeeDocument: mocks.mockSaveDocument,
+    readEmployeeDocumentFile: mocks.mockReadDocumentFile,
     deleteEmployeeDocumentFile: mocks.mockDeleteDocumentFile,
   };
 });
@@ -130,9 +139,9 @@ type Layer = {
   };
 };
 
-const findRouteHandler = (method: "get" | "post") => {
+const findRouteHandler = (method: "get" | "post", path = "/") => {
   const layer = (identityDocumentsRouter.stack as Layer[]).find(
-    (row) => row.route?.path === "/" && row.route.methods[method],
+    (row) => row.route?.path === path && row.route.methods[method],
   );
   const stack = layer?.route?.stack ?? [];
   return stack[stack.length - 1]!.handle;
@@ -140,6 +149,7 @@ const findRouteHandler = (method: "get" | "post") => {
 
 const getHandler = findRouteHandler("get");
 const postHandler = findRouteHandler("post");
+const downloadHandler = findRouteHandler("get", "/:identityId/download");
 
 const callGet = async (overrides: Record<string, unknown> = {}) => {
   const res = {
@@ -498,5 +508,147 @@ describe("POST /identity-documents error classification", () => {
       expect.objectContaining({ verificationStatus: "pending" }),
     );
     expect(mocks.mockPrisma.employeeProfile.upsert).not.toHaveBeenCalled();
+  });
+
+  it("streams inline identity document previews for both owner and authorized admin", async () => {
+    mocks.mockPrisma.employeeIdentityDocument.findFirst.mockResolvedValue({
+      ...mocks.mockIdentityRow,
+    });
+    const makeDownloadRes = () => {
+      const headers = new Map<string, string>();
+      return {
+        statusCode: 200,
+        body: null as unknown,
+        headers,
+        setHeader(key: string, value: string) {
+          headers.set(key.toLowerCase(), value);
+        },
+        status(code: number) {
+          this.statusCode = code;
+          return this;
+        },
+        json(payload: unknown) {
+          this.body = payload;
+          return this;
+        },
+        send(payload: unknown) {
+          this.body = payload;
+          return this;
+        },
+      };
+    };
+
+    const ownerRes = makeDownloadRes();
+    await downloadHandler(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        params: { identityId: "ident-1" },
+        query: { inline: "1" },
+        permissions: ["profile.edit"],
+        user: { id: "user-1", firstName: "Pavan", lastName: "Daravath" },
+      } as never,
+      ownerRes as never,
+    );
+    expect(ownerRes.statusCode).toBe(200);
+    expect(ownerRes.headers.get("content-type")).toBe("image/png");
+    expect(ownerRes.headers.get("content-disposition")).toBe('inline; filename="Aadhaar.png"');
+
+    const adminRes = makeDownloadRes();
+    await downloadHandler(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-admin",
+        params: { userId: "user-1", identityId: "ident-1" },
+        query: { inline: "1" },
+        permissions: ["people.read"],
+        user: { id: "admin-1", firstName: "Admin", lastName: "User" },
+      } as never,
+      adminRes as never,
+    );
+    expect(adminRes.statusCode).toBe(200);
+    expect(adminRes.headers.get("content-disposition")).toBe('inline; filename="Aadhaar.png"');
+
+    const forbiddenRes = makeDownloadRes();
+    await downloadHandler(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-other",
+        params: { userId: "user-1", identityId: "ident-1" },
+        query: { inline: "1" },
+        permissions: ["leave.read"],
+        user: { id: "user-2", firstName: "Other", lastName: "User" },
+      } as never,
+      forbiddenRes as never,
+    );
+    expect(forbiddenRes.statusCode).toBe(403);
+  });
+
+  it("maps missing-object storage errors to 404 and rethrows AccessDenied client faults", async () => {
+    mocks.mockPrisma.employeeIdentityDocument.findFirst.mockResolvedValue({
+      ...mocks.mockIdentityRow,
+      document: {
+        id: "doc-1",
+        fileName: "Aadhaar.png",
+        mimeType: "image/png",
+        storageKey: "aadhaar.png",
+      },
+    });
+    const makeDownloadRes = () => ({
+      statusCode: 200,
+      headers: new Map<string, string>(),
+      body: null as unknown,
+      setHeader(name: string, value: string) {
+        this.headers.set(name.toLowerCase(), value);
+        return this;
+      },
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+      send(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+    });
+
+    mocks.mockReadDocumentFile.mockRejectedValueOnce(
+      Object.assign(new Error("Missing"), { name: "NotFound" }),
+    );
+    const missingRes = makeDownloadRes();
+    await downloadHandler(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        params: { identityId: "ident-1" },
+        query: {},
+        permissions: ["profile.edit"],
+        user: { id: "user-1", firstName: "Pavan", lastName: "Daravath" },
+      } as never,
+      missingRes as never,
+    );
+    expect(missingRes.statusCode).toBe(404);
+
+    mocks.mockReadDocumentFile.mockRejectedValueOnce(
+      Object.assign(new Error("Access Denied"), { name: "AccessDenied", $fault: "client" }),
+    );
+    const deniedRes = makeDownloadRes();
+    await expect(
+      downloadHandler(
+        {
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          params: { identityId: "ident-1" },
+          query: {},
+          permissions: ["profile.edit"],
+          user: { id: "user-1", firstName: "Pavan", lastName: "Daravath" },
+        } as never,
+        deniedRes as never,
+      ),
+    ).rejects.toThrow("Access Denied");
   });
 });
