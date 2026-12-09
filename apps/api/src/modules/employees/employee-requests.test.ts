@@ -209,6 +209,9 @@ const mocks = vi.hoisted(() => {
       findMany: vi.fn().mockResolvedValue([]),
       updateMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
+    auditLog: {
+      findMany: vi.fn().mockResolvedValue([]),
+    },
   };
 
   return {
@@ -249,6 +252,7 @@ vi.mock("./request-review-access.js", async (importOriginal) => ({
 }));
 vi.mock("../../lib/employee-documents.js", () => ({
   IDENTITY_FILE_TYPE: "identity_document",
+  PROFILE_DOC_DECISION_RESOURCE_TYPE: "profile_doc_decision",
   allowedDocumentMime: (mime: string) =>
     ["application/pdf", "image/jpeg", "image/png"].includes(mime.toLowerCase()),
   supersedeEmployeeDocument: vi.fn().mockResolvedValue({
@@ -1998,6 +2002,54 @@ describe("employee-requests.service", () => {
       await expect(
         withdrawDocumentRequest("org-1", "mem-1", "u-1", "doc-race"),
       ).rejects.toMatchObject({ status: 400 });
+    });
+
+    it("includes rejected document decision logs in My Requests even after profile revert or deletion", async () => {
+      mocks.mockPrisma.auditLog.findMany.mockResolvedValueOnce([
+        {
+          id: "audit-doc-reject-1",
+          organizationId: "org-1",
+          resourceType: "profile_doc_decision",
+          resourceId: "mem-1:bank:doc-deleted-1",
+          action: "REJECT",
+          description: "Rejected PAN.",
+          createdAt: new Date("2026-12-09T10:00:00.000Z"),
+          metadata: {
+            membershipId: "mem-1",
+            tabSection: "bank",
+            documentId: "doc-deleted-1",
+            documentType: "bank_statutory",
+            title: "PAN",
+            fileName: "pan-card.png",
+            submittedAt: "2026-12-09T09:00:00.000Z",
+            decision: "rejected",
+            reason: "Blurry image",
+          },
+        },
+      ]);
+
+      const result = await getUnifiedMyRequests({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        category: "document_review",
+        status: "rejected",
+      });
+
+      expect(result.counts.rejected).toBeGreaterThanOrEqual(1);
+      const rejectedDoc = result.items.find(
+        (item) => item.id === "doc_rejected_audit-doc-reject-1",
+      );
+      expect(rejectedDoc).toBeDefined();
+      expect(rejectedDoc).toMatchObject({
+        category: "document_review",
+        commonStatus: "rejected",
+        displayStatus: "Rejected",
+        requestTypeLabel: "PAN",
+        details: "Uploaded document: pan-card.png",
+        decisionReason: "Blurry image",
+        canWithdraw: false,
+        canReupload: false,
+      });
     });
   });
 });
