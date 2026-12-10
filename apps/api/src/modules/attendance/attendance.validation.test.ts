@@ -80,14 +80,50 @@ describe("parseSubmitMissedCheckout", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("rejects blank reason or invalid timestamp", () => {
-    expect(
-      parseSubmitMissedCheckout({
+  it("accepts omitted, empty, null, or whitespace-only reason and normalizes to null", () => {
+    const omitted = parseSubmitMissedCheckout({
+      attendanceRecordId: "rec-1",
+      checkOut: "2026-10-05T12:45:00.000Z",
+    });
+    expect(omitted).toEqual({
+      ok: true,
+      values: {
         attendanceRecordId: "rec-1",
         checkOut: "2026-10-05T12:45:00.000Z",
-        reason: "   ",
-      }).ok,
-    ).toBe(false);
+        reason: null,
+      },
+    });
+
+    const whitespace = parseSubmitMissedCheckout({
+      attendanceRecordId: "rec-1",
+      checkOut: "2026-10-05T12:45:00.000Z",
+      reason: "   ",
+    });
+    expect(whitespace).toEqual({
+      ok: true,
+      values: {
+        attendanceRecordId: "rec-1",
+        checkOut: "2026-10-05T12:45:00.000Z",
+        reason: null,
+      },
+    });
+
+    const nullable = parseSubmitMissedCheckout({
+      attendanceRecordId: "rec-1",
+      checkOut: "2026-10-05T12:45:00.000Z",
+      reason: null,
+    });
+    expect(nullable).toEqual({
+      ok: true,
+      values: {
+        attendanceRecordId: "rec-1",
+        checkOut: "2026-10-05T12:45:00.000Z",
+        reason: null,
+      },
+    });
+  });
+
+  it("rejects invalid timestamp", () => {
     expect(
       parseSubmitMissedCheckout({
         attendanceRecordId: "rec-1",

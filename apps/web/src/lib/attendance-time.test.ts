@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { attendanceWorkedMinutes, formatAttendanceHours } from "./attendance-time";
+import {
+  attendanceWorkedMinutes,
+  expectedMissedCheckoutDate,
+  formatAttendanceHours,
+} from "./attendance-time";
 
 describe("attendanceWorkedMinutes", () => {
   it("accumulates live open segment on today", () => {
@@ -42,6 +46,40 @@ describe("attendanceWorkedMinutes", () => {
         "UTC",
       ),
       "—",
+    );
+  });
+});
+
+describe("expectedMissedCheckoutDate", () => {
+  it("returns original workDate for same-day shifts and unassigned shifts", () => {
+    assert.equal(
+      expectedMissedCheckoutDate("2026-12-09", { startTime: "09:00", endTime: "18:00" }),
+      "2026-12-09",
+    );
+    assert.equal(
+      expectedMissedCheckoutDate("2026-12-09", { startTime: "10:00", endTime: "19:00" }),
+      "2026-12-09",
+    );
+    assert.equal(
+      expectedMissedCheckoutDate("2026-12-09", { startTime: "14:00", endTime: "23:59" }),
+      "2026-12-09",
+    );
+    assert.equal(expectedMissedCheckoutDate("2026-12-09", null), "2026-12-09");
+    assert.equal(expectedMissedCheckoutDate("2026-12-09", undefined), "2026-12-09");
+  });
+
+  it("returns next calendar date for overnight shifts including year boundary", () => {
+    assert.equal(
+      expectedMissedCheckoutDate("2026-12-09", { startTime: "21:00", endTime: "06:00" }),
+      "2026-12-10",
+    );
+    assert.equal(
+      expectedMissedCheckoutDate("2026-12-09", { startTime: "22:00", endTime: "07:00" }),
+      "2026-12-10",
+    );
+    assert.equal(
+      expectedMissedCheckoutDate("2026-12-31", { startTime: "22:00", endTime: "06:00" }),
+      "2027-01-01",
     );
   });
 });
