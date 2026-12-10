@@ -452,12 +452,12 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
                       />
                     </th>
                   ) : null}
-                  <th>Employee</th>
+                  <th className="payrun-person-column">Employee</th>
                   {FORM16_TYPES.map((type) => (
                     <th key={type}>{FORM16_SHORT_LABEL[type]}</th>
                   ))}
                   <th>Published on</th>
-                  <th aria-label="Open" />
+                  <th className="payrun-chevron" aria-label="Open" />
                 </tr>
               </thead>
               <tbody>
