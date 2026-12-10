@@ -45,7 +45,7 @@
     "smtp-server": "^3.21.8",
     "xlsx": "^0.18.5",
     "yauzl": "^3.4.0",
-    "zod": "^4.4.3"
+    "zod": "^4.6.6"
   },
   "devDependencies": {
     "@hrms/config": "workspace:*",
