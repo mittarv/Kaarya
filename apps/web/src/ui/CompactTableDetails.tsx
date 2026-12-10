@@ -1,16 +1,5 @@
-import type { ReactNode } from "react";
+import DetailList, { type DetailItem } from "./DetailList";
 
-type Detail = { label: string; value: ReactNode; className?: string };
-
-export default function CompactTableDetails({ items }: { items: Detail[] }) {
-  return (
-    <dl className="compact-table-details">
-      {items.map(({ label, value, className }) => (
-        <div key={label} className={className}>
-          <dt>{label}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
+export default function CompactTableDetails({ items }: { items: readonly DetailItem[] }) {
+  return <DetailList items={items} className="compact-table-details" />;
 }

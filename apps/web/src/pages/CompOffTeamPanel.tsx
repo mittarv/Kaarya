@@ -1,5 +1,5 @@
 import Select from "../ui/Select";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, Check, RotateCcw, X } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
@@ -15,6 +15,7 @@ import {
 import type { CompOffRequest } from "../lib/types";
 import CompactTableDetails from "../ui/CompactTableDetails";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import DetailList from "../ui/DetailList";
 import PagedTable from "../ui/PagedTable";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -24,6 +25,8 @@ const formatDay = (iso: string | null | undefined) => formatDmy(iso);
 
 const weekday = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString("en-GB", { weekday: "long" });
+
+const formatWorkDone = (date: string) => formatDay(date) + " (" + weekday(date) + ")";
 
 const attendanceLabel = (status: string) =>
   status.replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase());
@@ -50,12 +53,27 @@ export default function CompOffTeamPanel({
   const [filters, setFilters] = useState<CompOffFilters>({ query: "", status: "", state: "" });
   const [range, setRange] = useState({ from: "", to: "" });
   const [selected, setSelected] = useState<string[]>([]);
+  const [viewingId, setViewingId] = useState<string | null>(null);
+  const detailHeading = useRef<HTMLElement>(null);
+  const detailTrigger = useRef<HTMLButtonElement | null>(null);
   const [approving, setApproving] = useState<CompOffRequest[] | null>(null);
   const [rejecting, setRejecting] = useState<CompOffRequest[] | null>(null);
   const [rejectNote, setRejectNote] = useState("");
   const [busy, setBusy] = useState(false);
 
   const reviewQueue = mode === "approvals" && pane === "pending";
+  const viewing = rows.find((row) => row.id === viewingId);
+  const detailOpen = Boolean(viewing && !approving && !rejecting);
+  const canReviewViewed = Boolean(canApprove && viewing?.status === "pending");
+
+  useEffect(() => {
+    if (detailOpen) detailHeading.current?.focus();
+  }, [detailOpen]);
+
+  const closeDetails = () => {
+    setViewingId(null);
+    detailTrigger.current?.focus();
+  };
 
   const load = useCallback(async () => {
     const params = new URLSearchParams();
@@ -130,6 +148,7 @@ export default function CompOffTeamPanel({
     setRejecting(null);
     setRejectNote("");
     if (done) {
+      if (targets.some((row) => row.id === viewingId)) closeDetails();
       showSuccess(
         `${action === "approve" ? "Approved" : "Rejected"} ${done} comp-off request${done === 1 ? "" : "s"}.`,
       );
@@ -145,8 +164,8 @@ export default function CompOffTeamPanel({
     );
 
   const selectedRows = pendingVisible.filter((row) => selected.includes(row.id));
-  const showSelection = canApprove && pendingVisible.length > 0;
-  const showReview = mode === "tracker" || pane === "history";
+  const showSelection = reviewQueue && canApprove && pendingVisible.length > 0;
+  const showReviewFilters = !reviewQueue;
 
   return (
     <section
@@ -234,7 +253,7 @@ export default function CompOffTeamPanel({
               />
             </div>
           ) : null}
-          {showReview ? (
+          {showReviewFilters ? (
             <div className="la-select-wrap">
               <Select
                 compact
@@ -327,7 +346,7 @@ export default function CompOffTeamPanel({
               <thead>
                 <tr>
                   {showSelection ? (
-                    <th className="comp-off-select-column">
+                    <th scope="col" className="comp-off-select-column">
                       <input
                         type="checkbox"
                         aria-label="Select all pending requests"
@@ -338,73 +357,51 @@ export default function CompOffTeamPanel({
                       />
                     </th>
                   ) : null}
-                  <th>Employee</th>
-                  <th className="comp-off-date-column comp-off-detail-on-small">Worked on</th>
-                  <th className="comp-off-duration-column comp-off-detail-on-small">Duration</th>
-                  <th className="comp-off-attendance-column comp-off-detail-on-medium">
-                    Attendance
+                  <th scope="col" className="comp-off-employee-column">
+                    Employee
                   </th>
-                  <th className="comp-off-detail-on-medium">Remarks</th>
-                  <th className="comp-off-date-column comp-off-detail-on-small">Requested on</th>
-                  {showReview ? (
-                    <>
-                      <th className="comp-off-status-column">Approval</th>
-                      <th className="comp-off-reviewer-column comp-off-detail-column">
-                        Decision by
-                      </th>
-                      <th className="comp-off-date-column comp-off-detail-column">Valid till</th>
-                      <th className="comp-off-credit-column comp-off-detail-column">
-                        Credit / used
-                      </th>
-                    </>
-                  ) : null}
-                  <th className="comp-off-actions-column">Actions</th>
+                  <th scope="col" className="comp-off-date-column comp-off-compact-column">
+                    Work Done
+                  </th>
+                  <th scope="col" className="comp-off-duration-column comp-off-compact-column">
+                    Duration
+                  </th>
+                  <th scope="col" className="comp-off-compact-column">
+                    Remarks
+                  </th>
+                  <th scope="col" className="comp-off-date-column comp-off-compact-column">
+                    Requested On
+                  </th>
+                  <th scope="col" className="comp-off-status-column">
+                    Approval
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {pageRows.map((row) => {
-                  const isPending = row.status === "pending";
-                  const workedOn = (
-                    <span className="la-date-cell">
-                      <span className="la-date-main">{formatDay(row.workDate)}</span>
-                      <span className="la-date-sub">{weekday(row.workDate)}</span>
-                    </span>
-                  );
+                  const employee = row.membership?.name || "Employee";
+                  const workDate = formatDay(row.workDate);
+                  const workDone = formatWorkDone(row.workDate);
                   const duration = compOffDurationLabel(row.dayPortion);
-                  const attendance = row.attendance ? (
-                    <span className="la-comp-off-attendance">
-                      <span>{attendanceLabel(row.attendance.status)}</span>
-                      <span>{workedTimeLabel(row.attendance.workedMinutes)}</span>
-                    </span>
-                  ) : (
-                    <span className="la-date-sub">No attendance recorded</span>
-                  );
                   const requestedOn = formatDay(row.createdAt);
-                  const validTill = formatDay(row.credit?.expiresOn);
-                  const credit = row.credit
-                    ? formatCompOffDays(row.credit.amount) +
-                      " / " +
-                      formatCompOffDays(row.credit.used)
-                    : "—";
-                  const decisionBy = row.reviewedByName ?? "—";
-                  const decisionDetails = [
-                    { label: "Decision by", value: decisionBy },
-                    ...(row.decisionNote
-                      ? [{ label: "Decision note", value: row.decisionNote }]
-                      : []),
-                  ];
-                  const creditDetails = [
-                    { label: "Valid till", value: validTill },
-                    { label: "Credit / used", value: credit },
-                  ];
                   return (
-                    <tr key={row.id}>
+                    <tr
+                      key={row.id}
+                      className="is-clickable"
+                      onClick={(event) => {
+                        detailTrigger.current = event.currentTarget.querySelector("button");
+                        setViewingId(row.id);
+                      }}
+                    >
                       {showSelection ? (
-                        <td>
-                          {isPending ? (
+                        <td
+                          className="comp-off-select-column"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          {row.status === "pending" ? (
                             <input
                               type="checkbox"
-                              aria-label={`Select ${row.membership?.name ?? "request"}`}
+                              aria-label={"Select " + employee}
                               checked={selected.includes(row.id)}
                               onChange={() => toggle(row.id)}
                             />
@@ -412,105 +409,31 @@ export default function CompOffTeamPanel({
                         </td>
                       ) : null}
                       <td>
-                        <strong className="la-employee-name">{row.membership?.name ?? "—"}</strong>
+                        <button
+                          type="button"
+                          className="text-btn comp-off-row-trigger"
+                          aria-haspopup="dialog"
+                          aria-label={"View comp-off request for " + employee + ", " + workDate}
+                        >
+                          {employee}
+                        </button>
                         <CompactTableDetails
                           items={[
-                            {
-                              label: "Worked on",
-                              value: workedOn,
-                              className: "comp-off-small-detail",
-                            },
-                            {
-                              label: "Duration",
-                              value: duration,
-                              className: "comp-off-small-detail",
-                            },
-                            {
-                              label: "Attendance",
-                              value: attendance,
-                              className: "comp-off-medium-detail",
-                            },
-                            {
-                              label: "Remarks",
-                              value: row.reason,
-                              className: "comp-off-medium-detail",
-                            },
-                            {
-                              label: "Requested on",
-                              value: requestedOn,
-                              className: "comp-off-small-detail",
-                            },
-                            ...(showReview
-                              ? [...decisionDetails, ...creditDetails].map((detail) => ({
-                                  ...detail,
-                                  className: "comp-off-medium-detail",
-                                }))
-                              : []),
+                            { label: "Work Done", value: workDone },
+                            { label: "Duration", value: duration },
+                            { label: "Remarks", value: row.reason },
+                            { label: "Requested On", value: requestedOn },
                           ]}
                         />
                       </td>
-                      <td className="comp-off-date-column comp-off-detail-on-small">{workedOn}</td>
-                      <td className="comp-off-duration-column comp-off-detail-on-small">
-                        {duration}
-                      </td>
-                      <td className="comp-off-attendance-column comp-off-detail-on-medium">
-                        {attendance}
-                      </td>
-                      <td className="la-reason-cell comp-off-detail-on-medium" title={row.reason}>
-                        {row.reason}
-                        {showReview ? <CompactTableDetails items={decisionDetails} /> : null}
-                      </td>
-                      <td className="comp-off-date-column comp-off-detail-on-small comp-off-requested-column">
-                        {requestedOn}
-                        {showReview ? <CompactTableDetails items={creditDetails} /> : null}
-                      </td>
-                      {showReview ? (
-                        <>
-                          <td className="comp-off-status-column">
-                            <span className={"la-status-badge is-" + row.status}>
-                              {COMP_OFF_STATUS_LABELS[row.status]}
-                            </span>
-                          </td>
-                          <td className="comp-off-reviewer-column comp-off-detail-column">
-                            {decisionBy}
-                            {row.decisionNote ? (
-                              <div className="la-date-sub">{row.decisionNote}</div>
-                            ) : null}
-                          </td>
-                          <td className="comp-off-date-column comp-off-detail-column">
-                            {validTill}
-                          </td>
-                          <td className="comp-off-credit-column comp-off-detail-column">
-                            {credit}
-                          </td>
-                        </>
-                      ) : null}
-                      <td className="comp-off-actions-column">
-                        {isPending && canApprove ? (
-                          <div className="la-action-buttons">
-                            <button
-                              type="button"
-                              className="la-action-btn is-approve"
-                              aria-label={`Approve comp off for ${row.membership?.name ?? "employee"}`}
-                              onClick={() => setApproving([row])}
-                            >
-                              <Check size={18} strokeWidth={2.5} />
-                            </button>
-                            <button
-                              type="button"
-                              className="la-action-btn is-reject"
-                              aria-label={`Reject comp off for ${row.membership?.name ?? "employee"}`}
-                              onClick={() => {
-                                setRejecting([row]);
-                                setRejectNote("");
-                              }}
-                            >
-                              <X size={18} strokeWidth={2.5} />
-                            </button>
-                          </div>
-                        ) : (
-                          <span className="la-date-sub">—</span>
-                        )}
+                      <td className="comp-off-compact-column">{workDone}</td>
+                      <td className="comp-off-compact-column">{duration}</td>
+                      <td className="la-reason-cell comp-off-compact-column">{row.reason}</td>
+                      <td className="comp-off-compact-column">{requestedOn}</td>
+                      <td className="comp-off-status-column">
+                        <span className={"la-status-badge is-" + row.status}>
+                          {COMP_OFF_STATUS_LABELS[row.status]}
+                        </span>
                       </td>
                     </tr>
                   );
@@ -537,6 +460,81 @@ export default function CompOffTeamPanel({
           </p>
         </div>
       )}
+
+      {viewing ? (
+        <FormModal
+          open={detailOpen}
+          title="Comp Off Request"
+          className="comp-off-request-dialog"
+          portal
+          hideCancel={!canReviewViewed}
+          submitLabel={canReviewViewed ? "Approve" : "Close"}
+          onClose={closeDetails}
+          onSubmit={() => {
+            if (canReviewViewed) setApproving([viewing]);
+            else closeDetails();
+          }}
+          extraActions={
+            canReviewViewed ? (
+              <button
+                type="button"
+                className="btn-secondary is-danger"
+                onClick={() => {
+                  setRejectNote("");
+                  setRejecting([viewing]);
+                }}
+              >
+                Reject
+              </button>
+            ) : null
+          }
+        >
+          <div className="request-detail-box">
+            <strong className="comp-off-request-employee" ref={detailHeading} tabIndex={-1}>
+              {viewing.membership?.name || "Employee"}
+            </strong>
+            <DetailList
+              className="request-detail-list"
+              items={[
+                { label: "Work Done", value: formatWorkDone(viewing.workDate) },
+                { label: "Duration", value: compOffDurationLabel(viewing.dayPortion) },
+                { label: "Requested On", value: formatDay(viewing.createdAt) },
+                {
+                  label: "Attendance",
+                  value: viewing.attendance ? (
+                    <span className="la-comp-off-attendance">
+                      <span>{attendanceLabel(viewing.attendance.status)}</span>
+                      <span>{workedTimeLabel(viewing.attendance.workedMinutes)}</span>
+                    </span>
+                  ) : (
+                    "No attendance recorded"
+                  ),
+                },
+                { label: "Decision by", value: viewing.reviewedByName || "—" },
+                { label: "Valid till", value: formatDay(viewing.credit?.expiresOn) },
+                {
+                  label: "Credit / used",
+                  value: viewing.credit
+                    ? formatCompOffDays(viewing.credit.amount) +
+                      " / " +
+                      formatCompOffDays(viewing.credit.used)
+                    : "—",
+                },
+              ]}
+            />
+            <div className="request-detail-note">
+              <div className="request-detail-note-label">Remarks</div>
+              <div className="request-detail-note-value">{viewing.reason}</div>
+            </div>
+            {viewing.decisionNote ? (
+              <div className="request-detail-note">
+                <div className="request-detail-note-label">Decision note</div>
+                <div className="request-detail-note-value">{viewing.decisionNote}</div>
+              </div>
+            ) : null}
+          </div>
+        </FormModal>
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(approving)}
