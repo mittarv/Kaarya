@@ -1,24 +1,9 @@
 import type { Prisma } from "../../lib/prisma.js";
-import { countryByCode } from "../../lib/countries.js";
+import { resolveCountryCode } from "../../lib/countries.js";
 
 type Db = Pick<Prisma.TransactionClient, "company" | "companyAddress">;
 
-const mappedCountry = (value: string | null | undefined) => {
-  const trimmed = value?.trim() || "";
-  if (!trimmed) {
-    return null;
-  }
-  if (trimmed.length === 2 && countryByCode(trimmed)) {
-    return trimmed.toUpperCase();
-  }
-  const lower = trimmed.toLowerCase();
-  if (lower === "india") return "IN";
-  if (["united states", "usa", "us"].includes(lower)) return "US";
-  if (["united kingdom", "uk", "great britain"].includes(lower)) return "GB";
-  if (["united arab emirates", "uae"].includes(lower)) return "AE";
-  if (lower === "singapore") return "SG";
-  return countryByCode(trimmed) ? trimmed.toUpperCase() : null;
-};
+const mappedCountry = (value: string | null | undefined) => resolveCountryCode(value);
 
 export const ensureDefaultCompany = async (
   db: Db,
@@ -43,11 +28,12 @@ export const ensureDefaultCompany = async (
   }
 
   const name = input.name.trim() || "Company";
+  const safeLogoUrl = input.logoUrl && !input.logoUrl.startsWith("data:") ? input.logoUrl : null;
   const company = await db.company.create({
     data: {
       organizationId: input.organizationId,
       name,
-      logoUrl: input.logoUrl || null,
+      logoUrl: safeLogoUrl,
       createdByUserId: input.createdByUserId || null,
       updatedByUserId: input.createdByUserId || null,
     },
@@ -65,6 +51,110 @@ export const ensureDefaultCompany = async (
         country,
         city: input.city?.trim() || null,
         postalCode: input.postalCode?.trim() || null,
+      },
+    });
+  }
+
+  return company;
+};
+
+type OrgProfileSync = {
+  organizationId: string;
+  legalName?: string | null;
+  logoUrl?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  country?: string | null;
+  postalCode?: string | null;
+  userId?: string | null;
+};
+
+/** Copy organization profile fields onto the primary company / registered office. */
+export const syncPrimaryCompanyFromOrgProfile = async (db: Db, input: OrgProfileSync) => {
+  const line = [input.addressLine1, input.addressLine2].filter(Boolean).join("\n").trim();
+  const country = mappedCountry(input.country);
+  const hasAddress = Boolean(country && line);
+
+  let company = await db.company.findFirst({
+    where: { organizationId: input.organizationId },
+    orderBy: { createdAt: "asc" },
+    include: {
+      addresses: {
+        where: { addressType: "REGISTERED_OFFICE" },
+        take: 1,
+      },
+    },
+  });
+
+  if (!company) {
+    return ensureDefaultCompany(db, {
+      organizationId: input.organizationId,
+      name: input.legalName?.trim() || "Company",
+      logoUrl: input.logoUrl,
+      createdByUserId: input.userId,
+      addressLine1: input.addressLine1,
+      addressLine2: input.addressLine2,
+      city: input.city,
+      country: input.country,
+      postalCode: input.postalCode,
+    });
+  }
+
+  const companyUpdate: {
+    name?: string;
+    logoUrl?: string | null;
+    updatedByUserId?: string | null;
+  } = {};
+  if (input.legalName?.trim()) {
+    companyUpdate.name = input.legalName.trim();
+  }
+  if (input.logoUrl !== undefined) {
+    companyUpdate.logoUrl =
+      input.logoUrl && !input.logoUrl.startsWith("data:") ? input.logoUrl : null;
+  }
+  if (input.userId) {
+    companyUpdate.updatedByUserId = input.userId;
+  }
+  if (Object.keys(companyUpdate).length) {
+    company = await db.company.update({
+      where: { id: company.id },
+      data: companyUpdate,
+      include: {
+        addresses: {
+          where: { addressType: "REGISTERED_OFFICE" },
+          take: 1,
+        },
+      },
+    });
+  }
+
+  if (!hasAddress) {
+    return company;
+  }
+
+  const registered = company.addresses[0];
+  // Org Location empty/null must not clear registered-office city/postal
+  // (omit/empty ≠ clear). Company-page saves can PATCH profile with a blank
+  // Location city after a successful company PUT; without this fallback the
+  // sync would wipe the office city that was just saved.
+  const addressData = {
+    addressLine: line,
+    country: country!,
+    city: input.city?.trim() || registered?.city || null,
+    postalCode: input.postalCode?.trim() || registered?.postalCode || null,
+  };
+  if (registered) {
+    await db.companyAddress.update({
+      where: { id: registered.id },
+      data: addressData,
+    });
+  } else {
+    await db.companyAddress.create({
+      data: {
+        companyId: company.id,
+        addressType: "REGISTERED_OFFICE",
+        ...addressData,
       },
     });
   }

@@ -39,9 +39,33 @@ export const decryptSecret = (value: string) => {
   );
 };
 
-export const googleRedirectUri = () => `${env.appUrl.replace(/\/$/, "")}/login/google/callback`;
+export const organizationGoogleRedirectUri = () =>
+  `${env.appUrl.replace(/\/$/, "")}/login/google/callback`;
 
-type GoogleState = { orgId: string; inviteToken?: string; exp: number };
+/** Org Admin own-OAuth finishes on the same door as the shared relay. */
+export const instanceGoogleRedirectUri = () =>
+  `${env.SUPERADMIN_APP_URL.replace(/\/$/, "")}/auth/complete`;
+
+export const googleRedirectUri = (
+  audience: "org" | "instance" = "org",
+  source?: "web" | "superadmin",
+) => {
+  if (source === "web") {
+    return organizationGoogleRedirectUri();
+  }
+  if (source === "superadmin") {
+    return instanceGoogleRedirectUri();
+  }
+  return audience === "instance" ? instanceGoogleRedirectUri() : organizationGoogleRedirectUri();
+};
+
+type GoogleState = {
+  audience: "org" | "instance";
+  orgId?: string;
+  inviteToken?: string;
+  source?: "superadmin" | "web";
+  exp: number;
+};
 
 export const signGoogleState = (payload: Omit<GoogleState, "exp">) => {
   const body: GoogleState = { ...payload, exp: Date.now() + 10 * 60 * 1000 };
@@ -63,10 +87,16 @@ export const readGoogleState = (state: string): GoogleState | null => {
   }
   try {
     const parsed = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8")) as GoogleState;
-    if (!parsed.orgId || parsed.exp < Date.now()) {
+    if (parsed.exp < Date.now()) {
       return null;
     }
-    return parsed;
+    if (parsed.audience === "instance") {
+      return { ...parsed, audience: "instance" };
+    }
+    if (!parsed.orgId) {
+      return null;
+    }
+    return { ...parsed, audience: "org" };
   } catch {
     return null;
   }

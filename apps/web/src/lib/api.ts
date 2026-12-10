@@ -1,10 +1,19 @@
-const TOKEN_KEY = "hrms_token";
+import { readRequestOrganizationId } from "./org-routes";
+import {
+  readSessionItem,
+  removeSessionItem,
+  SESSION_TOKEN_KEY,
+  writeSessionItem,
+} from "./session-store";
 
-export const getToken = () => localStorage.getItem(TOKEN_KEY);
+export const getToken = () => readSessionItem(SESSION_TOKEN_KEY);
 
-export const setToken = (token: string) => localStorage.setItem(TOKEN_KEY, token);
+export const setToken = (token: string) => writeSessionItem(SESSION_TOKEN_KEY, token);
 
-export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
+export const clearToken = () => removeSessionItem(SESSION_TOKEN_KEY);
+
+/** Fired when the API reports the signed-in member was offboarded from the entity. */
+export const MEMBERSHIP_ENDED_EVENT = "hrms-membership-ended";
 
 type ApiErrorBody = {
   success?: false;
@@ -15,7 +24,6 @@ type ApiErrorBody = {
   dependencies?: {
     employees?: number;
     jobRoles?: number;
-    jobPositions?: number;
     total?: number;
   };
 };
@@ -28,9 +36,9 @@ export class ApiError extends Error {
   dependencies?: {
     employees: number;
     jobRoles: number;
-    jobPositions: number;
     total: number;
   };
+  data?: unknown;
 
   constructor(
     message: string,
@@ -41,9 +49,9 @@ export class ApiError extends Error {
     dependencies?: {
       employees: number;
       jobRoles: number;
-      jobPositions: number;
       total: number;
     },
+    data?: unknown,
   ) {
     super(message);
     this.name = "ApiError";
@@ -52,12 +60,17 @@ export class ApiError extends Error {
     this.field = field;
     this.fields = fields;
     this.dependencies = dependencies;
+    this.data = data;
   }
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set("Content-Type", "application/json");
+  const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
+  // Let the browser set multipart boundaries; JSON is the default for everything else.
+  if (!isFormData && !headers.has("Content-Type")) {
+    headers.set("Content-Type", "application/json");
+  }
   // Avoid conditional GETs: Express ETags can return 304 with an empty body, and
   // fetch treats 304 as not ok — which breaks JSON API clients on remount/refresh.
   headers.set("Cache-Control", "no-cache");
@@ -67,7 +80,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  const organizationId = localStorage.getItem("hrms_org");
+  const organizationId = readRequestOrganizationId();
   if (organizationId) {
     headers.set("x-organization-id", organizationId);
   }
@@ -75,7 +88,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   let response: Response;
   try {
     response = await fetch(path, { ...init, headers, cache: "no-store" });
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === "AbortError") {
+      throw err;
+    }
     throw new ApiError("Something went wrong. Please try again.", 0, "network_error");
   }
 
@@ -85,7 +101,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     headers.delete("If-Modified-Since");
     try {
       response = await fetch(path, { ...init, headers, cache: "reload" });
-    } catch {
+    } catch (err) {
+      if (err instanceof DOMException && err.name === "AbortError") {
+        throw err;
+      }
       throw new ApiError("Something went wrong. Please try again.", 0, "network_error");
     }
   }
@@ -110,6 +129,9 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         : response.status >= 500
           ? nested?.message || errorBody.message || "Something went wrong. Please try again."
           : errorBody.message || nested?.message || "Request failed.";
+    if (errorBody.code === "membership_ended" && organizationId === readRequestOrganizationId()) {
+      window.dispatchEvent(new CustomEvent(MEMBERSHIP_ENDED_EVENT, { detail: message }));
+    }
     throw new ApiError(
       message,
       response.status,
@@ -120,10 +142,10 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         ? {
             employees: Number(errorBody.dependencies.employees ?? 0),
             jobRoles: Number(errorBody.dependencies.jobRoles ?? 0),
-            jobPositions: Number(errorBody.dependencies.jobPositions ?? 0),
             total: Number(errorBody.dependencies.total ?? 0),
           }
         : undefined,
+      (errorBody as { data?: unknown }).data,
     );
   }
 

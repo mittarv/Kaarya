@@ -91,7 +91,7 @@ auditRouter.get("/", ...viewer, async (req: AuthedRequest, res) => {
     prisma.auditLog.count({ where }),
     prisma.auditLog.findMany({
       where,
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip,
       take: parsed.data.pageSize,
     }),
@@ -194,7 +194,7 @@ auditRouter.patch("/settings", ...manager, async (req: AuthedRequest, res) => {
     select: { auditRetentionYears: true },
   });
   if (!existing) {
-    res.status(404).json({ success: false, message: "Organization not found." });
+    res.status(404).json({ success: false, message: "Entity not found." });
     return;
   }
   const before = { retentionYears: existing.auditRetentionYears };
@@ -241,7 +241,7 @@ auditRouter.get("/export", ...exporter, async (req: AuthedRequest, res) => {
   });
   const rows = await prisma.auditLog.findMany({
     where,
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 5000,
     select: {
       id: true,

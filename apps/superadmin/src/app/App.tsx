@@ -1,89 +1,210 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { getToken, loadMe, readUser, saveSession } from "@/lib/auth";
+import { getToken, loadMe, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
+import { needsOrganizationName } from "@/lib/organization-name";
 import { applyColorScheme } from "@/lib/colors";
-import IntroPage from "@/pages/IntroPage";
+import { applyPublicBranding } from "@/lib/branding";
+import { orgPath } from "@/lib/paths";
+import PlatformLayout from "@/modules/admin/PlatformLayout";
+import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
+import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationSettingsPage";
+import CalendarSettingsPage from "@/modules/calendars/CalendarSettingsPage";
+import HandbookPoliciesPage from "@/modules/policies/HandbookPoliciesPage";
+import BrandingSettingsPage from "@/modules/branding/BrandingSettingsPage";
+import EntityStructurePage from "@/modules/structure/EntityStructurePage";
+import PlatformOverviewPage from "@/modules/admin/PlatformOverviewPage";
+import OrganizationsPage from "@/modules/organizations/OrganizationsPage";
+import UamPage from "@/modules/uam/UamPage";
 import LoginPage from "@/pages/LoginPage";
-import PlatformPage from "@/pages/PlatformPage";
+import NotFoundPage from "@/pages/NotFoundPage";
+import OrganizationNamePage from "@/pages/OrganizationNamePage";
 import SetupPage from "@/pages/SetupPage";
+import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
+import AuthCompletePage from "@/pages/AuthCompletePage";
+import TypingLoader from "@/ui/TypingLoader";
 
-const ORG_APP_URL = import.meta.env.VITE_ORG_APP_URL || "http://localhost:3000";
+const firstPanelPath = () => {
+  const user = readUser();
+  if (needsOrganizationName(user)) return "/organization";
+  return "/platform/overview";
+};
 
 export default function App() {
   const [ready, setReady] = useState(false);
   const [setupDone, setSetupDone] = useState(true);
+  const [, setAuthTick] = useState(0);
 
   useEffect(() => {
+    const onAuthChange = () => setAuthTick((value) => value + 1);
+    window.addEventListener("hrms-auth-change", onAuthChange);
     const boot = async () => {
       try {
-        const status = await fetch("/api/setup/status").then((res) => res.json());
-        setSetupDone(Boolean(status.data?.completed));
+        const statusPromise = fetch("/api/setup/status", {
+          signal: AbortSignal.timeout(8_000),
+        }).then((res) => res.json());
         const token = getToken();
-        if (token) {
-          const me = await loadMe();
-          if (me) {
-            saveSession(token, me);
-            applyColorScheme(me.colorScheme);
-          }
+        const mePromise = token ? loadMe() : Promise.resolve(null);
+        const status = await statusPromise;
+        setSetupDone(Boolean(status.data?.completed));
+        await applyPublicBranding(status.data?.colorScheme ?? null);
+        const me = await mePromise;
+        if (token && me) {
+          saveSession(token, me);
+          applyColorScheme(status.data?.colorScheme ?? me.colorScheme);
         }
       } catch {
-        setSetupDone(false);
+        /* Keep the last known setup state. A failed status call is not first-run. */
       } finally {
         setReady(true);
       }
     };
     void boot();
+    return () => window.removeEventListener("hrms-auth-change", onAuthChange);
   }, []);
 
   if (!ready) {
     return (
-      <div className="boot-screen">
-        <img src="/brand/mittarv-logo.svg" alt="Mitt Arv" height="28" />
-        <p>Loading Mitt Arv Superadmin…</p>
+      <div
+        className="boot-screen"
+        style={{
+          position: "fixed",
+          inset: 0,
+          zIndex: 9999,
+          minHeight: "100svh",
+          display: "grid",
+          placeItems: "center",
+          placeContent: "center",
+          textAlign: "center",
+          gap: "0.8rem",
+          padding: "1.5rem",
+          boxSizing: "border-box",
+          background: "var(--bg, #f7f8fc)",
+        }}
+        role="status"
+        aria-live="polite"
+        aria-busy="true"
+      >
+        <TypingLoader decorative />
+        <p>Loading Kaarya Superadmin…</p>
       </div>
     );
   }
-
+  // test comment
   const sessionUser = readUser();
+  const isSuperadmin = Boolean(sessionUser?.isPlatformSuperadmin);
 
   return (
-    <BrowserRouter>
+    <BrowserRouter basename="/superadmin">
       <Routes>
         <Route
           path="/"
           element={
-            sessionUser?.isPlatformSuperadmin ? (
-              <Navigate to="/platform" replace />
+            isSuperadmin ? (
+              <Navigate to={firstPanelPath()} replace />
             ) : setupDone ? (
               <Navigate to="/login" replace />
             ) : (
-              <IntroPage />
+              <SetupPage />
             )
           }
         />
         <Route
           path="/setup"
           element={
-            sessionUser?.isPlatformSuperadmin ? (
-              <Navigate to="/platform" replace />
+            isSuperadmin ? (
+              <Navigate to={firstPanelPath()} replace />
+            ) : setupDone ? (
+              <Navigate to="/login" replace />
             ) : (
-              <SetupPage setupComplete={setupDone} />
+              <SetupPage />
             )
           }
         />
-        <Route path="/login" element={<LoginPage />} />
+        <Route
+          path="/login"
+          element={
+            isSuperadmin ? (
+              <Navigate to={firstPanelPath()} replace />
+            ) : setupDone ? (
+              <LoginPage />
+            ) : (
+              <Navigate to="/" replace />
+            )
+          }
+        />
+        <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
+        <Route path="/auth/complete" element={<AuthCompletePage />} />
+        <Route
+          path="/organization"
+          element={
+            !sessionUser ? (
+              <Navigate to={setupDone ? "/login" : "/"} replace />
+            ) : needsOrganizationName(sessionUser) ? (
+              <OrganizationNamePage />
+            ) : (
+              <Navigate to={firstPanelPath()} replace />
+            )
+          }
+        />
         <Route
           path="/platform"
           element={
             <Guard setupDone={setupDone}>
-              <PlatformPage />
+              <PlatformLayout />
             </Guard>
           }
-        />
-        <Route path="*" element={<Navigate to={setupDone ? "/login" : "/"} replace />} />
+        >
+          <Route index element={<Navigate to="overview" replace />} />
+          <Route path="overview" element={<PanelRoute panel="overview" />} />
+          <Route path="general" element={<Navigate to="overview" replace />} />
+          <Route path="email" element={<PanelRoute panel="email" />} />
+          <Route path="authentication" element={<PanelRoute panel="authentication" />} />
+          <Route path="branding" element={<PanelRoute panel="branding" />} />
+          <Route path="calendars" element={<PanelRoute panel="calendars" />} />
+          <Route path="policies" element={<PanelRoute panel="policies" />} />
+          <Route path="departments" element={<PanelRoute panel="departments" />} />
+          <Route path="organizations" element={<PanelRoute panel="organizations" />} />
+          <Route path="uam" element={<PanelRoute panel="uam" />} />
+        </Route>
+        <Route path="*" element={<NotFoundPage homeTo="/" />} />
       </Routes>
     </BrowserRouter>
   );
+}
+
+function PanelRoute({
+  panel,
+}: {
+  panel:
+    | "overview"
+    | "email"
+    | "authentication"
+    | "branding"
+    | "calendars"
+    | "policies"
+    | "departments"
+    | "organizations"
+    | "uam";
+}) {
+  const user = readUser();
+  const allowed = user?.isInstanceOwner || user?.instancePanels?.includes(panel);
+  if (!allowed) {
+    const fallback = firstPanelPath();
+    const current = `/platform/${panel}`;
+    if (fallback === current) {
+      return <p className="hint">You do not have access to this panel.</p>;
+    }
+    return <Navigate to={fallback} replace />;
+  }
+  if (panel === "overview") return <PlatformOverviewPage />;
+  if (panel === "email") return <EmailSettingsPage />;
+  if (panel === "authentication") return <AuthenticationSettingsPage />;
+  if (panel === "branding") return <BrandingSettingsPage />;
+  if (panel === "calendars") return <CalendarSettingsPage />;
+  if (panel === "policies") return <HandbookPoliciesPage />;
+  if (panel === "departments") return <EntityStructurePage />;
+  if (panel === "organizations") return <OrganizationsPage />;
+  return <UamPage />;
 }
 
 function Guard({ children, setupDone }: { children: ReactNode; setupDone: boolean }) {
@@ -92,8 +213,12 @@ function Guard({ children, setupDone }: { children: ReactNode; setupDone: boolea
     return <Navigate to={setupDone ? "/login" : "/"} replace />;
   }
   if (!user.isPlatformSuperadmin) {
-    window.location.href = ORG_APP_URL;
-    return <p className="hint">Organization workspaces live on the org app…</p>;
+    const slug = orgSlugFromUser(user);
+    window.location.href = slug ? orgPath(slug) : "/";
+    return <p className="hint">Entity workspaces live under your entity URL…</p>;
+  }
+  if (needsOrganizationName(user)) {
+    return <Navigate to="/organization" replace />;
   }
   return children;
 }

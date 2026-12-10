@@ -1,3 +1,5 @@
+import { REST_COUNTRIES } from "./country-rest.js";
+
 export type StateOption = { code: string; name: string };
 
 export type CountryDef = {
@@ -11,6 +13,7 @@ export type CountryDef = {
   postalPattern?: string;
   postalLabel: string;
   postalHint?: string;
+  dialCode?: string;
 };
 
 /** Alias used by the DB country catalog seed. */
@@ -111,7 +114,7 @@ const US_STATES: StateOption[] = [
   s("WY", "Wyoming"),
 ];
 
-export const COUNTRIES: CountryDef[] = [
+const CORE_COUNTRIES: CountryDef[] = [
   {
     code: "IN",
     name: "India",
@@ -142,6 +145,7 @@ export const COUNTRIES: CountryDef[] = [
     postalPattern: "^\\d{5}(?:-\\d{4})?$",
     postalLabel: "ZIP code",
     postalHint: "12345 or 12345-6789",
+    dialCode: "+1",
   },
   {
     code: "GB",
@@ -153,6 +157,7 @@ export const COUNTRIES: CountryDef[] = [
     postalPattern: "^[A-Z]{1,2}\\d[A-Z\\d]?\\s*\\d[A-Z]{2}$",
     postalLabel: "Postcode",
     postalHint: "e.g. SW1A 1AA",
+    dialCode: "+44",
   },
   {
     code: "AE",
@@ -280,6 +285,29 @@ export const COUNTRIES: CountryDef[] = [
   },
 ];
 
+const CORE_DIAL: Record<string, string> = {
+  IN: "+91",
+  US: "+1",
+  GB: "+44",
+  AE: "+971",
+  SG: "+65",
+  AU: "+61",
+  CA: "+1",
+  DE: "+49",
+  FR: "+33",
+  JP: "+81",
+  NL: "+31",
+  IE: "+353",
+  CN: "+86",
+  SA: "+966",
+  ZA: "+27",
+};
+
+export const COUNTRIES: CountryDef[] = [...CORE_COUNTRIES, ...REST_COUNTRIES].map((country) => ({
+  ...country,
+  dialCode: country.dialCode || CORE_DIAL[country.code],
+}));
+
 export const countryByCode = (code: string | null | undefined) => {
   if (!code) {
     return undefined;
@@ -288,6 +316,21 @@ export const countryByCode = (code: string | null | undefined) => {
 };
 
 export const isSupportedCountry = (code: string) => Boolean(countryByCode(code));
+
+/** Resolve a country code from ISO code or display name (e.g. "India" → "IN"). */
+export const resolveCountryCode = (value: string | null | undefined): string | null => {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return null;
+  }
+  const upper = trimmed.toUpperCase();
+  if (isSupportedCountry(upper)) {
+    return upper;
+  }
+  const lower = trimmed.toLowerCase();
+  const byName = COUNTRIES.find((country) => country.name.toLowerCase() === lower);
+  return byName?.code ?? null;
+};
 
 export const matchState = (countryCode: string, state: string | null) => {
   const def = countryByCode(countryCode);

@@ -8,6 +8,7 @@ export type CompanyForm = {
   timezone: string;
   currency: string;
   country: string;
+  operatingCountry: string;
   city: string;
   addressLine1: string;
   addressLine2: string;
@@ -17,7 +18,7 @@ export type CompanyForm = {
   cin: string;
   fiscalYearStartMonth: string;
   logoUrl: string | null;
-  logoDataUrl: string | null;
+  logoFile: File | null;
 };
 
 const blank = (value: string) => value.trim() || null;
@@ -59,6 +60,7 @@ export const emptyCompanyForm = (): CompanyForm => ({
   timezone: "",
   currency: "",
   country: "",
+  operatingCountry: "",
   city: "",
   addressLine1: "",
   addressLine2: "",
@@ -68,18 +70,19 @@ export const emptyCompanyForm = (): CompanyForm => ({
   cin: "",
   fiscalYearStartMonth: "",
   logoUrl: null,
-  logoDataUrl: null,
+  logoFile: null,
 });
 
 export const companyFormFromOrg = (org: Organization): CompanyForm => ({
   ...emptyCompanyForm(),
-  legalName: org.legalName ?? "",
+  legalName: org.legalName ?? org.name ?? "",
   industry: org.industry ?? "",
   website: org.website ?? "",
   phone: org.phone ?? "",
   timezone: org.timezone ?? "",
   currency: org.currency ?? "",
   country: org.country ?? "",
+  operatingCountry: org.operatingCountry ?? "",
   city: org.city ?? "",
   addressLine1: org.addressLine1 ?? "",
   addressLine2: org.addressLine2 ?? "",
@@ -99,6 +102,7 @@ export const companyPayload = (form: CompanyForm) => ({
   timezone: blank(form.timezone),
   currency: blank(form.currency),
   country: blank(form.country),
+  operatingCountry: blank(form.operatingCountry),
   city: blank(form.city),
   addressLine1: blank(form.addressLine1),
   addressLine2: blank(form.addressLine2),
@@ -109,19 +113,13 @@ export const companyPayload = (form: CompanyForm) => ({
   fiscalYearStartMonth: form.fiscalYearStartMonth ? Number(form.fiscalYearStartMonth) : null,
 });
 
-export const readLogoFile = (file: File) =>
-  new Promise<string>((resolve, reject) => {
-    if (file.size > 1.5 * 1024 * 1024) {
-      reject(new Error("Logo must be under 1.5 MB."));
-      return;
-    }
-    const allowed = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
-    if (!allowed.includes(file.type)) {
-      reject(new Error("Logo must be a PNG, JPEG, WebP, or SVG."));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new Error("Could not read that image."));
-    reader.readAsDataURL(file);
-  });
+export const validateLogoFile = (file: File, kind: "logo" | "photo" = "logo") => {
+  const noun = kind === "photo" ? "Photo" : "Logo";
+  if (file.size > 1.5 * 1024 * 1024) {
+    throw new Error(`${noun} must be under 1.5 MB.`);
+  }
+  const allowed = ["image/png", "image/jpeg", "image/webp", "image/svg+xml"];
+  if (!allowed.includes(file.type)) {
+    throw new Error(`${noun} must be a PNG, JPEG, WebP, or SVG.`);
+  }
+};

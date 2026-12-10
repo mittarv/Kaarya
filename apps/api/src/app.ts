@@ -5,7 +5,7 @@ import helmet from "helmet";
 import { pinoHttp } from "pino-http";
 import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
-import { uploadsRoot } from "./lib/uploads.js";
+import { getLogoStorage } from "./lib/storage/create-logo-storage.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
 import catalogRouter from "./modules/catalog/catalog.routes.js";
 import employeesRouter from "./modules/employees/employees.routes.js";
@@ -14,16 +14,50 @@ import eventsRouter from "./modules/identity/events.routes.js";
 import identityRouter from "./modules/identity/identity.routes.js";
 import inviteRouter from "./modules/identity/invite.routes.js";
 import instanceRouter from "./modules/instance/instance.routes.js";
+import staffRouter from "./modules/instance/staff.routes.js";
 import accessRouter from "./modules/organization/access.routes.js";
 import auditRouter from "./modules/organization/audit.routes.js";
 import companyRouter from "./modules/organization/company.routes.js";
 import dashboardRouter from "./modules/organization/dashboard.routes.js";
 import departmentRouter from "./modules/organization/department.routes.js";
-import jobPositionRouter from "./modules/organization/job-position.routes.js";
+import platformDepartmentsRouter from "./modules/organization/platform-departments.routes.js";
+import platformStructureRouter from "./modules/organization/platform-structure.routes.js";
 import jobRoleRouter from "./modules/organization/job-role.routes.js";
 import organizationRouter from "./modules/organization/organization.routes.js";
+import setupProgressRouter from "./modules/organization/setup-progress.routes.js";
+import fieldSensitivityRouter from "./modules/organization/field-sensitivity.routes.js";
+import policiesRouter from "./modules/organization/policies.routes.js";
+import holidayCalendarRouter from "./modules/instance/holiday-calendar/holiday-calendar.routes.js";
+import handbookPolicyRouter from "./modules/instance/handbook-policy/handbook-policy.routes.js";
+import employeeTypeRouter from "./modules/organization/employee-type.routes.js";
+import leaveAllowanceRouter from "./modules/organization/leave-allowance.routes.js";
+import leaveRouter from "./modules/leave/leave.routes.js";
+import leaveByEmailRouter from "./modules/leave/leave-by-email.routes.js";
+import compOffRouter from "./modules/leave/comp-off.routes.js";
+import attendanceRouter from "./modules/attendance/attendance.routes.js";
+import approvalsRouter from "./modules/approvals/approvals.routes.js";
+import notificationsRouter from "./modules/notifications/notifications.routes.js";
+import companyPoliciesRouter from "./modules/knowledge/company-policies.routes.js";
+import announcementsRouter from "./modules/knowledge/announcements.routes.js";
+import orgChartRouter from "./modules/knowledge/org-chart.routes.js";
+import orgHolidayCalendarsRouter from "./modules/organization/org-holiday-calendars.routes.js";
+import { exitRouter } from "./modules/exit/exit.routes.js";
 import workspaceRouter from "./modules/organization/workspace.routes.js";
+import payrollRouter from "./modules/payroll/payroll.routes.js";
+import meCompensationRouter from "./modules/payroll/me-compensation.routes.js";
+import meReimbursementRouter from "./modules/payroll/me-reimbursement.routes.js";
+import mePayslipRouter from "./modules/payroll/me-payslip.routes.js";
+import meForm16Router from "./modules/payroll/me-form16.routes.js";
+import meRewardsRouter from "./modules/rewards/me-rewards.routes.js";
+import rewardsRouter from "./modules/rewards/rewards.routes.js";
+import admsRouter from "./modules/attendance/biometric/adms.routes.js";
+import { employeeRequestsRouter } from "./modules/employees/employee-requests.routes.js";
 import setupRouter from "./modules/setup/setup.routes.js";
+import costCenterRouter from "./modules/centers/cost-center.routes.js";
+import revenueCenterRouter from "./modules/centers/revenue-center.routes.js";
+import legalEntityRouter from "./modules/statutory/legal-entity.routes.js";
+import schemeRouter from "./modules/statutory/scheme.routes.js";
+import filingRouter from "./modules/statutory/filing.routes.js";
 
 export function createApp(): Express {
   const app = express();
@@ -31,16 +65,63 @@ export function createApp(): Express {
 
   app.disable("x-powered-by");
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
-  app.use(
-    cors({
-      origin: [env.WEB_APP_URL, env.SUPERADMIN_APP_URL],
-      credentials: true,
+  const corsOrigins = new Set(
+    [env.WEB_APP_URL, env.SUPERADMIN_APP_URL].map((value) => {
+      try {
+        return new URL(value).origin;
+      } catch {
+        return value;
+      }
     }),
   );
+  if (env.nodeEnv !== "production") {
+    corsOrigins.add("http://localhost:3000");
+    corsOrigins.add("http://127.0.0.1:3000");
+    corsOrigins.add("http://localhost:3001");
+    corsOrigins.add("http://127.0.0.1:3001");
+  }
+  app.use(
+    cors({
+      origin: [...corsOrigins],
+      credentials: true,
+      exposedHeaders: ["Content-Disposition"],
+    }),
+  );
+  // ADMS Biometric machine push protocol uses plain text bodies (exempt from JSON parsing)
+  app.use("/iclock", express.text({ type: "*/*", limit: "5mb" }), admsRouter);
+
   app.use(express.json({ limit: "3mb" }));
   app.use(cookieParser());
   app.use(pinoHttp({ logger }));
-  app.use("/uploads", express.static(uploadsRoot));
+  const logoStorage = getLogoStorage();
+  if (logoStorage.servesUploadsLocally() && logoStorage.localUploadsRoot) {
+    app.use(
+      "/uploads",
+      (req, res, next) => {
+        let p = req.path;
+        try {
+          p = decodeURIComponent(req.path);
+        } catch {
+          // malformed uri
+        }
+        const normalized = p.replace(/\\/g, "/");
+        if (
+          normalized.includes("/tax-documents") ||
+          normalized.includes("/employees/") ||
+          normalized.includes("/comp-off/") ||
+          normalized.includes("/reimbursement/") ||
+          normalized.includes("/employee-requests/") ||
+          normalized.includes("/company-policies/") ||
+          normalized.includes("/handbook-policies/")
+        ) {
+          res.status(404).end();
+          return;
+        }
+        next();
+      },
+      express.static(logoStorage.localUploadsRoot),
+    );
+  }
 
   const v1: Router = Router();
   v1.use("/health", healthRouter);
@@ -55,16 +136,49 @@ export function createApp(): Express {
   app.use("/api/auth", identityRouter);
   app.use("/api/events", eventsRouter);
   app.use("/api/invites", inviteRouter);
+  app.use("/api/platform/staff", staffRouter);
   app.use("/api/platform", instanceRouter);
   app.use("/api/platform/organizations", organizationRouter);
+  app.use("/api/platform/departments", platformDepartmentsRouter);
+  app.use("/api/platform/structure", platformStructureRouter);
+  app.use("/api/platform/holiday-calendars", holidayCalendarRouter);
+  app.use("/api/platform/handbook-policies", handbookPolicyRouter);
   app.use("/api/org/employees", employeesRouter);
   app.use("/api/org/companies", companyRouter);
   app.use("/api/org/departments", departmentRouter);
-  app.use("/api/org/job-positions", jobPositionRouter);
+  app.use("/api/org/cost-centers", costCenterRouter);
+  app.use("/api/org/revenue-centers", revenueCenterRouter);
+  app.use("/api/org/legal-entities", legalEntityRouter);
+  app.use("/api/org/statutory-schemes", schemeRouter);
+  app.use("/api/org/filings", filingRouter);
   app.use("/api/org/job-roles", jobRoleRouter);
   app.use("/api/org/access-roles", accessRouter);
+  app.use("/api/org/setup-progress", setupProgressRouter);
+  app.use("/api/org/field-sensitivity", fieldSensitivityRouter);
+  app.use("/api/org/policies", policiesRouter);
+  app.use("/api/org/company-policies", companyPoliciesRouter);
+  app.use("/api/org/announcements", announcementsRouter);
+  app.use("/api/org/org-chart", orgChartRouter);
+  app.use("/api/org/leave/comp-off", compOffRouter);
+  app.use("/api/org/leave", leaveRouter);
+  app.use("/api/org/leave-by-email", leaveByEmailRouter);
+  app.use("/api/org/attendance", attendanceRouter);
+  app.use("/api/org/approvals", approvalsRouter);
+  app.use("/api/org/notifications", notificationsRouter);
+  app.use("/api/org/holiday-calendars", orgHolidayCalendarsRouter);
+  app.use("/api/org/employee-types", employeeTypeRouter);
+  app.use("/api/org/leave-allowances", leaveAllowanceRouter);
+  app.use("/api/org/exit", exitRouter);
   app.use("/api/org/audit-logs", auditRouter);
   app.use("/api/org/dashboard", dashboardRouter);
+  app.use("/api/org/payroll", payrollRouter);
+  app.use("/api/org/me/compensation", meCompensationRouter);
+  app.use("/api/org/me/reimbursement-claims", meReimbursementRouter);
+  app.use("/api/org/me/payslips", mePayslipRouter);
+  app.use("/api/org/me/form16", meForm16Router);
+  app.use("/api/org/rewards", rewardsRouter);
+  app.use("/api/org/me/rewards", meRewardsRouter);
+  app.use("/api/org/my-requests", employeeRequestsRouter);
   app.use("/api/org", workspaceRouter);
 
   app.use(notFoundHandler);

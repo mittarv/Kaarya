@@ -1,25 +1,24 @@
 import { Prisma, prisma } from "../../lib/prisma.js";
-import { buildColorScheme, COLOR_PRESETS } from "../../lib/colors.js";
+import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { slugify } from "../../lib/crypto.js";
 import { signAuthToken } from "../../lib/jwt.js";
-import { hashPassword } from "../../lib/password.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
 import { resolveEnabledModules } from "../registry.js";
 import { provisionMembership } from "../employees/provision.js";
 import { ensureDefaultCompany } from "../organization/company.provision.js";
 import { SIGNUP_MESSAGES, validateSignup } from "./register.validation.js";
-import { serializeUser } from "./serialize-user.js";
+import { serializeSessionUser } from "./serialize-user.js";
 
 export type RegisterFailure = {
   status: number;
   code: string;
   message: string;
-  field?: "email" | "password" | "organizationName";
+  field?: "email" | "organizationName";
 };
 
 export type RegisterSuccess = {
   token: string;
-  user: ReturnType<typeof serializeUser>;
+  user: Awaited<ReturnType<typeof serializeSessionUser>>;
 };
 
 const uniqueTarget = (error: Prisma.PrismaClientKnownRequestError) => {
@@ -44,8 +43,6 @@ const uniqueOrgSlug = async (tx: Prisma.TransactionClient, name: string) => {
 export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | RegisterFailure> => {
   const parsed = validateSignup({
     email: input && typeof input === "object" ? (input as { email?: unknown }).email : undefined,
-    password:
-      input && typeof input === "object" ? (input as { password?: unknown }).password : undefined,
     organizationName:
       input && typeof input === "object"
         ? (input as { organizationName?: unknown }).organizationName
@@ -61,7 +58,7 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
     };
   }
 
-  const { email, password, organizationName } = parsed.values;
+  const { email, organizationName } = parsed.values;
 
   const [existingUser, existingOrg] = await Promise.all([
     prisma.user.findUnique({ where: { email }, select: { id: true } }),
@@ -89,10 +86,7 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
     };
   }
 
-  const passwordHash = await hashPassword(password);
-  const colorScheme = buildColorScheme(
-    COLOR_PRESETS[0]?.values ?? { primary: "#0f766e", secondary: "#0284c7", accent: "#36d399" },
-  );
+  const colorScheme = await getInstanceColorScheme();
   const modules = resolveEnabledModules();
 
   try {
@@ -100,7 +94,7 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
       const createdUser = await tx.user.create({
         data: {
           email,
-          passwordHash,
+          passwordHash: null,
           firstName: "Admin",
           lastName: "",
           emailVerified: false,
@@ -114,8 +108,6 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
           name: organizationName,
           slug,
           subdomain: slug,
-          colorScheme: colorScheme as Prisma.InputJsonValue,
-          passwordLoginEnabled: true,
           googleLoginEnabled: false,
           onboardingComplete: false,
           createdByUserId: createdUser.id,
@@ -151,9 +143,10 @@ export const registerAdmin = async (input: unknown): Promise<RegisterSuccess | R
       sub: user.id,
       email: user.email,
       isPlatformSuperadmin: user.isPlatformSuperadmin,
+      tokenVersion: user.tokenVersion,
     });
 
-    return { token, user: serializeUser(user) };
+    return { token, user: await serializeSessionUser(user) };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const target = uniqueTarget(error);

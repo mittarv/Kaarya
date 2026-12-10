@@ -4,7 +4,7 @@ import { emptyCompanyForm } from "./org";
 const DRAFT_KEY = "hrms_company_details_draft";
 
 /** Persist non-sensitive company details so abandoned onboarding can resume. */
-export type CompanyDetailsDraft = Omit<CompanyForm, "logoDataUrl"> & {
+export type CompanyDetailsDraft = Omit<CompanyForm, "logoFile"> & {
   organizationId: string;
 };
 
@@ -42,7 +42,7 @@ export const readCompanyDetailsDraft = (organizationId: string): CompanyForm | n
           : base.fiscalYearStartMonth,
       logoUrl:
         typeof parsed.logoUrl === "string" || parsed.logoUrl === null ? parsed.logoUrl : null,
-      logoDataUrl: null,
+      logoFile: null,
     };
   } catch {
     return null;
@@ -51,7 +51,7 @@ export const readCompanyDetailsDraft = (organizationId: string): CompanyForm | n
 
 export const writeCompanyDetailsDraft = (organizationId: string, form: CompanyForm) => {
   try {
-    const { logoDataUrl: _logoDataUrl, ...rest } = form;
+    const { logoFile: _logoFile, ...rest } = form;
     const draft: CompanyDetailsDraft = { ...rest, organizationId };
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
   } catch {

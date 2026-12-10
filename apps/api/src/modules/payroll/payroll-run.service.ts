@@ -1,0 +1,1189 @@
+import { randomUUID } from "node:crypto";
+import { endOfDayInTimeZone, todayInTimeZone } from "../../lib/date-only.js";
+import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
+import { HttpError } from "../../lib/http.js";
+import { isEmployeePf } from "./employee-pf.js";
+import { filterPayslipNotes } from "./payslip-notes.js";
+import type { Prisma } from "../../lib/prisma.js";
+import { holidayDatesInRange, workingDaysForOrg } from "../leave/leave.service.js";
+import {
+  arrearsDue,
+  monthlyStructureNet,
+  storedUnpaidLeave,
+  type ArrearsVersion,
+} from "./arrears.js";
+import { promoteDueCompensations } from "./compensation-lifecycle.js";
+import { appendEvent } from "./reimbursement-claim-helpers.js";
+import {
+  evaluatePayrollDeduction,
+  type CalculationMethod,
+  type ComponentType,
+} from "./calculation-engine.js";
+import { COMPENSATION_TIMELINE_STATUSES, decimalToNumber, toDateOnly } from "./payroll.helpers.js";
+import {
+  calculatePayslip,
+  earliestPayoutStart,
+  payrollPeriod,
+  type PayslipCalcInput,
+  type StructureComponentType,
+} from "./payslip-calc.js";
+import {
+  canApply,
+  earlierStints,
+  fiscalStartMonth,
+  maskAccountNumber,
+  payStartDate,
+  periodHasEnded,
+  periodLabel,
+  PAYSLIP_TRANSITIONS,
+  payrollClosedMessage,
+  stintForPeriod,
+  unpaidLeaveByDate,
+  type PayslipAction,
+} from "./payroll-run.rules.js";
+import { payslipCompany } from "./serialize-payslip.js";
+
+type Tx = Prisma.TransactionClient;
+
+export type ExcludedMember = {
+  membershipId: string;
+  name: string;
+  employeeNumber: string | null;
+  reason: string;
+};
+
+export type PayrollRunRow = {
+  id: string;
+  entityId: string;
+  periodYear: number;
+  periodMonth: number;
+  currency: string;
+  excluded: unknown;
+};
+
+const toDate = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
+
+const fullName = (user: { firstName: string | null; lastName: string | null; email: string }) =>
+  [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || user.email;
+
+const rosterSelect = {
+  id: true,
+  employeeNumber: true,
+  employmentType: true,
+  workLocation: true,
+  joinedOn: true,
+  rejoinedOn: true,
+  lastWorkingDay: true,
+  employmentStints: { select: { startedOn: true, endedOn: true } },
+  user: { select: { firstName: true, lastName: true, email: true } },
+  department: { select: { name: true } },
+  designation: { select: { name: true } },
+} as const;
+
+type RosterMember = Prisma.MembershipGetPayload<{ select: typeof rosterSelect }>;
+
+/**
+ * Employees on the roster at any point in the month. Admins who are not employees
+ * never get a payslip; leavers do for the days they worked. Someone brought back
+ * stays on earlier months' rosters; the calculation skips the days in between.
+ */
+const rosterForPeriod = (
+  db: Tx,
+  entityId: string,
+  period: { start: string; end: string },
+  membershipIds: string[] | null,
+) =>
+  db.membership.findMany({
+    where: {
+      organizationId: entityId,
+      isEmployed: true,
+      ...(membershipIds ? { id: { in: membershipIds } } : {}),
+      AND: [
+        { OR: [{ joinedOn: null }, { joinedOn: { lte: toDate(period.end) } }] },
+        { OR: [{ lastWorkingDay: null }, { lastWorkingDay: { gte: toDate(period.start) } }] },
+        {
+          NOT: { employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS, lastWorkingDay: null },
+        },
+      ],
+    },
+    select: rosterSelect,
+    orderBy: [{ employeeNumber: "asc" }, { createdAt: "asc" }],
+  });
+
+const currentStint = (
+  member: Pick<RosterMember, "joinedOn" | "rejoinedOn" | "lastWorkingDay">,
+) => ({
+  joinedOn: payStartDate(member),
+  lastWorkingDay: member.lastWorkingDay ? toDateOnly(member.lastWorkingDay) : null,
+});
+
+const employeeSnapshot = (member: RosterMember, period: { start: string; end: string }) => {
+  const current = currentStint(member);
+  const stint = stintForPeriod(
+    [
+      ...earlierStints(member.employmentStints),
+      { from: current.joinedOn, to: current.lastWorkingDay },
+    ],
+    period,
+  );
+  return {
+    name: fullName(member.user),
+    email: member.user.email,
+    employeeNumber: member.employeeNumber,
+    department: member.department?.name ?? null,
+    designation: member.designation?.name ?? null,
+    employmentType: member.employmentType,
+    workLocation: member.workLocation,
+    joinedOn: member.joinedOn ? toDateOnly(member.joinedOn) : null,
+    lastWorkingDay: stint?.to ?? null,
+  };
+};
+
+/** Serialize run work so two recalculations or actions never interleave. */
+export const lockRun = async (tx: Tx, runId: string) => {
+  await tx.$queryRawUnsafe(`SELECT id FROM hrms_ce_payroll_runs WHERE id = ? FOR UPDATE`, runId);
+};
+
+const QUEUED = "queued_for_payroll";
+const PAYABLE_CLAIM_STATUSES = ["ready_for_payout", QUEUED];
+
+/** Put claims a payslip no longer pays back on the payout queue. */
+const releaseClaims = async (
+  tx: Tx,
+  payslipIds: string[],
+  actorUserId: string,
+  keepClaimIds: string[] = [],
+) => {
+  if (payslipIds.length === 0) return;
+  const claims = await tx.reimbursementClaim.findMany({
+    where: {
+      payrollRecordId: { in: payslipIds },
+      status: QUEUED,
+      ...(keepClaimIds.length ? { id: { notIn: keepClaimIds } } : {}),
+    },
+    select: { id: true, amountApproved: true },
+  });
+  for (const claim of claims) {
+    await tx.reimbursementClaim.update({
+      where: { id: claim.id },
+      data: { status: "ready_for_payout", payrollCycleId: null, payrollRecordId: null },
+    });
+    await appendEvent(tx, {
+      claimId: claim.id,
+      actorUserId,
+      action: "payroll_release",
+      fromStatus: QUEUED,
+      toStatus: "ready_for_payout",
+      amountApproved: decimalToNumber(claim.amountApproved),
+      comment: "Removed from payroll.",
+    });
+  }
+};
+
+const claimForPayslip = async (
+  tx: Tx,
+  claim: {
+    id: string;
+    status: string;
+    payrollRecordId: string | null;
+    amountApproved: { toString(): string } | null;
+  },
+  payslipId: string,
+  runId: string,
+  actorUserId: string,
+  label: string,
+) => {
+  if (claim.payrollRecordId === payslipId && claim.status === QUEUED) return;
+  const claimed = await tx.reimbursementClaim.updateMany({
+    where: {
+      id: claim.id,
+      status: { in: PAYABLE_CLAIM_STATUSES },
+      OR: [{ payrollRecordId: null }, { payrollRecordId: payslipId }],
+    },
+    data: { status: QUEUED, payrollCycleId: runId, payrollRecordId: payslipId },
+  });
+  if (claimed.count === 0) {
+    throw new HttpError(
+      409,
+      "A reimbursement claim was just added to another payroll. Recalculate to pick up the change.",
+    );
+  }
+  await appendEvent(tx, {
+    claimId: claim.id,
+    actorUserId,
+    action: "payroll_queue",
+    fromStatus: claim.status,
+    toStatus: QUEUED,
+    amountApproved: decimalToNumber(claim.amountApproved),
+    comment: `Added to ${label} payroll.`,
+  });
+};
+
+const removeDraft = async (tx: Tx, payslipId: string, actorUserId: string) => {
+  await releaseClaims(tx, [payslipId], actorUserId);
+  await tx.payslip.delete({ where: { id: payslipId } });
+};
+
+/**
+ * A draft whose person stops qualifying is deleted, unless a reviewer already put
+ * work into it (adjustments or extra loss-of-pay days). Then it is skipped with
+ * the reason, so the work survives and can be restored if they qualify again.
+ */
+const retireDraft = async (
+  tx: Tx,
+  slip: { id: string; manualLopDays: { toString(): string } | null },
+  reason: string,
+  context: { entityId: string; label: string; actorUserId: string },
+) => {
+  const edited =
+    (decimalToNumber(slip.manualLopDays) ?? 0) > 0 ||
+    (await tx.payslipAdjustment.count({ where: { payslipId: slip.id, amount: { gt: 0 } } })) > 0;
+  if (!edited) {
+    await removeDraft(tx, slip.id, context.actorUserId);
+    return;
+  }
+  await releaseClaims(tx, [slip.id], context.actorUserId);
+  await tx.payslip.update({
+    where: { id: slip.id },
+    data: { status: "skipped", skipReason: `No longer qualifies: ${reason}`.slice(0, 500) },
+  });
+  const actor = await tx.user.findUnique({
+    where: { id: context.actorUserId },
+    select: { firstName: true, lastName: true, email: true },
+  });
+  await writeAuditLog(tx, {
+    organizationId: context.entityId,
+    actorUserId: context.actorUserId,
+    actorName: actor ? actorDisplayName(actor) : null,
+    module: "payroll",
+    feature: "payroll_run",
+    action: "UPDATE",
+    entityType: "payslip",
+    entityId: slip.id,
+    description: `Skipped a draft ${context.label} payslip that no longer qualifies (${reason}). Its adjustments were kept.`,
+  });
+};
+
+const NOT_ON_ROSTER = "Not employed during this month.";
+const EXITED_WITHOUT_LAST_DAY = "Marked exited without a last working day.";
+
+const asStructureType = (value: string): StructureComponentType | null =>
+  value === "earning" || value === "deduction" || value === "employer_contribution" ? value : null;
+
+const compensationSlice = (row: {
+  id: string;
+  createdAt: Date;
+  effectiveFrom: Date;
+  effectiveTo: Date | null;
+  annualCtc: { toString(): string } | number | null;
+  currency: string;
+  lines: Array<{
+    componentId: string;
+    componentNameSnapshot: string;
+    componentType: string;
+    annualAmount: { toString(): string } | number | null;
+    taxable: boolean;
+    payFrequency: string;
+    sortOrder: number;
+    component?: { code: string | null } | null;
+  }>;
+}): ArrearsVersion => ({
+  compensationId: row.id,
+  createdAt: row.createdAt,
+  effectiveFrom: toDateOnly(row.effectiveFrom),
+  effectiveTo: row.effectiveTo ? toDateOnly(row.effectiveTo) : null,
+  annualCtc: decimalToNumber(row.annualCtc) ?? 0,
+  currency: row.currency,
+  lines: row.lines.flatMap((line) => {
+    const componentType = asStructureType(line.componentType);
+    if (!componentType) return [];
+    return [
+      {
+        componentId: line.componentId,
+        name: line.componentNameSnapshot,
+        componentType,
+        code: line.component?.code ?? null,
+        annualAmount: decimalToNumber(line.annualAmount) ?? 0,
+        taxable: line.taxable,
+        payFrequency: line.payFrequency,
+        sortOrder: line.sortOrder,
+      },
+    ];
+  }),
+});
+
+/**
+ * Recalculate draft payslips (and create missing ones) for the run. Finalized,
+ * published and skipped payslips are never touched. With `membershipIds`, only
+ * those people are recalculated.
+ */
+export const calculateRun = async (
+  tx: Tx,
+  run: PayrollRunRow,
+  options: { actorUserId: string; membershipIds?: string[] | null; checkAdjustmentId?: string },
+) => {
+  const scope = options.membershipIds ?? null;
+  const period = payrollPeriod(run.periodYear, run.periodMonth);
+  const label = periodLabel(run.periodYear, run.periodMonth);
+  const org = await tx.organization.findUniqueOrThrow({
+    where: { id: run.entityId },
+    select: { fiscalYearStartMonth: true, timezone: true },
+  });
+  const timeZone = org.timezone?.trim() || "Asia/Kolkata";
+  const today = todayInTimeZone(timeZone);
+  // A raise that became due since anyone last opened the employee is still marked
+  // scheduled; promote it so the versions read below have settled date ranges.
+  await promoteDueCompensations(tx, run.entityId, undefined, toDate(today));
+
+  const [roster, existing, exitedWithoutLastDay] = await Promise.all([
+    rosterForPeriod(tx, run.entityId, period, scope),
+    tx.payslip.findMany({
+      where: { runId: run.id, ...(scope ? { membershipId: { in: scope } } : {}) },
+      select: { id: true, membershipId: true, status: true, manualLopDays: true },
+    }),
+    tx.membership.findMany({
+      where: {
+        organizationId: run.entityId,
+        isEmployed: true,
+        employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS,
+        lastWorkingDay: null,
+        ...(scope ? { id: { in: scope } } : {}),
+        OR: [{ joinedOn: null }, { joinedOn: { lte: toDate(period.end) } }],
+      },
+      select: { id: true, employeeNumber: true, user: { select: rosterSelect.user.select } },
+    }),
+  ]);
+  const exitedWithoutLastDayIds = new Set(exitedWithoutLastDay.map((member) => member.id));
+  const existingByMember = new Map(existing.map((row) => [row.membershipId, row]));
+  const rosterIds = new Set(roster.map((member) => member.id));
+
+  const retireContext = { entityId: run.entityId, label, actorUserId: options.actorUserId };
+  for (const slip of existing) {
+    if (slip.status === "draft" && !rosterIds.has(slip.membershipId)) {
+      await retireDraft(
+        tx,
+        slip,
+        exitedWithoutLastDayIds.has(slip.membershipId) ? EXITED_WITHOUT_LAST_DAY : NOT_ON_ROSTER,
+        retireContext,
+      );
+    }
+  }
+
+  const targets = roster.filter((member) => {
+    const slip = existingByMember.get(member.id);
+    return !slip || slip.status === "draft";
+  });
+  const targetIds = targets.map((member) => member.id);
+  const draftIds = targets
+    .map((member) => existingByMember.get(member.id)?.id)
+    .filter((id): id is string => Boolean(id));
+
+  // Arrears look back over the same window the yearly payout does, so the salary
+  // versions and leave loaded here cover every month that can be corrected.
+  const bucketStart = earliestPayoutStart(run.periodYear, run.periodMonth);
+  const [
+    compensations,
+    leaves,
+    holidays,
+    workingDays,
+    adjustments,
+    claims,
+    publishedEarlier,
+    arrearsElsewhere,
+    payrollOnlyComponents,
+    paidOnceItems,
+  ] = await Promise.all([
+    tx.employeeCompensation.findMany({
+      where: {
+        entityId: run.entityId,
+        membershipId: { in: targetIds },
+        status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
+        effectiveFrom: { lte: toDate(period.end) },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(bucketStart) } }],
+      },
+      include: {
+        template: { select: { documentTitle: true } },
+        lines: {
+          orderBy: { sortOrder: "asc" },
+          include: { component: { select: { code: true } } },
+        },
+      },
+      orderBy: { effectiveFrom: "asc" },
+    }),
+    tx.leaveRequest.findMany({
+      where: {
+        organizationId: run.entityId,
+        membershipId: { in: targetIds },
+        status: "approved",
+        leaveType: { paid: false },
+        startDate: { lte: toDate(period.end) },
+        endDate: { gte: toDate(bucketStart) },
+      },
+      select: {
+        membershipId: true,
+        startDate: true,
+        endDate: true,
+        startHalfDay: true,
+        endHalfDay: true,
+      },
+    }),
+    holidayDatesInRange(tx, run.entityId, bucketStart, period.end),
+    workingDaysForOrg(tx, run.entityId),
+    tx.payslipAdjustment.findMany({
+      where: { payslipId: { in: draftIds } },
+      orderBy: { createdAt: "asc" },
+    }),
+    tx.reimbursementClaim.findMany({
+      where: {
+        entityId: run.entityId,
+        membershipId: { in: targetIds },
+        status: { in: PAYABLE_CLAIM_STATUSES },
+        OR: [
+          { readyForPayoutAt: null },
+          { readyForPayoutAt: { lte: endOfDayInTimeZone(period.end, timeZone) } },
+        ],
+        AND: [{ OR: [{ payrollRecordId: null }, { payrollRecordId: { in: draftIds } }] }],
+      },
+      include: { category: { select: { name: true, taxable: true } } },
+      orderBy: { expenseDate: "asc" },
+    }),
+    tx.payslip.findMany({
+      where: {
+        entityId: run.entityId,
+        membershipId: { in: targetIds },
+        status: "published",
+        run: { periodStart: { gte: toDate(bucketStart) }, periodEnd: { lt: toDate(period.start) } },
+      },
+      select: {
+        membershipId: true,
+        currency: true,
+        publishedAt: true,
+        manualLopDays: true,
+        unpaidLeaveDates: true,
+        run: { select: { periodYear: true, periodMonth: true } },
+        items: {
+          where: { source: "structure", payFrequency: "monthly" },
+          select: { section: true, amount: true },
+        },
+      },
+    }),
+    tx.payslipAdjustment.findMany({
+      where: {
+        arrearsFor: { not: null },
+        payslip: {
+          entityId: run.entityId,
+          membershipId: { in: targetIds },
+          status: { not: "skipped" },
+          runId: { not: run.id },
+        },
+      },
+      select: {
+        arrearsFor: true,
+        kind: true,
+        amount: true,
+        payslip: { select: { membershipId: true } },
+      },
+    }),
+    tx.salaryComponent.findMany({
+      where: {
+        entityId: run.entityId,
+        appliesIn: "payroll",
+        componentType: "deduction",
+        status: "active",
+      },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+    tx.payslipItem.findMany({
+      where: {
+        source: "structure",
+        section: "earning",
+        payFrequency: "once",
+        payslip: {
+          entityId: run.entityId,
+          membershipId: { in: targetIds },
+          status: { in: ["finalized", "published"] },
+        },
+      },
+      select: { componentId: true, payslip: { select: { membershipId: true } } },
+    }),
+  ]);
+
+  const groupBy = <T extends { membershipId: string }>(rows: T[]) => {
+    const map = new Map<string, T[]>();
+    for (const row of rows) {
+      const list = map.get(row.membershipId) ?? [];
+      list.push(row);
+      map.set(row.membershipId, list);
+    }
+    return map;
+  };
+  const compensationsByMember = groupBy(compensations);
+  const leavesByMember = groupBy(leaves);
+  const claimsByMember = groupBy(claims);
+  const publishedByMember = groupBy(publishedEarlier);
+  const paidOnceByMember = new Map<string, Set<string>>();
+  for (const item of paidOnceItems) {
+    if (!item.componentId) continue;
+    const paid = paidOnceByMember.get(item.payslip.membershipId) ?? new Set<string>();
+    paid.add(item.componentId);
+    paidOnceByMember.set(item.payslip.membershipId, paid);
+  }
+  const adjustmentsBySlip = new Map<string, typeof adjustments>();
+  for (const row of adjustments) {
+    const list = adjustmentsBySlip.get(row.payslipId) ?? [];
+    list.push(row);
+    adjustmentsBySlip.set(row.payslipId, list);
+  }
+  const arrearsPaid = new Map<string, Map<string, number>>();
+  for (const row of arrearsElsewhere) {
+    const byMonth = arrearsPaid.get(row.payslip.membershipId) ?? new Map<string, number>();
+    const signed = (decimalToNumber(row.amount) ?? 0) * (row.kind === "deduction" ? -1 : 1);
+    byMonth.set(row.arrearsFor!, (byMonth.get(row.arrearsFor!) ?? 0) + signed);
+    arrearsPaid.set(row.payslip.membershipId, byMonth);
+  }
+
+  // Someone marked exited without a last working day cannot be paid correctly, so
+  // they are listed for the reviewer to fix in Exit Management.
+  const excluded: ExcludedMember[] = exitedWithoutLastDay.map((member) => ({
+    membershipId: member.id,
+    name: fullName(member.user),
+    employeeNumber: member.employeeNumber,
+    reason: EXITED_WITHOUT_LAST_DAY,
+  }));
+  const now = new Date();
+  for (const member of targets) {
+    const slip = existingByMember.get(member.id) ?? null;
+    const memberCompensations = compensationsByMember.get(member.id) ?? [];
+    const slices = memberCompensations.map(compensationSlice);
+    const slipAdjustments = slip ? (adjustmentsBySlip.get(slip.id) ?? []) : [];
+    const fiscalYearStartMonth = fiscalStartMonth(org.fiscalYearStartMonth);
+    const { joinedOn, lastWorkingDay } = currentStint(member);
+    const stintsBefore = earlierStints(member.employmentStints);
+    const unpaidLeave = unpaidLeaveByDate(
+      (leavesByMember.get(member.id) ?? []).map((row) => ({
+        startDate: toDateOnly(row.startDate),
+        endDate: toDateOnly(row.endDate),
+        startHalfDay: row.startHalfDay,
+        endHalfDay: row.endHalfDay,
+      })),
+      { holidays, workingDays },
+    );
+    // Each corrected month gets one arrears line per draft. Once it exists it is
+    // the reviewer's to edit; a removed one stays behind at zero so it is not re-added.
+    const arrearsOnDraft = new Set(slipAdjustments.map((row) => row.arrearsFor).filter(Boolean));
+    const newArrears = arrearsDue({
+      fiscalYearStartMonth,
+      joinedOn,
+      lastWorkingDay,
+      earlierStints: stintsBefore,
+      versions: slices,
+      unpaidLeave,
+      published: (publishedByMember.get(member.id) ?? []).map((row) => ({
+        year: row.run.periodYear,
+        month: row.run.periodMonth,
+        currency: row.currency,
+        publishedAt: row.publishedAt,
+        manualLopDays: decimalToNumber(row.manualLopDays) ?? 0,
+        unpaidLeave: storedUnpaidLeave(row.unpaidLeaveDates),
+        paidMonthlyNet: monthlyStructureNet(row.items),
+      })),
+      alreadyPaid: arrearsPaid.get(member.id) ?? new Map(),
+    })
+      .filter((line) => !arrearsOnDraft.has(line.key))
+      .map((line) => ({
+        id: randomUUID(),
+        kind: line.amount > 0 ? ("earning" as const) : ("deduction" as const),
+        label: `Arrears for ${line.label}`,
+        amount: Math.abs(line.amount),
+        taxable: true,
+        note: "Salary was revised after this month was published.",
+        arrearsFor: line.key,
+        currency: line.currency,
+      }));
+    const monthSlices = slices.filter(
+      (slice) =>
+        slice.effectiveFrom <= period.end &&
+        (slice.effectiveTo === null || slice.effectiveTo >= period.start),
+    );
+    const payrollNotes: Array<{ code: string; message: string }> = [];
+    const payrollDeductions = payrollOnlyComponents.flatMap((component) => {
+      const byCompensationId: Array<{ compensationId: string; annualAmount: number }> = [];
+      for (const slice of monthSlices) {
+        const evaluated = evaluatePayrollDeduction({
+          annualCtc: slice.annualCtc,
+          componentName: component.name,
+          calculationMethod: component.calculationMethod as CalculationMethod,
+          percent: decimalToNumber(component.defaultPercent),
+          amount: decimalToNumber(component.defaultAmount),
+          formula: component.defaultFormula,
+          referenceComponentId: null,
+          structureLines: slice.lines.map((line) => ({
+            componentId: line.componentId,
+            componentName: line.name,
+            componentType: line.componentType as ComponentType,
+            code: line.code,
+            annualAmount: line.annualAmount,
+          })),
+        });
+        if (!evaluated.ok) {
+          payrollNotes.push({
+            code: "payroll_deduction_failed",
+            message: `${component.name} was not applied: ${evaluated.message}`,
+          });
+          return [];
+        }
+        byCompensationId.push({
+          compensationId: slice.compensationId,
+          annualAmount: evaluated.annualAmount,
+        });
+      }
+      if (byCompensationId.every((part) => part.annualAmount <= 0)) return [];
+      return [
+        {
+          componentId: component.id,
+          label: component.name,
+          taxable: component.taxable,
+          byCompensationId,
+        },
+      ];
+    });
+
+    const payslipInput: Omit<PayslipCalcInput, "reimbursements"> = {
+      year: run.periodYear,
+      month: run.periodMonth,
+      fiscalYearStartMonth,
+      joinedOn,
+      lastWorkingDay,
+      earlierStints: stintsBefore,
+      slices,
+      unpaidLeave,
+      manualLopDays: slip ? (decimalToNumber(slip.manualLopDays) ?? 0) : 0,
+      payrollDeductions,
+      paidOnceComponentIds: paidOnceByMember.get(member.id),
+      adjustments: slipAdjustments
+        .filter((row) => (decimalToNumber(row.amount) ?? 0) > 0)
+        .map((row) => ({
+          id: row.id,
+          kind: row.kind === "deduction" ? ("deduction" as const) : ("earning" as const),
+          label: row.label,
+          amount: decimalToNumber(row.amount) ?? 0,
+          taxable: row.taxable,
+        })),
+    };
+    // Claims and arrears are paid in the salary's currency, which is only known
+    // once the salary version for the month is picked; others wait for a payslip
+    // in their own currency.
+    const salaryOnly = calculatePayslip({ ...payslipInput, reimbursements: [] });
+    const memberClaims = salaryOnly.ok
+      ? (claimsByMember.get(member.id) ?? []).filter(
+          (claim) => claim.currency === salaryOnly.currency,
+        )
+      : [];
+    const arrearsToAdd = salaryOnly.ok
+      ? newArrears.filter((line) => line.currency === salaryOnly.currency)
+      : [];
+    const result =
+      memberClaims.length === 0 && arrearsToAdd.length === 0
+        ? salaryOnly
+        : calculatePayslip({
+            ...payslipInput,
+            adjustments: [...payslipInput.adjustments, ...arrearsToAdd],
+            reimbursements: memberClaims.map((claim) => ({
+              claimId: claim.id,
+              label: `${claim.category.name} (${toDateOnly(claim.expenseDate)})`,
+              amount: decimalToNumber(claim.amountApproved) ?? 0,
+              taxable: claim.category.taxable,
+            })),
+          });
+
+    if (!result.ok) {
+      // Not employed only happens between stints, which is not something to fix.
+      if (result.code !== "not_employed") {
+        excluded.push({
+          membershipId: member.id,
+          name: fullName(member.user),
+          employeeNumber: member.employeeNumber,
+          reason: result.message,
+        });
+      }
+      if (slip) await retireDraft(tx, slip, result.message, retireContext);
+      continue;
+    }
+
+    if (
+      options.checkAdjustmentId &&
+      result.excludedEmployeePfAdjustmentIds.includes(options.checkAdjustmentId)
+    ) {
+      throw new HttpError(409, "Payroll already deducts employee PF for this payslip.");
+    }
+
+    const latestCompensation = memberCompensations.find(
+      (compensation) => compensation.id === result.latestCompensationId,
+    );
+    const values = {
+      currency: result.currency,
+      documentTitle: latestCompensation?.template.documentTitle ?? null,
+      daysInPeriod: result.daysInPeriod,
+      employedDays: result.employedDays,
+      unpaidLeaveDays: result.unpaidLeaveDays,
+      unpaidLeaveDates: result.unpaidLeaveByDay,
+      manualLopDays: result.manualLopDays,
+      unassignedDays: result.unassignedDays,
+      paidDays: result.paidDays,
+      monthlyCtc: result.monthlyCtc,
+      grossEarnings: result.grossEarnings,
+      totalDeductions: result.totalDeductions,
+      reimbursementTotal: result.reimbursementTotal,
+      employerContributions: result.employerContributions,
+      lopAmount: result.lopAmount,
+      netPay: result.netPay,
+      employee: employeeSnapshot(member, period),
+      notes: [...result.notes, ...filterPayslipNotes(payrollNotes, result.items)],
+      calculatedAt: now,
+    };
+    const payslipId = slip
+      ? (await tx.payslip.update({ where: { id: slip.id }, data: values })).id
+      : (
+          await tx.payslip.create({
+            data: {
+              ...values,
+              runId: run.id,
+              entityId: run.entityId,
+              membershipId: member.id,
+              status: "draft",
+            },
+          })
+        ).id;
+
+    if (arrearsToAdd.length > 0) {
+      await tx.payslipAdjustment.createMany({
+        data: arrearsToAdd.map((line) => ({
+          id: line.id,
+          payslipId,
+          kind: line.kind,
+          label: line.label,
+          amount: line.amount,
+          taxable: line.taxable,
+          note: line.note,
+          arrearsFor: line.arrearsFor,
+          createdByUserId: options.actorUserId,
+        })),
+      });
+    }
+    await tx.payslipItem.deleteMany({ where: { payslipId } });
+    await tx.payslipItem.createMany({
+      data: result.items.map((item) => ({ ...item, payslipId })),
+    });
+
+    await releaseClaims(
+      tx,
+      [payslipId],
+      options.actorUserId,
+      memberClaims.map((claim) => claim.id),
+    );
+    for (const claim of memberClaims) {
+      await claimForPayslip(tx, claim, payslipId, run.id, options.actorUserId, label);
+    }
+  }
+
+  const previous = Array.isArray(run.excluded) ? (run.excluded as ExcludedMember[]) : [];
+  const kept = scope ? previous.filter((row) => !scope.includes(row.membershipId)) : [];
+  await tx.payrollRun.update({
+    where: { id: run.id },
+    data: {
+      excluded: [...kept, ...excluded],
+      ...(scope ? {} : { calculatedAt: now }),
+    },
+  });
+};
+
+/** Store tax and bank ids (account number masked) and the employer header on finalize. */
+const freezePayslips = async (tx: Tx, entityId: string, ids: string[]) => {
+  const [rows, entity] = await Promise.all([
+    tx.payslip.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true,
+        employee: true,
+        membership: {
+          select: {
+            profile: {
+              select: {
+                taxIdentifier: true,
+                uan: true,
+                pfNumber: true,
+                esicNumber: true,
+                bankName: true,
+                bankAccountNumber: true,
+                bankCode: true,
+              },
+            },
+          },
+        },
+      },
+    }),
+    tx.organization.findUniqueOrThrow({
+      where: { id: entityId },
+      select: {
+        name: true,
+        logoUrl: true,
+        legalName: true,
+        addressLine1: true,
+        addressLine2: true,
+        city: true,
+        postalCode: true,
+        country: true,
+        taxId: true,
+      },
+    }),
+  ]);
+  const company = payslipCompany(entity);
+  for (const row of rows) {
+    const profile = row.membership.profile;
+    const identity = {
+      taxIdentifier: profile?.taxIdentifier ?? null,
+      uan: profile?.uan ?? null,
+      pfNumber: profile?.pfNumber ?? null,
+      esicNumber: profile?.esicNumber ?? null,
+      bankName: profile?.bankName ?? null,
+      bankAccountNumber: maskAccountNumber(profile?.bankAccountNumber),
+      bankCode: profile?.bankCode ?? null,
+    };
+    const employee = (
+      row.employee && typeof row.employee === "object" ? row.employee : {}
+    ) as Prisma.JsonObject;
+    await tx.payslip.update({
+      where: { id: row.id },
+      data: { employee: { ...employee, frozen: { identity, company } } },
+    });
+  }
+};
+
+const ACTION_VERB: Record<PayslipAction, string> = {
+  finalize: "finalized",
+  reopen: "reopened",
+  skip: "skipped",
+  restore: "restored",
+  publish: "published",
+};
+
+/**
+ * Move selected payslips through the workflow. All-or-nothing: if any selected
+ * payslip cannot take the action, nothing changes.
+ */
+export const applyPayslipAction = async (
+  tx: Tx,
+  run: PayrollRunRow,
+  input: {
+    action: PayslipAction;
+    payslipIds: string[];
+    actorUserId: string;
+    reason?: string | null;
+  },
+) => {
+  const ids = [...new Set(input.payslipIds)];
+  const slips = await tx.payslip.findMany({
+    where: { runId: run.id, id: { in: ids } },
+    select: { id: true, membershipId: true, status: true },
+  });
+  if (slips.length !== ids.length) {
+    throw new HttpError(404, "Some selected payslips are not part of this payroll.");
+  }
+  const blocked = slips.filter((slip) => !canApply(input.action, slip.status));
+  if (blocked.length > 0) {
+    const allowed = PAYSLIP_TRANSITIONS[input.action].from.join(" or ");
+    throw new HttpError(
+      409,
+      `${blocked.length} selected payslip(s) cannot be ${ACTION_VERB[input.action]}. Only ${allowed} payslips can.`,
+    );
+  }
+  const memberIds = slips.map((slip) => slip.membershipId);
+  const now = new Date();
+
+  if (input.action === "finalize") {
+    await calculateRun(tx, run, { actorUserId: input.actorUserId, membershipIds: memberIds });
+    const fresh = await tx.payslip.findMany({
+      where: { runId: run.id, id: { in: ids }, status: "draft" },
+      select: { id: true, netPay: true },
+    });
+    if (fresh.length !== ids.length) {
+      throw new HttpError(
+        409,
+        "Some selected people no longer qualify for this payroll. Recalculate and review the list.",
+      );
+    }
+    const negative = fresh.filter((slip) => (decimalToNumber(slip.netPay) ?? 0) < 0);
+    if (negative.length > 0) {
+      throw new HttpError(
+        409,
+        `${negative.length} payslip(s) have a negative net pay. Fix their deductions before finalizing.`,
+      );
+    }
+    await tx.payslip.updateMany({
+      where: { id: { in: ids } },
+      data: { status: "finalized", finalizedAt: now, finalizedByUserId: input.actorUserId },
+    });
+    await freezePayslips(tx, run.entityId, ids);
+  } else if (input.action === "reopen" || input.action === "restore") {
+    await tx.payslip.updateMany({
+      where: { id: { in: ids } },
+      data: { status: "draft", finalizedAt: null, finalizedByUserId: null, skipReason: null },
+    });
+    await calculateRun(tx, run, { actorUserId: input.actorUserId, membershipIds: memberIds });
+  } else if (input.action === "skip") {
+    await releaseClaims(tx, ids, input.actorUserId);
+    await tx.payslip.updateMany({
+      where: { id: { in: ids } },
+      data: {
+        status: "skipped",
+        skipReason: input.reason?.trim() || null,
+        finalizedAt: null,
+        finalizedByUserId: null,
+      },
+    });
+  } else {
+    const deductions = await tx.payslipItem.findMany({
+      where: { payslipId: { in: ids }, section: "deduction", amount: { gt: 0 } },
+      select: { payslipId: true, source: true, label: true },
+    });
+    const automaticPf = new Set<string>();
+    const adjustedPf = new Set<string>();
+    for (const row of deductions) {
+      if (!isEmployeePf(row.label)) continue;
+      if (row.source === "structure" || row.source === "payroll") automaticPf.add(row.payslipId);
+      if (row.source === "adjustment") adjustedPf.add(row.payslipId);
+    }
+    if ([...adjustedPf].some((id) => automaticPf.has(id))) {
+      throw new HttpError(
+        409,
+        "Reopen and recalculate payslips with duplicate employee PF before publishing.",
+      );
+    }
+    await tx.payslip.updateMany({
+      where: { id: { in: ids } },
+      data: { status: "published", publishedAt: now, publishedByUserId: input.actorUserId },
+    });
+    const claims = await tx.reimbursementClaim.findMany({
+      where: { payrollRecordId: { in: ids }, status: QUEUED },
+      select: { id: true, amountApproved: true },
+    });
+    for (const claim of claims) {
+      await tx.reimbursementClaim.update({
+        where: { id: claim.id },
+        data: { status: "paid", paidAt: now },
+      });
+      await appendEvent(tx, {
+        claimId: claim.id,
+        actorUserId: input.actorUserId,
+        action: "mark_paid",
+        fromStatus: QUEUED,
+        toStatus: "paid",
+        amountApproved: decimalToNumber(claim.amountApproved),
+        comment: `Paid with ${periodLabel(run.periodYear, run.periodMonth)} payroll.`,
+      });
+    }
+  }
+  return {
+    ids,
+    payslips: slips.map((slip) => ({ id: slip.id, membershipId: slip.membershipId })),
+  };
+};
+
+export const periodLockActive = async (
+  db: Tx,
+  entityId: string,
+  period: { start: string; end: string },
+) =>
+  Boolean(
+    await db.payrollPeriodLock.findFirst({
+      where: {
+        organizationId: entityId,
+        locked: true,
+        startDate: { lte: toDate(period.end) },
+        endDate: { gte: toDate(period.start) },
+      },
+      select: { id: true },
+    }),
+  );
+
+/**
+ * A run closed by publishing with the period lock stays read-only until someone
+ * unlocks the period, so paid months cannot change behind locked leave and attendance.
+ */
+export const assertRunOpen = async (
+  tx: Tx,
+  run: { entityId: string; periodYear: number; periodMonth: number; closedAt: Date | null },
+) => {
+  if (!run.closedAt) return;
+  if (!(await periodLockActive(tx, run.entityId, payrollPeriod(run.periodYear, run.periodMonth)))) {
+    return;
+  }
+  throw new HttpError(409, payrollClosedMessage(run.periodYear, run.periodMonth));
+};
+
+/**
+ * Lock leave and attendance for the month once every payslip is settled, so a
+ * late change cannot silently disagree with what was paid. A month that is still
+ * running is never locked, or check-ins and leave for the remaining days would fail.
+ */
+export const lockPayrollPeriod = async (
+  tx: Tx,
+  run: PayrollRunRow,
+  actorUserId: string,
+  today: string,
+) => {
+  if (!periodHasEnded(run.periodYear, run.periodMonth, today)) return false;
+  const open = await tx.payslip.count({
+    where: { runId: run.id, status: { in: ["draft", "finalized"] } },
+  });
+  if (open > 0) return false;
+  await tx.payrollRun.update({ where: { id: run.id }, data: { closedAt: new Date() } });
+  const period = payrollPeriod(run.periodYear, run.periodMonth);
+  if (await periodLockActive(tx, run.entityId, period)) return true;
+  const periodName = `Payroll ${periodLabel(run.periodYear, run.periodMonth)}`;
+  const data = {
+    startDate: toDate(period.start),
+    endDate: toDate(period.end),
+    locked: true,
+    lockedById: actorUserId,
+    lockedAt: new Date(),
+    unlockReason: null,
+    unlockedById: null,
+    unlockedAt: null,
+  };
+  await tx.payrollPeriodLock.upsert({
+    where: { organizationId_periodName: { organizationId: run.entityId, periodName } },
+    create: { organizationId: run.entityId, periodName, ...data },
+    update: data,
+  });
+  return true;
+};
+
+/** Delete a run that has not paid anyone yet, handing its claims back to the queue. */
+export const deleteRun = async (tx: Tx, run: PayrollRunRow, actorUserId: string) => {
+  const published = await tx.payslip.count({ where: { runId: run.id, status: "published" } });
+  if (published > 0) {
+    throw new HttpError(409, "This payroll has published payslips and cannot be deleted.");
+  }
+  const slips = await tx.payslip.findMany({ where: { runId: run.id }, select: { id: true } });
+  await releaseClaims(
+    tx,
+    slips.map((slip) => slip.id),
+    actorUserId,
+  );
+  await tx.payrollRun.delete({ where: { id: run.id } });
+};
+
+/**
+ * What the next payroll would owe one person in arrears, after a salary version
+ * that reaches back into months that were already published.
+ */
+export const estimateArrears = async (tx: Tx, entityId: string, membershipId: string) => {
+  const org = await tx.organization.findUniqueOrThrow({
+    where: { id: entityId },
+    select: { fiscalYearStartMonth: true, timezone: true },
+  });
+  const today = todayInTimeZone(org.timezone?.trim() || "Asia/Kolkata");
+  const year = Number(today.slice(0, 4));
+  const month = Number(today.slice(5, 7));
+  const lookbackStart = earliestPayoutStart(year, month);
+  const periodEnd = payrollPeriod(year, month).end;
+  const [member, published, versions, leaves, holidays, workingDays, paid] = await Promise.all([
+    tx.membership.findFirst({
+      where: { id: membershipId, organizationId: entityId },
+      select: {
+        joinedOn: true,
+        rejoinedOn: true,
+        lastWorkingDay: true,
+        employmentStints: { select: { startedOn: true, endedOn: true } },
+      },
+    }),
+    tx.payslip.findMany({
+      where: {
+        entityId,
+        membershipId,
+        status: "published",
+        run: { periodStart: { gte: toDate(lookbackStart) } },
+      },
+      select: {
+        currency: true,
+        publishedAt: true,
+        manualLopDays: true,
+        unpaidLeaveDates: true,
+        run: { select: { periodYear: true, periodMonth: true } },
+        items: {
+          where: { source: "structure", payFrequency: "monthly" },
+          select: { section: true, amount: true },
+        },
+      },
+    }),
+    tx.employeeCompensation.findMany({
+      where: {
+        entityId,
+        membershipId,
+        status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
+        effectiveFrom: { lte: toDate(periodEnd) },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(lookbackStart) } }],
+      },
+      include: {
+        lines: {
+          orderBy: { sortOrder: "asc" },
+          include: { component: { select: { code: true } } },
+        },
+      },
+      orderBy: { effectiveFrom: "asc" },
+    }),
+    tx.leaveRequest.findMany({
+      where: {
+        organizationId: entityId,
+        membershipId,
+        status: "approved",
+        leaveType: { paid: false },
+        startDate: { lte: toDate(periodEnd) },
+        endDate: { gte: toDate(lookbackStart) },
+      },
+      select: { startDate: true, endDate: true, startHalfDay: true, endHalfDay: true },
+    }),
+    holidayDatesInRange(tx, entityId, lookbackStart, periodEnd),
+    workingDaysForOrg(tx, entityId),
+    tx.payslipAdjustment.findMany({
+      where: {
+        arrearsFor: { not: null },
+        payslip: { entityId, membershipId, status: { not: "skipped" } },
+      },
+      select: { arrearsFor: true, kind: true, amount: true },
+    }),
+  ]);
+  if (!member || published.length === 0) return [];
+  const alreadyPaid = new Map<string, number>();
+  for (const row of paid) {
+    const signed = (decimalToNumber(row.amount) ?? 0) * (row.kind === "deduction" ? -1 : 1);
+    alreadyPaid.set(row.arrearsFor!, (alreadyPaid.get(row.arrearsFor!) ?? 0) + signed);
+  }
+  return arrearsDue({
+    fiscalYearStartMonth: fiscalStartMonth(org.fiscalYearStartMonth),
+    ...currentStint(member),
+    earlierStints: earlierStints(member.employmentStints),
+    versions: versions.map((row) => compensationSlice(row)),
+    unpaidLeave: unpaidLeaveByDate(
+      leaves.map((row) => ({
+        startDate: toDateOnly(row.startDate),
+        endDate: toDateOnly(row.endDate),
+        startHalfDay: row.startHalfDay,
+        endHalfDay: row.endHalfDay,
+      })),
+      { holidays, workingDays },
+    ),
+    published: published.map((row) => ({
+      year: row.run.periodYear,
+      month: row.run.periodMonth,
+      currency: row.currency,
+      publishedAt: row.publishedAt,
+      manualLopDays: decimalToNumber(row.manualLopDays) ?? 0,
+      unpaidLeave: storedUnpaidLeave(row.unpaidLeaveDates),
+      paidMonthlyNet: monthlyStructureNet(row.items),
+    })),
+    alreadyPaid,
+  });
+};

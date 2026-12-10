@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
-import { readLogoFile } from "../lib/org";
+import { Upload, X } from "lucide-react";
+import { validateLogoFile } from "../lib/org";
 
 type Props = {
   previewUrl: string | null;
@@ -8,18 +9,26 @@ type Props = {
   error?: string;
   hint?: string;
   emptyLabel?: string;
-  onPicked: (dataUrl: string) => void;
+  caption?: string;
+  showUpdateAction?: boolean;
+  viewTitle?: string;
+  variant?: "logo" | "photo";
+  onPicked: (file: File) => void;
   onRemove?: () => void;
   onError?: (message: string) => void;
 };
 
 export default function LogoControl({
   previewUrl,
-  alt = "Logo preview",
+  alt,
   readOnly = false,
   error,
   hint = "PNG · JPEG · WebP · SVG · max 1.5 MB",
   emptyLabel,
+  caption,
+  showUpdateAction = false,
+  viewTitle,
+  variant = "logo",
   onPicked,
   onRemove,
   onError,
@@ -30,8 +39,12 @@ export default function LogoControl({
   const [menuOpen, setMenuOpen] = useState(false);
   const [viewOpen, setViewOpen] = useState(false);
 
+  const isPhoto = variant === "photo";
   const hasLogo = Boolean(previewUrl);
-  const addLabel = emptyLabel ?? (readOnly ? "No logo" : "Add logo");
+  const kindLabel = isPhoto ? "photo" : "logo";
+  const addLabel = emptyLabel ?? (readOnly ? `No ${kindLabel}` : `Add ${kindLabel}`);
+  const overlayTitle = viewTitle ?? (isPhoto ? "Photo" : "Logo");
+  const imageAlt = alt ?? (isPhoto ? "Profile photo preview" : "Logo preview");
 
   useEffect(() => {
     if (!menuOpen) {
@@ -61,19 +74,19 @@ export default function LogoControl({
     fileRef.current?.click();
   };
 
-  const onFile = async (event: ChangeEvent<HTMLInputElement>) => {
+  const onFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) {
       return;
     }
     try {
-      const dataUrl = await readLogoFile(file);
-      onPicked(dataUrl);
+      validateLogoFile(file, isPhoto ? "photo" : "logo");
+      onPicked(file);
       onError?.("");
     } catch (err) {
       onError?.(
-        err instanceof Error ? err.message : "Unable to upload the company logo. Please try again.",
+        err instanceof Error ? err.message : `Unable to upload the ${kindLabel}. Please try again.`,
       );
     }
   };
@@ -96,28 +109,38 @@ export default function LogoControl({
     <div className="logo-control" ref={rootRef}>
       <button
         type="button"
-        className={`logo-picker ${hasLogo ? "has-logo" : ""} ${menuOpen ? "is-open" : ""}`}
+        className={`logo-picker ${hasLogo ? "has-logo" : ""} ${menuOpen ? "is-open" : ""}${isPhoto ? " is-photo" : ""}`}
         onClick={onTileClick}
         aria-haspopup={hasLogo && !readOnly ? "menu" : undefined}
         aria-expanded={hasLogo && !readOnly ? menuOpen : undefined}
         aria-controls={hasLogo && !readOnly ? menuId : undefined}
-        aria-label={hasLogo ? (readOnly ? "View logo" : "Logo options") : addLabel}
+        aria-label={
+          hasLogo ? (readOnly ? `View ${kindLabel}` : `${overlayTitle} options`) : addLabel
+        }
       >
         {hasLogo ? (
           <img src={previewUrl!} alt="" />
         ) : (
           <span className="logo-picker-empty">
+            <Upload size={22} className="logo-picker-icon" aria-hidden />
             <span className="logo-picker-title">{addLabel}</span>
-            {!readOnly && hint ? <span className="logo-picker-hint">{hint}</span> : null}
+            {hint ? <span className="logo-picker-hint">{hint}</span> : null}
           </span>
         )}
       </button>
+      {caption ? <span className="logo-caption">{caption}</span> : null}
+      {showUpdateAction && !readOnly ? (
+        <button type="button" className="text-btn logo-update-link" onClick={openFilePicker}>
+          {hasLogo ? "Update logo" : "Add logo"}
+        </button>
+      ) : null}
 
       {menuOpen && hasLogo && !readOnly ? (
         <div className="logo-menu" role="menu" id={menuId}>
           <button
             type="button"
             role="menuitem"
+            className="view-action"
             onClick={() => {
               setMenuOpen(false);
               setViewOpen(true);
@@ -153,7 +176,7 @@ export default function LogoControl({
         className="logo-file-input"
         tabIndex={-1}
         aria-hidden
-        onChange={(event) => void onFile(event)}
+        onChange={onFile}
       />
 
       {viewOpen && previewUrl ? (
@@ -162,16 +185,21 @@ export default function LogoControl({
             className="logo-view-dialog"
             role="dialog"
             aria-modal="true"
-            aria-label={alt}
+            aria-label={imageAlt}
             onClick={(event) => event.stopPropagation()}
           >
             <div className="logo-view-head">
-              <strong>Logo</strong>
-              <button type="button" className="text-btn" onClick={() => setViewOpen(false)}>
-                Close
+              <strong>{overlayTitle}</strong>
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={() => setViewOpen(false)}
+              >
+                <X size={16} />
               </button>
             </div>
-            <img src={previewUrl} alt={alt} />
+            <img src={previewUrl} alt={imageAlt} />
             {!readOnly ? (
               <div className="logo-view-actions">
                 <button type="button" className="text-btn" onClick={openFilePicker}>

@@ -53,7 +53,7 @@ export default function ProductFrame({
       <main className="product-main">{children}</main>
 
       <footer className="brand-foot">
-        <p>A Mitt Arv product. Your people data stays on the instance you host.</p>
+        <p>A Kaarya product. Your people data stays on the instance you host.</p>
         <p>AGPL-3.0-or-later</p>
       </footer>
     </div>

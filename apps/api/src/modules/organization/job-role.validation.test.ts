@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jobRoleParentKey } from "../../lib/names.js";
+import { deletedJobRoleParentKey, jobRoleParentKey } from "../../lib/names.js";
 import { JOB_ROLE_MESSAGES, validateJobRole } from "./job-role.validation.js";
 
 describe("validateJobRole", () => {
@@ -18,11 +18,28 @@ describe("validateJobRole", () => {
       JOB_ROLE_MESSAGES.nameRequired,
     );
   });
+
+  it("rejects names exceeding 191 characters", () => {
+    const tooLong = "x".repeat(192);
+    expect(validateJobRole({ name: tooLong, departmentId: "dept-1" }).fields.name).toBe(
+      JOB_ROLE_MESSAGES.nameInvalid,
+    );
+  });
+
+  it("exposes the deactivateDependency message", () => {
+    expect(JOB_ROLE_MESSAGES.deactivateDependency).toBe(
+      "Reassign the employees holding this job title before marking it inactive.",
+    );
+  });
 });
 
 describe("jobRoleParentKey", () => {
-  it("uses the position when present and the department otherwise", () => {
-    expect(jobRoleParentKey("dept-1", "pos-1")).toBe("position:pos-1");
-    expect(jobRoleParentKey("dept-1", null)).toBe("department:dept-1");
+  it("scopes a live title to its department", () => {
+    expect(jobRoleParentKey("dept-1")).toBe("department:dept-1");
+  });
+
+  it("moves a soft-deleted title out of the department scope so the name frees up", () => {
+    expect(deletedJobRoleParentKey("role-1")).toBe("deleted:role-1");
+    expect(deletedJobRoleParentKey("role-1")).not.toBe(jobRoleParentKey("dept-1"));
   });
 });

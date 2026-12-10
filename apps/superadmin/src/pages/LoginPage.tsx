@@ -1,114 +1,75 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { acceptSession, loginRequest, lookupAuthMethods } from "../lib/auth";
-import { submitHandler } from "../lib/catalog";
-import Button from "../ui/Button";
-import BrandMark from "../ui/BrandMark";
-import HeroArt from "../ui/HeroArt";
+import { startInstanceGoogleLogin } from "../lib/auth";
+import { applyPublicBranding } from "../lib/branding";
+import type { ColorScheme } from "../lib/colors";
+import { useAppSnackbar } from "@hrms/snackbar";
+import { GoogleButton } from "../ui/AuthMethodFields";
+import AuthScreen from "../ui/AuthScreen";
 
-const ORG_APP_URL = import.meta.env.VITE_ORG_APP_URL || "http://localhost:3000";
-
-type Methods = {
-  role: "instance" | "member";
-  password: boolean;
-  google: boolean;
-  organizationId?: string;
-  organizationName?: string;
+type SetupStatus = {
+  completed?: boolean;
+  googleConfigured?: boolean;
+  colorScheme?: ColorScheme | null;
+  organizationName?: string | null;
 };
 
 export default function LoginPage() {
   const navigate = useNavigate();
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [methods, setMethods] = useState<Methods | null>(null);
-  const [error, setError] = useState("");
+  const { showError, clear } = useAppSnackbar();
+  const [busy, setBusy] = useState(false);
+  const [googleReady, setGoogleReady] = useState(true);
 
-  const onLookup = submitHandler(async () => {
-    const result = await lookupAuthMethods(email);
-    if (result.data.role === "member") {
-      window.location.href = ORG_APP_URL;
-      return;
-    }
-    setMethods(result.data);
-  }, setError);
+  useEffect(() => {
+    void applyPublicBranding();
+  }, []);
 
-  const onPassword = submitHandler(async () => {
-    const result = await loginRequest(email, password);
-    if (!result.data.user.isPlatformSuperadmin) {
-      window.location.href = ORG_APP_URL;
-      return;
+  useEffect(() => {
+    void fetch("/api/setup/status")
+      .then((res) => res.json())
+      .then((body: { data?: SetupStatus }) => {
+        if (!body.data?.completed) {
+          navigate("/", { replace: true });
+          return;
+        }
+        void applyPublicBranding(body.data.colorScheme ?? null);
+        setGoogleReady(body.data.googleConfigured !== false);
+      })
+      .catch(() => {
+        /* keep default branding */
+      });
+  }, [navigate]);
+
+  const onGoogle = async () => {
+    setBusy(true);
+    clear();
+    try {
+      const url = await startInstanceGoogleLogin();
+      window.location.assign(url);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Something went wrong.");
+      setBusy(false);
     }
-    navigate(acceptSession(result.data.token, result.data.user));
-  }, setError);
+  };
 
   return (
-    <div className="product-frame product-frame-split">
-      <section className="auth-brand">
-        <div className="brand-lockup">
-          <BrandMark size="lg" />
-          <span className="brand-product">Superadmin</span>
-        </div>
-        <h1>
-          Sign in to
-          <span> instance superadmin.</span>
-        </h1>
-        <p className="lede">
-          Create organizations, SMTP, and sign-in methods for this installation.
-        </p>
-        <HeroArt />
-      </section>
-      <section className="auth-panel">
-        <form className="card" onSubmit={!methods ? onLookup : onPassword}>
-          <p className="eyebrow">Instance control</p>
-          <h2>Sign in</h2>
-          <label>
-            Email
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => {
-                setEmail(e.target.value);
-                setMethods(null);
-                setPassword("");
-              }}
-              required
-              autoComplete="username"
-            />
-          </label>
-          {methods?.role === "instance" ? (
-            <p className="hint">Instance superadmin — email and password only.</p>
-          ) : null}
-          {methods?.password ? (
-            <label>
-              Password
-              <input
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-                autoComplete="current-password"
-              />
-            </label>
-          ) : null}
-          {error ? <p className="error">{error}</p> : null}
-          {!methods ? <Button type="submit">Continue</Button> : null}
-          {methods?.password ? <Button type="submit">Sign in</Button> : null}
-        </form>
-        <p className="setup-alt">
-          First time on this instance?{" "}
-          <button type="button" className="text-btn" onClick={() => navigate("/setup")}>
-            Create the Instance Superadmin
-          </button>
-        </p>
-        <p className="setup-alt">
-          Organization login lives on{" "}
-          <a className="text-btn" href={ORG_APP_URL}>
-            the org app
-          </a>
-          .
-        </p>
-        <p className="brand-foot-inline">A Mitt Arv product · AGPL-3.0-or-later</p>
-      </section>
-    </div>
+    <AuthScreen
+      title={
+        <>
+          <span className="auth-hero-welcome">Manage your</span>
+          <span className="auth-hero-brand">Kaarya platform</span>
+        </>
+      }
+      subtitle="Sign in with your Google account to manage your organization."
+    >
+      <div className="auth-screen-fields">
+        <GoogleButton
+          label="Continue with Google"
+          onClick={() => void onGoogle()}
+          busy={busy}
+          disabled={!googleReady}
+        />
+      </div>
+    </AuthScreen>
   );
 }

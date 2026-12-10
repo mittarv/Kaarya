@@ -12,6 +12,25 @@
     "./tsconfig/node.json": "./tsconfig/node.json",
     "./tsconfig/dom.json": "./tsconfig/dom.json",
     "./tsconfig/react.json": "./tsconfig/react.json",
-    "./tailwind/preset.css": "./tailwind/preset.css"
+    "./tailwind/preset.css": {
+      "style": "./tailwind/preset.css",
+      "import": "./tailwind/preset.css",
+      "default": "./tailwind/preset.css"
+    },
+    "./tailwind/typing-loader.css": {
+      "style": "./tailwind/typing-loader.css",
+      "import": "./tailwind/typing-loader.css",
+      "default": "./tailwind/typing-loader.css"
+    },
+    "./tailwind/typography.css": {
+      "style": "./tailwind/typography.css",
+      "import": "./tailwind/typography.css",
+      "default": "./tailwind/typography.css"
+    },
+    "./tailwind/dropdowns.css": {
+      "style": "./tailwind/dropdowns.css",
+      "import": "./tailwind/dropdowns.css",
+      "default": "./tailwind/dropdowns.css"
+    }
   }
 }

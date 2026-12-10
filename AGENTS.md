@@ -3,6 +3,35 @@
 Read `CONTRIBUTING.md` first — it holds the reasoning behind the conventions
 below, and most of them exist because of a specific failure mode.
 
+Read `docs/design-system.md` before UI work. Buttons, dropdowns, fields, and
+color follow that file. Body text is Plus Jakarta Sans (`--sans`) and headings
+are Poppins (`--heading`). Do not introduce Inter, Roboto, or Lato, and do not
+hardcode a color that already has a token in the app's `src/index.css`.
+
+## UI and CSS changes
+
+- Treat `docs/design-system.md` as the visual reference and this file as the
+  implementation guide. Keep detailed measurements and token values in the
+  design reference rather than duplicating them here.
+- Before changing a screen, inspect its existing component, styles, and app
+  token definitions. Reuse shared components, CSS variables, and established
+  classes; do not add page-specific palettes or competing global overrides.
+- Keep Karya dashboard tables visually consistent with the shared table
+  standard in `docs/design-system.md`. Preserve meaningful per-column content.
+- A paginated Karya table fits the workspace width and wraps cell content.
+  Keep horizontal overflow for genuinely wide unpaginated tables, in the same
+  scroller as the sticky header.
+- Paginated Karya tables show 10 data rows per page. A table with 10 or fewer
+  matching rows shows every row and no pager. More than 10 matching rows
+  paginate. Request 10 rows for server-paginated data. Keep the displayed
+  range, total pages, current page, and previous/next disabled states in sync.
+  A page never shows more than 10 data rows.
+- Make scrollbar changes through the shared scrollbar tokens and rules. Keep
+  them thin and unobtrusive, and do not hide scrollbars when they are needed to
+  reach content.
+- Keep keyboard focus visible and preserve semantic elements, accessible names,
+  and keyboard operation when styling controls.
+
 ## Things that will look like mistakes but are not
 
 - **`.js` extensions on relative imports in `apps/api`.** ESM with
@@ -16,8 +45,16 @@ below, and most of them exist because of a specific failure mode.
   `organization_email_settings`). Merging them requires a nullable
   discriminator, and MySQL treats NULLs in a unique index as distinct, which
   would silently allow duplicates. Do not consolidate them.
-- **No `deleted_at` anywhere.** Soft deletes are deliberately not used; see
-  `CONTRIBUTING.md`.
+- **Soft deletes, not hard deletes, for organizational records.** Tables that
+  other records point at (job titles today) carry `is_active`, `deleted_at` and
+  `deleted_by`, and `DELETE` endpoints stamp those columns instead of removing
+  the row. Reads must filter `deletedAt: null`. See `CONTRIBUTING.md` for how
+  uniqueness survives this.
+- **`parentKey` on `hrms_ce_designations` is a uniqueness scope, not a parent
+  reference.** It holds `department:<id>` while a job title is live and
+  `deleted:<id>` once soft deleted. MySQL has no partial indexes, so tombstoning
+  this column is what limits the unique index to live titles while freeing the
+  name for reuse. Do not "simplify" it to `departmentId`.
 - **TypeScript 7.** Do not add tooling that imports the compiler as a library
   (`typescript-eslint`, webpack loaders, ts-morph). There is no stable
   programmatic API until 7.1.

@@ -1,19 +1,100 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Download, X } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
+import { formatDmy } from "../lib/dates";
+import { readUser } from "../lib/auth";
+import { readRequestOrganizationId } from "../lib/org-routes";
+import { useAppSnackbar } from "../lib/app-snackbar";
+import CsvExportDialog from "../ui/CsvExportDialog";
+import { shortDisplayName } from "../lib/display-name";
 import type { AuditEvent, AuditListResponse, AuditOptions } from "../lib/types";
-import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
+import SearchField from "../ui/SearchField";
+import Select from "../ui/Select";
+import Button from "../ui/Button";
+import TablePagination from "../ui/TablePagination";
+import {
+  formatAuditChange,
+  formatAuditTimestamp,
+  labelAuditAction,
+  labelAuditEntity,
+  labelAuditFeature,
+  labelAuditField,
+  labelAuditModule,
+} from "../lib/audit-labels";
 
 const mapError = (err: unknown, fallback: string) =>
   err instanceof ApiError ? err.message || fallback : fallback;
 
-export default function OrgAuditPage({
-  permissions,
-  onError,
+const actorLabel = (name?: string | null) =>
+  shortDisplayName(name, readUser()?.memberships?.[0]?.organization.name, name || "User");
+
+const actorDisplay = (value?: string | null) => {
+  const suffix = " (as Organization Superadmin)";
+  if (value?.endsWith(suffix)) {
+    return { name: actorLabel(value.slice(0, -suffix.length)), role: "as Organization Superadmin" };
+  }
+  return { name: actorLabel(value), role: null };
+};
+
+const getAvatarInitials = (name?: string | null) => {
+  if (!name) return "U";
+  const trimmed = name.trim();
+  const words = trimmed.split(/\s+/);
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  if (trimmed.length <= 2) {
+    return trimmed.toUpperCase();
+  }
+  return trimmed.slice(0, 2).toUpperCase();
+};
+
+const formatAuditDateTime = (isoDate: string) => {
+  const d = new Date(isoDate);
+  if (Number.isNaN(d.getTime())) {
+    return { dateStr: formatDmy(isoDate), timeStr: "" };
+  }
+  const timeStr = d.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: true,
+  });
+  return { dateStr: formatDmy(d), timeStr };
+};
+
+function AuditDropdownFilter({
+  label,
+  value,
+  onChange,
+  allLabel,
+  options,
 }: {
-  permissions: string[];
-  onError: (value: string) => void;
+  label: string;
+  value: string;
+  onChange: (val: string) => void;
+  allLabel: string;
+  options: Array<{ value: string; label: string }>;
 }) {
+  return (
+    <div className="audit-dropdown-field">
+      <span className="audit-dropdown-label">{label}</span>
+      <Select
+        compact
+        aria-label={label}
+        value={value}
+        onChange={onChange}
+        options={[{ value: "", label: allLabel }, ...options]}
+      />
+    </div>
+  );
+}
+
+export default function OrgAuditPage({ permissions }: { permissions: string[] }) {
+  const { showError, showSuccess } = useAppSnackbar();
+  const [csvOpen, setCsvOpen] = useState(false);
+  const [csvBusy, setCsvBusy] = useState(false);
   const canView = permissions.includes("audit.view");
   const canExport = permissions.includes("audit.export");
   const canManage = permissions.includes("audit.manage");
@@ -24,43 +105,52 @@ export default function OrgAuditPage({
   const [module, setModule] = useState("");
   const [feature, setFeature] = useState("");
   const [action, setAction] = useState("");
-  const [status, setStatus] = useState("");
   const [page, setPage] = useState(1);
   const [retentionYears, setRetentionYears] = useState(1);
-  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(true);
+  const activeRequestIdRef = useRef(0);
 
-  const query = () => {
-    const params = new URLSearchParams({ page: String(page), pageSize: "25" });
+  const query = (targetPage = page) => {
+    const params = new URLSearchParams({ page: String(targetPage), pageSize: "10" });
     if (search.trim()) params.set("search", search.trim());
     if (module) params.set("module", module);
     if (feature) params.set("feature", feature);
     if (action) params.set("action", action);
-    if (status) params.set("status", status);
     return params.toString();
   };
 
-  const load = async () => {
+  useEffect(() => {
+    if (!canView) return;
+    void api<{ success: true; data: AuditOptions }>("/api/org/audit-logs/options")
+      .then((opts) => setOptions(opts.data))
+      .catch(() => {});
+  }, [canView]);
+
+  const load = async (targetPage = page) => {
     if (!canView) {
       return;
     }
+    const requestId = ++activeRequestIdRef.current;
     setLoading(true);
     try {
-      const [opts, body] = await Promise.all([
-        api<{ success: true; data: AuditOptions }>("/api/org/audit-logs/options"),
-        api<{ success: true; data: AuditListResponse }>(`/api/org/audit-logs?${query()}`),
-      ]);
-      setOptions(opts.data);
+      const body = await api<{ success: true; data: AuditListResponse }>(
+        `/api/org/audit-logs?${query(targetPage)}`,
+      );
+      if (activeRequestIdRef.current !== requestId) {
+        return;
+      }
       setList(body.data);
       setRetentionYears(body.data.retentionYears);
     } finally {
-      setLoading(false);
+      if (activeRequestIdRef.current === requestId) {
+        setLoading(false);
+      }
     }
   };
 
   useEffect(() => {
-    void load().catch((err) => onError(mapError(err, "Could not load audit trail.")));
-  }, [canView, page, module, feature, action, status]);
+    void load().catch((err) => showError(mapError(err, "Could not load audit trail.")));
+  }, [canView, page, module, feature, action, showError]);
 
   if (!canView) {
     return <p className="error">You don't have permission to view the audit trail.</p>;
@@ -69,16 +159,17 @@ export default function OrgAuditPage({
   const onSearch = async () => {
     setPage(1);
     try {
-      await load();
+      await load(1);
     } catch (err) {
-      onError(mapError(err, "Could not search audit trail."));
+      showError(mapError(err, "Could not search audit trail."));
     }
   };
 
-  const onExport = async () => {
+  const onExport = async (fileName: string) => {
+    setCsvBusy(true);
     try {
       const token = getToken();
-      const org = localStorage.getItem("hrms_org");
+      const org = readRequestOrganizationId();
       const response = await fetch(`/api/org/audit-logs/export?${query()}`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -92,12 +183,15 @@ export default function OrgAuditPage({
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      link.download = `audit-trail-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.download = fileName;
       link.click();
       URL.revokeObjectURL(url);
-      setNotice("Audit export downloaded. The export itself was logged.");
+      showSuccess("Audit export downloaded. The export itself was logged.");
+      setCsvOpen(false);
     } catch (err) {
-      onError(mapError(err, "Could not export audit logs."));
+      showError(mapError(err, "Could not export audit logs."));
+    } finally {
+      setCsvBusy(false);
     }
   };
 
@@ -110,236 +204,282 @@ export default function OrgAuditPage({
           body: JSON.stringify({ retentionYears }),
         },
       );
-      setNotice(body.message);
+      showSuccess("Retention policy updated", body.message);
       await load();
     } catch (err) {
-      onError(mapError(err, "Could not update retention."));
+      showError(mapError(err, "Could not update retention."));
     }
   };
 
+  const totalPages = list ? Math.ceil(list.total / list.pageSize) : 1;
+  useEffect(() => {
+    if (list && page > totalPages) setPage(Math.max(1, totalPages));
+  }, [list, page, totalPages]);
+
   return (
-    <div className="org-stack">
-      <header className="app-hero">
-        <p className="eyebrow">Administration</p>
-        <h1>Audit Trail</h1>
-        <p className="lede">
-          Shared history of who changed what across the organization. Features write here through
-          one audit service — not their own private logs.
+    <div className="org-stack org-stack-compact">
+      <header className="audit-page-head">
+        <h1>Activity Log</h1>
+        <p className="audit-page-subtitle">
+          Track entity-wide changes through a centralized audit service, providing a shared history
+          of who changed what.
         </p>
       </header>
 
-      {notice ? <p className="notice">{notice}</p> : null}
-
       {canManage ? (
-        <section className="card">
-          <div className="god-section-head">
-            <h2>Retention</h2>
-            <p className="hint">Changing retention is itself audited.</p>
+        <section className="card audit-retention-card">
+          <h2 className="audit-retention-title">Retention</h2>
+          <p className="audit-retention-desc">Keep audit logs for</p>
+          <div className="audit-retention-form">
+            <div className="audit-retention-select-wrap">
+              <Select
+                value={String(retentionYears)}
+                onChange={(next) => setRetentionYears(Number(next))}
+                options={(options?.retentionYears || [1, 2, 3]).map((years) => ({
+                  value: String(years),
+                  label: `${years} Year${years === 1 ? "" : "s"}`,
+                }))}
+              />
+            </div>
+            <Button type="button" onClick={() => void onSaveRetention()}>
+              Save retention
+            </Button>
           </div>
-          <label>
-            Keep audit logs for
-            <select
-              value={retentionYears}
-              onChange={(e) => setRetentionYears(Number(e.target.value))}
-            >
-              {(options?.retentionYears || [1, 2, 3]).map((years) => (
-                <option key={years} value={years}>
-                  {years} year{years === 1 ? "" : "s"}
-                </option>
-              ))}
-            </select>
-          </label>
-          <Button type="button" onClick={() => void onSaveRetention()}>
-            Save retention
-          </Button>
         </section>
       ) : null}
 
-      <section className="card">
-        <div className="god-section-head">
-          <h2>Events</h2>
-          <p className="hint">Filter, search, open a row for before/after detail.</p>
-        </div>
-        <div className="grid-2">
-          <label>
-            Search
-            <input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="User, entity, description…"
-            />
-          </label>
-          <label>
-            Module
-            <select value={module} onChange={(e) => setModule(e.target.value)}>
-              <option value="">All modules</option>
-              {(options?.modules || []).map((row) => (
-                <option key={row} value={row}>
-                  {row}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Feature
-            <select value={feature} onChange={(e) => setFeature(e.target.value)}>
-              <option value="">All features</option>
-              {(options?.features || []).map((row) => (
-                <option key={row} value={row}>
-                  {row}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Action
-            <select value={action} onChange={(e) => setAction(e.target.value)}>
-              <option value="">All actions</option>
-              {(options?.actions || []).map((row) => (
-                <option key={row} value={row}>
-                  {row}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Status
-            <select value={status} onChange={(e) => setStatus(e.target.value)}>
-              <option value="">All statuses</option>
-              {(options?.statuses || []).map((row) => (
-                <option key={row} value={row}>
-                  {row}
-                </option>
-              ))}
-            </select>
-          </label>
-        </div>
-        <div className="row-actions">
-          <Button type="button" onClick={() => void onSearch()}>
-            Apply filters
-          </Button>
+      <section className="card audit-events-card">
+        <div className="audit-events-head">
+          <h2 className="audit-events-title">Events</h2>
           {canExport ? (
-            <Button variant="ghost" type="button" onClick={() => void onExport()}>
-              Export CSV
+            <Button type="button" onClick={() => setCsvOpen(true)}>
+              <Download size={14} aria-hidden />
+              <span>Export CSV</span>
             </Button>
           ) : null}
         </div>
 
-        {loading && !list ? <LoadingMark label="Loading audit events" /> : null}
-        {list && !list.items.length ? <p className="hint">No recent activity.</p> : null}
+        <div className="audit-filter-bar">
+          <SearchField
+            aria-label="Search audit logs"
+            placeholder="Search User,entity,description"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                void onSearch();
+              }
+            }}
+          />
+
+          <AuditDropdownFilter
+            label="MODULE"
+            value={module}
+            onChange={(val) => {
+              setPage(1);
+              setModule(val);
+            }}
+            allLabel="All Module"
+            options={(options?.modules || []).map((row) => ({
+              value: row,
+              label: labelAuditModule(row),
+            }))}
+          />
+
+          <AuditDropdownFilter
+            label="FEATURE"
+            value={feature}
+            onChange={(val) => {
+              setPage(1);
+              setFeature(val);
+            }}
+            allLabel="All Feature"
+            options={(options?.features || []).map((row) => ({
+              value: row,
+              label: labelAuditFeature(row),
+            }))}
+          />
+
+          <AuditDropdownFilter
+            label="ACTION"
+            value={action}
+            onChange={(val) => {
+              setPage(1);
+              setAction(val);
+            }}
+            allLabel="All Actions"
+            options={(options?.actions || []).map((row) => ({
+              value: row,
+              label: labelAuditAction(row),
+            }))}
+          />
+        </div>
+
+        {loading && !list ? <LoadingMark label="Loading activity" /> : null}
+        {list && !list.items.length && !loading ? (
+          <p className="audit-empty-state">No recent activity matches your filter.</p>
+        ) : null}
+
         {list?.items.length ? (
-          <div className="table-wrap">
-            <table className="data-table">
+          <div className={`audit-table-wrap${loading ? " is-loading" : ""}`} data-paginated-table>
+            <table className="audit-table">
               <thead>
                 <tr>
                   <th>Date & time</th>
                   <th>User</th>
+                  <th>Module</th>
                   <th>Feature</th>
                   <th>Action</th>
                   <th>Description</th>
-                  <th>Status</th>
                 </tr>
               </thead>
               <tbody>
-                {list.items.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      <button type="button" className="linkish" onClick={() => setSelected(row)}>
-                        {new Date(row.createdAt).toLocaleString()}
-                      </button>
-                    </td>
-                    <td>{row.actorName}</td>
-                    <td>{row.feature}</td>
-                    <td>{row.action}</td>
-                    <td>{row.description}</td>
-                    <td>{row.status}</td>
-                  </tr>
-                ))}
+                {list.items.map((row) => {
+                  const { dateStr, timeStr } = formatAuditDateTime(row.createdAt);
+                  const actor = actorDisplay(row.actorName);
+                  const initials = getAvatarInitials(actor.name);
+                  return (
+                    <tr
+                      key={row.id}
+                      className="audit-table-row"
+                      tabIndex={0}
+                      onClick={() => setSelected(row)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter" || e.key === " ") {
+                          e.preventDefault();
+                          setSelected(row);
+                        }
+                      }}
+                    >
+                      <td>
+                        <div className="audit-cell-datetime">
+                          <span className="audit-cell-date">{dateStr}</span>
+                          <span className="audit-cell-time">{timeStr}</span>
+                        </div>
+                      </td>
+                      <td>
+                        <div className="audit-cell-user">
+                          <span className="audit-avatar" aria-hidden>
+                            {initials}
+                          </span>
+                          <span className="audit-cell-user-copy">
+                            <strong>{actor.name}</strong>
+                            {actor.role ? <small>{actor.role}</small> : null}
+                          </span>
+                        </div>
+                      </td>
+                      <td>{labelAuditModule(row.module)}</td>
+                      <td>{labelAuditFeature(row.feature)}</td>
+                      <td className="audit-cell-action">{labelAuditAction(row.action)}</td>
+                      <td>{row.description}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         ) : null}
-        {list && list.total > list.pageSize ? (
-          <div className="row-actions">
-            <Button
-              variant="ghost"
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-            >
-              Previous
-            </Button>
-            <span className="hint">
-              Page {list.page} · {list.total} events
-            </span>
-            <Button
-              variant="ghost"
-              type="button"
-              disabled={page * list.pageSize >= list.total}
-              onClick={() => setPage((current) => current + 1)}
-            >
-              Next
-            </Button>
-          </div>
+
+        {list && list.total > 0 ? (
+          <TablePagination
+            page={list.page}
+            pageSize={list.pageSize}
+            totalItems={list.total}
+            totalPages={totalPages}
+            onPageChange={setPage}
+            itemLabel="results"
+          />
         ) : null}
       </section>
 
       {selected ? (
-        <div className="guide-overlay" role="presentation">
-          <div className="guide-modal" role="dialog" aria-modal="true">
+        <div
+          className="guide-overlay"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setSelected(null);
+            }
+          }}
+        >
+          <div
+            className="guide-modal audit-event-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="audit-event-title"
+            onClick={(event) => event.stopPropagation()}
+          >
             <div className="guide-modal-head">
-              <h2>Audit event</h2>
+              <h2 id="audit-event-title">Activity details</h2>
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={() => setSelected(null)}
+              >
+                <X size={16} />
+              </button>
             </div>
-            <dl className="god-stats">
+            <dl className="audit-event-meta">
               <div>
                 <dt>When</dt>
-                <dd>{new Date(selected.createdAt).toLocaleString()}</dd>
+                <dd>{formatAuditTimestamp(selected.createdAt)}</dd>
               </div>
               <div>
                 <dt>Performed by</dt>
-                <dd>{selected.actorName}</dd>
+                <dd className="audit-event-actor">
+                  <strong>{actorDisplay(selected.actorName).name}</strong>
+                  {actorDisplay(selected.actorName).role ? (
+                    <small>{actorDisplay(selected.actorName).role}</small>
+                  ) : null}
+                </dd>
               </div>
               <div>
-                <dt>Module / feature</dt>
+                <dt>Area</dt>
                 <dd>
-                  {selected.module} · {selected.feature}
+                  <span>{labelAuditModule(selected.module)}</span>
+                  <small>{labelAuditFeature(selected.feature)}</small>
                 </dd>
               </div>
               <div>
                 <dt>Action</dt>
-                <dd>{selected.action}</dd>
+                <dd>{labelAuditAction(selected.action)}</dd>
               </div>
               <div>
-                <dt>Entity</dt>
+                <dt>Record</dt>
                 <dd>
-                  {selected.entityType} — {selected.entityId}
+                  <span>{labelAuditEntity(selected.entityType)}</span>
                 </dd>
               </div>
-              <div>
-                <dt>Status</dt>
-                <dd>{selected.status}</dd>
-              </div>
             </dl>
-            <p>{selected.description}</p>
+            {selected.description ? (
+              <p className="audit-event-copy">{selected.description}</p>
+            ) : null}
             {selected.changedFields.length ? (
-              <ul className="org-list">
+              <ul className="audit-event-changes">
                 {selected.changedFields.map((field) => (
                   <li key={field}>
-                    <strong>{field}</strong>
+                    <strong>{labelAuditField(field)}</strong>
                     <span>
-                      {JSON.stringify(selected.previousValues[field] ?? null)} →{" "}
-                      {JSON.stringify(selected.updatedValues[field] ?? null)}
+                      {formatAuditChange(
+                        selected.previousValues[field],
+                        selected.updatedValues[field],
+                      )}
                     </span>
                   </li>
                 ))}
               </ul>
             ) : null}
-            <Button type="button" onClick={() => setSelected(null)}>
-              Close
-            </Button>
           </div>
         </div>
       ) : null}
+      <CsvExportDialog
+        open={csvOpen}
+        defaultName={`audit-trail-${new Date().toISOString().slice(0, 10)}.csv`}
+        busy={csvBusy}
+        onClose={() => setCsvOpen(false)}
+        onDownload={(fileName) => void onExport(fileName)}
+      />
     </div>
   );
 }

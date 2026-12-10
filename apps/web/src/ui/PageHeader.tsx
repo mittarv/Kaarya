@@ -13,7 +13,6 @@ export default function PageHeader({ kicker, title, actions }: Props) {
       <div className="page-header-copy">
         <div className="brand-lockup">
           <BrandMark size="sm" />
-          <span className="brand-product">HRMS</span>
         </div>
         {kicker ? <p className="eyebrow">{kicker}</p> : null}
         <h1>{title}</h1>

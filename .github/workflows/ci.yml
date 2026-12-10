@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, stage, beta]
   pull_request:
 
 concurrency:
@@ -11,13 +11,28 @@ concurrency:
 
 jobs:
   check:
-    runs-on: ubuntu-latest
+    # Keep GitHub's Ubuntu runner as the default. Set the repository variable
+    # HRMS_CI_USE_SELF_HOSTED=true only while GitHub-hosted jobs are unavailable.
+    # A self-hosted runner must be available to this repository. Forked PRs
+    # always stay on GitHub-hosted runners.
+    runs-on: ${{ vars.HRMS_CI_USE_SELF_HOSTED == 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && 'self-hosted' || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@v7
+        if: runner.environment == 'github-hosted'
+
+      # Use action versions supported by long-lived self-hosted runners.
+      - uses: actions/checkout@v4
+        if: runner.environment == 'self-hosted'
+
+      - uses: actions/setup-node@v4
+        if: runner.environment == 'self-hosted'
+        with:
+          node-version: 24
 
       - run: corepack enable
 
       - uses: actions/setup-node@v7
+        if: runner.environment == 'github-hosted'
         with:
           node-version: 24
           cache: pnpm
@@ -30,6 +45,15 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm check:format
+        if: runner.os != 'Windows'
+
+      # Git checks text files out with CRLF on the shared Windows runners.
+      # Ignore that platform-only line ending difference, but still check all
+      # other Prettier formatting.
+      - run: pnpm exec prettier --check . --end-of-line auto
+        if: runner.os == 'Windows'
+
       - run: pnpm check:lint
       - run: pnpm check:types
+      - run: pnpm test
       - run: pnpm build

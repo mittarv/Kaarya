@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { formatFinanceNumber } from "./finance-money";
+import {
+  actionsForSelection,
+  filterPayslipsByMonthRange,
+  formatDays,
+  formatMoney,
+  hasPayslipRangeChanged,
+  monthHasEnded,
+  openPayrollMonths,
+} from "./payroll";
+
+describe("actionsForSelection", () => {
+  it("offers only actions every selected payslip can take", () => {
+    assert.deepEqual(actionsForSelection(["draft"]), ["finalize", "skip"]);
+    assert.deepEqual(actionsForSelection(["finalized"]), ["reopen", "skip", "publish"]);
+    assert.deepEqual(actionsForSelection(["draft", "finalized"]), ["skip"]);
+    assert.deepEqual(actionsForSelection(["skipped"]), ["restore"]);
+    assert.deepEqual(actionsForSelection(["published"]), []);
+    assert.deepEqual(actionsForSelection([]), []);
+  });
+});
+
+describe("openPayrollMonths", () => {
+  it("lists the current month first and skips months that already have a payroll", () => {
+    const months = openPayrollMonths("2026-01-20", [{ year: 2025, month: 12 }], 4);
+    assert.deepEqual(
+      months.map((m) => m.label),
+      ["January 2026", "November 2025", "October 2025"],
+    );
+  });
+});
+
+describe("formatting", () => {
+  it("rounds displayed money to whole units with currency-specific grouping", () => {
+    assert.equal(formatMoney(123456.49, "INR"), "₹1,23,456");
+    assert.equal(formatMoney(123456.5, "INR"), "₹1,23,457");
+    assert.equal(formatMoney(123456.51, "INR"), "₹1,23,457");
+    assert.equal(formatMoney(-1250.5, "INR"), "-₹1,251");
+    assert.equal(formatMoney(-0.49, "INR"), "₹0");
+    assert.equal(formatFinanceNumber("1250.50", "INR"), "1,251");
+    assert.equal(formatFinanceNumber("0.49", "INR"), "0");
+  });
+
+  it("keeps half-day values", () => {
+    assert.equal(formatDays(28.5), "28.5");
+    assert.equal(formatDays(30), "30");
+  });
+});
+
+describe("monthHasEnded", () => {
+  it("allows locking only once the month is over", () => {
+    assert.equal(monthHasEnded(2026, 10, "2026-10-31"), false);
+    assert.equal(monthHasEnded(2026, 10, "2026-11-01"), true);
+    assert.equal(monthHasEnded(2026, 9, ""), false);
+  });
+});
+
+describe("filterPayslipsByMonthRange", () => {
+  const sample = [
+    { id: "dec", period: { year: 2025, month: 12 } },
+    { id: "jan", period: { year: 2026, month: 1 } },
+    { id: "mar", period: { year: 2026, month: 3 } },
+    { id: "jun", period: { year: 2026, month: 6 } },
+  ];
+
+  it("filters payslips inclusively between From and To calendar months", () => {
+    const res = filterPayslipsByMonthRange(sample, "2026-01", "2026-03");
+    assert.equal(res.invalidRange, false);
+    assert.deepEqual(
+      res.items.map((item) => item.id),
+      ["jan", "mar"],
+    );
+  });
+
+  it("supports open-ended bounds when one side is cleared", () => {
+    assert.deepEqual(
+      filterPayslipsByMonthRange(sample, "", "2026-01").items.map((i) => i.id),
+      ["dec", "jan"],
+    );
+    assert.deepEqual(
+      filterPayslipsByMonthRange(sample, "2026-03", "").items.map((i) => i.id),
+      ["mar", "jun"],
+    );
+  });
+
+  it("flags invalid range when From is after To", () => {
+    const res = filterPayslipsByMonthRange(sample, "2026-06", "2026-02");
+    assert.equal(res.invalidRange, true);
+    assert.deepEqual(res.items, []);
+  });
+
+  it("shows reset filter only after either calendar month diverges from default range", () => {
+    const initial = { from: "2026-01", to: "2026-12" };
+    assert.equal(hasPayslipRangeChanged("2026-01", "2026-12", initial), false);
+    assert.equal(hasPayslipRangeChanged("2026-05", "2026-12", initial), true);
+    assert.equal(hasPayslipRangeChanged("2026-01", "2026-10", initial), true);
+  });
+});

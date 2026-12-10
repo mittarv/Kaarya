@@ -12,10 +12,29 @@ describe("validateAccessConfig", () => {
     const result = validateAccessConfig(manager);
     expect(result.fields).toEqual({});
     expect(result.values?.modules).toEqual(["my_space", "operations"]);
-    expect(result.values?.features).toEqual(["my_space_home", "my_profile", "leave_management"]);
+    expect(result.values?.features).toEqual([
+      "my_space_home",
+      "my_profile",
+      "my_compensation",
+      "my_reimbursement",
+      "my_payslips",
+      "my_attendance",
+      "my_rewards",
+      "my_leave",
+      "voluntary_exit",
+      "leave_management",
+    ]);
     expect(result.values?.permissions).toEqual([
       "space.view",
+      "exit.create_voluntary",
       "profile.edit",
+      "profile.documents_manage",
+      "compensation.self.view",
+      "reimbursement.self.view",
+      "reimbursement.self.submit",
+      "payslip.self.view",
+      "form16.self.view",
+      "rewards.self.participate",
       "leave.view",
       "leave.approve",
     ]);
@@ -137,5 +156,17 @@ describe("validateAccessConfig", () => {
       { requireRolesManage: true },
     );
     expect(withManage.fields).toEqual({});
+  });
+
+  it("adds people.read when people.invite is granted without View", () => {
+    const result = validateAccessConfig({
+      modules: ["my_space", "people_structure"],
+      features: ["my_space_home", "people_directory"],
+      permissions: ["people.invite"],
+    });
+    expect(result.fields).toEqual({});
+    expect(result.values?.permissions).toEqual(
+      expect.arrayContaining(["people.invite", "people.read"]),
+    );
   });
 });

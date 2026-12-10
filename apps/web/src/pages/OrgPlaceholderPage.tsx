@@ -8,7 +8,6 @@ export default function OrgPlaceholderPage({
   return (
     <>
       <header className="app-hero">
-        <p className="eyebrow">{title}</p>
         <h1>{title}</h1>
         <p className="lede">{description}</p>
       </header>

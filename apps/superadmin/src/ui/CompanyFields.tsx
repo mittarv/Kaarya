@@ -1,5 +1,13 @@
 import type { ChangeEvent } from "react";
-import { CURRENCIES, MONTHS, TIMEZONES, type CompanyForm, readLogoFile } from "../lib/org";
+import {
+  CURRENCIES,
+  CURRENCY_LABELS,
+  MONTHS,
+  TIMEZONES,
+  type CompanyForm,
+  readLogoFile,
+} from "../lib/org";
+import SearchableSelect from "./SearchableSelect";
 
 type Props = {
   value: CompanyForm;
@@ -38,11 +46,11 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
       <p className="hint">PNG, JPEG, WebP, or SVG. Optional, under 1.5 MB.</p>
       <div className="grid-2">
         <label>
-          Legal name
+          Entity name
           <input
             value={value.legalName}
             onChange={(e) => set({ legalName: e.target.value })}
-            placeholder="Registered company name"
+            placeholder="Entity name"
           />
         </label>
         <label>
@@ -50,7 +58,7 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
           <input
             value={value.industry}
             onChange={(e) => set({ industry: e.target.value })}
-            placeholder="Software, healthcare…"
+            placeholder="Industry"
           />
         </label>
       </div>
@@ -74,7 +82,7 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
       </div>
       <div className="grid-2">
         <label>
-          Country
+          Country of Incorporation
           <input
             value={value.country}
             onChange={(e) => set({ country: e.target.value })}
@@ -109,25 +117,30 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
         </label>
         <label>
           Timezone
-          <select value={value.timezone} onChange={(e) => set({ timezone: e.target.value })}>
-            {TIMEZONES.map((zone) => (
-              <option key={zone} value={zone}>
-                {zone}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={value.timezone}
+            onChange={(timezone) => set({ timezone })}
+            placeholder="Select timezone"
+            searchPlaceholder="Search timezones"
+            itemLabel="timezones"
+            options={TIMEZONES.map((zone) => ({ value: zone, label: zone }))}
+          />
         </label>
       </div>
       <div className="grid-2">
         <label>
           Currency
-          <select value={value.currency} onChange={(e) => set({ currency: e.target.value })}>
-            {CURRENCIES.map((code) => (
-              <option key={code} value={code}>
-                {code}
-              </option>
-            ))}
-          </select>
+          <SearchableSelect
+            value={value.currency}
+            onChange={(currency) => set({ currency })}
+            placeholder="Select currency"
+            searchPlaceholder="Search currencies"
+            itemLabel="currencies"
+            options={CURRENCIES.map((code) => ({
+              value: code,
+              label: CURRENCY_LABELS[code] ?? code,
+            }))}
+          />
         </label>
         <label>
           Fiscal year starts

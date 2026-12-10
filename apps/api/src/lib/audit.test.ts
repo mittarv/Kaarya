@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { humanAuditDescription, sanitizeAuditValues, snapshotDiff } from "./audit.js";
+import {
+  ORGANIZATION_SUPERADMIN_ACTOR,
+  actorDisplayName,
+  humanAuditDescription,
+  sanitizeAuditValues,
+  snapshotDiff,
+} from "./audit.js";
 
 describe("audit service helpers", () => {
   it("redacts secrets from audit payloads", () => {
@@ -47,7 +53,7 @@ describe("audit service helpers", () => {
         entityType: "job_role",
         changedFields: ["name"],
       }),
-    ).toContain("job role");
+    ).toContain("job title");
     expect(snapshotDiff({ name: "A" }, { name: "B" })).toEqual({
       changedFields: ["name"],
       previousValues: { name: "A" },
@@ -61,5 +67,34 @@ describe("audit service helpers", () => {
       previousValues: { token: "[redacted]" },
       updatedValues: { token: "[redacted]" },
     });
+  });
+
+  it("labels Organization Superadmin actors while platform entity access is active", () => {
+    expect(
+      actorDisplayName({
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada@example.com",
+        auditAsOrganizationSuperadmin: true,
+      }),
+    ).toBe(ORGANIZATION_SUPERADMIN_ACTOR);
+    expect(
+      actorDisplayName({
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada@example.com",
+      }),
+    ).toBe("Ada Lovelace");
+  });
+
+  it("flags an employee sign-in that carries Organization Superadmin powers", () => {
+    expect(
+      actorDisplayName({
+        firstName: "Ada",
+        lastName: "Lovelace",
+        email: "ada@example.com",
+        auditWithOrganizationSuperadminPowers: true,
+      }),
+    ).toBe(`Ada Lovelace (as ${ORGANIZATION_SUPERADMIN_ACTOR})`);
   });
 });

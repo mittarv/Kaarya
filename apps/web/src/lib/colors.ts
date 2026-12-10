@@ -17,6 +17,38 @@ export type ColorScheme = {
 };
 
 const HEX = /^#([0-9a-fA-F]{6})$/;
+const LIGHT_INK = "#0f172a";
+const DARK_INK = "#f8fafc";
+const THEME_KEYS = [
+  "bg",
+  "surface",
+  "text",
+  "ink",
+  "muted",
+  "line",
+  "accent",
+  "primary",
+  "on-primary",
+  "on-surface",
+  "link",
+  "eyebrow",
+  "heading-accent",
+  "focus",
+  "navy",
+  "navy-deep",
+  "teal",
+  "teal-deep",
+  "magenta",
+  "cream",
+  "muted-ink",
+  "color-primary",
+  "color-secondary",
+  "color-accent",
+  "color-surface",
+  "secondary",
+  "on-secondary",
+] as const;
+
 const clamp = (value: number) => Math.max(0, Math.min(255, Math.round(value)));
 
 const hexToRgb = (hex: string) => {
@@ -44,11 +76,22 @@ const mix = (hex: string, other: string, amount: number) => {
   );
 };
 
-export const deriveSurface = (primary: string) =>
-  luminance(primary) > 0.55 ? mix(primary, "#0f172a", 0.14) : mix(primary, "#ffffff", 0.9);
+const isLight = (hex: string) => luminance(hex) > 0.55;
 
-export const inkFor = (background: string) =>
-  luminance(background) > 0.55 ? "#0f172a" : "#f8fafc";
+export const isLightColor = isLight;
+
+const readableOn = (hex: string, dark: boolean) => {
+  if (dark && !isLight(hex)) return mix(hex, "#ffffff", 0.42);
+  if (!dark && isLight(hex)) return mix(hex, LIGHT_INK, 0.45);
+  return hex;
+};
+
+const mutedOn = (surface: string) => mix(inkFor(surface), surface, isLight(surface) ? 0.34 : 0.28);
+
+export const deriveSurface = (primary: string) =>
+  isLight(primary) ? mix(primary, "#ffffff", 0.78) : mix(primary, "#ffffff", 0.84);
+
+export const inkFor = (background: string) => (isLight(background) ? LIGHT_INK : DARK_INK);
 
 export const liveScheme = (
   picked: Record<string, string>,
@@ -72,70 +115,82 @@ export const liveScheme = (
   return { tokens };
 };
 
+let lastScheme: ColorScheme | null | undefined;
+
+const setVar = (root: HTMLElement, key: string, value: string) => {
+  root.style.setProperty(`--${key}`, value, "important");
+};
+
 export const resetInstanceTheme = () => {
   const root = document.documentElement;
-  [
-    "bg",
-    "surface",
-    "text",
-    "muted",
-    "accent",
-    "primary",
-    "on-primary",
-    "link",
-    "eyebrow",
-    "heading-accent",
-    "focus",
-    "color-primary",
-    "color-secondary",
-    "color-accent",
-    "color-surface",
-  ].forEach((key) => root.style.removeProperty(`--${key}`));
+  lastScheme = null;
+  THEME_KEYS.forEach((key) => root.style.removeProperty(`--${key}`));
 };
 
-const applySemanticTokens = (primary: string, accent: string) => {
-  const root = document.documentElement;
-  const link = luminance(accent) > 0.42 ? accent : mix(accent, primary, 0.35);
-  root.style.setProperty("--link", link);
-  root.style.setProperty("--eyebrow", accent);
-  root.style.setProperty("--heading-accent", primary);
-  root.style.setProperty("--focus", accent);
-};
-
-export const applyColorScheme = (scheme: ColorScheme | null | undefined) => {
+const paintScheme = (scheme: ColorScheme | null | undefined) => {
   const root = document.documentElement;
   if (!scheme?.tokens?.length) {
-    resetInstanceTheme();
+    THEME_KEYS.forEach((key) => root.style.removeProperty(`--${key}`));
     return;
   }
   for (const token of scheme.tokens) {
-    root.style.setProperty(`--color-${token.key}`, token.value);
+    setVar(root, `color-${token.key}`, token.value);
   }
   const primary = scheme.tokens.find((token) => token.key === "primary")?.value || "#0f766e";
+  const secondary = scheme.tokens.find((token) => token.key === "secondary")?.value || primary;
   const accent = scheme.tokens.find((token) => token.key === "accent")?.value || primary;
-  const dark = root.dataset.theme === "dark";
-  if (dark) {
-    const surface =
-      scheme.tokens.find((token) => token.key === "surface" && token.source === "picked")?.value ||
-      mix("#0f172a", primary, 0.18);
-    const bg = mix("#020617", primary, 0.1);
-    root.style.setProperty("--bg", bg);
-    root.style.setProperty("--surface", surface);
-    root.style.setProperty("--text", inkFor(bg));
-    root.style.setProperty("--muted", mix(inkFor(bg), bg, 0.42));
-    root.style.setProperty("--line", mix("#1e293b", primary, 0.2));
-  } else {
-    const surface =
-      scheme.tokens.find((token) => token.key === "surface")?.value || deriveSurface(primary);
-    const bg = mix(surface, primary, 0.06);
-    root.style.setProperty("--bg", bg);
-    root.style.setProperty("--surface", "#ffffff");
-    root.style.setProperty("--text", inkFor(bg));
-    root.style.setProperty("--muted", mix(inkFor(bg), bg, 0.42));
-    root.style.setProperty("--line", mix(surface, "#0f172a", 0.14));
-  }
-  root.style.setProperty("--accent", accent);
-  root.style.setProperty("--primary", primary);
-  root.style.setProperty("--on-primary", inkFor(primary));
-  applySemanticTokens(primary, accent);
+  // const dark = root.dataset.theme === "dark";
+  const pickedSurface = scheme.tokens.find((token) => token.key === "surface")?.value;
+  // const paletteDark = Boolean(pickedSurface && !isLight(pickedSurface));
+  // const useDark = dark || paletteDark;
+  const useDark = false; // dark mode disabled for now
+  const surface = useDark
+    ? pickedSurface && !isLight(pickedSurface)
+      ? pickedSurface
+      : mix("#131d2e", primary, 0.15)
+    : pickedSurface && isLight(pickedSurface)
+      ? pickedSurface
+      : deriveSurface(primary);
+  const bg = useDark ? mix("#0b1320", primary, 0.08) : mix(surface, "#ffffff", 0.1);
+  const ink = useDark ? DARK_INK : inkFor(surface);
+  const muted = useDark ? "#94a3b8" : mutedOn(surface);
+  const navy = useDark
+    ? mix("#0f2744", primary, 0.2)
+    : isLight(primary)
+      ? mix(primary, LIGHT_INK, 0.45)
+      : primary;
+  setVar(root, "bg", bg);
+  setVar(root, "surface", surface);
+  setVar(root, "text", ink);
+  setVar(root, "ink", ink);
+  setVar(root, "on-surface", ink);
+  setVar(root, "muted", muted);
+  setVar(root, "muted-ink", muted);
+  setVar(root, "line", useDark ? mix("#223249", primary, 0.25) : mix(surface, LIGHT_INK, 0.18));
+  setVar(root, "accent", accent);
+  setVar(root, "primary", primary);
+  setVar(root, "on-primary", inkFor(primary));
+  setVar(root, "secondary", secondary);
+  setVar(root, "on-secondary", inkFor(secondary));
+  setVar(root, "color-secondary", secondary);
+  setVar(root, "navy", navy);
+  setVar(root, "navy-deep", useDark ? mix(DARK_INK, surface, 0.12) : mix(navy, LIGHT_INK, 0.18));
+  setVar(root, "teal", accent);
+  setVar(root, "teal-deep", readableOn(accent, useDark));
+  setVar(root, "magenta", secondary);
+  setVar(root, "cream", surface);
+  const linkBase = luminance(accent) > 0.42 ? accent : mix(accent, primary, 0.35);
+  setVar(root, "link", readableOn(linkBase, useDark));
+  setVar(root, "eyebrow", readableOn(accent, useDark));
+  setVar(root, "heading-accent", readableOn(primary, useDark));
+  setVar(root, "focus", accent);
+};
+
+export const applyColorScheme = (scheme: ColorScheme | null | undefined) => {
+  lastScheme = scheme;
+  paintScheme(scheme);
+};
+
+export const reapplyColorScheme = () => {
+  paintScheme(lastScheme);
 };

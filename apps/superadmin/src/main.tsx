@@ -1,7 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+import { AppSnackbarProvider } from "@hrms/snackbar";
 import App from "./app/App";
 import "./index.css";
+import "@hrms/config/tailwind/dropdowns.css";
+
+document.documentElement.dataset.theme = "light";
+document.documentElement.dataset.themePref = "light";
 
 const container = document.getElementById("root");
 if (!container) {
@@ -10,6 +15,8 @@ if (!container) {
 
 createRoot(container).render(
   <StrictMode>
-    <App />
+    <AppSnackbarProvider>
+      <App />
+    </AppSnackbarProvider>
   </StrictMode>,
 );

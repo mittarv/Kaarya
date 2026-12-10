@@ -1,6 +1,17 @@
 import type { Organization, User } from "./types";
-import { api, clearToken, getToken, setToken } from "./api";
+import {
+  api,
+  clearStoredUser,
+  clearToken,
+  getStoredUserRaw,
+  getToken,
+  setStoredUserRaw,
+  setToken,
+} from "./api";
+import { applyPublicBranding } from "./branding";
 import { applyColorScheme } from "./colors";
+import { needsOrganizationName } from "./organization-name";
+import { orgPath } from "./paths";
 
 export { getToken, clearToken };
 
@@ -16,20 +27,19 @@ type MeResponse = {
   data: User;
 };
 
+const notifyAuthChange = () => {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event("hrms-auth-change"));
+};
+
 export const saveSession = (token: string, user: User) => {
   setToken(token);
-  localStorage.setItem(
-    "hrms_user",
-    JSON.stringify({ ...user, memberships: user.memberships ?? [] }),
-  );
-  const firstOrg = user.memberships?.[0]?.organization.id;
-  if (firstOrg) {
-    localStorage.setItem("hrms_org", firstOrg);
-  }
+  setStoredUserRaw(JSON.stringify({ ...user, memberships: user.memberships ?? [] }));
+  notifyAuthChange();
 };
 
 export const readUser = (): User | null => {
-  const raw = localStorage.getItem("hrms_user");
+  const raw = getStoredUserRaw();
   if (!raw) return null;
   try {
     return JSON.parse(raw) as User;
@@ -40,18 +50,19 @@ export const readUser = (): User | null => {
 
 export const logout = () => {
   clearToken();
-  localStorage.removeItem("hrms_user");
-  localStorage.removeItem("hrms_org");
+  clearStoredUser();
+  notifyAuthChange();
 };
 
-export const loginRequest = (email: string, password: string) =>
-  api<AuthResponse>("/api/auth/login", {
+export const completeRelayAuth = (token: string) =>
+  api<AuthResponse>("/api/auth/complete", {
     method: "POST",
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ token }),
   });
 
 export type AuthMethods = {
   role: "instance" | "member";
+  otp: boolean;
   password: boolean;
   google: boolean;
   organizationId?: string;
@@ -82,20 +93,48 @@ export const completeGoogleLogin = (code: string, state: string) =>
     body: JSON.stringify({ code, state }),
   });
 
+export const startInstanceGoogleLogin = async (input?: {
+  organizationName?: string;
+  fallbackRelay?: boolean;
+}) => {
+  const body = await api<{ success: true; data: { url: string } }>(
+    "/api/auth/google/instance/start",
+    {
+      method: "POST",
+      body: JSON.stringify(input ?? {}),
+    },
+  );
+  return body.data.url;
+};
+
+export const completeInstanceGoogleLogin = (code: string, state: string) =>
+  api<AuthResponse>("/api/auth/google/instance", {
+    method: "POST",
+    body: JSON.stringify({ code, state }),
+  });
+
+export const orgSlugFromUser = (user: User | null | undefined) =>
+  user?.memberships?.[0]?.organization.slug ?? "";
+
 export const homePath = (user: User) => {
   if (user.isPlatformSuperadmin) {
-    return "/platform";
+    if (needsOrganizationName(user)) return "/organization";
+    return "/platform/overview";
   }
-  const membership = user.memberships?.[0];
-  if (membership?.roleSlug === "org_admin" && !membership.organization.onboardingComplete) {
-    return "/app/onboard";
-  }
-  return "/app";
+  const slug = orgSlugFromUser(user);
+  return orgPath(slug);
 };
 
 export const acceptSession = (token: string, user: User) => {
   saveSession(token, user);
-  applyColorScheme(user.colorScheme || user.memberships?.[0]?.organization.colorScheme);
+  if (!user.isPlatformSuperadmin) {
+    localStorage.setItem("hrms_token", token);
+    localStorage.setItem(
+      "hrms_user",
+      JSON.stringify({ ...user, memberships: user.memberships ?? [] }),
+    );
+  }
+  void applyPublicBranding(user.colorScheme);
   return homePath(user);
 };
 
@@ -110,7 +149,8 @@ export const patchStoredOrg = (partial: Partial<Organization>) => {
         : membership,
     ),
   };
-  localStorage.setItem("hrms_user", JSON.stringify(next));
+  setStoredUserRaw(JSON.stringify(next));
+  notifyAuthChange();
 };
 
 export const refreshSession = async () => {
@@ -118,7 +158,7 @@ export const refreshSession = async () => {
   const me = await loadMe();
   if (token && me) {
     saveSession(token, me);
-    applyColorScheme(me.colorScheme || me.memberships?.[0]?.organization.colorScheme);
+    applyColorScheme(me.colorScheme);
   }
   return me;
 };
@@ -132,4 +172,40 @@ export const loadMe = async () => {
     logout();
     return null;
   }
+};
+
+export const SUPERADMIN_UNAUTHORIZED_MESSAGE =
+  "This Google account isn't authorized to access the Kaarya Superadmin portal. Please sign in using an authorized Superadmin account.";
+
+/** Maps Superadmin Google callback failures to concise copy for the failure card. */
+export const superadminGoogleFailureMessage = (raw?: string | null) => {
+  const message = raw?.trim() ?? "";
+  const lower = message.toLowerCase();
+  if (
+    !message ||
+    lower.includes("isn't a recognized admin") ||
+    lower.includes("not a recognized admin") ||
+    lower.includes("isn't recognized") ||
+    lower.includes("not recognized") ||
+    lower.includes("not allowed to manage") ||
+    lower.includes("not authorized") ||
+    lower.includes("isn't authorized")
+  ) {
+    return SUPERADMIN_UNAUTHORIZED_MESSAGE;
+  }
+  if (
+    lower.includes("already been used") ||
+    lower.includes("expired") ||
+    lower.includes("relay token")
+  ) {
+    return "That Google sign-in token is no longer valid. Start again from the sign-in page — links only work once and expire quickly.";
+  }
+  if (
+    lower.includes("did not return a token") ||
+    lower.includes("token is required") ||
+    lower.includes("did not return a code")
+  ) {
+    return "No sign-in token came back from Google. Go back and try Sign in with Google again.";
+  }
+  return message;
 };

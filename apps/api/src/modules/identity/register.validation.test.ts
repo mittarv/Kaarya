@@ -4,7 +4,6 @@ import { SIGNUP_MESSAGES, validateSignup } from "./register.validation.js";
 describe("validateSignup", () => {
   const valid = {
     email: "Admin@Company.COM",
-    password: "secret123",
     organizationName: "  Acme  Industries  ",
   };
 
@@ -27,15 +26,6 @@ describe("validateSignup", () => {
     );
   });
 
-  it("rejects passwords shorter than 8 characters", () => {
-    expect(validateSignup({ ...valid, password: "short" }).errors[0]?.message).toBe(
-      SIGNUP_MESSAGES.passwordShort,
-    );
-    expect(validateSignup({ ...valid, password: "" }).errors[0]?.message).toBe(
-      SIGNUP_MESSAGES.passwordShort,
-    );
-  });
-
   it("validates organization name", () => {
     expect(validateSignup({ ...valid, organizationName: "" }).errors[0]?.message).toBe(
       SIGNUP_MESSAGES.orgRequired,
@@ -49,15 +39,12 @@ describe("validateSignup", () => {
     expect(validateSignup({ ...valid, organizationName: "Acme <script>" }).errors[0]?.message).toBe(
       SIGNUP_MESSAGES.orgInvalid,
     );
-    expect(validateSignup({ ...valid, organizationName: "MittArv & Co., Ltd." }).errors).toEqual(
-      [],
-    );
+    expect(validateSignup({ ...valid, organizationName: "Kaarya & Co., Ltd." }).errors).toEqual([]);
   });
 
   it("keeps other valid fields when one field fails", () => {
-    const result = validateSignup({ ...valid, password: "123" });
+    const result = validateSignup({ ...valid, organizationName: "A" });
     expect(result.values.email).toBe("admin@company.com");
-    expect(result.values.organizationName).toBe("Acme Industries");
     expect(result.errors).toHaveLength(1);
   });
 });

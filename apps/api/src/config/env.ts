@@ -1,5 +1,6 @@
 import "dotenv/config";
 import { z } from "zod";
+import { parseStorageConfig } from "../lib/storage/storage-env.js";
 
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
@@ -15,8 +16,15 @@ const envSchema = z.object({
   JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters"),
 
   WEB_APP_URL: z.url().default("http://localhost:3000"),
-  SUPERADMIN_APP_URL: z.url().default("http://localhost:3001"),
+  SUPERADMIN_APP_URL: z.url().default("http://localhost:3000/superadmin"),
   APP_URL: z.string().optional(),
+
+  GOOGLE_CLIENT_ID: z.string().optional(),
+  GOOGLE_CLIENT_SECRET: z.string().optional(),
+
+  /** Shared MittArv Google auth relay (Org Admin sign-in). Not used for entity Google. */
+  GOOGLE_AUTH_RELAY_URL: z.url().optional(),
+  GOOGLE_AUTH_RELAY_ISSUER_URL: z.url().optional(),
 
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().optional(),
@@ -26,6 +34,11 @@ const envSchema = z.object({
   SMTP_PASS: z.string().optional(),
   SMTP_FROM_EMAIL: z.string().optional(),
   SMTP_FROM_NAME: z.string().optional(),
+  LEAVE_EMAIL_SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  LEAVE_EMAIL_SMTP_HOSTNAME: z.string().trim().min(1).optional(),
+  LEAVE_EMAIL_INBOUND_DOMAIN: z.string().trim().min(1).optional(),
+  LEAVE_EMAIL_SMTP_TLS_KEY_FILE: z.string().optional(),
+  LEAVE_EMAIL_SMTP_TLS_CERT_FILE: z.string().optional(),
 });
 
 const mysqlUrl = (
@@ -65,6 +78,8 @@ const data = parsed.data;
 const smtpUser = data.SMTP_USERNAME || data.SMTP_USER || "";
 const smtpPass = data.SMTP_PASSWORD || data.SMTP_PASS || "";
 
+const storage = parseStorageConfig(process.env);
+
 export const env = {
   ...data,
   nodeEnv: data.NODE_ENV,
@@ -72,13 +87,23 @@ export const env = {
   appUrl: data.APP_URL || data.WEB_APP_URL,
   jwtSecret: data.JWT_SECRET,
   databaseUrl: data.DATABASE_URL,
+  storage,
   smtp: {
     host: data.SMTP_HOST ?? "smtp.gmail.com",
     port: data.SMTP_PORT ?? 587,
     user: smtpUser,
     pass: smtpPass,
     fromEmail: data.SMTP_FROM_EMAIL || smtpUser,
-    fromName: data.SMTP_FROM_NAME ?? "MittArv HRMS",
+    fromName: data.SMTP_FROM_NAME ?? "Kaarya",
+  },
+  google: {
+    clientId: data.GOOGLE_CLIENT_ID?.trim() || "",
+    clientSecret: data.GOOGLE_CLIENT_SECRET?.trim() || "",
+  },
+  googleAuthRelay: {
+    url: data.GOOGLE_AUTH_RELAY_URL?.replace(/\/$/, "") || "",
+    issuer:
+      (data.GOOGLE_AUTH_RELAY_ISSUER_URL || data.GOOGLE_AUTH_RELAY_URL)?.replace(/\/$/, "") || "",
   },
 };
 

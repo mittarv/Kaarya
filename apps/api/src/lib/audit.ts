@@ -29,6 +29,8 @@ export type AuditStatus = (typeof AUDIT_STATUSES)[number];
 export const SENSITIVE_AUDIT_KEYS = new Set([
   "password",
   "passwordhash",
+  "otp",
+  "codehash",
   "token",
   "accesstoken",
   "refreshtoken",
@@ -41,9 +43,22 @@ export const SENSITIVE_AUDIT_KEYS = new Set([
   "apikey",
   "databaseurl",
   "cookie",
+  "governmentid",
+  "bankaccountnumber",
+  "bankcode",
+  "taxidentifier",
+  "uan",
+  "pfnumber",
+  "esicnumber",
+  "annualctc",
+  "ctc",
+  "salary",
+  "annualamount",
+  "defaultamount",
 ]);
 
-const SENSITIVE_KEY_PATTERN = /password|secret|token|authorization|apikey|cookie|jwt|databaseurl/i;
+const SENSITIVE_KEY_PATTERN =
+  /password|secret|token|authorization|apikey|cookie|jwt|databaseurl|\botp\b/i;
 
 const normalizeAuditKey = (key: string) => key.trim().toLowerCase().replaceAll("_", "");
 
@@ -104,8 +119,47 @@ export const humanAuditDescription = (input: {
   if (input.description?.trim()) {
     return input.description.trim();
   }
-  const fields = input.changedFields?.length ? ` (${input.changedFields.join(", ")})` : "";
-  return `${input.action.replaceAll("_", " ").toLowerCase()} ${input.entityType.replaceAll("_", " ")}${fields}`;
+  const entityLabels: Record<string, string> = {
+    company: "company",
+    department: "department",
+    job_role: "job title",
+    job_position: "job title",
+    access_role: "access role",
+    audit_settings: "activity log settings",
+    audit_log: "activity log",
+    membership: "employee",
+    invite: "invite",
+    employee_profile: "profile",
+    employee_field: "sensitive field",
+    employee_document: "document",
+  };
+  const actionLabels: Record<string, string> = {
+    CREATE: "Created",
+    UPDATE: "Updated",
+    DELETE: "Deleted",
+    EXPORT: "Exported",
+    CONFIGURATION_CHANGE: "Updated",
+    JOB_ROLE_CREATED: "Created",
+    JOB_ROLE_UPDATED: "Updated",
+    JOB_ROLE_DELETED: "Deleted",
+    DEPARTMENT_CREATED: "Created",
+    DEPARTMENT_UPDATED: "Updated",
+    DEPARTMENT_DELETED: "Deleted",
+    MEMBERSHIP_UPDATED: "Updated",
+    INVITE_CREATED: "Sent",
+    INVITE_REVOKED: "Cancelled",
+  };
+  const entity = entityLabels[input.entityType] || input.entityType.replaceAll("_", " ");
+  const verb =
+    actionLabels[input.action] ||
+    input.action
+      .replaceAll("_", " ")
+      .toLowerCase()
+      .replace(/^\w/, (c) => c.toUpperCase());
+  const fields = input.changedFields?.length
+    ? ` (${input.changedFields.map((field) => field.replaceAll("_", " ")).join(", ")})`
+    : "";
+  return `${verb} ${entity}${fields}`;
 };
 
 const moduleForEntity = (entityType: string) => {
@@ -134,6 +188,8 @@ const featureForEntity = (entityType: string) => {
     case "membership":
     case "invite":
       return "employee_records";
+    case "employee_profile":
+      return "my_profile";
     default:
       return "general";
   }
@@ -145,6 +201,13 @@ export const writeAuditLog = async (
   input: AuditInput,
 ) => {
   const changedFields = input.changedFields ?? [];
+  const action = input.action.toUpperCase();
+  const isUpdate =
+    action === "UPDATE" || action === "CONFIGURATION_CHANGE" || action.endsWith("_UPDATED");
+  // Do not create audit noise for update requests that did not change persisted data.
+  if (isUpdate && changedFields.length === 0) {
+    return null;
+  }
   if (!changedFields.length && !input.description) {
     return null;
   }
@@ -184,9 +247,29 @@ export const writeAuditLog = async (
 /** Preferred contract name for feature teams. */
 export const recordAuditEvent = writeAuditLog;
 
+/** Actor label when the Organization Superadmin is acting inside an entity. */
+export const ORGANIZATION_SUPERADMIN_ACTOR = "Organization Superadmin";
+
 export const actorDisplayName = (
-  user?: { firstName?: string | null; lastName?: string | null; email?: string | null } | null,
-) => `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || null;
+  user?: {
+    firstName?: string | null;
+    lastName?: string | null;
+    email?: string | null;
+    /** Set on the request user while platform entity access is active. */
+    auditAsOrganizationSuperadmin?: boolean;
+    /** Set while an employee sign-in carries Organization Superadmin powers. */
+    auditWithOrganizationSuperadminPowers?: boolean;
+  } | null,
+) => {
+  if (user?.auditAsOrganizationSuperadmin) {
+    return ORGANIZATION_SUPERADMIN_ACTOR;
+  }
+  const name = `${user?.firstName ?? ""} ${user?.lastName ?? ""}`.trim() || user?.email || null;
+  if (user?.auditWithOrganizationSuperadminPowers) {
+    return `${name ?? "Someone"} (as ${ORGANIZATION_SUPERADMIN_ACTOR})`;
+  }
+  return name;
+};
 
 export const snapshotDiff = (before: Record<string, unknown>, after: Record<string, unknown>) => {
   const changedFields: string[] = [];
@@ -210,4 +293,61 @@ export const snapshotDiff = (before: Record<string, unknown>, after: Record<stri
     updatedValues[key] = sanitizeAuditValue(after[key] ?? null);
   }
   return { changedFields, previousValues, updatedValues };
+};
+
+/**
+ * Records that someone other than the subject read sensitive values.
+ * The log stores field keys, never the values. An owner reading their own record is skipped.
+ */
+export const logSensitiveRead = (
+  db: Pick<Prisma.TransactionClient, "auditLog">,
+  input: {
+    organizationId: string;
+    actorUserId: string;
+    actorName?: string | null;
+    viewerUserId?: string | null;
+    subjectUserId?: string | null;
+    viewerMembershipId?: string | null;
+    subjectMembershipId?: string | null;
+    source: "directory" | "profile" | "reveal" | "compensation" | "payslip";
+    entityType: string;
+    entityId: string;
+    fieldKeys: string[];
+    membershipIds?: string[];
+    reason?: string | null;
+    action?: string;
+    description: string;
+    module?: string;
+    feature?: string;
+  },
+) => {
+  const ownUser =
+    Boolean(input.viewerUserId) &&
+    Boolean(input.subjectUserId) &&
+    input.viewerUserId === input.subjectUserId;
+  const ownMembership =
+    Boolean(input.viewerMembershipId) &&
+    Boolean(input.subjectMembershipId) &&
+    input.viewerMembershipId === input.subjectMembershipId;
+  if (ownUser || ownMembership) {
+    return Promise.resolve(null);
+  }
+  return writeAuditLog(db, {
+    organizationId: input.organizationId,
+    actorUserId: input.actorUserId,
+    actorName: input.actorName,
+    action: input.action ?? "REVEAL",
+    entityType: input.entityType,
+    entityId: input.entityId,
+    module: input.module,
+    feature: input.feature,
+    description: input.description,
+    changedFields: input.fieldKeys,
+    metadata: {
+      source: input.source,
+      fieldKeys: input.fieldKeys,
+      membershipIds: input.membershipIds ?? null,
+      reason: input.reason ?? null,
+    },
+  });
 };

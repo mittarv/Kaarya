@@ -7,13 +7,13 @@ export type Organization = {
   subdomain: string;
   status: string;
   colorScheme: ColorScheme;
-  passwordLoginEnabled?: boolean;
   googleLoginEnabled?: boolean;
   googleClientId?: string | null;
   googleConfigured?: boolean;
   onboardingComplete?: boolean;
   logoUrl?: string | null;
   legalName?: string | null;
+  parentCompanyName?: string | null;
   industry?: string | null;
   website?: string | null;
   phone?: string | null;
@@ -27,6 +27,30 @@ export type Organization = {
   taxId?: string | null;
   registrationNumber?: string | null;
   fiscalYearStartMonth?: number | null;
+  holidayCalendars?: Array<{
+    id: string;
+    name: string;
+    year: number;
+    country: string;
+    status: string;
+    isDefault: boolean;
+    holidayCount?: number;
+    _count?: { holidays: number };
+    holidays?: Array<{ id?: string; name?: string; date?: string }>;
+  }>;
+  handbookPolicies?: Array<{
+    id: string;
+    title: string;
+    category: string;
+    status: string;
+    companyPolicyId: string | null;
+  }>;
+  reimbursementSettings?: {
+    source: "in_house" | "external" | string;
+    externalProvider: string | null;
+    externalApiUrl: string | null;
+    externalApiTokenConfigured?: boolean;
+  } | null;
 };
 
 export type User = {
@@ -35,7 +59,11 @@ export type User = {
   firstName: string;
   lastName: string;
   phone?: string | null;
+  avatarUrl?: string | null;
   isPlatformSuperadmin: boolean;
+  isInstanceOwner?: boolean;
+  instancePanels?: string[];
+  organizationName?: string;
   colorScheme: ColorScheme | null;
   memberships?: Array<{
     roleSlug: string;
@@ -171,27 +199,23 @@ export type Department = {
   name: string;
   code?: string | null;
   description?: string | null;
+  status?: string;
   companyId?: string;
   company?: { id: string; name: string } | null;
   headEmployeeId?: string | null;
   head?: DepartmentHead | null;
 };
 
-export type JobPosition = {
-  id: string;
-  name: string;
-  departmentId: string;
-  department?: { id: string; name: string } | null;
-};
-
 export type SalaryGrade = {
   id: string;
   name: string;
-  code: string | null;
+  code: string;
+  rank: number;
   minAmount: number | null;
   maxAmount: number | null;
   currency: string | null;
   description: string | null;
+  status: string;
 };
 
 export type Designation = {
@@ -199,9 +223,6 @@ export type Designation = {
   name: string;
   description?: string | null;
   departmentId?: string | null;
-  jobPositionId?: string | null;
-  salaryGradeId?: string | null;
+  isActive?: boolean;
   department?: { id: string; name: string } | null;
-  jobPosition?: { id: string; name: string } | null;
-  salaryGrade?: SalaryGrade | { id: string; name: string } | null;
 };

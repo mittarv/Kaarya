@@ -28,26 +28,87 @@ export const MAX_PICKED_COLORS = 4;
 
 export const COLOR_PRESETS: { id: string; name: string; values: Record<string, string> }[] = [
   {
-    id: "ocean",
-    name: "Ocean",
-    values: { primary: "#0f766e", secondary: "#0284c7", accent: "#36d399" },
+    id: "karya-blue",
+    name: "Kaarya Blue",
+    values: {
+      primary: "#3f52ac",
+      secondary: "#6574c0",
+      accent: "#2a3878",
+      surface: "#ffffff",
+    },
   },
   {
-    id: "indigo",
-    name: "Indigo",
-    values: { primary: "#3730a3", secondary: "#4f46e5", accent: "#22d3ee" },
+    id: "ink-cream",
+    name: "Ink & Cream",
+    values: {
+      primary: "#111111",
+      secondary: "#ffffff",
+      accent: "#111111",
+      surface: "#f7f3ec",
+    },
   },
   {
-    id: "ember",
-    name: "Ember",
-    values: { primary: "#9a3412", secondary: "#ea580c", accent: "#fbbf24" },
+    id: "navy-sand",
+    name: "Navy & Sand",
+    values: {
+      primary: "#0f2744",
+      secondary: "#f4efe6",
+      accent: "#8a6a32",
+      surface: "#fbf8f3",
+    },
   },
   {
     id: "forest",
     name: "Forest",
-    values: { primary: "#14532d", secondary: "#15803d", accent: "#84cc16" },
+    values: {
+      primary: "#1b3a2f",
+      secondary: "#e7f0ea",
+      accent: "#2f6f4e",
+      surface: "#f4f8f5",
+    },
+  },
+  {
+    id: "slate",
+    name: "Slate",
+    values: {
+      primary: "#1e293b",
+      secondary: "#e2e8f0",
+      accent: "#475569",
+      surface: "#f8fafc",
+    },
+  },
+  {
+    id: "wine",
+    name: "Wine",
+    values: {
+      primary: "#4a1d2e",
+      secondary: "#f6ecee",
+      accent: "#9f3d55",
+      surface: "#fbf7f7",
+    },
   },
 ];
+
+export const DEFAULT_ORG_COLORS = COLOR_PRESETS[0].values;
+
+export const isColorScheme = (value: unknown): value is ColorScheme => {
+  if (!value || typeof value !== "object" || !("tokens" in value)) {
+    return false;
+  }
+  const tokens = (value as ColorScheme).tokens;
+  return Array.isArray(tokens) && tokens.length > 0;
+};
+
+export const schemeToPicked = (scheme: ColorScheme | null | undefined): Record<string, string> => {
+  const next: Record<string, string> = {};
+  for (const token of scheme?.tokens || []) {
+    if (token.source === "derived" && token.key === "surface") {
+      continue;
+    }
+    next[token.key] = token.value;
+  }
+  return next;
+};
 
 const HEX = /^#([0-9a-fA-F]{6})$/;
 
@@ -65,12 +126,15 @@ const hexToRgb = (hex: string) => {
 const rgbToHex = (r: number, g: number, b: number) =>
   `#${[r, g, b].map((c) => clamp(c).toString(16).padStart(2, "0")).join("")}`;
 
-const luminance = (hex: string) => {
+export const isHexColor = (value: unknown): value is string =>
+  typeof value === "string" && HEX.test(value);
+
+export const luminance = (hex: string) => {
   const { r, g, b } = hexToRgb(hex);
   return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
 };
 
-const mix = (hex: string, other: string, amount: number) => {
+export const mix = (hex: string, other: string, amount: number) => {
   const a = hexToRgb(hex);
   const b = hexToRgb(other);
   return rgbToHex(

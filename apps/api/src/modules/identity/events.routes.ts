@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { env } from "../../config/env.js";
 import { logger } from "../../lib/logger.js";
 import { createRateLimiter } from "../../lib/rate-limit.js";
 
@@ -14,12 +15,12 @@ const ANALYTICS_EVENTS = new Set([
   "admin_signup_company_details_started",
 ]);
 
-const SENSITIVE = /password|secret|token|hash|authorization/i;
+const SENSITIVE = /password|secret|token|hash|authorization|\botp\b/i;
 
 const eventsRouter = Router();
 const limiter = createRateLimiter({
   windowMs: 60_000,
-  max: 40,
+  max: env.NODE_ENV === "development" ? 300 : 40,
   message: "Too many attempts. Please try again in a few minutes.",
 });
 

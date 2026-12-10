@@ -1,6 +1,7 @@
 import {
   expandAccessFromPermissions,
   serializeAccessCatalog,
+  trimAccessConfigToCatalog,
   type AccessScope,
   type NavigationItem,
 } from "../../lib/access-catalog.js";
@@ -32,12 +33,13 @@ export const serializeAccessRole = (role: RoleRecord, protectedSlug: string) => 
 export const serializeAccessConfig = (
   grants: GrantRecord[],
   extras?: { modules?: string[]; features?: string[] },
+  enabledProductModuleIds?: string[],
 ) => {
   const expanded = expandAccessFromPermissions(
     grants.map((row) => row.permission),
     grants.map((row) => ({ permission: row.permission, scope: row.scope })),
   );
-  return {
+  const config = {
     modules: extras?.modules?.length ? extras.modules : expanded.modules,
     features: extras?.features?.length ? extras.features : expanded.features,
     permissions: expanded.permissions,
@@ -46,6 +48,10 @@ export const serializeAccessConfig = (
       scope: row.scope as AccessScope,
     })),
   };
+  if (!enabledProductModuleIds) {
+    return config;
+  }
+  return trimAccessConfigToCatalog(config, enabledProductModuleIds);
 };
 
 export const accessSnapshot = (config: ReturnType<typeof serializeAccessConfig>) => ({
@@ -63,7 +69,7 @@ export const serializeMeAccess = (input: {
   enabledProductModuleIds: string[];
   navigation: NavigationItem[];
 }) => {
-  const config = serializeAccessConfig(input.grants);
+  const config = serializeAccessConfig(input.grants, undefined, input.enabledProductModuleIds);
   return {
     role: input.role.slug,
     roleDetail: input.role,

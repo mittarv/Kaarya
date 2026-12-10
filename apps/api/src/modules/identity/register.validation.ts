@@ -1,6 +1,5 @@
 export const SIGNUP_LIMITS = {
   emailMax: 254,
-  passwordMin: 8,
   orgNameMin: 2,
   orgNameMax: 100,
 } as const;
@@ -8,17 +7,16 @@ export const SIGNUP_LIMITS = {
 export const SIGNUP_MESSAGES = {
   emailInvalid: "Enter a valid email address",
   emailExists: "An account with this email already exists.",
-  passwordShort: "Password must be at least 8 characters",
-  orgRequired: "Organization name is required",
-  orgShort: "Organization name must be at least 2 characters",
-  orgLong: "Organization name must be 100 characters or fewer",
-  orgInvalid: "Organization name can include letters, numbers, spaces, and - & . ,",
-  orgExists: "Organization name already exists.",
+  orgRequired: "Entity name is required",
+  orgShort: "Entity name must be at least 2 characters",
+  orgLong: "Entity name must be 100 characters or fewer",
+  orgInvalid: "Entity name can include letters, numbers, spaces, and - & . ,",
+  orgExists: "Entity name already exists.",
   generic: "Something went wrong. Please try again.",
   rateLimited: "Too many attempts. Please try again in a few minutes.",
 } as const;
 
-export type SignupField = "email" | "password" | "organizationName";
+export type SignupField = "email" | "organizationName";
 
 export type SignupFieldError = {
   field: SignupField;
@@ -27,13 +25,11 @@ export type SignupFieldError = {
 
 export type SignupInput = {
   email: unknown;
-  password: unknown;
   organizationName: unknown;
 };
 
 export type ValidSignup = {
   email: string;
-  password: string;
   organizationName: string;
 };
 
@@ -50,17 +46,12 @@ export const validateSignup = (
   input: SignupInput,
 ): { errors: SignupFieldError[]; values: ValidSignup } => {
   const emailRaw = asString(input.email);
-  const password = asString(input.password);
   const organizationRaw = asString(input.organizationName);
   const errors: SignupFieldError[] = [];
 
   const email = normalizeEmail(emailRaw);
   if (!email || email.length > SIGNUP_LIMITS.emailMax || !EMAIL_RE.test(email)) {
     errors.push({ field: "email", message: SIGNUP_MESSAGES.emailInvalid });
-  }
-
-  if (password.length < SIGNUP_LIMITS.passwordMin) {
-    errors.push({ field: "password", message: SIGNUP_MESSAGES.passwordShort });
   }
 
   const organizationName = normalizeOrganizationName(organizationRaw);
@@ -76,6 +67,6 @@ export const validateSignup = (
 
   return {
     errors,
-    values: { email, password, organizationName },
+    values: { email, organizationName },
   };
 };

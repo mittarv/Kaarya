@@ -3,6 +3,7 @@ dist/
 build/
 .turbo/
 .react-router/
+.next/
 coverage/
 
 .env
@@ -23,3 +24,10 @@ apps/api/src/generated/
 
 # Runtime org logo uploads (local only)
 apps/api/uploads/
+
+*.tsbuildinfo
+
+.playwright-mcp/
+free-claude-code/
+
+.tmp-gcloud-config/

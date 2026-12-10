@@ -1,0 +1,711 @@
+import { useAppSnackbar } from "@hrms/snackbar";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
+import { api } from "../../lib/api";
+import { readUser } from "../../lib/auth";
+import { submitHandler } from "../../lib/catalog";
+import Button from "../../ui/Button";
+import AdminModal from "../../ui/AdminModal";
+import SearchableSelect from "../../ui/SearchableSelect";
+import { IconChevronRight, IconInfo, IconSearch, IconTrash, IconX } from "../admin/icons";
+import type { AdminSectionId } from "../admin/nav";
+import { usePlatform } from "../admin/PlatformContext";
+import { initials } from "../admin/utils";
+
+type StaffRow = {
+  id: string;
+  isOwner: boolean;
+  createdAt: string;
+  user: {
+    id: string;
+    email: string;
+    firstName: string;
+    lastName: string;
+    instancePanels: string[];
+    isInstanceOwner: boolean;
+  };
+};
+
+const FIGMA_PANEL_ORDER: AdminSectionId[] = [
+  "overview",
+  "organizations",
+  "branding",
+  "departments",
+  "calendars",
+  "policies",
+  "authentication",
+  "email",
+  "uam",
+];
+
+const FIGMA_PANEL_META: Record<AdminSectionId, { title: string; subtitle: string }> = {
+  overview: {
+    title: "System Dashboard",
+    subtitle: "View and manage organization Dashboard details.",
+  },
+  organizations: {
+    title: "Entities & Subsidiaries",
+    subtitle: "Create, edit and manage entities.",
+  },
+  branding: {
+    title: "Brand & Theme Appearance",
+    subtitle: "Manage organization branding and appearance settings.",
+  },
+  departments: {
+    title: "Organization structure",
+    subtitle: "Manage departments, job titles, levels and employee types.",
+  },
+  calendars: {
+    title: "Holiday calendars",
+    subtitle: "Create and manage holiday calendars.",
+  },
+  policies: {
+    title: "Company Policies & Handbooks",
+    subtitle: "Create, edit and manage organization policies.",
+  },
+  authentication: {
+    title: "Google single sign-on (SSO)",
+    subtitle: "Set up Google sign-in for organization admins and entities.",
+  },
+  email: {
+    title: "Email & Notifications",
+    subtitle: "Configure the email server used for invitations and sign-in codes.",
+  },
+  uam: {
+    title: "Admin Access & Permissions (UAM)",
+    subtitle: "Choose what each organization admin can see and change.",
+  },
+};
+
+const displayName = (row: StaffRow) =>
+  `${row.user.firstName} ${row.user.lastName}`.trim() || row.user.email;
+
+const samePanels = (left: string[], right: string[]) =>
+  [...left].toSorted().join("|") === [...right].toSorted().join("|");
+
+const firstMemberId = (list: StaffRow[]) => list[0]?.id ?? null;
+
+export default function UamPage() {
+  const { setNotice, setError } = usePlatform();
+  const current = readUser();
+  const canManage = Boolean(current?.isInstanceOwner || current?.instancePanels?.includes("uam"));
+  const [rows, setRows] = useState<StaffRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [email, setEmail] = useState("");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [panels, setPanels] = useState<string[]>(["overview"]);
+  const [accessDraft, setAccessDraft] = useState<{
+    memberId: string;
+    panels: string[];
+    custom?: true;
+  } | null>(null);
+  const [confirmRemove, setConfirmRemove] = useState<StaffRow | null>(null);
+  const { showSuccess } = useAppSnackbar();
+  const [saving, setSaving] = useState(false);
+
+  const reload = useCallback(async () => {
+    try {
+      setLoadError(null);
+      const body = await api<{ success: true; data: StaffRow[] }>("/api/platform/staff");
+      if (Array.isArray(body.data)) {
+        setRows(body.data);
+        return body.data;
+      }
+      setRows([]);
+      return [];
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not load staff records.";
+      setRows([]);
+      setLoadError(message);
+      setError(message);
+      return [];
+    }
+  }, [setError]);
+
+  useEffect(() => {
+    setLoading(true);
+    void reload()
+      .then((data) => {
+        setSelectedId((currentId) => {
+          if (currentId && data.some((row) => row.id === currentId)) {
+            return currentId;
+          }
+          return firstMemberId(data);
+        });
+      })
+      .finally(() => setLoading(false));
+  }, [reload]);
+
+  const sortedMembers = useMemo(() => {
+    return rows.toSorted((a, b) => {
+      if (a.isOwner) return -1;
+      if (b.isOwner) return 1;
+      const nameA = displayName(a).toLowerCase();
+      const nameB = displayName(b).toLowerCase();
+      return nameA.localeCompare(nameB);
+    });
+  }, [rows]);
+
+  const members = sortedMembers;
+  const selected = members.find((row) => row.id === selectedId) ?? members[0] ?? null;
+  const selectedIsSelf = Boolean(selected && selected.user.id === current?.id);
+  const selectedLocked = !selected || selected.isOwner || selectedIsSelf || !canManage;
+  const accessFieldsLocked = selectedLocked || saving;
+  const savedPanels = selected?.user.instancePanels ?? [];
+  const selectedDraft = selected && accessDraft?.memberId === selected.id ? accessDraft : null;
+  const editPanels = selectedDraft?.panels ?? savedPanels;
+  const needle = search.trim().toLowerCase();
+
+  const visible = useMemo(
+    () =>
+      members.filter((row) => {
+        if (!needle) return true;
+        return [displayName(row), row.user.email].some((value) =>
+          value.toLowerCase().includes(needle),
+        );
+      }),
+    [needle, members],
+  );
+
+  const dirty = !selectedLocked && !samePanels(editPanels, savedPanels);
+  const canSavePanels = dirty && !accessFieldsLocked && editPanels.length > 0;
+
+  const selectMember = (row: StaffRow) => {
+    if (row.id !== selected?.id) {
+      setAccessDraft(null);
+      setSelectedId(row.id);
+    }
+  };
+
+  const allSelected = FIGMA_PANEL_ORDER.every((id) => editPanels.includes(id));
+
+  const changePanels = (nextPanels: string[], custom?: true) => {
+    if (!selected || accessFieldsLocked) return;
+    setAccessDraft({ memberId: selected.id, panels: nextPanels, custom });
+  };
+
+  const toggleSelectAll = () => changePanels(allSelected ? [] : [...FIGMA_PANEL_ORDER]);
+
+  const togglePanel = (panelId: string) => {
+    changePanels(
+      editPanels.includes(panelId)
+        ? editPanels.filter((id) => id !== panelId)
+        : [...editPanels, panelId],
+    );
+  };
+
+  const onAdd = submitHandler(async () => {
+    const addedEmail = email.toLowerCase().trim();
+    const body = await api<{ success: true; message?: string; data: StaffRow }>(
+      "/api/platform/staff",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          email: addedEmail,
+          firstName: firstName.trim() || undefined,
+          lastName: lastName.trim() || undefined,
+          panels,
+        }),
+      },
+    );
+    setAdding(false);
+    setEmail("");
+    setFirstName("");
+    setLastName("");
+    setPanels(["overview"]);
+    setNotice(body.message || "Member added. They can sign in at /superadmin with Google.");
+    const data = await reload();
+    const created = data.find((row) => row.user.email === addedEmail && !row.isOwner);
+    if (created) setSelectedId(created.id);
+  }, setError);
+
+  const savePanels = async () => {
+    if (!selected || !canSavePanels) return;
+    setError("");
+    setSaving(true);
+    try {
+      await api(`/api/platform/staff/${selected.id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ panels: editPanels }),
+      });
+      setNotice("Panel access updated.");
+      await reload();
+      setAccessDraft(null);
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not save panels.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const onRemove = async () => {
+    if (!confirmRemove) return;
+    const targetName = displayName(confirmRemove);
+    const removedId = confirmRemove.id;
+    try {
+      await api(`/api/platform/staff/${confirmRemove.id}`, { method: "DELETE" });
+      showSuccess("Admin removed", `${targetName}'s admin access has been removed.`);
+      setConfirmRemove(null);
+      const data = await reload();
+      setSelectedId((currentId) => (currentId === removedId ? firstMemberId(data) : currentId));
+    } catch (error) {
+      setError(error instanceof Error ? error.message : "Could not remove that member.");
+    }
+  };
+
+  const selectedRole =
+    selected?.isOwner || (allSelected && !selectedDraft?.custom) ? "Admin" : "Custom";
+
+  const handleRoleChange = (role: string) => {
+    if (accessFieldsLocked) return;
+    if (role === "Admin") {
+      changePanels([...FIGMA_PANEL_ORDER]);
+    } else if (role === "Custom") {
+      changePanels(editPanels, true);
+    }
+  };
+
+  return (
+    <div className="uam-page">
+      {/* Top Page Header */}
+      <div className="uam-header">
+        <div className="uam-header-copy">
+          <h1>Access &amp; permissions</h1>
+          <p>Choose what each organization admin can see and change.</p>
+        </div>
+
+        {canManage ? (
+          <button type="button" className="uam-add-admin-btn" onClick={() => setAdding(true)}>
+            Add Admin
+          </button>
+        ) : null}
+      </div>
+
+      <div className="uam-info-banner" id="uam-role-guidance">
+        <IconInfo width={16} height={16} className="uam-info-icon" aria-hidden />
+        <span>
+          Role permissions are fixed. Choose Custom to pick sections one by one. Only owners can
+          change who has access.
+        </span>
+      </div>
+
+      {/* Main Two-Card Content Body */}
+      <div className="uam-board">
+        {/* Left Card: Organization Admins */}
+        <aside className="uam-card uam-left-card">
+          <h3 className="uam-left-title">Organization admins ({loading ? "…" : members.length})</h3>
+          <div className="uam-search-wrap">
+            <IconSearch className="uam-search-icon" width={16} height={16} aria-hidden />
+            <input
+              type="text"
+              role="searchbox"
+              aria-label="Search admins"
+              value={search}
+              autoComplete="off"
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search admins..."
+            />
+          </div>
+
+          <div className="uam-admin-list" role="tablist" aria-label="Organization admins">
+            {loading ? <p className="uam-empty">Loading admins…</p> : null}
+            {!loading && loadError ? (
+              <div
+                className="uam-empty"
+                role="alert"
+                style={{ textAlign: "center", padding: "1.5rem 1rem" }}
+              >
+                <p style={{ color: "#dc2626", marginBottom: "0.5rem" }}>{loadError}</p>
+                <button
+                  type="button"
+                  className="btn sa-btn-sm"
+                  onClick={() => {
+                    setLoading(true);
+                    void reload().finally(() => setLoading(false));
+                  }}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : null}
+            {!loading && !loadError && visible.length === 0 ? (
+              <p className="uam-empty">{needle ? "No matching admins." : "No admins yet."}</p>
+            ) : null}
+            {!loading &&
+              !loadError &&
+              visible.map((row) => {
+                const isSelected = selected?.id === row.id;
+                const name = displayName(row);
+                const inits = initials(name);
+
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    className={`uam-admin-item${isSelected ? " is-active" : ""}`}
+                    onClick={() => selectMember(row)}
+                  >
+                    <div className="uam-admin-item-left">
+                      <span
+                        className={`uam-admin-avatar${isSelected ? " is-active" : ""}`}
+                        aria-hidden="true"
+                      >
+                        {inits}
+                      </span>
+                      <div className="uam-admin-meta">
+                        <strong>{name}</strong>
+                        <span>Admin</span>
+                      </div>
+                    </div>
+                    {isSelected ? (
+                      <IconChevronRight
+                        width={16}
+                        height={16}
+                        className="uam-admin-chevron"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                  </button>
+                );
+              })}
+          </div>
+        </aside>
+
+        {/* Right Card: Admin Details & Section Access */}
+        <section className="uam-card uam-right-card">
+          {selected ? (
+            <>
+              {/* Selected Admin Profile & Role Dropdown */}
+              <div className="uam-selected-header">
+                <div className="uam-selected-profile">
+                  <span className="uam-selected-avatar" aria-hidden="true">
+                    {initials(displayName(selected))}
+                  </span>
+                  <div className="uam-selected-meta">
+                    <h2>{displayName(selected)}</h2>
+                    <p>{selected.user.email}</p>
+                  </div>
+                </div>
+
+                <div className="uam-role-box">
+                  <label htmlFor="uam-role-select">Role</label>
+                  <div className="uam-role-select-wrap">
+                    <SearchableSelect
+                      id="uam-role-select"
+                      value={selectedRole}
+                      aria-describedby="uam-role-guidance"
+                      onChange={handleRoleChange}
+                      options={[
+                        { value: "Admin", label: "Admin" },
+                        { value: "Custom", label: "Custom" },
+                      ]}
+                      disabled={accessFieldsLocked}
+                      searchable={false}
+                      showOptionValue={false}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Section Access Header & Select All Toggle */}
+              <div className="uam-access-head">
+                <div className="uam-access-head-copy">
+                  <h3>Section access</h3>
+                  <p aria-live="polite">
+                    {dirty && editPanels.length === 0
+                      ? "Select at least one section to save. To revoke all permissions, use Remove access."
+                      : "Choose the sections this admin can view and manage."}
+                  </p>
+                </div>
+                <div className="uam-select-all">
+                  <span>Select all</span>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={allSelected}
+                    aria-label="Select all sections"
+                    className={`uam-toggle-switch${allSelected ? " is-on" : ""}${accessFieldsLocked ? " is-disabled" : ""}`}
+                    onClick={toggleSelectAll}
+                    disabled={accessFieldsLocked}
+                  >
+                    <span className="uam-toggle-knob" />
+                  </button>
+                </div>
+              </div>
+
+              {/* 9 Permission Sections matching Figma exact items */}
+              <div className="uam-permissions-list">
+                {FIGMA_PANEL_ORDER.map((panelId) => {
+                  const meta = FIGMA_PANEL_META[panelId];
+                  const isGranted = editPanels.includes(panelId);
+                  return (
+                    <div key={panelId} className="uam-permission-row">
+                      <div className="uam-permission-copy">
+                        <h4>{meta.title}</h4>
+                        <p>{meta.subtitle}</p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isGranted}
+                        aria-label={`Toggle access for ${meta.title}`}
+                        className={`uam-toggle-switch${isGranted ? " is-on" : ""}${accessFieldsLocked ? " is-disabled" : ""}`}
+                        onClick={() => togglePanel(panelId)}
+                        disabled={accessFieldsLocked}
+                      >
+                        <span className="uam-toggle-knob" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+
+              {/* Action Buttons: Remove access (left), Cancel & Save changes (right) */}
+              <div className="uam-detail-footer">
+                <button
+                  type="button"
+                  className="uam-btn-remove"
+                  onClick={() => setConfirmRemove(selected)}
+                  disabled={selectedLocked}
+                >
+                  <IconTrash width={15} height={15} aria-hidden="true" />
+                  <span>Remove access</span>
+                </button>
+
+                {dirty ? (
+                  <div className="uam-footer-actions">
+                    <button
+                      type="button"
+                      className="uam-btn-cancel"
+                      onClick={() => setAccessDraft(null)}
+                      disabled={saving}
+                    >
+                      Cancel
+                    </button>
+                    <button
+                      type="button"
+                      className="uam-btn-save is-dirty"
+                      disabled={!canSavePanels}
+                      onClick={() => void savePanels()}
+                    >
+                      {saving ? "Saving…" : "Save changes"}
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+            </>
+          ) : (
+            <div className="uam-detail-empty">
+              <h2>
+                {loadError
+                  ? "Failed to load admin details"
+                  : members.length
+                    ? "Select an admin"
+                    : "No admins yet"}
+              </h2>
+              {loadError ? (
+                <p style={{ color: "#dc2626", marginTop: "0.5rem" }}>{loadError}</p>
+              ) : null}
+            </div>
+          )}
+        </section>
+      </div>
+
+      {/* Add Admin Modal */}
+      {adding ? (
+        <AdminModal
+          title="Add Organization admin"
+          subtitle="They sign in at /superadmin with Google using this email."
+          size="lg"
+          onClose={() => setAdding(false)}
+          footer={
+            <>
+              <Button type="button" variant="ghost" onClick={() => setAdding(false)}>
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                form="uam-add-form"
+                className="admin-btn-primary"
+                disabled={panels.length === 0}
+              >
+                Add admin
+              </Button>
+            </>
+          }
+        >
+          <form id="uam-add-form" className="uam-add-form" onSubmit={onAdd}>
+            <label className="admin-field">
+              <span>Email</span>
+              <input
+                type="email"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+                autoComplete="off"
+              />
+            </label>
+            <div className="admin-field-grid">
+              <label className="admin-field">
+                <span>First name</span>
+                <input value={firstName} onChange={(event) => setFirstName(event.target.value)} />
+              </label>
+              <label className="admin-field">
+                <span>Last name</span>
+                <input value={lastName} onChange={(event) => setLastName(event.target.value)} />
+              </label>
+            </div>
+            <div className="uam-access-head" style={{ marginTop: "1rem" }}>
+              <div className="uam-access-head-copy">
+                <h3>Panel access</h3>
+                <p>
+                  {panels.length} of {FIGMA_PANEL_ORDER.length} panels granted
+                </p>
+              </div>
+              <div className="uam-select-all">
+                <button
+                  type="button"
+                  className="btn sa-btn-sm"
+                  onClick={() => setPanels([...FIGMA_PANEL_ORDER])}
+                >
+                  Select all
+                </button>
+                <button type="button" className="btn sa-btn-sm" onClick={() => setPanels([])}>
+                  Clear all
+                </button>
+              </div>
+            </div>
+            <div className="uam-permissions-list" style={{ marginTop: "0.5rem" }}>
+              {FIGMA_PANEL_ORDER.map((panelId) => {
+                const meta = FIGMA_PANEL_META[panelId];
+                const on = panels.includes(panelId);
+                return (
+                  <div key={panelId} className="uam-permission-row">
+                    <div className="uam-permission-copy">
+                      <h4>{meta.title}</h4>
+                      <p>{meta.subtitle}</p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={on}
+                      className={`uam-toggle-switch${on ? " is-on" : ""}`}
+                      onClick={() =>
+                        setPanels((prev) =>
+                          prev.includes(panelId)
+                            ? prev.filter((p) => p !== panelId)
+                            : [...prev, panelId],
+                        )
+                      }
+                    >
+                      <span className="uam-toggle-knob" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </form>
+        </AdminModal>
+      ) : null}
+
+      {/* Remove Access Confirmation Modal (Figma Node 2429-17357) */}
+      {confirmRemove
+        ? createPortal(
+            <div
+              className="uam-modal-overlay"
+              role="presentation"
+              onClick={() => setConfirmRemove(null)}
+            >
+              <div
+                className="uam-modal-card"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="uam-remove-title"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  className="uam-modal-close-btn"
+                  onClick={() => setConfirmRemove(null)}
+                  aria-label="Close"
+                >
+                  <IconX width={16} height={16} aria-hidden="true" />
+                </button>
+
+                <div className="uam-modal-badge" aria-hidden="true">
+                  <svg
+                    width="33"
+                    height="36"
+                    viewBox="0 0 33 36"
+                    fill="none"
+                    xmlns="http://www.w3.org/2000/svg"
+                    className="uam-modal-trash-icon"
+                  >
+                    <path
+                      d="M28.75 7.08203L27.7172 23.7905L27.717 23.7928C27.4531 28.0601 27.3211 30.1941 26.2513 31.7285C25.7222 32.4872 25.0412 33.1275 24.2512 33.6087C22.6535 34.582 20.515 34.582 16.2378 34.582C11.9552 34.582 9.81383 34.582 8.21508 33.6069C7.42467 33.1249 6.74333 32.4834 6.21447 31.7234C5.1448 30.1864 5.01575 28.0489 4.75768 23.774L3.75 7.08203"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      stroke="#B63E45"
+                    />
+                    <path
+                      d="M1.25 7.08333H9.67153M9.67153 7.08333H23.0095M9.67153 7.08333L10.681 4.86877C11.4177 3.25258 11.7861 2.4445 12.4455 1.93862C12.5916 1.8265 12.7468 1.72668 12.9095 1.6402C13.6433 1.25 14.5313 1.25 16.3075 1.25C18.0402 1.25 18.9065 1.25 19.6283 1.6245C19.7885 1.70757 19.9417 1.8035 20.0862 1.91135C20.738 2.39753 21.116 3.1771 21.8718 4.73622L23.0095 7.08333M23.0095 7.08333H31.25"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      stroke="#B63E45"
+                    />
+                    <path
+                      d="M12.082 25.416V15.416"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      stroke="#B63E45"
+                    />
+                    <path
+                      d="M20.418 25.416V15.416"
+                      strokeWidth="2.5"
+                      strokeLinecap="round"
+                      stroke="#B63E45"
+                    />
+                  </svg>
+                </div>
+
+                <div className="uam-modal-content">
+                  <h3 id="uam-remove-title" className="uam-modal-title">
+                    Remove {displayName(confirmRemove)}
+                  </h3>
+
+                  <p className="uam-modal-desc">
+                    This action will permanently remove their admin access to the organization
+                  </p>
+                </div>
+
+                <div className="uam-modal-actions">
+                  <button
+                    type="button"
+                    className="uam-modal-btn-cancel"
+                    onClick={() => setConfirmRemove(null)}
+                  >
+                    <span className="uam-modal-btn-label">Cancel</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="uam-modal-btn-delete"
+                    onClick={() => void onRemove()}
+                  >
+                    <span className="uam-modal-btn-label">Delete</span>
+                  </button>
+                </div>
+              </div>
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  );
+}
