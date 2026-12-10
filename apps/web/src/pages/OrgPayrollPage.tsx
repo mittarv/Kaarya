@@ -41,6 +41,7 @@ import {
 } from "../lib/payroll";
 import type { SalaryComponent } from "../lib/salary-structure";
 import Button from "../ui/Button";
+import CompactTableDetails from "../ui/CompactTableDetails";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
@@ -1148,10 +1149,10 @@ export default function OrgPayrollPage({ permissions }: Props) {
         items={visibleRows}
         resetKey={`${statusFilter}|${search}`}
         itemLabel="payslips"
-        className="payrun-table-wrap"
+        className="payrun-table-wrap payrun-breakdown-wrap"
       >
         {(pageRows) => (
-          <table className="payrun-table data-table">
+          <table className="payrun-table payrun-table--breakdown data-table">
             <thead>
               <tr>
                 {canSelect ? (
@@ -1165,14 +1166,16 @@ export default function OrgPayrollPage({ permissions }: Props) {
                     />
                   </th>
                 ) : null}
-                <th>Employee</th>
-                <th className="num">Paid days</th>
-                <th className="num">Gross</th>
-                <th className="num">Deductions</th>
-                <th className="num">Reimb.</th>
-                <th className="num">Net pay</th>
-                <th>Status</th>
-                <th aria-label="Open" />
+                <th className="payrun-person-column">Employee</th>
+                <th className="num payrun-breakdown-secondary">Paid days</th>
+                <th className="num payrun-breakdown-secondary">Gross</th>
+                <th className="num payrun-breakdown-secondary">Deductions</th>
+                <th className="num payrun-breakdown-secondary payrun-breakdown-reimbursements">
+                  Reimbursements
+                </th>
+                <th className="num payrun-breakdown-net">Net pay</th>
+                <th className="payrun-breakdown-status">Status</th>
+                <th className="payrun-chevron" aria-label="Open" />
               </tr>
             </thead>
             <tbody>
@@ -1188,6 +1191,33 @@ export default function OrgPayrollPage({ permissions }: Props) {
                 pageRows.map((row) => {
                   const lop = row.unpaidLeaveDays + row.manualLopDays;
                   const warn = row.notes.some((note) => note.code === "negative_net_pay");
+                  const paidDays = (
+                    <>
+                      {formatDays(row.paidDays)}
+                      <span className="payrun-of"> / {row.daysInPeriod}</span>
+                      {lop > 0 ? <span className="payrun-lop">{formatDays(lop)} LOP</span> : null}
+                    </>
+                  );
+                  const gross = formatMoney(row.grossEarnings, row.currency);
+                  const deductions = formatMoney(row.totalDeductions, row.currency);
+                  const reimbursements = row.reimbursementTotal
+                    ? formatMoney(row.reimbursementTotal, row.currency)
+                    : "—";
+                  const status = (
+                    <div className="payrun-breakdown-status-content">
+                      <span className={`payrun-status is-${row.status}`}>
+                        {STATUS_LABEL[row.status]}
+                      </span>
+                      {row.notes.length ? (
+                        <span
+                          className={`payrun-note-dot${warn ? " is-danger" : ""}`}
+                          title={row.notes.map((note) => note.message).join("\n")}
+                        >
+                          <Info size={13} aria-hidden />
+                        </span>
+                      ) : null}
+                    </div>
+                  );
                   return (
                     <tr
                       key={row.id}
@@ -1214,40 +1244,45 @@ export default function OrgPayrollPage({ permissions }: Props) {
                               .join(" · ") || "—"}
                           </span>
                         </div>
+                        <CompactTableDetails
+                          items={[
+                            { label: "Paid days", value: paidDays },
+                            { label: "Gross pay", value: gross },
+                            { label: "Deductions", value: deductions },
+                            { label: "Reimbursements", value: reimbursements },
+                            {
+                              label: "Status",
+                              value: status,
+                              className: "payrun-breakdown-status-detail",
+                            },
+                          ]}
+                        />
                       </td>
-                      <td className="num">
-                        {formatDays(row.paidDays)}
-                        <span className="payrun-of"> / {row.daysInPeriod}</span>
-                        {lop > 0 ? <span className="payrun-lop">{formatDays(lop)} LOP</span> : null}
-                      </td>
-                      <td className="num">{formatMoney(row.grossEarnings, row.currency)}</td>
-                      <td className="num">{formatMoney(row.totalDeductions, row.currency)}</td>
-                      <td className="num">
-                        {row.reimbursementTotal
-                          ? formatMoney(row.reimbursementTotal, row.currency)
-                          : "—"}
-                      </td>
-                      <td className={`num payrun-strong${warn ? " payrun-negative" : ""}`}>
+                      <td className="num payrun-breakdown-secondary">{paidDays}</td>
+                      <td className="num payrun-breakdown-secondary">{gross}</td>
+                      <td className="num payrun-breakdown-secondary">{deductions}</td>
+                      <td className="num payrun-breakdown-secondary">{reimbursements}</td>
+                      <td
+                        className={`num payrun-breakdown-net payrun-strong${warn ? " payrun-negative" : ""}`}
+                      >
                         {formatMoney(row.netPay, row.currency)}
                       </td>
-                      <td>
-                        <span className={`payrun-status is-${row.status}`}>
-                          {STATUS_LABEL[row.status]}
-                        </span>
-                        {row.notes.length ? (
-                          <span
-                            className={`payrun-note-dot${warn ? " is-danger" : ""}`}
-                            title={row.notes.map((note) => note.message).join("\n")}
-                          >
-                            <Info size={13} aria-hidden />
-                          </span>
-                        ) : null}
-                      </td>
+                      <td className="payrun-breakdown-status">{status}</td>
                       <td className="payrun-chevron">
                         {slipLoadingId === row.id ? (
                           <span className="payrun-spinner" aria-label="Opening" />
                         ) : (
-                          <ChevronRight size={16} aria-hidden />
+                          <button
+                            type="button"
+                            className="payrun-icon-btn"
+                            aria-label={"Open payslip for " + row.employee.name}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void openSlip(row.id);
+                            }}
+                          >
+                            <ChevronRight size={16} aria-hidden />
+                          </button>
                         )}
                       </td>
                     </tr>
