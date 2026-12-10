@@ -561,12 +561,9 @@ export default function OrgShell({
 
   const entityMark =
     logoUrl && !logoFailed ? (
-      <img
-        className="workspace-org-logo is-lead"
-        src={logoUrl}
-        alt=""
-        onError={() => setLogoFailed(true)}
-      />
+      <span className="workspace-org-logo is-lead" aria-hidden>
+        <img src={logoUrl} alt="" onError={() => setLogoFailed(true)} />
+      </span>
     ) : (
       <span className="workspace-org-mark" aria-hidden title={orgName}>
         {orgName
