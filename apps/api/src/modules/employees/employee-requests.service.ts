@@ -3,6 +3,7 @@ import { writeAuditLog } from "../../lib/audit.js";
 import {
   allowedDocumentMime,
   IDENTITY_FILE_TYPE,
+  PROFILE_DOC_DECISION_RESOURCE_TYPE,
   supersedeEmployeeDocument,
 } from "../../lib/employee-documents.js";
 import type { Prisma } from "../../lib/prisma.js";
@@ -937,13 +938,28 @@ export const collectUnifiedRequests = async (
         orderBy: { createdAt: "desc" },
       });
 
-  // 5. Employee Documents
+  // 5. Employee Documents (plus rejected decision history logs when uploads were reverted/removed)
   const documents = skip("document")
     ? []
     : await db.employeeDocument.findMany({
         where: { organizationId, ...scoped("document") },
         orderBy: { createdAt: "desc" },
       });
+  const rejectedDocumentLogs =
+    skip("document") || filter.sourceIds !== undefined || !db.auditLog?.findMany
+      ? []
+      : await db.auditLog.findMany({
+          where: {
+            organizationId,
+            resourceType: PROFILE_DOC_DECISION_RESOURCE_TYPE,
+            action: "REJECT",
+            ...(filter.membershipId
+              ? { resourceId: { startsWith: `${filter.membershipId}:` } }
+              : {}),
+            ...(filter.since ? { createdAt: { gte: filter.since } } : {}),
+          },
+          orderBy: { createdAt: "desc" },
+        });
 
   // 6. Profile Change requests
   const profileChanges = skip("profile_change")
@@ -1172,6 +1188,56 @@ export const collectUnifiedRequests = async (
       decisionReason: doc.rejectionReason,
       canWithdraw: doc.verificationStatus === "pending",
       canReupload: doc.verificationStatus === "rejected",
+      hasResponseDocument: false,
+      link: "profile?tab=documents",
+    });
+  }
+
+  const liveRejectedDocIds = new Set(
+    documents.filter((doc) => doc.verificationStatus === "rejected").map((doc) => doc.id),
+  );
+  for (const log of rejectedDocumentLogs) {
+    const meta =
+      log.metadata && typeof log.metadata === "object" && !Array.isArray(log.metadata)
+        ? (log.metadata as Record<string, unknown>)
+        : {};
+    const documentId = typeof meta.documentId === "string" ? meta.documentId : "";
+    const metaMembershipId = typeof meta.membershipId === "string" ? meta.membershipId : "";
+    const resourceMembershipId =
+      typeof log.resourceId === "string" && log.resourceId.includes(":")
+        ? log.resourceId.split(":")[0]
+        : "";
+    const rowMembershipId = metaMembershipId || resourceMembershipId || filter.membershipId || "";
+    if (!rowMembershipId || (documentId && liveRejectedDocIds.has(documentId))) continue;
+    const logId = String(log.id);
+    const refId = documentId || logId;
+    const title = typeof meta.title === "string" && meta.title.trim() ? meta.title.trim() : "";
+    const fileName =
+      typeof meta.fileName === "string" && meta.fileName.trim() ? meta.fileName.trim() : "";
+    const reason = typeof meta.reason === "string" ? meta.reason : null;
+    const submittedAt =
+      typeof meta.submittedAt === "string" && meta.submittedAt.trim()
+        ? meta.submittedAt
+        : log.createdAt.toISOString();
+
+    allItems.push({
+      id: `doc_rejected_${logId}`,
+      sourceType: "document",
+      sourceId: refId,
+      membershipId: rowMembershipId,
+      reference: `DOC-${refId.slice(0, 8).toUpperCase()}`,
+      category: "document_review",
+      categoryLabel: CATEGORY_LABELS.document_review,
+      requestTypeLabel: title || "Document Verification",
+      commonStatus: "rejected",
+      nativeStatus: "rejected",
+      displayStatus: "Rejected",
+      submittedAt,
+      updatedAt: log.createdAt.toISOString(),
+      details: fileName ? `Uploaded document: ${fileName}` : log.description,
+      decisionReason: reason,
+      canWithdraw: false,
+      canReupload: false,
       hasResponseDocument: false,
       link: "profile?tab=documents",
     });

@@ -540,6 +540,25 @@ export const applyPendingProfileOverlay = <
       nextProfile[key] = value;
     }
   }
+  if (
+    ["identityDocumentType", "identityIssuingCountry", "identityExpiresOn", "governmentId"].some(
+      (key) => Object.prototype.hasOwnProperty.call(merged, key),
+    )
+  ) {
+    nextProfile.identityVerificationStatus = "pending";
+  }
+  if (
+    [
+      "bankAccountHolderName",
+      "bankName",
+      "bankCode",
+      "bankBranch",
+      "bankAccountType",
+      "bankAccountNumber",
+    ].some((key) => Object.prototype.hasOwnProperty.call(merged, key))
+  ) {
+    nextProfile.bankVerificationStatus = "pending";
+  }
   return { user: nextUser, profile: nextProfile as TProfile };
 };
 

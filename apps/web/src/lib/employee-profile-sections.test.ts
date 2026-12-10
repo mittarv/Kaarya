@@ -5,6 +5,7 @@ import {
   approvedDocumentIdsForSection,
   buildSectionPatch,
   documentRowHighlightStatus,
+  documentSectionStatusBadges,
   fieldChangeHighlightStatus,
   filterVisibleProfileBadges,
   formatMissingRequiredDocumentsError,
@@ -233,6 +234,15 @@ describe("employee profile sections", () => {
         { pending: false, isAdmin: false, joiningDateRequired: true },
       ),
       "Joining date is required.",
+    );
+    assert.equal(
+      validateProfileSection(
+        "job",
+        { firstName: "Ada", employeeNumber: "1", joinedOn: "2026-01-01", workType: "" },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: true },
+      ),
+      "Work type is required.",
     );
     assert.equal(
       validateProfileSection(
@@ -831,11 +841,41 @@ describe("employee profile sections", () => {
     );
     assert.deepEqual(
       filterVisibleProfileBadges(badges, true).map((b) => b.label),
-      ["Changes Rejected"],
+      [],
     );
     assert.deepEqual(
       filterVisibleProfileBadges(badges, false).map((b) => b.label),
       ["Changes Approved", "Changes Rejected"],
+    );
+  });
+
+  it("shows Related Documents pending pill only when a document itself is pending, not for field-only bank edits", () => {
+    const bankFieldPendingOnly = [
+      {
+        id: "req-bank-pending",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "pending" as const,
+        modifiedFields: ["bankAccountNumber"],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: "2026-06-03T10:00:00.000Z",
+        decidedAt: null,
+      },
+    ];
+    assert.deepEqual(
+      documentSectionStatusBadges(bankFieldPendingOnly, "bank", {
+        documents: [{ documentType: "bank_statutory", verificationStatus: "verified" }],
+      }),
+      [],
+    );
+
+    const withPendingDocument = documentSectionStatusBadges(bankFieldPendingOnly, "bank", {
+      documents: [{ documentType: "bank_statutory", verificationStatus: "pending" }],
+    });
+    assert.deepEqual(
+      withPendingDocument.map((b) => b.label),
+      ["Awaiting Admin Approval"],
     );
   });
 });

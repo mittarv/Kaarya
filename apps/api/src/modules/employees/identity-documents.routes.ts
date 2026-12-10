@@ -1,3 +1,4 @@
+import path from "node:path";
 import { Router } from "express";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
@@ -6,6 +7,7 @@ import {
   deleteEmployeeDocumentFile,
   handleDocumentWriteError,
   IDENTITY_FILE_TYPE,
+  readEmployeeDocumentFile,
   saveEmployeeDocument,
   serializeEmployeeDocument,
 } from "../../lib/employee-documents.js";
@@ -208,6 +210,12 @@ const loadTarget = async (req: AuthedRequest, res: import("express").Response) =
   return membership;
 };
 
+const canReadIdentityDocuments = (req: AuthedRequest, membership: { userId: string }) =>
+  membership.userId === req.user!.id ||
+  (req.permissions || []).some((permission) =>
+    ["people.read", "people.edit", "documents.read", "profile.edit"].includes(permission),
+  );
+
 const router = Router({ mergeParams: true });
 
 router.use(requireAuth, requireOrgMember);
@@ -215,12 +223,7 @@ router.use(requireAuth, requireOrgMember);
 router.get("/", async (req: AuthedRequest, res) => {
   const membership = await loadTarget(req, res);
   if (!membership) return;
-  const canRead =
-    membership.userId === req.user!.id ||
-    (req.permissions || []).some((permission) =>
-      ["people.read", "people.edit", "documents.read", "profile.edit"].includes(permission),
-    );
-  if (!canRead) {
+  if (!canReadIdentityDocuments(req, membership)) {
     res.status(403).json({ success: false, message: "You cannot view identity documents." });
     return;
   }
@@ -383,6 +386,71 @@ router.post(
     }
   },
 );
+
+router.get("/:identityId/download", async (req: AuthedRequest, res) => {
+  const membership = await loadTarget(req, res);
+  if (!membership) return;
+  if (!canReadIdentityDocuments(req, membership)) {
+    res.status(403).json({ success: false, message: "You cannot view identity documents." });
+    return;
+  }
+  const row = await prisma.employeeIdentityDocument.findFirst({
+    where: {
+      id: paramId(req.params.identityId),
+      organizationId: req.organizationId!,
+      membershipId: membership.id,
+      verificationStatus: { not: "rejected" },
+    },
+    include: { document: true },
+  });
+  if (!row?.document) {
+    res.status(404).json({ success: false, message: "Identity document not found." });
+    return;
+  }
+  let buffer: Buffer;
+  try {
+    buffer = await readEmployeeDocumentFile({
+      organizationId: req.organizationId!,
+      membershipId: membership.id,
+      storageKey: row.document.storageKey,
+    });
+  } catch (err: unknown) {
+    const errorObj = err as { name?: string; code?: string };
+    if (
+      errorObj?.name === "NoSuchKey" ||
+      errorObj?.name === "NotFound" ||
+      errorObj?.code === "ENOENT"
+    ) {
+      res.status(404).json({ success: false, message: "Document file not found on storage." });
+      return;
+    }
+    throw err;
+  }
+  const inline = String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
+  await writeAuditLog(prisma, {
+    organizationId: req.organizationId!,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: "EXPORT",
+    entityType: "employee_identity_document",
+    entityId: row.id,
+    feature: "employee_records",
+    description: `${inline ? "Previewed" : "Downloaded"} identity document ${row.document.title}.`,
+    metadata: {
+      membershipId: membership.id,
+      documentType: row.documentType,
+      fileName: row.document.fileName,
+    },
+  });
+  const safeTitle = row.document.title.replace(/[^\w\s.-]/g, "").trim() || "document";
+  const ext = path.extname(row.document.fileName) || "";
+  res.setHeader("Content-Type", row.document.mimeType);
+  res.setHeader(
+    "Content-Disposition",
+    `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
+  );
+  res.send(buffer);
+});
 
 router.delete(
   "/:identityId",

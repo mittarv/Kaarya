@@ -33,6 +33,7 @@ import Select, { computeSelectScrollTop, shouldScrollSelectHighlight } from "./S
 import FilePicker from "./FilePicker.tsx";
 import FieldLabel from "./FieldLabel.tsx";
 import FormModal from "./FormModal.tsx";
+import { DocumentRemoveButton, DocumentViewButton } from "./EmployeeDocumentModal.tsx";
 import {
   GENDER_LABELS,
   IDENTITY_DOCUMENT_OPTIONS,
@@ -687,8 +688,8 @@ describe("document load error handling and cached profile sections", () => {
         onCancel: () => {},
       }),
     );
-    assert.match(editingPendingHeadHtml, /Awaiting Admin Approval/);
-    assert.match(editingPendingHeadHtml, /Changes Rejected/);
+    assert.equal(editingPendingHeadHtml.includes("Awaiting Admin Approval"), false);
+    assert.equal(editingPendingHeadHtml.includes("Changes Rejected"), false);
     assert.equal(editingPendingHeadHtml.includes("Changes Approved"), false);
   });
 
@@ -707,5 +708,27 @@ describe("document load error handling and cached profile sections", () => {
       ),
     );
     assert.match(html, /<div class="policy-form-scroll"><fieldset class="policy-form-fields">/);
+  });
+
+  it("renders the shared DocumentViewButton using project-standard doc-table-btn is-view markup", () => {
+    const html = renderToStaticMarkup(
+      createElement(DocumentViewButton, {
+        onClick: () => {},
+        ariaLabel: "View PAN",
+      }),
+    );
+    assert.match(html, /class="doc-table-btn is-view"/);
+    assert.match(html, /aria-label="View PAN"/);
+    assert.match(html, />View<\/span>/);
+
+    const removeHtml = renderToStaticMarkup(
+      createElement(DocumentRemoveButton, {
+        onClick: () => {},
+        ariaLabel: "Remove PAN",
+      }),
+    );
+    assert.match(removeHtml, /class="doc-table-btn is-delete"/);
+    assert.match(removeHtml, /aria-label="Remove PAN"/);
+    assert.match(removeHtml, />Remove<\/span>/);
   });
 });

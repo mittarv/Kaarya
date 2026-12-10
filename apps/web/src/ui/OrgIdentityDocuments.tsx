@@ -1,4 +1,3 @@
-import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -7,9 +6,15 @@ import {
   profileChangeStatusClass,
 } from "../lib/employee-profile-sections";
 import { IDENTITY_DOCUMENT_OPTIONS, identityExpiryRule } from "../lib/profile-display";
+import type { EmployeeDocument } from "../lib/types";
 import Button from "./Button";
 import CountrySelect from "./CountrySelect";
 import { DocumentLoadError, isAbortError, loadErrorMessage } from "./DocumentLoadError";
+import {
+  DocumentRemoveButton,
+  DocumentViewButton,
+  useEmployeeDocumentPreview,
+} from "./EmployeeDocumentModal";
 import FilePicker from "./FilePicker";
 import Select from "./Select";
 
@@ -22,8 +27,18 @@ export type IdentityDocument = {
   issuingCountry: string | null;
   expiresOn: string | null;
   verificationStatus?: string;
-  file: { id: string; fileName: string; title: string; verificationStatus?: string } | null;
+  createdAt?: string;
+  file:
+    | ({
+        id: string;
+        fileName: string;
+        title: string;
+        verificationStatus?: string;
+      } & Partial<EmployeeDocument>)
+    | null;
 };
+
+type IdentityPreviewDocument = EmployeeDocument & { identityId: string };
 
 export type IdentityProfileValues = {
   documentType?: string;
@@ -37,6 +52,7 @@ export default function OrgIdentityDocuments({
   endpoint,
   canEdit,
   editing = true,
+  canView = true,
   profileValues,
   initialRows,
   onLoaded,
@@ -47,6 +63,7 @@ export default function OrgIdentityDocuments({
   endpoint: string;
   canEdit: boolean;
   editing?: boolean;
+  canView?: boolean;
   profileValues?: IdentityProfileValues;
   initialRows?: IdentityDocument[] | null;
   onLoaded?: (rows: IdentityDocument[]) => void;
@@ -69,6 +86,30 @@ export default function OrgIdentityDocuments({
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
   const retryAbortRef = useRef<AbortController | null>(null);
+  const { openPreview, previewModal } = useEmployeeDocumentPreview<IdentityPreviewDocument>(
+    (doc) => `${endpoint}/${doc.identityId}/download`,
+    showError,
+  );
+
+  const buildPreviewDocument = (row: IdentityDocument): IdentityPreviewDocument | null => {
+    if (!row.file) return null;
+    return {
+      id: row.file.id,
+      identityId: row.id,
+      documentType: row.file.documentType || row.documentType,
+      documentTypeLabel: row.file.documentTypeLabel || row.documentTypeLabel,
+      category: row.file.category || "Identity",
+      title: row.file.title || row.documentTypeLabel,
+      fileName: row.file.fileName,
+      mimeType: row.file.mimeType || "",
+      fileSize: row.file.fileSize ?? 0,
+      uploadedAt: row.file.uploadedAt || row.createdAt || "",
+      expiresOn: row.file.expiresOn ?? row.expiresOn,
+      verificationStatus: row.file.verificationStatus ?? row.verificationStatus,
+      rejectionReason: row.file.rejectionReason ?? null,
+      uploadedBy: row.file.uploadedBy ?? null,
+    };
+  };
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -237,11 +278,24 @@ export default function OrgIdentityDocuments({
               <p>Expiry : {row.expiresOn || "Not provided"}</p>
               <p>File : {row.file?.fileName || "Not uploaded"}</p>
             </div>
-            {canEdit && editing ? (
-              <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
-                <Trash2 size={14} aria-hidden />
-                <span>Remove</span>
-              </Button>
+            {(canView && row.file) || (editing && canEdit) ? (
+              <div className="identity-documents-row-actions">
+                {canView && row.file ? (
+                  <DocumentViewButton
+                    onClick={() => {
+                      const previewDoc = buildPreviewDocument(row);
+                      if (previewDoc) void openPreview(previewDoc);
+                    }}
+                    ariaLabel={`View ${row.documentTypeLabel}`}
+                  />
+                ) : null}
+                {editing && canEdit ? (
+                  <DocumentRemoveButton
+                    onClick={() => void remove(row.id)}
+                    ariaLabel={`Remove ${row.documentTypeLabel}`}
+                  />
+                ) : null}
+              </div>
             ) : null}
           </div>
         );
@@ -315,6 +369,7 @@ export default function OrgIdentityDocuments({
           </div>
         </div>
       ) : null}
+      {previewModal}
     </div>
   );
 }

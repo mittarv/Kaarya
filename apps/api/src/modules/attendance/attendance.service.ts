@@ -243,8 +243,9 @@ export const submitMissedCheckout = async (args: {
   actorName: string;
   attendanceRecordId: string;
   checkOut: string;
-  reason: string;
+  reason?: string | null;
 }) => {
+  const normalizedReason = args.reason?.trim() || null;
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
   const timeZone = await orgTimeZone(args.organizationId);
   const now = new Date();
@@ -291,11 +292,21 @@ export const submitMissedCheckout = async (args: {
     if (checkOutDate.getTime() <= eligibility.openTarget.checkIn.getTime()) {
       throw new HttpError(400, "Check-out must be after check-in.");
     }
+    const isOvernight = Boolean(
+      record.shiftType &&
+      isOvernightShift(
+        record.shiftType.startTime.slice(0, 5),
+        record.shiftType.endTime.slice(0, 5),
+      ),
+    );
+    const expectedCheckOutDate = isOvernight ? nextIsoDate(recordWorkDate) : recordWorkDate;
     const checkOutLocalDate = todayInTimeZone(timeZone, checkOutDate);
-    if (checkOutLocalDate !== recordWorkDate && checkOutLocalDate !== nextIsoDate(recordWorkDate)) {
+    if (checkOutLocalDate !== expectedCheckOutDate) {
       throw new HttpError(
         400,
-        "Check-out must be on the original work date or the following calendar day.",
+        isOvernight
+          ? "Check-out must be on the following calendar day for your overnight shift."
+          : "Check-out must be on the original work date.",
       );
     }
 
@@ -310,10 +321,13 @@ export const submitMissedCheckout = async (args: {
       const updated = await tx.attendanceSegment.updateMany({
         where: {
           id: eligibility.openTarget.segment.id,
-          organizationId: args.organizationId,
+          attendanceRecordId: record.id,
           checkOut: null,
         },
-        data: { checkOut: checkOutDate },
+        data: {
+          checkOut: checkOutDate,
+          organizationId: record.organizationId,
+        },
       });
       if (updated.count === 0) {
         throw new HttpError(409, "This missed check-out has already been submitted.");
@@ -331,7 +345,7 @@ export const submitMissedCheckout = async (args: {
     }
 
     const segments = await tx.attendanceSegment.findMany({
-      where: { attendanceRecordId: record.id, organizationId: args.organizationId },
+      where: { attendanceRecordId: record.id },
       orderBy: { checkIn: "asc" },
     });
     const clocks = parentClocksFromSegments(segments);
@@ -357,7 +371,7 @@ export const submitMissedCheckout = async (args: {
       before,
       after,
       changedFields: ["checkOut"],
-      reason: args.reason,
+      reason: normalizedReason,
       actorUserId: args.actorUserId,
       actorName: args.actorName,
       source: ATTENDANCE_SOURCE_MISSED_CHECKOUT,
@@ -381,7 +395,7 @@ export const submitMissedCheckout = async (args: {
         workDate: recordWorkDate,
         previousCheckOut: before.checkOut,
         checkOut: checkOutDate.toISOString(),
-        reason: args.reason,
+        reason: normalizedReason,
         source: ATTENDANCE_SOURCE_MISSED_CHECKOUT,
       },
     });

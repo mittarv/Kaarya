@@ -1,4 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { AlertCircle, Trash2, X } from "lucide-react";
 import Button from "./Button";
 import { useModalLayer } from "./modal-layer";
@@ -110,7 +111,7 @@ export default function ConfirmDialog({
     onClose();
   };
 
-  return (
+  const dialog = (
     <div
       className="guide-overlay confirm-dialog-overlay"
       role="presentation"
@@ -185,4 +186,6 @@ export default function ConfirmDialog({
       </div>
     </div>
   );
+
+  return typeof document !== "undefined" ? createPortal(dialog, document.body) : dialog;
 }

@@ -722,13 +722,16 @@ export const recordProfileDocumentDecision = async (input: {
   documentId: string;
   documentType: string;
   title: string;
+  fileName?: string | null;
+  submittedAt?: string | null;
   decision: "approved" | "rejected";
   reason?: string | null;
   actorUserId: string;
   actorName?: string | null;
 }) => {
   const tabSection = profileTabSectionForDocumentType(input.documentType);
-  if (!tabSection || !prisma.auditLog?.create) return;
+  const resolvedSection = tabSection ?? (input.decision === "rejected" ? "other" : null);
+  if (!resolvedSection || !prisma.auditLog?.create) return;
   await prisma.auditLog.create({
     data: {
       organizationId: input.organizationId,
@@ -738,17 +741,19 @@ export const recordProfileDocumentDecision = async (input: {
       module: "people",
       feature: "employee_records",
       resourceType: PROFILE_DOC_DECISION_RESOURCE_TYPE,
-      resourceId: `${input.membershipId}:${tabSection}:${input.documentId}`,
+      resourceId: `${input.membershipId}:${resolvedSection}:${input.documentId}`,
       description: `${input.decision === "approved" ? "Approved" : "Rejected"} ${input.title}.`,
       changedFields: [],
       previousValues: {},
       updatedValues: {},
       metadata: {
         membershipId: input.membershipId,
-        tabSection,
+        tabSection: resolvedSection,
         documentId: input.documentId,
         documentType: input.documentType,
         title: input.title,
+        ...(input.fileName ? { fileName: input.fileName } : {}),
+        ...(input.submittedAt ? { submittedAt: input.submittedAt } : {}),
         decision: input.decision,
         reason: input.reason ?? null,
       },
