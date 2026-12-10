@@ -10,11 +10,9 @@ import {
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
-import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
   Check,
-  Copy,
   Download,
   Eye,
   FileText,
@@ -35,11 +33,10 @@ import { formatFinanceMoney as money, formatFinanceNumber } from "../lib/finance
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
-import { EXTERNAL_REIMBURSEMENT_EXAMPLE_JSON } from "../lib/external-reimbursement-contract";
 import { readRequestOrganizationId } from "../lib/org-routes";
-import { orgPath } from "../lib/paths";
 import Button from "../ui/Button";
 import CompactTableDetails from "../ui/CompactTableDetails";
+import DetailList from "../ui/DetailList";
 import LoadingMark from "../ui/LoadingMark";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
@@ -57,13 +54,7 @@ type Category = {
   description: string | null;
 };
 
-type ReimbursementSource = "in_house" | "external";
-type SavedReimbursementSettings = {
-  financeThreshold: number | null;
-  source: ReimbursementSource;
-  externalProvider: string;
-  externalApiUrl: string;
-};
+type ReimbursementSettings = { financeThreshold: number | null; source: "in_house" | "external" };
 
 type Claim = {
   id: string;
@@ -183,7 +174,6 @@ const getApprovedDate = (claim: Claim) => {
   return formatDate(claim.updatedAt || claim.createdAt);
 };
 
-const EXTERNAL_REIMBURSEMENT_EXAMPLE = EXTERNAL_REIMBURSEMENT_EXAMPLE_JSON;
 const PAGE_SIZE = 10;
 
 function DisbursementMenu({
@@ -240,7 +230,6 @@ export default function OrgReimbursementPage({
   permissions: string[];
   payrollEnabled: boolean;
 }) {
-  const { orgSlug = "" } = useParams();
   const { showError, showSuccess } = useAppSnackbar();
   const canManage = permissions.includes("reimbursement.categories.manage");
   const canReview = permissions.includes("reimbursement.claims.review");
@@ -263,16 +252,11 @@ export default function OrgReimbursementPage({
   const [loading, setLoading] = useState(true);
   const [categories, setCategories] = useState<Category[]>([]);
   const [claims, setClaims] = useState<Claim[]>([]);
-  const [threshold, setThreshold] = useState<number | null>(null);
   const [thresholdDraft, setThresholdDraft] = useState("");
   const [thresholdEditing, setThresholdEditing] = useState(false);
-  const [reimbursementSource, setReimbursementSource] = useState<ReimbursementSource>("in_house");
-  const [savedSettings, setSavedSettings] = useState<SavedReimbursementSettings | null>(null);
+  const [settings, setSettings] = useState<ReimbursementSettings | null>(null);
+  const threshold = settings?.financeThreshold ?? null;
   const [savingSettings, setSavingSettings] = useState(false);
-  const [externalProvider, setExternalProvider] = useState("");
-  const [externalApiUrl, setExternalApiUrl] = useState("");
-  const [externalApiToken, setExternalApiToken] = useState("");
-  const [externalTokenConfigured, setExternalTokenConfigured] = useState(false);
   const [syncingExternal, setSyncingExternal] = useState(false);
   const [categoryPendingDelete, setCategoryPendingDelete] = useState<Category | null>(null);
   const [deletingCategory, setDeletingCategory] = useState(false);
@@ -381,33 +365,10 @@ export default function OrgReimbursementPage({
       setClaims(claimRes.data);
       if (canManage) {
         try {
-          const settings = await api<{
-            success: true;
-            data: {
-              financeThreshold: number | null;
-              source?: "in_house" | "external";
-              externalProvider?: string | null;
-              externalApiUrl?: string | null;
-              externalApiTokenConfigured?: boolean;
-            };
-          }>("/api/org/payroll/reimbursement-categories/settings");
-          setThreshold(settings.data.financeThreshold);
-          const saved = {
-            financeThreshold: settings.data.financeThreshold,
-            source: settings.data.source ?? "in_house",
-            externalProvider: settings.data.externalProvider ?? "",
-            externalApiUrl: settings.data.externalApiUrl ?? "",
-          };
-          setSavedSettings(saved);
-          setReimbursementSource(saved.source);
-          setExternalProvider(saved.externalProvider);
-          setExternalApiUrl(saved.externalApiUrl);
-          setExternalTokenConfigured(settings.data.externalApiTokenConfigured ?? false);
-          setThresholdDraft(
-            settings.data.financeThreshold !== null && settings.data.financeThreshold !== undefined
-              ? String(settings.data.financeThreshold)
-              : "",
+          const result = await api<{ success: true; data: ReimbursementSettings }>(
+            "/api/org/payroll/reimbursement-categories/settings",
           );
+          setSettings(result.data);
         } catch {
           /* optional */
         }
@@ -754,82 +715,31 @@ export default function OrgReimbursementPage({
     }
   };
 
-  const sourceDirty =
-    savedSettings !== null &&
-    (reimbursementSource !== savedSettings.source ||
-      (reimbursementSource === "external" &&
-        (externalProvider.trim() !== savedSettings.externalProvider ||
-          externalApiUrl.trim() !== savedSettings.externalApiUrl ||
-          externalApiToken.trim() !== "")));
-
-  const saveThreshold = async (saveSource = true): Promise<boolean> => {
-    if (savingSettings) return false;
-    const raw = saveSource
-      ? (savedSettings?.financeThreshold?.toString() ?? "")
-      : thresholdDraft.trim();
+  const saveThreshold = async () => {
+    const raw = thresholdDraft.trim();
     const value = raw ? Number(raw) : null;
-    if (raw && (value === null || Number.isNaN(value) || value <= 0)) {
+    if (value !== null && (!Number.isFinite(value) || value <= 0)) {
       showError("Threshold must be a positive number.");
-      return false;
+      return;
     }
-    const source = saveSource
-      ? reimbursementSource
-      : (savedSettings?.source ?? reimbursementSource);
     setSavingSettings(true);
     try {
-      const res = await api<{
-        success: true;
-        data: {
-          financeThreshold: number | null;
-          source: ReimbursementSource;
-          externalProvider: string | null;
-          externalApiUrl: string | null;
-          externalApiTokenConfigured: boolean;
-        };
-      }>("/api/org/payroll/reimbursement-categories/settings", {
-        method: "PUT",
-        body: JSON.stringify({
-          financeThreshold: value,
-          source,
-          externalProvider:
-            (saveSource ? externalProvider : savedSettings?.externalProvider) || null,
-          externalApiUrl: (saveSource ? externalApiUrl : savedSettings?.externalApiUrl) || null,
-          externalApiToken: saveSource ? externalApiToken || undefined : undefined,
-        }),
-      });
-      setThreshold(res.data.financeThreshold);
-      setSavedSettings({
-        financeThreshold: res.data.financeThreshold,
-        source: res.data.source,
-        externalProvider: res.data.externalProvider ?? "",
-        externalApiUrl: res.data.externalApiUrl ?? "",
-      });
-      if (!saveSource || !thresholdEditing) {
-        setThresholdDraft(
-          res.data.financeThreshold === null ? "" : String(res.data.financeThreshold),
-        );
-      }
-      if (saveSource) {
-        setReimbursementSource(res.data.source);
-        setExternalProvider(res.data.externalProvider ?? "");
-        setExternalApiUrl(res.data.externalApiUrl ?? "");
-        setExternalApiToken("");
-        setExternalTokenConfigured(res.data.externalApiTokenConfigured);
-      } else {
-        setThresholdEditing(false);
-      }
-      showSuccess(saveSource ? "Reimbursement source saved." : "Approval threshold saved.");
-      return true;
+      const res = await api<{ success: true; data: ReimbursementSettings }>(
+        "/api/org/payroll/reimbursement-categories/settings",
+        { method: "PUT", body: JSON.stringify({ financeThreshold: value }) },
+      );
+      setSettings(res.data);
+      setThresholdEditing(false);
+      showSuccess("Approval threshold saved.");
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not save reimbursement settings.");
-      return false;
+      showError(err instanceof Error ? err.message : "Could not save the approval threshold.");
     } finally {
       setSavingSettings(false);
     }
   };
 
   const syncExternalReimbursements = async () => {
-    if (!savedSettings || (sourceDirty && !(await saveThreshold()))) return;
+    if (settings?.source !== "external" || syncingExternal) return;
     setSyncingExternal(true);
     try {
       const result = await api<{
@@ -1095,7 +1005,7 @@ export default function OrgReimbursementPage({
       <header className="reim-header">
         <h1 className="reim-title">Reimbursement</h1>
         <p className="reim-subtitle">
-          Configure expense categories,review claims, and manage reimbursement payouts.
+          Configure expense categories, review claims, and manage reimbursement payouts.
         </p>
       </header>
 
@@ -1132,7 +1042,7 @@ export default function OrgReimbursementPage({
 
       {/* TAB 1: Categories */}
       {tab === "categories" && canManage ? (
-        <section className="reim-card">
+        <section className="reim-card reim-categories-card">
           <div className="reim-card-head is-split">
             <div>
               <h2 className="reim-card-title">Categories</h2>
@@ -1176,26 +1086,42 @@ export default function OrgReimbursementPage({
                 <button
                   type="button"
                   className={`reim-threshold-edit${thresholdEditing ? " is-active" : ""}`}
-                  aria-label={thresholdEditing ? "Back" : "Edit threshold"}
+                  aria-label={
+                    !settings
+                      ? "Reload approval threshold"
+                      : thresholdEditing
+                        ? "Back"
+                        : "Edit threshold"
+                  }
+                  disabled={savingSettings}
                   onClick={() => {
+                    if (!settings) {
+                      void load();
+                      return;
+                    }
                     if (!thresholdEditing) {
+                      setThresholdDraft(threshold === null ? "" : String(threshold));
                       setThresholdEditing(true);
                       return;
                     }
-                    setThresholdDraft(
-                      threshold !== null && threshold !== undefined ? String(threshold) : "",
-                    );
+
                     setThresholdEditing(false);
                   }}
                 >
-                  {thresholdEditing ? <ArrowLeft size={16} /> : <Pencil size={16} />}
+                  {!settings ? (
+                    <RefreshCw size={16} />
+                  ) : thresholdEditing ? (
+                    <ArrowLeft size={16} />
+                  ) : (
+                    <Pencil size={16} />
+                  )}
                 </button>
                 {thresholdEditing ? (
                   <button
                     type="button"
                     className="reim-btn-save-threshold"
-                    disabled={savingSettings || !savedSettings}
-                    onClick={() => void saveThreshold(false)}
+                    disabled={savingSettings}
+                    onClick={() => void saveThreshold()}
                   >
                     {savingSettings ? "Saving…" : "Save threshold"}
                   </button>
@@ -1203,149 +1129,6 @@ export default function OrgReimbursementPage({
               </div>
             </div>
           </div>
-          <section className="reim-source-settings" aria-labelledby="reim-source-title">
-            <div className="reim-source-header">
-              <div>
-                <h3 id="reim-source-title" className="reim-card-title">
-                  Reimbursement source
-                </h3>
-                <p className="reim-card-subtitle">
-                  Choose where employee claims are submitted and managed.
-                </p>
-              </div>
-              <span
-                className={`reim-source-state${sourceDirty ? " is-dirty" : ""}`}
-                aria-live="polite"
-              >
-                {!savedSettings ? "Unavailable" : sourceDirty ? "Unsaved changes" : "Saved"}
-              </span>
-            </div>
-            <div className="reim-source-toolbar">
-              <label className="reim-source-control">
-                <span>Processing mode</span>
-                <Select
-                  aria-label="Reimbursement source"
-                  value={reimbursementSource}
-                  disabled={!savedSettings || savingSettings || syncingExternal}
-                  matchTrigger
-                  onChange={(nextValue) => setReimbursementSource(nextValue as ReimbursementSource)}
-                  options={[
-                    { value: "in_house", label: "In-house (Kaarya)" },
-                    { value: "external", label: "External provider" },
-                  ]}
-                />
-              </label>
-              <p className="reim-source-description">
-                {reimbursementSource === "in_house"
-                  ? "Employees submit and track reimbursement claims in Kaarya."
-                  : "Connect a provider to import claims into Kaarya for review."}
-              </p>
-            </div>
-            {!savedSettings ? (
-              <p className="reim-source-notice">
-                Could not load reimbursement settings.{" "}
-                <button type="button" className="text-btn" onClick={() => void load()}>
-                  Try again
-                </button>
-              </p>
-            ) : null}
-            {reimbursementSource === "external" ? (
-              <>
-                <p className="reim-source-notice">
-                  Close in-house drafts and pending claims before switching. Employees can submit
-                  and withdraw drafts; pending claims must be withdrawn or resolved.
-                </p>
-                <div className="reim-source-fields">
-                  <label className="field">
-                    <span>Provider name</span>
-                    <input
-                      className="reim-source-input"
-                      value={externalProvider}
-                      onChange={(event) => setExternalProvider(event.target.value)}
-                      placeholder="e.g. Acme Expenses"
-                    />
-                  </label>
-                  <label className="field">
-                    <span>Claims API URL</span>
-                    <input
-                      className="reim-source-input"
-                      type="url"
-                      value={externalApiUrl}
-                      onChange={(event) => setExternalApiUrl(event.target.value)}
-                      placeholder="https://provider.example/api/claims"
-                    />
-                  </label>
-                  <label className="field reim-source-token">
-                    <span>
-                      Bearer token{" "}
-                      {externalTokenConfigured ? "(configured; leave blank to keep)" : "(optional)"}
-                    </span>
-                    <input
-                      className="reim-source-input"
-                      type="password"
-                      autoComplete="new-password"
-                      value={externalApiToken}
-                      onChange={(event) => setExternalApiToken(event.target.value)}
-                    />
-                  </label>
-                </div>
-                <details className="reim-source-guide">
-                  <summary>Supported external API format</summary>
-                  <p className="reim-card-subtitle">
-                    Kaarya sends a GET request to the URL above, accepts JSON directly or inside a{" "}
-                    <code>data</code> array, and sends an optional token as{" "}
-                    <code>Authorization: Bearer …</code>. Match employees with{" "}
-                    <code>employeeEmail</code> (preferred) or <code>employeeNumber</code>. Each
-                    claim also needs <code>externalId</code>, title, category, ISO expense date,
-                    currency, and amount. Imported claims are submitted for employer review; sync is
-                    idempotent by <code>externalId</code>.
-                  </p>
-                  <pre>
-                    <code>{EXTERNAL_REIMBURSEMENT_EXAMPLE}</code>
-                  </pre>
-                  <div className="reim-source-guide-actions">
-                    <Button
-                      variant="ghost"
-                      className="btn-sm"
-                      onClick={() =>
-                        void navigator.clipboard.writeText(EXTERNAL_REIMBURSEMENT_EXAMPLE).then(
-                          () => showSuccess("Example copied."),
-                          () => showError("Could not copy example."),
-                        )
-                      }
-                    >
-                      <Copy size={15} /> Copy example
-                    </Button>
-                    <Link
-                      to={orgPath(orgSlug, "reimbursement-provider-format")}
-                      className="btn ghost btn-sm"
-                    >
-                      <FileText size={15} /> Full format guide
-                    </Link>
-                  </div>
-                </details>
-              </>
-            ) : null}
-            <div className="reim-source-actions">
-              {reimbursementSource === "external" ? (
-                <Button
-                  variant="ghost"
-                  className="btn-sm"
-                  disabled={syncingExternal || savingSettings || !savedSettings || !externalApiUrl}
-                  onClick={() => void syncExternalReimbursements()}
-                >
-                  <RefreshCw size={15} /> {syncingExternal ? "Syncing…" : "Sync now"}
-                </Button>
-              ) : null}
-              <Button
-                className="btn-sm"
-                disabled={!savedSettings || !sourceDirty || savingSettings || syncingExternal}
-                onClick={() => void saveThreshold()}
-              >
-                {savingSettings ? "Saving…" : "Save reimbursement source"}
-              </Button>
-            </div>
-          </section>
           <div className="reim-toolbar">
             {/* Search - only displayed if categories exist */}
             {categories.length > 0 ? (
@@ -1365,10 +1148,21 @@ export default function OrgReimbursementPage({
               />
             ) : null}
 
-            {/* Add Category */}
-            <button type="button" className="reim-btn-primary" onClick={openAddCategory}>
-              <Plus size={16} /> Add category
-            </button>
+            <div className="reim-category-actions">
+              {settings?.source === "external" ? (
+                <Button
+                  variant="ghost"
+                  className="btn-sm"
+                  disabled={syncingExternal}
+                  onClick={() => void syncExternalReimbursements()}
+                >
+                  <RefreshCw size={15} /> {syncingExternal ? "Syncing…" : "Sync claims"}
+                </Button>
+              ) : null}
+              <button type="button" className="reim-btn-primary" onClick={openAddCategory}>
+                <Plus size={16} /> Add category
+              </button>
+            </div>
           </div>
 
           {/* Table */}
@@ -1387,7 +1181,7 @@ export default function OrgReimbursementPage({
               <table className="reim-table reim-categories-table">
                 <thead>
                   <tr>
-                    <th>Category</th>
+                    <th className="reim-categories-col-name">Category</th>
                     {categoryDetailColumns.map(({ label }) => (
                       <th className="reim-category-detail-col" key={label}>
                         {label}
@@ -1976,7 +1770,8 @@ export default function OrgReimbursementPage({
               </div>
               <button
                 type="button"
-                className="icon-btn"
+                className="guide-modal-close"
+                aria-label="Close"
                 onClick={() => setShowCategoryModal(false)}
               >
                 <X size={18} />
@@ -2123,7 +1918,8 @@ export default function OrgReimbursementPage({
               </div>
               <button
                 type="button"
-                className="icon-btn"
+                className="guide-modal-close"
+                aria-label="Close"
                 onClick={() => setCategoryPendingDelete(null)}
                 disabled={deletingCategory}
               >
@@ -2168,7 +1964,12 @@ export default function OrgReimbursementPage({
               <h2 id="modal-review-claim-title" className="reim-modal-title">
                 {reviewMode === "reject" ? "Reject claim" : "Review claim"}
               </h2>
-              <button type="button" className="icon-btn" onClick={() => setReviewClaim(null)}>
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={() => setReviewClaim(null)}
+              >
                 <X size={18} />
               </button>
             </header>
@@ -2298,222 +2099,202 @@ export default function OrgReimbursementPage({
         <div
           className="reim-modal-overlay"
           role="dialog"
+          aria-modal="true"
+          aria-labelledby="reim-claim-title"
           onClick={(e) => {
             if (e.target === e.currentTarget) setViewClaim(null);
           }}
         >
           <div className="modal-card reim-modal-card" style={{ maxWidth: "560px" }}>
             <header className="reim-modal-head">
-              <div style={{ display: "flex", alignItems: "center", gap: "0.6rem" }}>
-                <h2 className="reim-modal-title" style={{ margin: 0 }}>
+              <div className="reim-modal-heading">
+                <h2 className="reim-modal-title" id="reim-claim-title">
                   Reimbursement Claim
                 </h2>
                 {getDisbursementStatusBadge(viewClaim.status)}
               </div>
-              <button type="button" className="icon-btn" onClick={() => setViewClaim(null)}>
+              <button
+                type="button"
+                className="guide-modal-close"
+                aria-label="Close"
+                onClick={() => setViewClaim(null)}
+              >
                 <X size={18} />
               </button>
             </header>
 
-            {/* Employee User Row */}
-            <div className="reim-modal-user-row">
-              <div className="reim-avatar-circle">{getInitials(viewClaim.membership?.name)}</div>
-              <div className="reim-modal-user-info">
-                <span className="reim-modal-user-name">
-                  {viewClaim.membership?.name || "Employee"}
-                </span>
-                <span className="reim-modal-user-meta">
-                  {viewClaim.membership?.employeeNumber || viewClaim.membership?.email || ""}
-                  {viewClaim.membership?.department ? ` • ${viewClaim.membership.department}` : ""}
-                </span>
-              </div>
-            </div>
-
-            {/* Claim Information Box */}
-            <div className="reim-detail-box">
-              <div className="reim-detail-head">
-                <h3>Claim information</h3>
-                {canReview &&
-                (viewClaim.status === "submitted" || viewClaim.status === "under_review") ? (
-                  <button
-                    type="button"
-                    className="reim-btn-edit-claim"
-                    onClick={() => {
-                      const c = viewClaim;
-                      setViewClaim(null);
-                      void openReview(c);
-                    }}
-                  >
-                    <Pencil size={12} /> Edit
-                  </button>
-                ) : null}
+            <div className="reim-modal-body">
+              {/* Employee User Row */}
+              <div className="reim-modal-user-row">
+                <div className="reim-avatar-circle">{getInitials(viewClaim.membership?.name)}</div>
+                <div className="reim-modal-user-info">
+                  <span className="reim-modal-user-name">
+                    {viewClaim.membership?.name || "Employee"}
+                  </span>
+                  <span className="reim-modal-user-meta">
+                    {viewClaim.membership?.employeeNumber || viewClaim.membership?.email || ""}
+                    {viewClaim.membership?.department
+                      ? ` • ${viewClaim.membership.department}`
+                      : ""}
+                  </span>
+                </div>
               </div>
 
-              <div className="reim-detail-grid">
-                {/* Left Column */}
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
-                  <div className="reim-detail-row">
-                    <span className="reim-detail-label">Title</span>
-                    <span className="reim-detail-val">{viewClaim.title || "—"}</span>
-                  </div>
-                  <div className="reim-detail-row">
-                    <span className="reim-detail-label">Type of reimbursement</span>
-                    <span className="reim-detail-val">
-                      {getCategoryIcon(viewClaim.category?.name)}
-                      <span>{viewClaim.category?.name || "—"}</span>
-                    </span>
-                  </div>
-                  <div className="reim-detail-row">
-                    <span className="reim-detail-label">Expense date</span>
-                    <span className="reim-detail-val">{formatDate(viewClaim.expenseDate)}</span>
-                  </div>
-                  <div className="reim-detail-row">
-                    <span className="reim-detail-label">Amount claimed</span>
-                    <span className="reim-detail-val">
-                      {money(viewClaim.amountClaimed, viewClaim.currency)}
-                    </span>
-                  </div>
-                  <div className="reim-detail-row">
-                    <span className="reim-detail-label">Approved amount</span>
-                    <span className="reim-detail-val">
-                      {money(
+              {/* Claim Information Box */}
+              <div className="request-detail-box">
+                <div className="reim-detail-head">
+                  <h3>Claim information</h3>
+                  {canReview &&
+                  (viewClaim.status === "submitted" || viewClaim.status === "under_review") ? (
+                    <button
+                      type="button"
+                      className="reim-btn-edit-claim"
+                      onClick={() => {
+                        const c = viewClaim;
+                        setViewClaim(null);
+                        void openReview(c);
+                      }}
+                    >
+                      <Pencil size={12} /> Edit
+                    </button>
+                  ) : null}
+                </div>
+
+                <DetailList
+                  className="request-detail-list"
+                  items={[
+                    { label: "Title", value: viewClaim.title || "—" },
+                    { label: "Employee", value: viewClaim.membership?.name || "—" },
+                    {
+                      label: "Type of reimbursement",
+                      value: (
+                        <span className="reim-claim-category">
+                          {getCategoryIcon(viewClaim.category?.name)}
+                          <span>{viewClaim.category?.name || "—"}</span>
+                        </span>
+                      ),
+                    },
+                    { label: "Employee ID", value: viewClaim.membership?.employeeNumber || "—" },
+                    { label: "Expense date", value: formatDate(viewClaim.expenseDate) },
+                    { label: "Department", value: viewClaim.membership?.department || "—" },
+                    {
+                      label: "Amount claimed",
+                      value: money(viewClaim.amountClaimed, viewClaim.currency),
+                    },
+                    {
+                      label: "Payroll cycle",
+                      value: formatPayrollCycle(
+                        viewClaim.payrollCycleId,
+                        viewClaim.payrollCycleName,
+                      ),
+                    },
+                    {
+                      label: "Approved amount",
+                      value: money(
                         viewClaim.amountApproved || viewClaim.amountClaimed,
                         viewClaim.currency,
-                      )}
-                    </span>
-                  </div>
-                  <div className="reim-detail-row">
-                    <span className="reim-detail-label">Policy limit</span>
-                    <span className="reim-detail-val">
-                      {viewClaim.category?.policyLimit
+                      ),
+                    },
+                    {
+                      label: "Payment status",
+                      value: getDisbursementStatusBadge(viewClaim.status),
+                    },
+                    {
+                      label: "Policy limit",
+                      value: viewClaim.category?.policyLimit
                         ? money(viewClaim.category.policyLimit, viewClaim.currency)
-                        : "No limit"}
-                    </span>
-                  </div>
-                </div>
+                        : "No limit",
+                    },
+                    { label: "Approved on", value: getApprovedDate(viewClaim) },
+                  ]}
+                />
 
-                {/* Right Column */}
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
-                  <div className="reim-detail-row">
-                    <span className="reim-detail-label">Employee</span>
-                    <span className="reim-detail-val">{viewClaim.membership?.name || "—"}</span>
-                  </div>
-                  <div className="reim-detail-row">
-                    <span className="reim-detail-label">Employee ID</span>
-                    <span className="reim-detail-val">
-                      {viewClaim.membership?.employeeNumber || "—"}
-                    </span>
-                  </div>
-                  <div className="reim-detail-row">
-                    <span className="reim-detail-label">Department</span>
-                    <span className="reim-detail-val">
-                      {viewClaim.membership?.department || "—"}
-                    </span>
-                  </div>
-                  <div className="reim-detail-row">
-                    <span className="reim-detail-label">Payroll cycle</span>
-                    <span className="reim-detail-val">
-                      {formatPayrollCycle(viewClaim.payrollCycleId, viewClaim.payrollCycleName)}
-                    </span>
-                  </div>
-                  <div className="reim-detail-row">
-                    <span className="reim-detail-label">Payment status</span>
-                    <span className="reim-detail-val">
-                      {getDisbursementStatusBadge(viewClaim.status)}
-                    </span>
-                  </div>
-                  <div className="reim-detail-row">
-                    <span className="reim-detail-label">Approved on</span>
-                    <span className="reim-detail-val">{getApprovedDate(viewClaim)}</span>
+                {/* Description */}
+                <div className="request-detail-note">
+                  <div className="request-detail-note-label">Description</div>
+                  <div className="request-detail-note-value">
+                    {viewClaim.description || "No description provided."}
                   </div>
                 </div>
               </div>
 
-              {/* Description */}
-              <div className="reim-detail-desc">
-                <div className="reim-detail-desc-label">Description</div>
-                <div className="reim-detail-desc-val">
-                  {viewClaim.description || "No description provided."}
-                </div>
+              {/* Receipt Section */}
+              <div className="reim-receipt-section">
+                <h4 className="reim-receipt-heading">Receipt</h4>
+                {viewClaim.hasReceipt ? (
+                  <div className="reim-receipt-list">
+                    {(viewClaim.attachments?.length
+                      ? viewClaim.attachments
+                      : [
+                          {
+                            id: "legacy",
+                            fileName: viewClaim.receiptFileName || "receipt_attachment",
+                            mimeType: viewClaim.receiptMimeType || "application/octet-stream",
+                            fileSize: viewClaim.receiptFileSize || 0,
+                          },
+                        ]
+                    ).map((attachment) => {
+                      const attachmentId = attachment.id === "legacy" ? undefined : attachment.id;
+                      return (
+                        <div className="reim-receipt-card" key={attachment.id}>
+                          <div className="reim-receipt-file-wrap">
+                            <div className="reim-receipt-file-icon">
+                              <FileText size={20} />
+                            </div>
+                            <div className="reim-receipt-meta-wrap">
+                              <span className="reim-receipt-filename">{attachment.fileName}</span>
+                              <span className="reim-receipt-filesize">
+                                {formatFileSize(attachment.fileSize)
+                                  ? `${formatFileSize(attachment.fileSize)} • `
+                                  : ""}
+                                Uploaded on{" "}
+                                {formatDate(viewClaim.createdAt || viewClaim.expenseDate)}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="reim-receipt-actions">
+                            <button
+                              type="button"
+                              className="reim-btn-receipt-view"
+                              onClick={() =>
+                                void openReceipt(viewClaim, attachmentId, attachment.fileName)
+                              }
+                            >
+                              <Eye size={15} /> Preview
+                            </button>
+                            <button
+                              type="button"
+                              className="reim-btn-receipt-download"
+                              title="Download receipt"
+                              onClick={() =>
+                                void downloadReceipt(viewClaim, attachmentId, attachment.fileName)
+                              }
+                            >
+                              <Download size={15} />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div
+                    className="reim-receipt-card"
+                    style={{
+                      justifyContent: "center",
+                      color: "var(--muted, #64748b)",
+                      fontSize: "0.85rem",
+                    }}
+                  >
+                    No receipt uploaded for this claim.
+                  </div>
+                )}
               </div>
             </div>
-
-            {/* Receipt Section */}
-            <div className="reim-receipt-section">
-              <h4 className="reim-receipt-heading">Receipt</h4>
-              {viewClaim.hasReceipt ? (
-                <div className="reim-receipt-list">
-                  {(viewClaim.attachments?.length
-                    ? viewClaim.attachments
-                    : [
-                        {
-                          id: "legacy",
-                          fileName: viewClaim.receiptFileName || "receipt_attachment",
-                          mimeType: viewClaim.receiptMimeType || "application/octet-stream",
-                          fileSize: viewClaim.receiptFileSize || 0,
-                        },
-                      ]
-                  ).map((attachment) => {
-                    const attachmentId = attachment.id === "legacy" ? undefined : attachment.id;
-                    return (
-                      <div className="reim-receipt-card" key={attachment.id}>
-                        <div className="reim-receipt-file-wrap">
-                          <div className="reim-receipt-file-icon">
-                            <FileText size={20} />
-                          </div>
-                          <div className="reim-receipt-meta-wrap">
-                            <span className="reim-receipt-filename">{attachment.fileName}</span>
-                            <span className="reim-receipt-filesize">
-                              {formatFileSize(attachment.fileSize)
-                                ? `${formatFileSize(attachment.fileSize)} • `
-                                : ""}
-                              Uploaded on {formatDate(viewClaim.createdAt || viewClaim.expenseDate)}
-                            </span>
-                          </div>
-                        </div>
-                        <div className="reim-receipt-actions">
-                          <button
-                            type="button"
-                            className="reim-btn-receipt-view"
-                            onClick={() =>
-                              void openReceipt(viewClaim, attachmentId, attachment.fileName)
-                            }
-                          >
-                            <Eye size={15} /> Preview
-                          </button>
-                          <button
-                            type="button"
-                            className="reim-btn-receipt-download"
-                            title="Download receipt"
-                            onClick={() =>
-                              void downloadReceipt(viewClaim, attachmentId, attachment.fileName)
-                            }
-                          >
-                            <Download size={15} />
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div
-                  className="reim-receipt-card"
-                  style={{
-                    justifyContent: "center",
-                    color: "var(--muted, #64748b)",
-                    fontSize: "0.85rem",
-                  }}
-                >
-                  No receipt uploaded for this claim.
-                </div>
-              )}
-            </div>
-
-            <footer className="reim-modal-footer">
-              {canDisburse &&
-              (viewClaim.status === "ready_for_payout" ||
-                viewClaim.status === "queued_for_payroll") ? (
+            {canDisburse &&
+            (viewClaim.status === "ready_for_payout" ||
+              viewClaim.status === "queued_for_payroll") ? (
+              <footer className="reim-modal-footer">
                 <button
                   type="button"
                   className="reim-btn-modal-save"
@@ -2525,8 +2306,8 @@ export default function OrgReimbursementPage({
                 >
                   Mark as Paid
                 </button>
-              ) : null}
-            </footer>
+              </footer>
+            ) : null}
           </div>
         </div>
       ) : null}
@@ -2547,7 +2328,8 @@ export default function OrgReimbursementPage({
               </div>
               <button
                 type="button"
-                className="icon-btn"
+                className="guide-modal-close"
+                aria-label="Close"
                 disabled={isSubmittingPayment}
                 onClick={() => setPayingClaim(null)}
               >
@@ -2555,66 +2337,68 @@ export default function OrgReimbursementPage({
               </button>
             </header>
 
-            <p className="reim-paid-subtext">
-              You're about to mark this reimbursement claim as paid.
-              <br />
-              This should only be done after the payment has been confirmed.
-            </p>
+            <div className="reim-modal-body">
+              <p className="reim-paid-subtext">
+                You're about to mark this reimbursement claim as paid.
+                <br />
+                This should only be done after the payment has been confirmed.
+              </p>
 
-            {/* Info Card */}
-            <div className="reim-paid-info-card">
-              <div className="reim-paid-user-row">
-                <div className="reim-avatar-circle">
-                  {getInitials(payingClaim.membership?.name)}
-                </div>
-                <div className="reim-modal-user-info">
-                  <span className="reim-modal-user-name">
-                    {payingClaim.membership?.name || "Employee"}
-                  </span>
-                  <span className="reim-modal-user-meta">
-                    {payingClaim.membership?.employeeNumber || payingClaim.membership?.email || ""}
-                    {payingClaim.membership?.department
-                      ? ` • ${payingClaim.membership.department}`
-                      : ""}
-                  </span>
-                </div>
-              </div>
-
-              <div className="reim-paid-stats-list">
-                <div className="reim-paid-stat-item">
-                  <span className="reim-paid-stat-label">Category</span>
-                  <span className="reim-paid-stat-value">
-                    {getCategoryIcon(payingClaim.category?.name)}
-                    <span>{payingClaim.category?.name || "—"}</span>
-                  </span>
-                </div>
-                <div className="reim-paid-stat-item">
-                  <span className="reim-paid-stat-label">Approved amount</span>
-                  <span className="reim-paid-stat-value">
-                    {money(
-                      payingClaim.amountApproved || payingClaim.amountClaimed,
-                      payingClaim.currency,
-                    )}
-                  </span>
-                </div>
-                <div className="reim-paid-stat-item">
-                  <span className="reim-paid-stat-label">Payroll cycle</span>
-                  <span className="reim-paid-stat-value">
-                    <span>
-                      {formatPayrollCycle(payingClaim.payrollCycleId, payingClaim.payrollCycleName)}
+              {/* Info Card */}
+              <div className="reim-paid-info-card">
+                <div className="reim-paid-user-row">
+                  <div className="reim-avatar-circle">
+                    {getInitials(payingClaim.membership?.name)}
+                  </div>
+                  <div className="reim-modal-user-info">
+                    <span className="reim-modal-user-name">
+                      {payingClaim.membership?.name || "Employee"}
                     </span>
-                  </span>
+                    <span className="reim-modal-user-meta">
+                      {payingClaim.membership?.employeeNumber ||
+                        payingClaim.membership?.email ||
+                        ""}
+                      {payingClaim.membership?.department
+                        ? ` • ${payingClaim.membership.department}`
+                        : ""}
+                    </span>
+                  </div>
                 </div>
-                <div className="reim-paid-stat-item">
-                  <span className="reim-paid-stat-label">Current status</span>
-                  <span className="reim-paid-stat-value">
-                    {getDisbursementStatusBadge(payingClaim.status)}
-                  </span>
-                </div>
-              </div>
-            </div>
 
-            <div className="reim-modal-body" style={{ padding: 0 }}>
+                <DetailList
+                  className="request-detail-list"
+                  items={[
+                    {
+                      label: "Category",
+                      value: (
+                        <span className="reim-claim-category">
+                          {getCategoryIcon(payingClaim.category?.name)}
+                          <span>{payingClaim.category?.name || "—"}</span>
+                        </span>
+                      ),
+                    },
+                    {
+                      label: "Approved amount",
+                      value: money(
+                        payingClaim.amountApproved || payingClaim.amountClaimed,
+                        payingClaim.currency,
+                      ),
+                    },
+                    {
+                      label: "Payroll cycle",
+                      value: formatPayrollCycle(
+                        payingClaim.payrollCycleId,
+                        payingClaim.payrollCycleName,
+                      ),
+                    },
+                    {
+                      label: "Current status",
+                      value: getDisbursementStatusBadge(payingClaim.status),
+                    },
+                  ]}
+                />
+              </div>
+
               {/* Payment Date with calendar icon */}
               <div className="reim-form-group">
                 <label className="reim-form-label">
@@ -2692,7 +2476,12 @@ export default function OrgReimbursementPage({
               <div className="reim-proof-card">
                 <header className="reim-proof-head">
                   <h2>{receiptPreview.name}</h2>
-                  <button type="button" className="icon-btn" onClick={closeReceiptPreview}>
+                  <button
+                    type="button"
+                    className="guide-modal-close"
+                    aria-label="Close"
+                    onClick={closeReceiptPreview}
+                  >
                     <X size={18} />
                   </button>
                 </header>
