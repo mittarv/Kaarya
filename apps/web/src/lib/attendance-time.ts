@@ -49,6 +49,19 @@ const shiftIsoDate = (iso: string, days: number) => {
   return date.toISOString().slice(0, 10);
 };
 
+/** Expected missed check-out calendar date (YYYY-MM-DD) from workDate and assigned shift. */
+export const expectedMissedCheckoutDate = (
+  workDate: string,
+  shiftType?: { startTime?: string | null; endTime?: string | null } | null,
+) => {
+  const start = shiftType?.startTime?.slice(0, 5);
+  const end = shiftType?.endTime?.slice(0, 5);
+  if (start && end && end < start) {
+    return shiftIsoDate(workDate, 1);
+  }
+  return workDate;
+};
+
 const isLiveAttendanceClock = (
   record: AttendanceClockSource,
   nowMs: number,
