@@ -245,28 +245,31 @@ export default function OrgAttendancePage({
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
 
-  const loadTeam = useCallback(async (page = 1) => {
-    const current = filtersRef.current;
-    const seq = ++teamRequestSeq.current;
-    const params = new URLSearchParams({
-      page: String(page),
-      perPage: String(MAX_TABLE_PAGE_SIZE),
-    });
-    if (selectedMembershipId) params.set("membershipId", selectedMembershipId);
-    if (current.from) params.set("from", current.from);
-    if (current.to) params.set("to", current.to);
-    if (current.status) params.set("status", current.status);
-    if (current.departmentId) params.set("departmentId", current.departmentId);
-    if (current.shiftTypeId) params.set("shiftTypeId", current.shiftTypeId);
-    const body = await api<{
-      success: true;
-      data: AttendanceRecord[];
-      pagination: Pagination;
-    }>(`/api/org/attendance?${params}`);
-    if (seq !== teamRequestSeq.current) return;
-    setRecords(body.data);
-    setPagination(body.pagination);
-  }, [selectedMembershipId]);
+  const loadTeam = useCallback(
+    async (page = 1) => {
+      const current = filtersRef.current;
+      const seq = ++teamRequestSeq.current;
+      const params = new URLSearchParams({
+        page: String(page),
+        perPage: String(MAX_TABLE_PAGE_SIZE),
+      });
+      if (selectedMembershipId) params.set("membershipId", selectedMembershipId);
+      if (current.from) params.set("from", current.from);
+      if (current.to) params.set("to", current.to);
+      if (current.status) params.set("status", current.status);
+      if (current.departmentId) params.set("departmentId", current.departmentId);
+      if (current.shiftTypeId) params.set("shiftTypeId", current.shiftTypeId);
+      const body = await api<{
+        success: true;
+        data: AttendanceRecord[];
+        pagination: Pagination;
+      }>(`/api/org/attendance?${params}`);
+      if (seq !== teamRequestSeq.current) return;
+      setRecords(body.data);
+      setPagination(body.pagination);
+    },
+    [selectedMembershipId],
+  );
 
   useEffect(() => {
     if (!selectedDateVersion || selectedMembershipId || !selectedDate) return;

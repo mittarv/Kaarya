@@ -235,11 +235,7 @@ export default function AttendanceCalendarCard({
 
       <div className="att-cal-grid-new" onMouseLeave={() => setCalTip(null)}>
         {["S", "M", "T", "W", "T", "F", "S"].map((dow, idx) => (
-          <div
-            key={`dow-${idx}`}
-            className="att-cal-dow"
-            onMouseEnter={() => setCalTip(null)}
-          >
+          <div key={`dow-${idx}`} className="att-cal-dow" onMouseEnter={() => setCalTip(null)}>
             {dow}
           </div>
         ))}
@@ -266,11 +262,7 @@ export default function AttendanceCalendarCard({
                 mark: holidayName ? "is-holiday" : "",
                 events: holidayName ? [{ label: "Holiday", value: holidayName }] : [],
               }
-            : eventsForDay(
-                recordsByDate.get(iso),
-                holidayName,
-                leaveOnDay(leaveRequests, iso),
-              );
+            : eventsForDay(recordsByDate.get(iso), holidayName, leaveOnDay(leaveRequests, iso));
           const isToday = iso === todayKey;
           const selected = iso === selectedDay;
 
@@ -318,30 +310,83 @@ export default function AttendanceCalendarCard({
         ))}
       </div>
 
-      <div className="att-cal-legend" style={{ marginTop: "0.75rem", display: "flex", flexWrap: "wrap", gap: "0.75rem", fontSize: "0.78rem" }}>
+      <div
+        className="att-cal-legend"
+        style={{
+          marginTop: "0.75rem",
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "0.75rem",
+          fontSize: "0.78rem",
+        }}
+      >
         {!neutralMode ? (
           <>
             <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
-              <span className="att-cal-dot is-present" style={{ width: 10, height: 10, borderRadius: "50%", background: "#10b981", display: "inline-block" }} />
+              <span
+                className="att-cal-dot is-present"
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: "50%",
+                  background: "#10b981",
+                  display: "inline-block",
+                }}
+              />
               Working
             </span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
-              <span className="att-cal-dot is-half-am" style={{ width: 10, height: 10, borderRadius: "50%", background: "#f59e0b", display: "inline-block" }} />
+              <span
+                className="att-cal-dot is-half-am"
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: "50%",
+                  background: "#f59e0b",
+                  display: "inline-block",
+                }}
+              />
               Half day
             </span>
             <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
-              <span className="att-cal-dot is-leave" style={{ width: 10, height: 10, borderRadius: "50%", background: "#ef4444", display: "inline-block" }} />
+              <span
+                className="att-cal-dot is-leave"
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: "50%",
+                  background: "#ef4444",
+                  display: "inline-block",
+                }}
+              />
               On leave
             </span>
           </>
         ) : null}
         <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
-          <span className="att-cal-dot is-holiday" style={{ width: 10, height: 10, borderRadius: "50%", background: "#6366f1", display: "inline-block" }} />
+          <span
+            className="att-cal-dot is-holiday"
+            style={{
+              width: 10,
+              height: 10,
+              borderRadius: "50%",
+              background: "#6366f1",
+              display: "inline-block",
+            }}
+          />
           Holiday
         </span>
         {!neutralMode ? (
           <span style={{ display: "inline-flex", alignItems: "center", gap: "0.35rem" }}>
-            <span style={{ width: 10, height: 10, borderRadius: "50%", border: "2px solid currentColor", display: "inline-block" }} />
+            <span
+              style={{
+                width: 10,
+                height: 10,
+                borderRadius: "50%",
+                border: "2px solid currentColor",
+                display: "inline-block",
+              }}
+            />
             Today
           </span>
         ) : null}
