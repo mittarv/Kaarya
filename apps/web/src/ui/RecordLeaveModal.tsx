@@ -267,7 +267,9 @@ export default function RecordLeaveModal({
             onChange={(membershipId) => update({ membershipId })}
             options={employeeOptions}
             placeholder={
-              employees === null && !employeeOptions.length ? "Loading employees…" : "Select employee"
+              employees === null && !employeeOptions.length
+                ? "Loading employees…"
+                : "Select employee"
             }
             disabled={employees === null && !employeeOptions.length}
             searchable

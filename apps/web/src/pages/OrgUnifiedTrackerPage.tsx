@@ -51,11 +51,7 @@ export default function OrgUnifiedTrackerPage({
   isEmployed?: boolean;
   currentMembershipId?: string;
   modules?: ReadonlyArray<{ id: string; enabled?: boolean }>;
-  onRecordLeave?: (context: {
-    membershipId: string;
-    label: string;
-    date: string;
-  }) => void;
+  onRecordLeave?: (context: { membershipId: string; label: string; date: string }) => void;
 }) {
   const todayKey = useMemo(() => formatTodayIso(), []);
   const [calMonth, setCalMonth] = useState<{ year: number; month: number }>(() => {
@@ -309,7 +305,11 @@ export default function OrgUnifiedTrackerPage({
 
       {/* Non-employee Admin/SuperAdmin informational state */}
       {selectionMode === "employee" && !selectedMembershipId ? (
-        <div className="callout" role="status" style={{ display: "flex", gap: "0.75rem", alignItems: "flex-start" }}>
+        <div
+          className="callout"
+          role="status"
+          style={{ display: "flex", gap: "0.75rem", alignItems: "flex-start" }}
+        >
           <Info size={18} style={{ flexShrink: 0, marginTop: "2px" }} aria-hidden />
           <div>
             <strong>No employee selected</strong>
@@ -354,7 +354,14 @@ export default function OrgUnifiedTrackerPage({
               neutralMode={selectionMode === "all"}
             />
 
-            <div style={{ position: "relative", display: "flex", flexDirection: "column", minHeight: 0 }}>
+            <div
+              style={{
+                position: "relative",
+                display: "flex",
+                flexDirection: "column",
+                minHeight: 0,
+              }}
+            >
               <div
                 className="card"
                 style={{
@@ -474,128 +481,142 @@ export default function OrgUnifiedTrackerPage({
                 )}
               </div>
 
-              {selectionMode === "employee" && detailsOpen && selectedDay ? (
-                (() => {
-                  const dayRecord = recordsByDate.get(selectedDay);
-                  const dayHoliday = holidayByDate.get(selectedDay) ?? "";
-                  const dayLeave = leaveOnDay(leaveRequests, selectedDay);
-                  const dayFacts = eventsForDay(dayRecord, dayHoliday, dayLeave);
-                  const checkIn = dayRecord?.checkIn ?? dayRecord?.checkInAt;
-                  const checkOut = dayRecord?.checkOut ?? dayRecord?.checkOutAt;
+              {selectionMode === "employee" && detailsOpen && selectedDay
+                ? (() => {
+                    const dayRecord = recordsByDate.get(selectedDay);
+                    const dayHoliday = holidayByDate.get(selectedDay) ?? "";
+                    const dayLeave = leaveOnDay(leaveRequests, selectedDay);
+                    const dayFacts = eventsForDay(dayRecord, dayHoliday, dayLeave);
+                    const checkIn = dayRecord?.checkIn ?? dayRecord?.checkInAt;
+                    const checkOut = dayRecord?.checkOut ?? dayRecord?.checkOutAt;
 
-                  return (
-                    <div
-                      ref={detailsPopupRef}
-                      role="dialog"
-                      aria-label={`Details for ${formatDisplayDate(selectedDay)}`}
-                      className="card unified-date-popup"
-                    >
+                    return (
                       <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "space-between",
-                          gap: "0.5rem",
-                          paddingBottom: "0.5rem",
-                          borderBottom: "1px solid var(--border-subtle, #e2e8f0)",
-                          marginBottom: "0.75rem",
-                        }}
+                        ref={detailsPopupRef}
+                        role="dialog"
+                        aria-label={`Details for ${formatDisplayDate(selectedDay)}`}
+                        className="card unified-date-popup"
                       >
-                        <strong style={{ fontSize: "0.95rem" }}>
-                          {formatDisplayDate(selectedDay)}
-                        </strong>
-                        <div style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}>
-                          {onRecordLeave && selectedEmployee ? (
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: "0.5rem",
+                            paddingBottom: "0.5rem",
+                            borderBottom: "1px solid var(--border-subtle, #e2e8f0)",
+                            marginBottom: "0.75rem",
+                          }}
+                        >
+                          <strong style={{ fontSize: "0.95rem" }}>
+                            {formatDisplayDate(selectedDay)}
+                          </strong>
+                          <div
+                            style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}
+                          >
+                            {onRecordLeave && selectedEmployee ? (
+                              <button
+                                type="button"
+                                className="btn-secondary"
+                                style={{
+                                  display: "inline-flex",
+                                  alignItems: "center",
+                                  gap: "0.3rem",
+                                  padding: "0.25rem 0.6rem",
+                                  fontSize: "0.8rem",
+                                }}
+                                onClick={() => {
+                                  setDetailsOpen(false);
+                                  onRecordLeave({
+                                    membershipId: selectedMembershipId,
+                                    label: personLabel(selectedEmployee),
+                                    date: selectedDay,
+                                  });
+                                }}
+                              >
+                                <Pencil size={13} aria-hidden />
+                                Edit
+                              </button>
+                            ) : null}
                             <button
                               type="button"
-                              className="btn-secondary"
+                              aria-label="Close date details"
+                              onClick={() => setDetailsOpen(false)}
                               style={{
+                                background: "transparent",
+                                border: "none",
+                                cursor: "pointer",
+                                padding: "0.2rem",
                                 display: "inline-flex",
                                 alignItems: "center",
-                                gap: "0.3rem",
-                                padding: "0.25rem 0.6rem",
-                                fontSize: "0.8rem",
-                              }}
-                              onClick={() => {
-                                setDetailsOpen(false);
-                                onRecordLeave({
-                                  membershipId: selectedMembershipId,
-                                  label: personLabel(selectedEmployee),
-                                  date: selectedDay,
-                                });
+                                color: "var(--text-muted, #64748b)",
                               }}
                             >
-                              <Pencil size={13} aria-hidden />
-                              Edit
+                              <X size={16} aria-hidden />
                             </button>
-                          ) : null}
-                          <button
-                            type="button"
-                            aria-label="Close date details"
-                            onClick={() => setDetailsOpen(false)}
-                            style={{
-                              background: "transparent",
-                              border: "none",
-                              cursor: "pointer",
-                              padding: "0.2rem",
-                              display: "inline-flex",
-                              alignItems: "center",
-                              color: "var(--text-muted, #64748b)",
-                            }}
-                          >
-                            <X size={16} aria-hidden />
-                          </button>
-                        </div>
-                      </div>
-
-                      <div style={{ display: "grid", gap: "0.6rem", fontSize: "0.85rem" }}>
-                        <div>
-                          <div className="muted" style={{ fontSize: "0.75rem", marginBottom: "0.2rem" }}>
-                            Attendance status
                           </div>
-                          <span className="badge">
-                            {dayFacts.events.length > 0
-                              ? dayFacts.events.map((e) => e.value || e.label).join(" · ")
-                              : "No Record"}
-                          </span>
                         </div>
 
-                        {dayRecord ? (
-                          <div
-                            style={{
-                              display: "grid",
-                              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                              gap: "0.5rem",
-                            }}
-                          >
-                            <div>
-                              <div className="muted" style={{ fontSize: "0.75rem" }}>Check-in</div>
-                              <div>{formatTime(checkIn)}</div>
-                            </div>
-                            <div>
-                              <div className="muted" style={{ fontSize: "0.75rem" }}>Check-out</div>
-                              <div>{formatTime(checkOut)}</div>
-                            </div>
-                            <div>
-                              <div className="muted" style={{ fontSize: "0.75rem" }}>Total hours</div>
-                              <div>{formatDuration(dayRecord.workedMinutes)}</div>
-                            </div>
-                          </div>
-                        ) : null}
-
-                        {dayLeave?.reason ? (
+                        <div style={{ display: "grid", gap: "0.6rem", fontSize: "0.85rem" }}>
                           <div>
-                            <div className="muted" style={{ fontSize: "0.75rem", marginBottom: "0.15rem" }}>
-                              Reason
+                            <div
+                              className="muted"
+                              style={{ fontSize: "0.75rem", marginBottom: "0.2rem" }}
+                            >
+                              Attendance status
                             </div>
-                            <div>{dayLeave.reason}</div>
+                            <span className="badge">
+                              {dayFacts.events.length > 0
+                                ? dayFacts.events.map((e) => e.value || e.label).join(" · ")
+                                : "No Record"}
+                            </span>
                           </div>
-                        ) : null}
+
+                          {dayRecord ? (
+                            <div
+                              style={{
+                                display: "grid",
+                                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+                                gap: "0.5rem",
+                              }}
+                            >
+                              <div>
+                                <div className="muted" style={{ fontSize: "0.75rem" }}>
+                                  Check-in
+                                </div>
+                                <div>{formatTime(checkIn)}</div>
+                              </div>
+                              <div>
+                                <div className="muted" style={{ fontSize: "0.75rem" }}>
+                                  Check-out
+                                </div>
+                                <div>{formatTime(checkOut)}</div>
+                              </div>
+                              <div>
+                                <div className="muted" style={{ fontSize: "0.75rem" }}>
+                                  Total hours
+                                </div>
+                                <div>{formatDuration(dayRecord.workedMinutes)}</div>
+                              </div>
+                            </div>
+                          ) : null}
+
+                          {dayLeave?.reason ? (
+                            <div>
+                              <div
+                                className="muted"
+                                style={{ fontSize: "0.75rem", marginBottom: "0.15rem" }}
+                              >
+                                Reason
+                              </div>
+                              <div>{dayLeave.reason}</div>
+                            </div>
+                          ) : null}
+                        </div>
                       </div>
-                    </div>
-                  );
-                })()
-              ) : null}
+                    );
+                  })()
+                : null}
             </div>
           </div>
 

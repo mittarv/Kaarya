@@ -5819,7 +5819,9 @@ body.is-instance-admin {
 .admin-modal
   :is(.searchable-select-control, .admin-combobox-control)
   input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
-.admin-admin-picker .admin-combobox-control input:not([type="color"]):not([type="checkbox"]):not([type="file"]) {
+.admin-admin-picker
+  .admin-combobox-control
+  input:not([type="color"]):not([type="checkbox"]):not([type="file"]) {
   width: 100%;
   min-height: 0;
   height: auto;
