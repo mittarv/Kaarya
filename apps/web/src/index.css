@@ -6448,9 +6448,13 @@ input.auth-input-field:disabled {
 
 .workspace-entity-switch-menu .custom-select-option-label {
   display: grid;
-  grid-template-columns: 1.625rem minmax(0, 1fr) 0.875rem;
+  grid-template-columns: auto minmax(0, 1fr) 0.875rem;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.55rem;
+}
+
+.workspace-entity-switch-menu .workspace-entity-option-text {
+  overflow-wrap: anywhere;
 }
 
 body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
@@ -6485,22 +6489,28 @@ body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
 }
 
 .workspace-entity-switch-menu .workspace-entity-option-icon {
-  display: grid;
-  place-items: center;
-  width: 1.625rem;
-  height: 1.625rem;
-  border-radius: var(--btn-radius);
-  background: color-mix(in srgb, var(--primary) 10%, var(--surface));
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: var(--entity-logo-size, 2.15rem);
+  height: var(--entity-logo-size, 2.15rem);
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
+  border-radius: 0.55rem;
+  border: 1px solid var(--line);
+  background: var(--surface);
   color: var(--primary);
 }
 
 .workspace-entity-switch-menu .workspace-entity-option-icon img {
   display: block;
-  width: 100%;
-  height: 100%;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
   object-fit: contain;
-  border-radius: inherit;
-  background: var(--surface);
+  object-position: center;
 }
 
 .workspace-entity-switch-menu .workspace-entity-option-text strong {
@@ -6556,15 +6566,28 @@ body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
 }
 
 .workspace-org-logo {
-  width: 2rem;
-  height: 2rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--entity-logo-size, 2.15rem);
+  height: var(--entity-logo-size, 2.15rem);
+  aspect-ratio: 1 / 1;
+  overflow: hidden;
   border-radius: 0.55rem;
-  object-fit: cover;
-  object-position: center;
   border: 1px solid var(--line);
   background: var(--surface);
   flex-shrink: 0;
   padding: 0;
+}
+
+.workspace-org-logo img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  object-position: center;
 }
 
 .workspace-org-logo,
@@ -7039,7 +7062,8 @@ button.workspace-user:hover {
 
 .workspace-topbar-logo {
   border-radius: 0.45rem;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
   border: 1px solid var(--line);
   background: var(--surface);
   flex-shrink: 0;
