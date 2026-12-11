@@ -72,6 +72,7 @@ import CompOffTeamPanel from "./CompOffTeamPanel";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgAttendancePage from "./OrgAttendancePage";
 import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
+import OrgUnifiedTrackerPage from "./OrgUnifiedTrackerPage";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
 import OrgSettingsPage from "./OrgSettingsPage";
@@ -912,22 +913,24 @@ function LeaveSection({
   const canRecordLeave =
     effectivePermissions.includes("leave.edit") || effectivePermissions.includes("leave.approve");
   const [recordOpen, setRecordOpen] = useState(false);
+  const [recordContext, setRecordContext] = useState<{
+    membershipId: string;
+    label: string;
+    date: string;
+  } | null>(null);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   type OpsTab =
+    | "unified-tracker"
     | "leave-tracker"
     | "attendance-tracker"
     | "biometric"
     | "comp-off"
     | "configuration"
     | "leave-by-email";
+  const canUnified = canTeamLeave || canAttendance;
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
-    { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
-    {
-      id: "attendance-tracker",
-      label: "Attendance Tracker",
-      show: canAttendance,
-    },
+    { id: "unified-tracker", label: "Attendance Tracker", show: canUnified },
     { id: "biometric", label: "Biometric (eSSL)", show: canBiometric },
     { id: "comp-off", label: "Comp Off", show: canTeamLeave },
     { id: "configuration", label: "Configuration", show: canConfigure },
@@ -939,13 +942,11 @@ function LeaveSection({
   if (requestedTab === "payroll-locks" && hasPayrollLockAccess(effectivePermissions)) {
     return <Navigate to={orgPath(orgSlug, "payroll-locks")} replace />;
   }
-  const defaultTab: OpsTab = canTeamLeave
-    ? "leave-tracker"
-    : canAttendance
-      ? "attendance-tracker"
-      : canBiometric
-        ? "biometric"
-        : "configuration";
+  const defaultTab: OpsTab = canUnified
+    ? "unified-tracker"
+    : canBiometric
+      ? "biometric"
+      : "configuration";
   const tab: OpsTab =
     visible.find((item) => item.id === requestedTab)?.id ?? visible[0]?.id ?? defaultTab;
   const setTab = (next: OpsTab) =>
@@ -977,7 +978,13 @@ function LeaveSection({
           <h1>Leave & Attendance</h1>
           {canRecordLeave ? (
             <div className="la-page-head-actions">
-              <Button type="button" onClick={() => setRecordOpen(true)}>
+              <Button
+                type="button"
+                onClick={() => {
+                  setRecordContext(null);
+                  setRecordOpen(true);
+                }}
+              >
                 <CalendarPlus size={16} strokeWidth={2.2} aria-hidden />
                 Record Leave
               </Button>
@@ -990,8 +997,18 @@ function LeaveSection({
       </header>
       <RecordLeaveModal
         open={recordOpen}
-        onClose={() => setRecordOpen(false)}
+        onClose={() => {
+          setRecordOpen(false);
+          setRecordContext(null);
+        }}
         onRecorded={() => setRefreshKey((current) => current + 1)}
+        initialEmployee={
+          recordContext
+            ? { membershipId: recordContext.membershipId, label: recordContext.label }
+            : undefined
+        }
+        initialDate={recordContext?.date ?? ""}
+        lockEmployee={Boolean(recordContext)}
       />
       <AdjustLeaveBalanceModal
         open={adjustOpen}
@@ -1012,6 +1029,22 @@ function LeaveSection({
           </button>
         ))}
       </div>
+      {tab === "unified-tracker" && canUnified ? (
+        <OrgUnifiedTrackerPage
+          key={refreshKey}
+          permissions={effectivePermissions}
+          isEmployed={isEmployed}
+          modules={modules}
+          onRecordLeave={
+            canRecordLeave
+              ? (context) => {
+                  setRecordContext(context);
+                  setRecordOpen(true);
+                }
+              : undefined
+          }
+        />
+      ) : null}
       {tab === "leave-tracker" && canTeamLeave ? (
         <OrgLeaveTrackerPage
           key={refreshKey}
