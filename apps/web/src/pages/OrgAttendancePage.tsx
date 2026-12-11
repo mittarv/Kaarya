@@ -159,6 +159,10 @@ export default function OrgAttendancePage({
   onOpenLeave,
   hideSectionTabs = false,
   modules,
+  selectedMembershipId,
+  selectedMonth,
+  selectedDate,
+  selectedDateVersion,
 }: {
   permissions: string[];
   isEmployed?: boolean;
@@ -168,6 +172,10 @@ export default function OrgAttendancePage({
   opsOnly?: boolean;
   hideSectionTabs?: boolean;
   modules?: ReadonlyArray<ModuleLike>;
+  selectedMembershipId?: string;
+  selectedMonth?: { year: number; month: number };
+  selectedDate?: string;
+  selectedDateVersion?: number;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [csvOpen, setCsvOpen] = useState(false);
@@ -244,6 +252,7 @@ export default function OrgAttendancePage({
       page: String(page),
       perPage: String(MAX_TABLE_PAGE_SIZE),
     });
+    if (selectedMembershipId) params.set("membershipId", selectedMembershipId);
     if (current.from) params.set("from", current.from);
     if (current.to) params.set("to", current.to);
     if (current.status) params.set("status", current.status);
@@ -257,7 +266,34 @@ export default function OrgAttendancePage({
     if (seq !== teamRequestSeq.current) return;
     setRecords(body.data);
     setPagination(body.pagination);
-  }, []);
+  }, [selectedMembershipId]);
+
+  useEffect(() => {
+    if (!selectedDateVersion || selectedMembershipId || !selectedDate) return;
+    setPeriod(null);
+    setDateRange({ from: selectedDate, to: selectedDate });
+    setFilters((current) => {
+      const next = { ...current, from: selectedDate, to: selectedDate };
+      filtersRef.current = next;
+      return next;
+    });
+    void loadTeam(1);
+  }, [selectedDateVersion, selectedDate, selectedMembershipId, loadTeam]);
+
+  useEffect(() => {
+    if (!selectedMembershipId || !selectedMonth) return;
+    const from = `${selectedMonth.year}-${String(selectedMonth.month + 1).padStart(2, "0")}-01`;
+    const lastDay = new Date(selectedMonth.year, selectedMonth.month + 1, 0).getDate();
+    const to = `${selectedMonth.year}-${String(selectedMonth.month + 1).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+    setPeriod(null);
+    setDateRange({ from, to });
+    setFilters((current) => {
+      const next = { ...current, from, to };
+      filtersRef.current = next;
+      return next;
+    });
+    void loadTeam(1);
+  }, [selectedMembershipId, selectedMonth, loadTeam]);
 
   const loadPending = useCallback(async () => {
     if (!canApprove) {
@@ -273,6 +309,18 @@ export default function OrgAttendancePage({
   const load = useCallback(async () => {
     await Promise.all([canView ? loadTeam(1) : Promise.resolve(), loadPending()]);
   }, [canView, loadTeam, loadPending]);
+
+  useEffect(() => {
+    if (!selectedDateVersion || selectedMembershipId || !selectedDate) return;
+    setPeriod(null);
+    setDateRange({ from: selectedDate, to: selectedDate });
+    setFilters((current) => {
+      const next = { ...current, from: selectedDate, to: selectedDate };
+      filtersRef.current = next;
+      return next;
+    });
+    void loadTeam(1);
+  }, [selectedDateVersion, selectedDate, selectedMembershipId, loadTeam]);
 
   useEffect(() => {
     let cancelled = false;
@@ -294,6 +342,18 @@ export default function OrgAttendancePage({
 
   const filterKey = `${filters.from}|${filters.to}|${filters.status}|${filters.departmentId}|${filters.shiftTypeId}`;
   const filtersReady = useRef(false);
+  useEffect(() => {
+    if (!selectedDateVersion || selectedMembershipId || !selectedDate) return;
+    setPeriod(null);
+    setDateRange({ from: selectedDate, to: selectedDate });
+    setFilters((current) => {
+      const next = { ...current, from: selectedDate, to: selectedDate };
+      filtersRef.current = next;
+      return next;
+    });
+    void loadTeam(1);
+  }, [selectedDateVersion, selectedDate, selectedMembershipId, loadTeam]);
+
   useEffect(() => {
     if (!filtersReady.current) {
       filtersReady.current = true;
@@ -464,6 +524,18 @@ export default function OrgAttendancePage({
   }, [visibleRecords]);
   const [summaryCounts, setSummaryCounts] = useState(pageStatCounts);
   useEffect(() => {
+    if (!selectedDateVersion || selectedMembershipId || !selectedDate) return;
+    setPeriod(null);
+    setDateRange({ from: selectedDate, to: selectedDate });
+    setFilters((current) => {
+      const next = { ...current, from: selectedDate, to: selectedDate };
+      filtersRef.current = next;
+      return next;
+    });
+    void loadTeam(1);
+  }, [selectedDateVersion, selectedDate, selectedMembershipId, loadTeam]);
+
+  useEffect(() => {
     if (filters.status) return;
     setSummaryCounts(pageStatCounts);
   }, [filters.status, pageStatCounts]);
@@ -556,7 +628,7 @@ export default function OrgAttendancePage({
               const Icon = stat.icon;
               const filtersByStatus = stat.key !== "not_checked_in";
               const selected = filtersByStatus && filters.status === stat.key;
-              const value = selected ? pagination.total : summaryCounts[stat.key];
+              const value = summaryCounts[stat.key];
               const body = (
                 <>
                   <span className="la-stat-icon" aria-hidden>

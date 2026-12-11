@@ -63,6 +63,7 @@ export default function RecordLeaveModal({
   initialMembershipId = "",
   initialEmployee,
   initialDate = "",
+  lockEmployee = false,
 }: {
   open: boolean;
   onClose: () => void;
@@ -70,6 +71,7 @@ export default function RecordLeaveModal({
   initialMembershipId?: string;
   initialEmployee?: { membershipId: string; label: string };
   initialDate?: string;
+  lockEmployee?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [form, setForm] = useState<RecordForm>(emptyForm);
@@ -86,7 +88,7 @@ export default function RecordLeaveModal({
     if (!open) return;
     setForm({
       ...emptyForm(),
-      membershipId: initialMembershipId,
+      membershipId: initialEmployeeId || initialMembershipId,
       startDate: initialDate,
       endDate: initialDate,
     });
@@ -246,19 +248,34 @@ export default function RecordLeaveModal({
             *
           </span>
         </span>
-        <Select
-          value={form.membershipId}
-          onChange={(membershipId) => update({ membershipId })}
-          options={employeeOptions}
-          placeholder={
-            employees === null && !employeeOptions.length ? "Loading employees…" : "Select employee"
-          }
-          disabled={employees === null && !employeeOptions.length}
-          searchable
-          required
-          menuClassName="record-leave-select-menu"
-          aria-label="Employee"
-        />
+        {lockEmployee ? (
+          <input
+            type="text"
+            className="input"
+            value={
+              initialEmployeeLabel ||
+              employeeOptions.find((o) => o.value === form.membershipId)?.label ||
+              form.membershipId
+            }
+            readOnly
+            disabled
+            aria-label="Employee"
+          />
+        ) : (
+          <Select
+            value={form.membershipId}
+            onChange={(membershipId) => update({ membershipId })}
+            options={employeeOptions}
+            placeholder={
+              employees === null && !employeeOptions.length ? "Loading employees…" : "Select employee"
+            }
+            disabled={employees === null && !employeeOptions.length}
+            searchable
+            required
+            menuClassName="record-leave-select-menu"
+            aria-label="Employee"
+          />
+        )}
       </label>
       <label>
         <span className="field-label">
