@@ -1,12 +1,17 @@
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { db, createRequest } = vi.hoisted(() => ({
-  db: {
-    membership: { count: vi.fn() },
-  },
-  createRequest: vi.fn(),
-}));
+const { db, createRequest, recordLeave, resolvePermissionScope, directoryScopeFilter } = vi.hoisted(
+  () => ({
+    db: {
+      membership: { count: vi.fn(), findMany: vi.fn() },
+    },
+    createRequest: vi.fn(),
+    recordLeave: vi.fn(),
+    resolvePermissionScope: vi.fn().mockResolvedValue("ORGANIZATION"),
+    directoryScopeFilter: vi.fn().mockResolvedValue(null),
+  }),
+);
 
 vi.mock("../../lib/prisma.js", () => ({ prisma: db }));
 vi.mock("../../lib/audit.js", () => ({
@@ -29,8 +34,13 @@ vi.mock("../../lib/employee-access.js", async () => {
     directoryScopeFilter: vi.fn().mockResolvedValue(null),
   };
 });
+vi.mock("../../lib/people-directory-scope.js", () => ({
+  resolvePermissionScope,
+  directoryScopeFilter,
+}));
 vi.mock("./leave.service.js", () => ({
   createRequest,
+  recordLeave,
 }));
 vi.mock("./serialize-leave.js", () => ({
   serializeLeaveRequest: (row: unknown) => row,
@@ -57,6 +67,49 @@ const postCreateHandler = () => {
     throw new Error("POST /requests route not found");
   }
   return layer.route.stack[layer.route.stack.length - 1]!.handle;
+};
+
+const postRecordHandler = () => {
+  const layers = (leaveRouter as unknown as { stack: Layer[] }).stack;
+  const layer = layers.find(
+    (entry) => entry.route?.path === "/requests/record" && entry.route?.methods?.post,
+  );
+  if (!layer?.route?.stack?.length) throw new Error("POST /requests/record route not found");
+  return layer.route.stack[layer.route.stack.length - 1]!.handle;
+};
+
+const callRecordLeave = async (membershipId: string) => {
+  let statusCode = 200;
+  let payload: unknown;
+  const req = {
+    organizationId: "org-1",
+    membershipId: "manager-1",
+    permissions: ["leave.edit"],
+    user: { id: "user-manager", email: "manager@example.com", isPlatformSuperadmin: false },
+    body: {
+      membershipId,
+      leaveTypeId: "lt-1",
+      startDate: "2026-12-10",
+      endDate: "2026-12-10",
+      reason: "Recorded by HR",
+    },
+  } as unknown as Request;
+  return await new Promise<{ statusCode: number; payload: unknown }>((resolve, reject) => {
+    const res = {
+      status(code: number) {
+        statusCode = code;
+        return this;
+      },
+      json(data: unknown) {
+        payload = data;
+        resolve({ statusCode, payload });
+        return this;
+      },
+    } as unknown as Response;
+    postRecordHandler()(req, res, (err) => {
+      if (err) reject(err);
+    });
+  });
 };
 
 const callCreateLeave = async (
@@ -116,6 +169,9 @@ beforeEach(() => {
     id: "leave-1",
     status: args.forceAutoApproveSelf ? "approved" : "pending",
   }));
+  recordLeave.mockResolvedValue({ id: "recorded-leave", status: "approved" });
+  resolvePermissionScope.mockResolvedValue("ORGANIZATION");
+  directoryScopeFilter.mockResolvedValue(null);
 });
 
 describe("POST /api/org/leave/requests self-auto-approval", () => {
@@ -210,5 +266,36 @@ describe("POST /api/org/leave/requests self-auto-approval", () => {
         forceAutoApproveSelf: false,
       }),
     );
+  });
+});
+
+describe("POST /api/org/leave/requests/record scope authorization", () => {
+  it("uses leave.approve scope for an edit-only authorized caller", async () => {
+    resolvePermissionScope.mockResolvedValue("TEAM");
+    directoryScopeFilter.mockResolvedValue({ id: { in: ["team-target"] } });
+    db.membership.findMany.mockResolvedValueOnce([{ id: "team-target" }]);
+    const res = await callRecordLeave("team-target");
+    expect(res.statusCode).toBe(201);
+    expect(resolvePermissionScope).toHaveBeenCalledWith(
+      "org-1",
+      expect.objectContaining({ roleSlug: "org_admin" }),
+      "leave.approve",
+    );
+    expect(recordLeave).toHaveBeenCalledWith(
+      expect.objectContaining({ membershipId: "team-target" }),
+    );
+  });
+
+  it("rejects an out-of-scope target before the mutation service is called", async () => {
+    resolvePermissionScope.mockResolvedValue("TEAM");
+    directoryScopeFilter.mockResolvedValue({ id: { in: ["in-scope"] } });
+    db.membership.findMany.mockResolvedValueOnce([{ id: "in-scope" }]);
+    const res = await callRecordLeave("outside-scope");
+    expect(res.statusCode).toBe(403);
+    expect(res.payload).toMatchObject({
+      success: false,
+      message: "Outside your leave access scope.",
+    });
+    expect(recordLeave).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CalendarClock,
   CalendarDays,
@@ -136,6 +136,10 @@ export default function OrgLeaveTrackerPage({
   canExport,
   canRecord = false,
   onAdjustBalance,
+  enabled = true,
+  membershipId,
+  organizationContextKey = "",
+  refreshSignal = 0,
 }: {
   canApprove: boolean;
   canEdit?: boolean;
@@ -143,6 +147,10 @@ export default function OrgLeaveTrackerPage({
   canExport: boolean;
   canRecord?: boolean;
   onAdjustBalance?: () => void;
+  enabled?: boolean;
+  membershipId?: string;
+  organizationContextKey?: string;
+  refreshSignal?: number;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const currentMembershipId = activeMembership(readUser())?.membershipId ?? null;
@@ -163,18 +171,33 @@ export default function OrgLeaveTrackerPage({
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState<LeaveRequest[] | null>(null);
+  const [rowsContext, setRowsContext] = useState("");
   const [loadingRows, setLoadingRows] = useState(true);
   const [autoApproval, setAutoApproval] = useState(false);
   const [summary, setSummary] = useState<{
     approved: LeaveRequest[];
     pending: LeaveRequest[];
   } | null>(null);
+  const [summaryContext, setSummaryContext] = useState("");
+  const dataContext = `${organizationContextKey}|${membershipId ?? "all"}`;
+  const visibleRows = rowsContext === dataContext ? rows : null;
+  const visibleSummary = summaryContext === dataContext ? summary : null;
   const [selected, setSelected] = useState<{
     row: LeaveRequest;
     mode: "view" | "review";
   } | null>(null);
   const [approving, setApproving] = useState<LeaveRequest | null>(null);
   const [approvingBusy, setApprovingBusy] = useState(false);
+  const overlayContextKey = `${organizationContextKey}|${canApprove}|${canExport}|${canRecord}`;
+  const previousOverlayContext = useRef(overlayContextKey);
+
+  useEffect(() => {
+    if (enabled && previousOverlayContext.current === overlayContextKey) return;
+    previousOverlayContext.current = overlayContextKey;
+    setSelected(null);
+    setApproving(null);
+    setCsvOpen(false);
+  }, [enabled, overlayContextKey]);
   const [typeNames, setTypeNames] = useState<ReadonlyMap<string, string>>(() => new Map());
 
   /** The list is fetched by leave type, so remember every type seen to keep the filter options stable. */
@@ -214,16 +237,18 @@ export default function OrgLeaveTrackerPage({
   const rangeTo = range?.to ?? "";
 
   useEffect(() => {
+    if (!enabled) return;
     const current = monthRange(thisMonth);
     const soon = addDays(today, 7);
     const to = current.to > soon ? current.to : soon;
+    const memberParam = membershipId ? `&membershipId=${encodeURIComponent(membershipId)}` : "";
     let cancelled = false;
     void Promise.all([
       api<{ success: true; data: LeaveRequest[] }>(
-        `/api/org/leave/requests?status=approved&from=${current.from}&to=${to}&limit=${LIST_LIMIT}`,
+        `/api/org/leave/requests?status=approved&from=${current.from}&to=${to}&limit=${LIST_LIMIT}${memberParam}`,
       ),
       api<{ success: true; data: LeaveRequest[] }>(
-        `/api/org/leave/requests?status=pending&limit=${LIST_LIMIT}`,
+        `/api/org/leave/requests?status=pending&limit=${LIST_LIMIT}${memberParam}`,
       ),
       api<{ success: true; data: { autoApproval: boolean } }>("/api/org/leave/settings").catch(
         () => ({ success: true as const, data: { autoApproval: false } }),
@@ -232,6 +257,7 @@ export default function OrgLeaveTrackerPage({
       .then(([approved, pending, settings]) => {
         if (cancelled) return;
         setSummary({ approved: approved.data, pending: pending.data });
+        setSummaryContext(dataContext);
         setAutoApproval(Boolean(settings.data?.autoApproval));
         rememberTypes([...approved.data, ...pending.data]);
       })
@@ -241,13 +267,25 @@ export default function OrgLeaveTrackerPage({
     return () => {
       cancelled = true;
     };
-  }, [today, thisMonth, reloadKey, showError, rememberTypes]);
+  }, [
+    enabled,
+    today,
+    thisMonth,
+    reloadKey,
+    refreshSignal,
+    membershipId,
+    dataContext,
+    showError,
+    rememberTypes,
+  ]);
 
   useEffect(() => {
+    if (!enabled) return;
     if (!rangeValid) return;
     let cancelled = false;
     setLoadingRows(true);
     const params = new URLSearchParams({ limit: String(LIST_LIMIT) });
+    if (membershipId) params.set("membershipId", membershipId);
     if (rangeFrom) params.set("from", rangeFrom);
     if (rangeTo) params.set("to", rangeTo);
     if (status !== "all") params.set("status", status);
@@ -255,9 +293,10 @@ export default function OrgLeaveTrackerPage({
     void api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${params}`)
       .then((body) => {
         if (cancelled) return;
-        const visibleRows = body.data.filter((row) => isLeaveTrackerVisibleStatus(row.status));
-        setRows(visibleRows);
-        rememberTypes(visibleRows);
+        const loadedRows = body.data.filter((row) => isLeaveTrackerVisibleStatus(row.status));
+        setRows(loadedRows);
+        setRowsContext(dataContext);
+        rememberTypes(loadedRows);
       })
       .catch((err) => {
         if (!cancelled) showError(err instanceof Error ? err.message : "Could not load leave.");
@@ -268,30 +307,43 @@ export default function OrgLeaveTrackerPage({
     return () => {
       cancelled = true;
     };
-  }, [rangeFrom, rangeTo, rangeValid, status, leaveTypeId, reloadKey, showError, rememberTypes]);
+  }, [
+    enabled,
+    rangeFrom,
+    rangeTo,
+    rangeValid,
+    status,
+    leaveTypeId,
+    reloadKey,
+    refreshSignal,
+    membershipId,
+    dataContext,
+    showError,
+    rememberTypes,
+  ]);
 
   useEffect(() => {
     setPage(1);
-  }, [rangeFrom, rangeTo, status, leaveTypeId, departmentId, query, setPage]);
+  }, [rangeFrom, rangeTo, status, leaveTypeId, departmentId, query, membershipId, setPage]);
 
   const stats = useMemo(() => {
-    if (!summary) return null;
+    if (!visibleSummary) return null;
     const current = monthRange(thisMonth);
     const soon = addDays(today, 7);
-    const approved = summary.approved;
+    const approved = visibleSummary.approved;
     return {
       today: approved
         .filter((r) => r.startDate <= today && r.endDate >= today)
         .toSorted((a, b) => personName(a).localeCompare(personName(b))),
       soon: approved.filter((r) => r.startDate > today && r.startDate <= soon),
-      pending: summary.pending,
+      pending: visibleSummary.pending,
       awayThisMonth: new Set(
         approved
           .filter((r) => r.startDate <= current.to && r.endDate >= current.from)
           .map((r) => r.membershipId),
       ).size,
     };
-  }, [summary, today, thisMonth]);
+  }, [visibleSummary, today, thisMonth]);
 
   const typeOrder = useMemo(
     () => [...typeNames.entries()].toSorted((a, b) => a[1].localeCompare(b[1])),
@@ -306,16 +358,16 @@ export default function OrgLeaveTrackerPage({
 
   const departments = useMemo(() => {
     const map = new Map<string, string>();
-    for (const row of rows ?? []) {
+    for (const row of visibleRows ?? []) {
       const id = row.membership?.departmentId;
       if (id && !map.has(id)) map.set(id, row.membership?.departmentName ?? "Department");
     }
     return [...map.entries()].toSorted((a, b) => a[1].localeCompare(b[1]));
-  }, [rows]);
+  }, [visibleRows]);
 
   const baseFiltered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (rows ?? []).filter((row) => {
+    return (visibleRows ?? []).filter((row) => {
       if (!isLeaveTrackerVisibleStatus(row.status)) return false;
       if (leaveTypeId && row.leaveTypeId !== leaveTypeId) return false;
       if (departmentId && row.membership?.departmentId !== departmentId) return false;
@@ -330,7 +382,7 @@ export default function OrgLeaveTrackerPage({
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(q));
     });
-  }, [rows, leaveTypeId, departmentId, query]);
+  }, [visibleRows, leaveTypeId, departmentId, query]);
 
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -668,7 +720,7 @@ export default function OrgLeaveTrackerPage({
 
         {!rangeValid ? (
           <p className="muted la-empty">Choose a start date on or before the end date.</p>
-        ) : loadingRows && !rows ? (
+        ) : loadingRows && !visibleRows ? (
           <LoadingMark label="Loading leave" />
         ) : filtered.length ? (
           <>
@@ -806,7 +858,7 @@ export default function OrgLeaveTrackerPage({
                 onPageChange={setPage}
                 itemLabel="requests"
                 detail={
-                  rows && rows.length >= LIST_LIMIT
+                  visibleRows && visibleRows.length >= LIST_LIMIT
                     ? `only the first ${LIST_LIMIT} requests are loaded, narrow the period to see more`
                     : undefined
                 }
@@ -838,7 +890,7 @@ export default function OrgLeaveTrackerPage({
         )}
       </section>
 
-      {selected ? (
+      {enabled && selected ? (
         <LeaveRequestModal
           request={selected.row}
           mode={selected.mode}
@@ -848,13 +900,16 @@ export default function OrgLeaveTrackerPage({
           confirmingApproval={approving?.id === selected.row.id}
           colorFor={colorFor}
           onApprove={() => setApproving(selected.row)}
-          onDecided={refresh}
+          onDecided={() => {
+            closeDrawer();
+            refresh();
+          }}
           onClose={closeDrawer}
         />
       ) : null}
 
       <LeaveDecisionDialog
-        open={Boolean(approving)}
+        open={enabled && Boolean(approving)}
         title="Approve this leave?"
         confirmLabel={approvingBusy ? "Approving…" : "Approve"}
         busy={approvingBusy}
@@ -868,7 +923,7 @@ export default function OrgLeaveTrackerPage({
         </p>
       </LeaveDecisionDialog>
       <CsvExportDialog
-        open={csvOpen}
+        open={enabled && csvOpen}
         defaultName={range ? `leave-${range.from}-to-${range.to}.csv` : "leave-all.csv"}
         onClose={() => setCsvOpen(false)}
         onDownload={exportCsv}

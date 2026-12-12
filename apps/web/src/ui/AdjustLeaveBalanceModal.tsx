@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Info, SlidersHorizontal } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { adjustAmountIssue } from "../lib/leave";
-import type { LeaveBalance, LeaveType, PeopleDirectory, PersonSummary } from "../lib/types";
+import { loadCompleteRoster, type RosterPage } from "../lib/adjust-balance-roster";
+import type { LeaveBalance, LeaveType } from "../lib/types";
 import FormModal from "./FormModal";
 import Select from "./Select";
 
@@ -21,24 +22,23 @@ const emptyForm = (): AdjustForm => ({
   note: "",
 });
 
-const MAX_DIRECTORY_PAGES = 20;
-
-const employeesPage = (page: number) =>
-  api<{ success: true; data: PeopleDirectory }>(
-    `/api/org/employees?roster=onboarded&perPage=100&page=${page}&sortBy=name&sortOrder=asc`,
-  );
-
-const loadEmployees = async () => {
-  const first = await employeesPage(1);
-  const totalPages = Math.min(first.data.pagination?.totalPages ?? 1, MAX_DIRECTORY_PAGES);
-  const rest = await Promise.all(
-    Array.from({ length: totalPages - 1 }, (_, index) => employeesPage(index + 2)),
-  );
-  return [first, ...rest].flatMap((body) => body.data.members);
+type AdjustEmployee = {
+  membershipId: string;
+  firstName: string | null;
+  lastName: string | null;
+  employeeNumber: string | null;
 };
 
-const personLabel = (person: PersonSummary) => {
-  const name = [person.firstName, person.lastName].filter(Boolean).join(" ") || person.email;
+const employeesPage = async (page: number): Promise<RosterPage<AdjustEmployee>> => {
+  const body = await api<{
+    success: true;
+    data: RosterPage<AdjustEmployee>;
+  }>(`/api/org/tracker/adjust-balance-employees?page=${page}&perPage=100`);
+  return body.data;
+};
+
+const personLabel = (person: AdjustEmployee) => {
+  const name = [person.firstName, person.lastName].filter(Boolean).join(" ") || "Employee";
   return person.employeeNumber ? `${name} (${person.employeeNumber})` : name;
 };
 
@@ -46,76 +46,134 @@ export default function AdjustLeaveBalanceModal({
   open,
   onClose,
   onAdjusted,
+  initialEmployee,
+  organizationContextKey,
 }: {
   open: boolean;
   onClose: () => void;
   onAdjusted?: () => void;
+  initialEmployee?: { membershipId: string; label: string };
+  organizationContextKey: string;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [form, setForm] = useState<AdjustForm>(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [employees, setEmployees] = useState<PersonSummary[] | null>(null);
+  const [employees, setEmployees] = useState<AdjustEmployee[] | null>(null);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
+  const [balancesContextKey, setBalancesContextKey] = useState("");
+  const [contextDataKey, setContextDataKey] = useState("");
+  const rosterSeq = useRef(0);
+  const balanceSeq = useRef(0);
+  const activeContextRef = useRef(organizationContextKey);
+  activeContextRef.current = organizationContextKey;
+  const initialEmployeeId = initialEmployee?.membershipId ?? "";
+
+  const currentEmployees = contextDataKey === organizationContextKey ? employees : null;
+  const currentLeaveTypes = contextDataKey === organizationContextKey ? leaveTypes : [];
+  const balanceContextKey = `${organizationContextKey}|${form.membershipId}`;
+  const currentBalances = balancesContextKey === balanceContextKey ? balances : null;
 
   useEffect(() => {
-    if (!open) return;
-    setForm(emptyForm());
-    setBalances(null);
+    const seq = ++rosterSeq.current;
+    if (!open) {
+      setContextDataKey("");
+      setEmployees(null);
+      setLeaveTypes([]);
+      setBalances(null);
+      setBalancesContextKey("");
+      setForm(emptyForm());
+      return;
+    }
     let cancelled = false;
-    void Promise.all([
-      loadEmployees(),
-      api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
-    ])
-      .then(([people, types]) => {
-        if (cancelled) return;
+    setContextDataKey(organizationContextKey);
+    setForm(emptyForm());
+    setEmployees(null);
+    setLeaveTypes([]);
+    setBalances(null);
+    setBalancesContextKey("");
+    void loadCompleteRoster(employeesPage, () => !cancelled && seq === rosterSeq.current)
+      .then((people) => {
+        if (cancelled || seq !== rosterSeq.current) return;
         setEmployees(people);
-        setLeaveTypes(types.data.filter((row) => row.status === "active"));
+        setForm((current) => ({
+          ...current,
+          membershipId:
+            initialEmployeeId && people.some((person) => person.membershipId === initialEmployeeId)
+              ? initialEmployeeId
+              : "",
+        }));
       })
       .catch((err) => {
-        if (!cancelled) {
+        if (!cancelled && seq === rosterSeq.current) {
+          setEmployees(null);
           showError(err instanceof Error ? err.message : "Could not load employees.");
         }
       });
     return () => {
       cancelled = true;
+      if (seq === rosterSeq.current) rosterSeq.current += 1;
     };
-  }, [open, showError]);
+  }, [open, organizationContextKey, showError, initialEmployeeId]);
 
   useEffect(() => {
-    if (!form.membershipId) {
+    const seq = ++balanceSeq.current;
+    if (!open || !form.membershipId || contextDataKey !== organizationContextKey) {
       setBalances(null);
+      setBalancesContextKey("");
+      setLeaveTypes([]);
       return;
     }
     let cancelled = false;
-    void api<{ success: true; data: LeaveBalance[] }>(
-      `/api/org/leave/balances?membershipId=${encodeURIComponent(form.membershipId)}`,
+    setBalances(null);
+    setBalancesContextKey(balanceContextKey);
+    setLeaveTypes([]);
+    void api<{
+      success: true;
+      data: { leaveTypes: LeaveType[]; balances: LeaveBalance[] };
+    }>(
+      `/api/org/tracker/adjust-balance-context?membershipId=${encodeURIComponent(form.membershipId)}`,
     )
       .then((body) => {
-        if (!cancelled) setBalances(body.data);
+        if (
+          cancelled ||
+          seq !== balanceSeq.current ||
+          activeContextRef.current !== organizationContextKey
+        )
+          return;
+        setLeaveTypes(body.data.leaveTypes);
+        setBalances(body.data.balances);
       })
       .catch(() => {
-        if (!cancelled) setBalances([]);
+        if (
+          !cancelled &&
+          seq === balanceSeq.current &&
+          activeContextRef.current === organizationContextKey
+        ) {
+          setBalances([]);
+          setLeaveTypes([]);
+        }
       });
     return () => {
       cancelled = true;
+      if (seq === balanceSeq.current) balanceSeq.current += 1;
     };
-  }, [form.membershipId]);
+  }, [open, form.membershipId, contextDataKey, organizationContextKey, balanceContextKey]);
 
   const employeeOptions = useMemo(
     () =>
-      (employees ?? []).map((person) => ({
-        value: person.membershipId ?? person.id,
+      (currentEmployees ?? []).map((person) => ({
+        value: person.membershipId,
         label: personLabel(person),
       })),
-    [employees],
+    [currentEmployees],
   );
   const leaveTypeOptions = useMemo(
-    () => leaveTypes.map((row) => ({ value: row.id, label: `${row.name} (${row.code})` })),
-    [leaveTypes],
+    () => currentLeaveTypes.map((row) => ({ value: row.id, label: `${row.name} (${row.code})` })),
+    [currentLeaveTypes],
   );
-  const selectedBalance = balances?.find((row) => row.leaveTypeId === form.leaveTypeId);
-  const selectedType = leaveTypes.find((row) => row.id === form.leaveTypeId);
+  const selectedBalance = currentBalances?.find((row) => row.leaveTypeId === form.leaveTypeId);
+  const selectedType = currentLeaveTypes.find((row) => row.id === form.leaveTypeId);
   const amountIssue = adjustAmountIssue(form.amount, selectedType, selectedBalance);
 
   const submit = async () => {
@@ -129,6 +187,7 @@ export default function AdjustLeaveBalanceModal({
     }
     setSaving(true);
     try {
+      const submittedContext = organizationContextKey;
       await api("/api/org/leave/balances/adjust", {
         method: "POST",
         body: JSON.stringify({
@@ -138,9 +197,11 @@ export default function AdjustLeaveBalanceModal({
           note: form.note.trim(),
         }),
       });
-      showSuccess("Balance adjusted.");
-      onAdjusted?.();
-      onClose();
+      if (activeContextRef.current === submittedContext) {
+        showSuccess("Balance adjusted.");
+        onAdjusted?.();
+        onClose();
+      }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not adjust balance.");
     } finally {
@@ -150,7 +211,7 @@ export default function AdjustLeaveBalanceModal({
 
   return (
     <FormModal
-      open={open}
+      open={open && contextDataKey === organizationContextKey}
       title="Adjust leave balance"
       titleAside={
         <span className="form-modal-hint" tabIndex={0}>
@@ -173,8 +234,8 @@ export default function AdjustLeaveBalanceModal({
           value={form.membershipId}
           onChange={(membershipId) => setForm((current) => ({ ...current, membershipId }))}
           options={employeeOptions}
-          placeholder={employees === null ? "Loading employees…" : "Select employee"}
-          disabled={employees === null}
+          placeholder={currentEmployees === null ? "Loading employees…" : "Select employee"}
+          disabled={currentEmployees === null}
           searchable
           required
           aria-label="Employee"

@@ -1,8 +1,6 @@
 import { Router, type NextFunction, type Response } from "express";
-import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { actorDisplayName } from "../../lib/audit.js";
 import { canSelfDecideRequest, shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
-import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
@@ -14,6 +12,7 @@ import {
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { LEAVE_MESSAGES } from "./leave.constants.js";
 import * as leaveService from "./leave.service.js";
+import { membershipIdsForLeaveScope } from "./leave-scope.js";
 import {
   serializeBalance,
   serializeLeavePreview,
@@ -42,26 +41,7 @@ const runAsync =
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
-const viewerFromReq = (req: AuthedRequest) => loadDirectoryViewer(req);
-
-const membershipIdsForScope = async (
-  req: AuthedRequest,
-  permission: "leave.view" | "leave.approve" | "leave.adjust" | "leave.edit" | "leave.delete",
-) => {
-  const viewer = await viewerFromReq(req);
-  if (!viewer) return { scope: "SELF" as const, membershipIds: [] as string[] };
-
-  const scope = await resolvePermissionScope(req.organizationId!, viewer, permission);
-  const filter = await directoryScopeFilter(req.organizationId!, scope, viewer);
-  if (!filter) {
-    return { scope, membershipIds: null as string[] | null };
-  }
-  const rows = await prisma.membership.findMany({
-    where: { organizationId: req.organizationId!, ...filter },
-    select: { id: true },
-  });
-  return { scope, membershipIds: rows.map((row) => row.id) };
-};
+const membershipIdsForScope = membershipIdsForLeaveScope;
 
 /** Actor membership for audit FKs; null when Organization Superadmin has no People row. */
 const actorMembershipId = (req: AuthedRequest) => req.membershipId || null;

@@ -81342,6 +81342,108 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
 }
 
 /* Unified Leave & Attendance Tracker responsive refinements */
+.unified-tracker-header {
+  display: grid;
+  grid-template-columns: minmax(250px, 1fr) max-content minmax(180px, 0.72fr);
+  align-items: center;
+  gap: 1rem 1.25rem;
+  padding: 1rem;
+}
+
+.unified-tracker-header:not(.has-view-toggle) {
+  grid-template-columns: minmax(250px, 1fr) minmax(180px, 0.72fr);
+}
+
+.unified-tracker-header-employee,
+.unified-tracker-header-label {
+  min-width: 0;
+  width: 100%;
+}
+
+.unified-tracker-header-label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+}
+
+.unified-tracker-header .field-label {
+  margin: 0;
+}
+
+.unified-tracker-header-view-toggle {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 0.35rem;
+  align-self: center;
+}
+
+.unified-tracker-header-toggle {
+  flex-wrap: nowrap;
+}
+
+.unified-tracker-header-toggle .la-subnav-btn {
+  white-space: nowrap;
+}
+
+.unified-tracker-header-viewing {
+  min-width: 0;
+  text-align: right;
+}
+
+.unified-tracker-header-label-text {
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.unified-tracker-header-view-mode {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.unified-tracker-header-month {
+  font-size: 0.82rem;
+}
+
+.unified-tracker-roster-message {
+  margin: 0.45rem 0 0;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 900px) {
+  .unified-tracker-header {
+    grid-template-columns: minmax(0, 1fr) max-content;
+  }
+
+  .unified-tracker-header-viewing {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 600px) {
+  .unified-tracker-header,
+  .unified-tracker-header.has-view-toggle,
+  .unified-tracker-header:not(.has-view-toggle) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .unified-tracker-header-view-toggle,
+  .unified-tracker-header-viewing {
+    grid-column: 1;
+    justify-self: stretch;
+  }
+
+  .unified-tracker-header-viewing {
+    text-align: left;
+  }
+
+  .unified-tracker-header-toggle .la-subnav-btn {
+    padding-inline: 0.55rem;
+    font-size: 0.8125rem;
+  }
+}
+
 .card.unified-date-popup {
   position: absolute;
   bottom: 0.75rem;
