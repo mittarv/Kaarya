@@ -89,6 +89,7 @@ type AnnouncementRow = {
   status: string;
   publishedAt: Date | null;
   scheduledFor: Date | null;
+  expiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
   targets?: TargetRow[];
@@ -104,6 +105,7 @@ export const serializeAnnouncement = (
   status: row.status,
   publishedAt: iso(row.publishedAt),
   scheduledFor: iso(row.scheduledFor),
+  expiresAt: iso(row.expiresAt),
   createdAt: iso(row.createdAt),
   updatedAt: iso(row.updatedAt),
   targets: (row.targets ?? []).map(serializeTarget),
