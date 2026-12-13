@@ -94,7 +94,12 @@ export const promoteDuePolicyVersions = async (organizationId: string, now = new
 /** Promote any announcements whose scheduled time has arrived. */
 export const promoteDueAnnouncements = async (organizationId: string, now = new Date()) => {
   const due = await prisma.announcement.findMany({
-    where: { organizationId, status: "scheduled", scheduledFor: { lte: now } },
+    where: {
+      organizationId,
+      status: "scheduled",
+      scheduledFor: { lte: now },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
     select: { id: true },
   });
   if (!due.length) return 0;

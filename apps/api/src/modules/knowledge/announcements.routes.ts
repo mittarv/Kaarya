@@ -35,6 +35,7 @@ const upsertSchema = z
     content: z.string().trim().max(200_000),
     targets: z.array(targetSchema).optional().default([]),
     scheduledFor: z.string().datetime().optional().nullable(),
+    expiresAt: z.string().datetime().optional().nullable(),
     publish: z.boolean().optional().default(false),
   })
   .superRefine((data, ctx) => {
@@ -71,6 +72,7 @@ const editSchema = z.object({
   content: z.string().trim().max(200_000).optional(),
   targets: z.array(targetSchema).optional(),
   scheduledFor: z.string().datetime().optional().nullable(),
+  expiresAt: z.string().datetime().optional().nullable(),
   status: z.enum(["draft", "scheduled", "published", "archived"]).optional(),
   publish: z.boolean().optional(),
 });
@@ -115,6 +117,43 @@ const appliesToSubject = (
   },
 ) => audienceApplies(targets, subject);
 
+const loadEmployeeAnnouncements = async (
+  organizationId: string,
+  membershipId: string,
+  now = new Date(),
+) => {
+  const subject = await prisma.membership.findFirst({
+    where: {
+      id: membershipId,
+      organizationId,
+      isEmployed: true,
+      employmentStatus: { not: "exited" },
+    },
+    select: { id: true, departmentId: true, designationId: true, workLocation: true },
+  });
+  if (!subject) return { rows: [], unreadCount: 0, unseenCount: 0 };
+
+  const rows = await prisma.announcement.findMany({
+    where: {
+      organizationId,
+      status: "published",
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+    include: {
+      targets: true,
+      reads: { where: { membershipId } },
+      exposures: { where: { membershipId } },
+    },
+    orderBy: { publishedAt: "desc" },
+  });
+  const applicable = rows.filter((row) => appliesToSubject(row.targets, subject));
+  const unreadCount = applicable.filter((row) => row.reads.length === 0).length;
+  const unseenCount = applicable.filter(
+    (row) => row.reads.length === 0 && row.exposures.length === 0,
+  ).length;
+  return { rows: applicable, unreadCount, unseenCount };
+};
+
 /** GET /api/org/announcements */
 router.get(
   "/",
@@ -137,7 +176,11 @@ router.get(
     }
     const subject = await loadSubject(req.organizationId!, req.membershipId);
     const rows = await prisma.announcement.findMany({
-      where: { organizationId: req.organizationId!, status: "published" },
+      where: {
+        organizationId: req.organizationId!,
+        status: "published",
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
       include: { targets: true, reads: { where: { membershipId: req.membershipId } } },
       orderBy: { publishedAt: "desc" },
     });
@@ -166,23 +209,182 @@ router.get(
   async (req: AuthedRequest, res) => {
     await promoteDueAnnouncements(req.organizationId!);
     if (!req.membershipId) {
-      res.json({ success: true, data: { unread: 0 } });
+      res.json({ success: true, data: { unread: 0, unseen: 0 } });
       return;
     }
     const subject = await loadSubject(req.organizationId!, req.membershipId);
     const rows = await prisma.announcement.findMany({
-      where: { organizationId: req.organizationId!, status: "published" },
-      include: { targets: true, reads: { where: { membershipId: req.membershipId } } },
+      where: {
+        organizationId: req.organizationId!,
+        status: "published",
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+      include: {
+        targets: true,
+        reads: { where: { membershipId: req.membershipId } },
+        exposures: { where: { membershipId: req.membershipId } },
+      },
     });
     const subjectAttrs = {
       departmentId: subject?.departmentId ?? null,
       designationId: subject?.designationId ?? null,
       workLocation: subject?.workLocation ?? null,
     };
-    const count = rows.filter(
-      (row) => appliesToSubject(row.targets, subjectAttrs) && row.reads.length === 0,
+    const applicable = rows.filter((row) => appliesToSubject(row.targets, subjectAttrs));
+    const unread = applicable.filter((row) => row.reads.length === 0).length;
+    const unseen = applicable.filter(
+      (row) => row.reads.length === 0 && row.exposures.length === 0,
     ).length;
-    res.json({ success: true, data: { unread: count } });
+    res.json({ success: true, data: { unread, unseen } });
+  },
+);
+
+/** GET /api/org/announcements/employee-feed — always returns this membership's audience. */
+router.get(
+  "/employee-feed",
+  requireAuth,
+  requirePermission("announcements.view"),
+  async (req: AuthedRequest, res) => {
+    await promoteDueAnnouncements(req.organizationId!);
+    if (!req.membershipId) {
+      res.json({ success: true, data: { announcements: [], unreadCount: 0, unseenCount: 0 } });
+      return;
+    }
+    const state = await loadEmployeeAnnouncements(req.organizationId!, req.membershipId);
+    const announcements = state.rows.map((row) =>
+      Object.assign(
+        serializeAnnouncement(row, {
+          read: row.reads.length > 0,
+          readAt: row.reads[0]?.readAt ?? null,
+        }),
+        {
+          firstShownAt: row.exposures[0]?.firstShownAt.toISOString() ?? null,
+          dismissedAt: row.exposures[0]?.dismissedAt?.toISOString() ?? null,
+        },
+      ),
+    );
+    res.json({
+      success: true,
+      data: { announcements, unreadCount: state.unreadCount, unseenCount: state.unseenCount },
+    });
+  },
+);
+
+/** POST /api/org/announcements/employee-popup — claims unseen unread announcements for auto display. */
+router.post(
+  "/employee-popup",
+  requireAuth,
+  requirePermission("announcements.view"),
+  async (req: AuthedRequest, res) => {
+    await promoteDueAnnouncements(req.organizationId!);
+    if (!req.membershipId) {
+      res.json({ success: true, data: { announcements: [], unreadCount: 0, unseenCount: 0 } });
+      return;
+    }
+    const state = await loadEmployeeAnnouncements(req.organizationId!, req.membershipId);
+    const unseen = state.rows.filter((row) => row.reads.length === 0 && row.exposures.length === 0);
+    if (unseen.length) {
+      await prisma.announcementExposure.createMany({
+        data: unseen.map((row) => ({
+          organizationId: req.organizationId!,
+          announcementId: row.id,
+          membershipId: req.membershipId!,
+        })),
+        skipDuplicates: true,
+      });
+    }
+    const announcements = unseen.map((row) => serializeAnnouncement(row, { read: false }));
+    res.json({
+      success: true,
+      data: {
+        announcements,
+        unreadCount: state.unreadCount,
+        unseenCount: Math.max(0, state.unseenCount - unseen.length),
+      },
+    });
+  },
+);
+
+const dismissSchema = z.object({ announcementIds: z.array(z.string().uuid()) });
+const employeeReadSchema = z.object({ announcementId: z.string().uuid() });
+
+/** POST /api/org/announcements/employee-read — explicit employee read, including admin-employees. */
+router.post(
+  "/employee-read",
+  requireAuth,
+  requirePermission("announcements.view"),
+  async (req: AuthedRequest, res) => {
+    const parsed = employeeReadSchema.safeParse(req.body);
+    if (!parsed.success || !req.membershipId) {
+      res.status(400).json({ success: false, message: "Invalid announcement read request." });
+      return;
+    }
+    const row = await prisma.announcement.findFirst({
+      where: {
+        id: parsed.data.announcementId,
+        organizationId: req.organizationId!,
+        status: "published",
+        OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }],
+      },
+      include: { targets: true },
+    });
+    if (!row) {
+      res.status(404).json({ success: false, message: "Announcement not found." });
+      return;
+    }
+    const subject = await prisma.membership.findFirst({
+      where: {
+        id: req.membershipId,
+        organizationId: req.organizationId!,
+        isEmployed: true,
+        employmentStatus: { not: "exited" },
+      },
+      select: { departmentId: true, designationId: true, workLocation: true },
+    });
+    if (!subject || !appliesToSubject(row.targets, subject)) {
+      res.status(404).json({ success: false, message: "Announcement not found." });
+      return;
+    }
+    const read = await prisma.announcementRead.upsert({
+      where: {
+        announcementId_membershipId: {
+          announcementId: row.id,
+          membershipId: req.membershipId,
+        },
+      },
+      create: { announcementId: row.id, membershipId: req.membershipId },
+      update: {},
+      select: { readAt: true },
+    });
+    res.json({
+      success: true,
+      data: { announcementId: row.id, readAt: read.readAt.toISOString() },
+    });
+  },
+);
+
+/** POST /api/org/announcements/employee-dismiss — records dismissal without marking read. */
+router.post(
+  "/employee-dismiss",
+  requireAuth,
+  requirePermission("announcements.view"),
+  async (req: AuthedRequest, res) => {
+    const parsed = dismissSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: "Invalid announcement dismissal request." });
+      return;
+    }
+    if (req.membershipId && parsed.data.announcementIds.length) {
+      await prisma.announcementExposure.updateMany({
+        where: {
+          organizationId: req.organizationId!,
+          membershipId: req.membershipId,
+          announcementId: { in: parsed.data.announcementIds },
+        },
+        data: { dismissedAt: new Date() },
+      });
+    }
+    res.json({ success: true });
   },
 );
 
@@ -214,7 +416,11 @@ router.get(
         designationId: subject?.designationId ?? null,
         workLocation: subject?.workLocation ?? null,
       });
-      if (!applies || row.status !== "published") {
+      if (
+        !applies ||
+        row.status !== "published" ||
+        (row.expiresAt !== null && row.expiresAt.getTime() <= Date.now())
+      ) {
         res.status(404).json({ success: false, message: "Announcement not found." });
         return;
       }
@@ -253,6 +459,20 @@ router.post(
     const now = new Date();
     const scheduledFor = parsed.data.scheduledFor ? new Date(parsed.data.scheduledFor) : null;
     const { status, publishedAt } = resolveStatus(parsed.data.publish, scheduledFor, now);
+    const expiresAt = parsed.data.expiresAt ? new Date(parsed.data.expiresAt) : null;
+    const activeFrom = status === "scheduled" && scheduledFor ? scheduledFor : now;
+    if (
+      expiresAt &&
+      (status === "published" || status === "scheduled") &&
+      expiresAt.getTime() <= activeFrom.getTime()
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Expiry must be later than the publication time.",
+        code: "validation_error",
+      });
+      return;
+    }
     const targets = dedupeTargets(parsed.data.targets);
     const row = await prisma.announcement.create({
       data: {
@@ -262,6 +482,7 @@ router.post(
         status,
         publishedAt,
         scheduledFor: status === "scheduled" ? scheduledFor : null,
+        expiresAt,
         createdByUserId: req.user!.id,
         updatedByUserId: req.user!.id,
         targets: targets.length
@@ -323,6 +544,18 @@ router.patch(
         : parsed.data.scheduledFor
           ? new Date(parsed.data.scheduledFor)
           : null;
+    const expiresAt =
+      parsed.data.expiresAt === undefined
+        ? existing.expiresAt
+        : parsed.data.expiresAt
+          ? new Date(parsed.data.expiresAt)
+          : null;
+    const expiresAtChanged =
+      parsed.data.expiresAt !== undefined &&
+      (existing.expiresAt?.getTime() ?? null) !== (expiresAt?.getTime() ?? null);
+    const scheduleChanged =
+      parsed.data.scheduledFor !== undefined &&
+      (existing.scheduledFor?.getTime() ?? null) !== (scheduledFor?.getTime() ?? null);
     let status = parsed.data.status ?? existing.status;
     if (parsed.data.publish === true) {
       status = scheduledFor && scheduledFor.getTime() > now.getTime() ? "scheduled" : "published";
@@ -348,6 +581,22 @@ router.patch(
       status = "published";
       publishedAt = publishedAt ?? now;
     }
+    const activating =
+      existing.status !== status && (status === "published" || status === "scheduled");
+    const activeFrom = status === "scheduled" && scheduledFor ? scheduledFor : now;
+    if (
+      expiresAt &&
+      (status === "published" || status === "scheduled") &&
+      (expiresAtChanged || scheduleChanged || activating || parsed.data.publish === true) &&
+      expiresAt.getTime() <= activeFrom.getTime()
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Expiry must be later than the publication time.",
+        code: "validation_error",
+      });
+      return;
+    }
     const nextTitle = parsed.data.title !== undefined ? parsed.data.title.trim() : existing.title;
     const nextContent =
       parsed.data.content !== undefined ? parsed.data.content.trim() : existing.content;
@@ -370,6 +619,7 @@ router.patch(
           status,
           publishedAt,
           scheduledFor: status === "scheduled" ? scheduledFor : null,
+          expiresAt,
           updatedByUserId: req.user!.id,
         },
       });
