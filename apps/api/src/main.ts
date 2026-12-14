@@ -7,6 +7,10 @@ import {
   startNotificationDispatcher,
   stopNotificationDispatcher,
 } from "./modules/notifications/dispatcher.js";
+import {
+  startAnnouncementScheduler,
+  stopAnnouncementScheduler,
+} from "./modules/knowledge/knowledge.service.js";
 import { startLeaveEmailSmtp, stopLeaveEmailSmtp } from "./modules/leave/leave-by-email.smtp.js";
 import {
   startLeaveByEmailPoller,
@@ -20,6 +24,7 @@ const server = app.listen(env.port, () => {
     logger.warn({ err: error }, "Inline logo migration failed");
   });
   startNotificationDispatcher();
+  startAnnouncementScheduler();
   startLeaveEmailSmtp();
   startLeaveByEmailPoller();
 });
@@ -27,6 +32,7 @@ const server = app.listen(env.port, () => {
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, "Shutting down");
   stopNotificationDispatcher();
+  stopAnnouncementScheduler();
   stopLeaveEmailSmtp();
   stopLeaveByEmailPoller();
   server.close();

@@ -155,7 +155,8 @@ export function createApp(): Express {
           normalized.includes("/reimbursement/") ||
           normalized.includes("/employee-requests/") ||
           normalized.includes("/company-policies/") ||
-          normalized.includes("/handbook-policies/")
+          normalized.includes("/handbook-policies/") ||
+          normalized.includes("/announcements/")
         ) {
           res.status(404).end();
           return;
