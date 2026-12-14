@@ -21,8 +21,8 @@ import {
 } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
-import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
+import { rewriteNavRoute } from "../lib/org-routes";
 import {
   attendanceModuleEnabled,
   employeesModuleEnabled,

@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Eye,
   FileText,
+  Image as ImageIcon,
   Info,
   Loader2,
   Megaphone,
@@ -26,10 +27,13 @@ import {
 } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
 import { readRequestOrganizationId } from "../lib/org-routes";
+import { notifyAnnouncementsChanged } from "../lib/org-events";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { submitHandler } from "../lib/catalog";
 import type { PeopleOptions } from "../lib/types";
 import Button from "../ui/Button";
+import AnnouncementImage from "../ui/AnnouncementImage";
+import FilePicker from "../ui/FilePicker";
 import FormModal from "../ui/FormModal";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
@@ -118,12 +122,52 @@ type Announcement = {
   id: string;
   title: string;
   content: string;
+  hasImage?: boolean;
+  imageFileName?: string | null;
+  imageMimeType?: string | null;
+  imageFileSize?: number | null;
   status: string;
   publishedAt: string | null;
   scheduledFor: string | null;
   expiresAt: string | null;
+  expiryDuration?: string | null;
   targets?: Array<{ targetType: TargetType; targetValue: string }>;
   read?: boolean;
+};
+
+const ANNOUNCEMENT_IMAGE_ACCEPT = "image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp";
+const ANNOUNCEMENT_IMAGE_MIMES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const ANNOUNCEMENT_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+
+type ExpiryDurationOption = "1d" | "3d" | "7d" | "15d" | "30d" | "custom";
+const EXPIRY_DURATION_OPTIONS: Array<{
+  value: ExpiryDurationOption;
+  label: string;
+  days?: number;
+}> = [
+  { value: "1d", label: "1 day", days: 1 },
+  { value: "3d", label: "3 days", days: 3 },
+  { value: "7d", label: "7 days", days: 7 },
+  { value: "15d", label: "15 days", days: 15 },
+  { value: "30d", label: "30 days", days: 30 },
+  { value: "custom", label: "Custom expiry" },
+];
+
+const expiryHelperText = (duration: string) => {
+  if (duration === "custom") {
+    return "This announcement will expire at the selected date and time.";
+  }
+  const match = EXPIRY_DURATION_OPTIONS.find((opt) => opt.value === duration && opt.days);
+  if (match) {
+    return `This announcement will automatically expire ${match.label} after publication.`;
+  }
+  return "No expiry is set for this legacy announcement. Select a duration to add one.";
+};
+
+const formatImageSize = (bytes: number | null | undefined) => {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
 };
 
 const isAnnouncementExpired = (row: Announcement, now: number) =>
@@ -419,6 +463,10 @@ export default function OrgKnowledgePage({
     null,
   );
   const [archivingAnnouncement, setArchivingAnnouncement] = useState(false);
+  const [pendingAnnouncementDelete, setPendingAnnouncementDelete] = useState<Announcement | null>(
+    null,
+  );
+  const [deletingAnnouncement, setDeletingAnnouncement] = useState(false);
   const [unread, setUnread] = useState(0);
   const [selectedAnnouncement, setSelectedAnnouncement] = useState<Announcement | null>(null);
   const [announcementDetailsOpen, setAnnouncementDetailsOpen] = useState(false);
@@ -525,23 +573,75 @@ export default function OrgKnowledgePage({
     title: "",
     content: "",
     scheduledFor: "",
-    expiresAt: "",
+    expiryDuration: "7d",
+    expiryDate: "",
+    expiryTime: "",
     targetType: "organization" as TargetType,
     targetValue: "*",
   });
+  const [announcementImageFile, setAnnouncementImageFile] = useState<File | null>(null);
+  const [announcementImagePreviewUrl, setAnnouncementImagePreviewUrl] = useState<string | null>(
+    null,
+  );
+  const [editingAnnouncementHasImage, setEditingAnnouncementHasImage] = useState(false);
+  const [editingAnnouncementImageName, setEditingAnnouncementImageName] = useState<string | null>(
+    null,
+  );
+  const [editingAnnouncementImageSize, setEditingAnnouncementImageSize] = useState<number | null>(
+    null,
+  );
+  const [removeExistingAnnouncementImage, setRemoveExistingAnnouncementImage] = useState(false);
   const [editingAnnouncementId, setEditingAnnouncementId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [reminding, setReminding] = useState(false);
+
+  useEffect(() => {
+    if (!announcementImageFile) {
+      setAnnouncementImagePreviewUrl(null);
+      return;
+    }
+    const url = URL.createObjectURL(announcementImageFile);
+    setAnnouncementImagePreviewUrl(url);
+    return () => URL.revokeObjectURL(url);
+  }, [announcementImageFile]);
+
+  const handleAnnouncementImagePick = (next: File | null) => {
+    if (!next) {
+      setAnnouncementImageFile(null);
+      return;
+    }
+    const lowerName = next.name.toLowerCase();
+    const validType =
+      ANNOUNCEMENT_IMAGE_MIMES.has(next.type.toLowerCase()) ||
+      /\.(?:jpe?g|png|webp)$/.test(lowerName);
+    if (!validType) {
+      showError("Image must be a JPG, PNG, or WebP file.");
+      return;
+    }
+    if (next.size > ANNOUNCEMENT_IMAGE_MAX_BYTES) {
+      showError("Image must be no larger than 10 MB.");
+      return;
+    }
+    setAnnouncementImageFile(next);
+    setRemoveExistingAnnouncementImage(false);
+  };
 
   const resetAnnouncementForm = () => {
     setAnnouncementForm({
       title: "",
       content: "",
       scheduledFor: "",
-      expiresAt: "",
+      expiryDuration: "7d",
+      expiryDate: "",
+      expiryTime: "",
       targetType: "organization",
       targetValue: "*",
     });
+    setAnnouncementImageFile(null);
+    setEditingAnnouncementHasImage(false);
+    setEditingAnnouncementImageName(null);
+    setEditingAnnouncementImageSize(null);
+    setRemoveExistingAnnouncementImage(false);
     setEditingAnnouncementId(null);
   };
 
@@ -1421,13 +1521,45 @@ export default function OrgKnowledgePage({
       showError("Select a target audience.");
       return;
     }
+    const scheduleValue = canScheduleAnnouncement
+      ? announcementForm.scheduledFor
+      : editingAnnouncementId
+        ? selectedAnnouncement?.scheduledFor
+        : null;
+    if (mode === "publish" && scheduleValue) {
+      const scheduledMs = new Date(scheduleValue).getTime();
+      if (Number.isNaN(scheduledMs) || scheduledMs <= Date.now()) {
+        showError("Scheduled publication time must be in the future.");
+        return;
+      }
+    }
+    if (!announcementForm.expiryDuration && !editingAnnouncementId) {
+      showError("Select an announcement expiry duration.");
+      return;
+    }
+    let customExpiryIso: string | null = null;
+    if (announcementForm.expiryDuration === "custom") {
+      if (!announcementForm.expiryDate || !announcementForm.expiryTime) {
+        showError("Expiry date and time are required for custom expiry.");
+        return;
+      }
+      const customExpiryDate = new Date(
+        `${announcementForm.expiryDate}T${announcementForm.expiryTime}`,
+      );
+      if (Number.isNaN(customExpiryDate.getTime())) {
+        showError("Enter a valid expiry date and time.");
+        return;
+      }
+      const activeFromMs =
+        mode === "publish" && scheduleValue ? new Date(scheduleValue).getTime() : Date.now();
+      if (mode === "publish" && customExpiryDate.getTime() <= activeFromMs) {
+        showError("Expiry must be later than the publication time.");
+        return;
+      }
+      customExpiryIso = customExpiryDate.toISOString();
+    }
     setBusy(true);
     try {
-      const scheduleValue = canScheduleAnnouncement
-        ? announcementForm.scheduledFor
-        : editingAnnouncementId
-          ? selectedAnnouncement?.scheduledFor
-          : null;
       const scheduledFor =
         mode === "publish" && scheduleValue ? new Date(scheduleValue).toISOString() : null;
       const targetType = canTargetAnnouncement ? announcementForm.targetType : "organization";
@@ -1437,9 +1569,12 @@ export default function OrgKnowledgePage({
         content,
         publish: mode === "publish" && !scheduledFor,
         scheduledFor: mode === "publish" ? scheduledFor : null,
-        expiresAt: announcementForm.expiresAt
-          ? new Date(announcementForm.expiresAt).toISOString()
-          : null,
+        ...(announcementForm.expiryDuration
+          ? {
+              expiryDuration: announcementForm.expiryDuration,
+              expiresAt: announcementForm.expiryDuration === "custom" ? customExpiryIso : null,
+            }
+          : {}),
         ...(!editingAnnouncementId || canTargetAnnouncement
           ? { targets: [{ targetType, targetValue }] }
           : {}),
@@ -1454,6 +1589,34 @@ export default function OrgKnowledgePage({
             }
           : {}),
       };
+      const useMultipart = Boolean(announcementImageFile) || removeExistingAnnouncementImage;
+      const buildRequestBody = (): BodyInit => {
+        if (!useMultipart) {
+          return JSON.stringify(payload);
+        }
+        const form = new FormData();
+        form.append("title", payload.title);
+        form.append("content", payload.content);
+        form.append("publish", String(payload.publish));
+        form.append("scheduledFor", payload.scheduledFor ?? "");
+        if ("expiryDuration" in payload && payload.expiryDuration) {
+          form.append("expiryDuration", payload.expiryDuration);
+          form.append("expiresAt", payload.expiresAt ?? "");
+        }
+        if (payload.targets) {
+          form.append("targets", JSON.stringify(payload.targets));
+        }
+        if ("status" in payload && payload.status) {
+          form.append("status", payload.status);
+        }
+        if (removeExistingAnnouncementImage && !announcementImageFile) {
+          form.append("removeImage", "true");
+        }
+        if (announcementImageFile) {
+          form.append("image", announcementImageFile);
+        }
+        return form;
+      };
       if (editingAnnouncementId) {
         if (!canEditAnnouncement) {
           showError("You do not have permission to edit announcements.");
@@ -1461,17 +1624,18 @@ export default function OrgKnowledgePage({
         }
         await api(`/api/org/announcements/${editingAnnouncementId}`, {
           method: "PATCH",
-          body: JSON.stringify(payload),
+          body: buildRequestBody(),
         });
       } else {
         await api("/api/org/announcements", {
           method: "POST",
-          body: JSON.stringify(payload),
+          body: buildRequestBody(),
         });
       }
       resetAnnouncementForm();
       setSelectedAnnouncement(null);
       setShowAnnouncementModal(false);
+      notifyAnnouncementsChanged();
       showSuccess(
         mode === "draft"
           ? "Draft saved."
@@ -1522,6 +1686,26 @@ export default function OrgKnowledgePage({
     }
   };
 
+  const unpublishAnnouncement = async (id: string) => {
+    if (!canEditAnnouncement) return;
+    try {
+      await api(`/api/org/announcements/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ publish: false }),
+      });
+      showSuccess("Announcement unpublished.");
+      announcementStatsRequestId.current += 1;
+      setAnnouncementDetailsOpen(false);
+      setSelectedAnnouncement(null);
+      setAnnouncementStats(null);
+      setAnnouncementStatsStatus("idle");
+      notifyAnnouncementsChanged();
+      await loadAnnouncements();
+    } catch (err) {
+      showError(mapError(err, "Could not unpublish announcement."));
+    }
+  };
+
   const recallAnnouncement = async (id: string) => {
     try {
       await api(`/api/org/announcements/${id}`, { method: "DELETE" });
@@ -1531,9 +1715,35 @@ export default function OrgKnowledgePage({
       setSelectedAnnouncement(null);
       setAnnouncementStats(null);
       setAnnouncementStatsStatus("idle");
+      notifyAnnouncementsChanged();
       await loadAnnouncements();
     } catch (err) {
       showError(mapError(err, "Could not recall announcement."));
+    }
+  };
+
+  const deleteAnnouncement = async () => {
+    if (!pendingAnnouncementDelete || !canDeleteAnnouncement) return;
+    setDeletingAnnouncement(true);
+    try {
+      await api(`/api/org/announcements/${pendingAnnouncementDelete.id}`, {
+        method: "DELETE",
+      });
+      if (selectedAnnouncement?.id === pendingAnnouncementDelete.id) {
+        announcementStatsRequestId.current += 1;
+        setAnnouncementDetailsOpen(false);
+        setSelectedAnnouncement(null);
+        setAnnouncementStats(null);
+        setAnnouncementStatsStatus("idle");
+      }
+      showSuccess("Announcement deleted.");
+      setPendingAnnouncementDelete(null);
+      notifyAnnouncementsChanged();
+      await loadAnnouncements();
+    } catch (err) {
+      showError(mapError(err, "Could not delete announcement."));
+    } finally {
+      setDeletingAnnouncement(false);
     }
   };
 
@@ -1575,11 +1785,26 @@ export default function OrgKnowledgePage({
       setAnnouncementStats(null);
       setAnnouncementStatsStatus("idle");
       setEditingAnnouncementId(data.id);
+      setAnnouncementImageFile(null);
+      setEditingAnnouncementHasImage(Boolean(data.hasImage));
+      setEditingAnnouncementImageName(data.imageFileName ?? null);
+      setEditingAnnouncementImageSize(data.imageFileSize ?? null);
+      setRemoveExistingAnnouncementImage(false);
+      const localExpires = toLocalDateTimeInput(data.expiresAt);
+      const resolvedDuration =
+        data.expiryDuration &&
+        EXPIRY_DURATION_OPTIONS.some((opt) => opt.value === data.expiryDuration)
+          ? data.expiryDuration
+          : data.expiresAt
+            ? "custom"
+            : "";
       setAnnouncementForm({
         title: data.title,
         content: data.content,
         scheduledFor: toLocalDateTimeInput(data.scheduledFor),
-        expiresAt: toLocalDateTimeInput(data.expiresAt),
+        expiryDuration: resolvedDuration,
+        expiryDate: resolvedDuration === "custom" && localExpires ? localExpires.slice(0, 10) : "",
+        expiryTime: resolvedDuration === "custom" && localExpires ? localExpires.slice(11, 16) : "",
         targetType: primary?.targetType ?? "organization",
         targetValue: primary?.targetValue ?? "*",
       });
@@ -1606,6 +1831,7 @@ export default function OrgKnowledgePage({
       }
       showSuccess("Announcement archived.");
       setPendingAnnouncementArchive(null);
+      notifyAnnouncementsChanged();
       await loadAnnouncements();
     } catch (err) {
       showError(mapError(err, "Could not archive announcement."));
@@ -3805,9 +4031,30 @@ export default function OrgKnowledgePage({
                                 },
                               ]
                             : []),
+                          ...(canDeleteAnnouncement
+                            ? [
+                                {
+                                  kind: "delete" as const,
+                                  onSelect: () => setPendingAnnouncementDelete(row),
+                                },
+                              ]
+                            : []),
                         ];
                         return (
-                          <tr key={row.id} className="ep-table-row">
+                          <tr
+                            key={row.id}
+                            className="ep-table-row is-clickable"
+                            tabIndex={0}
+                            aria-label={`View ${row.title || "Untitled draft"}`}
+                            onClick={() => void openAnnouncement(row)}
+                            onKeyDown={(event) => {
+                              if (event.target !== event.currentTarget) return;
+                              if (event.key === "Enter" || event.key === " ") {
+                                event.preventDefault();
+                                void openAnnouncement(row);
+                              }
+                            }}
+                          >
                             <td>
                               <div className="announcement-admin-title-cell">
                                 <strong>{row.title || "Untitled draft"}</strong>
@@ -3824,7 +4071,10 @@ export default function OrgKnowledgePage({
                                 {status.charAt(0).toUpperCase() + status.slice(1)}
                               </span>
                             </td>
-                            <td className="ep-td-action">
+                            <td
+                              className="ep-td-action"
+                              onClick={(event) => event.stopPropagation()}
+                            >
                               <RowActions items={actions} subject={row.title || "announcement"} />
                             </td>
                           </tr>
@@ -3849,7 +4099,6 @@ export default function OrgKnowledgePage({
                   </div>
                 )}
               </div>
-
             </div>
           ) : null}
         </div>
@@ -3920,6 +4169,81 @@ export default function OrgKnowledgePage({
               required
             />
           </label>
+          <div className="ep-form-field announcement-admin-image-field">
+            <span className="ep-label">Image attachment (optional)</span>
+            {announcementImageFile && announcementImagePreviewUrl ? (
+              <div className="announcement-admin-image-card">
+                <div className="announcement-admin-image-card-head">
+                  <span className="announcement-admin-image-icon" aria-hidden="true">
+                    <ImageIcon size={16} />
+                  </span>
+                  <div className="announcement-admin-image-meta">
+                    <strong>{announcementImageFile.name}</strong>
+                    <small>{formatImageSize(announcementImageFile.size)}</small>
+                  </div>
+                  <button
+                    type="button"
+                    className="workspace-icon-btn announcement-admin-image-remove"
+                    aria-label="Remove image"
+                    title="Remove image"
+                    onClick={() => setAnnouncementImageFile(null)}
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="announcement-inline-image-wrap">
+                  <img
+                    src={announcementImagePreviewUrl}
+                    alt={announcementForm.title || announcementImageFile.name}
+                    className="announcement-inline-image"
+                  />
+                </div>
+              </div>
+            ) : editingAnnouncementId &&
+              editingAnnouncementHasImage &&
+              !removeExistingAnnouncementImage ? (
+              <div className="announcement-admin-image-card">
+                <div className="announcement-admin-image-card-head">
+                  <span className="announcement-admin-image-icon" aria-hidden="true">
+                    <ImageIcon size={16} />
+                  </span>
+                  <div className="announcement-admin-image-meta">
+                    <strong>{editingAnnouncementImageName || "Attached image"}</strong>
+                    {editingAnnouncementImageSize ? (
+                      <small>{formatImageSize(editingAnnouncementImageSize)}</small>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    className="workspace-icon-btn announcement-admin-image-remove"
+                    aria-label="Remove image"
+                    title="Remove image"
+                    onClick={() => setRemoveExistingAnnouncementImage(true)}
+                  >
+                    <Trash2 size={15} aria-hidden="true" />
+                  </button>
+                </div>
+                <AnnouncementImage
+                  announcementId={editingAnnouncementId}
+                  alt={
+                    announcementForm.title || editingAnnouncementImageName || "Announcement image"
+                  }
+                />
+              </div>
+            ) : (
+              <FilePicker
+                accept={ANNOUNCEMENT_IMAGE_ACCEPT}
+                file={announcementImageFile}
+                onChange={handleAnnouncementImagePick}
+                label="Upload image"
+                hint="JPG, PNG or WebP up to 10 MB"
+                disabled={busy}
+              />
+            )}
+            <p className="field-help announcement-admin-image-help">
+              Supported formats: JPG, PNG and WebP. Image attachment is optional.
+            </p>
+          </div>
           {canTargetAnnouncement ? (
             <>
               <label className="ep-form-field">
@@ -4008,17 +4332,80 @@ export default function OrgKnowledgePage({
               />
             </label>
           ) : null}
-          <label className="ep-form-field">
-            <span className="ep-label">Expiry date and time (optional)</span>
-            <input
-              className="ep-input"
-              type="datetime-local"
-              value={announcementForm.expiresAt}
-              onChange={(event) =>
-                setAnnouncementForm({ ...announcementForm, expiresAt: event.target.value })
+          <div className="ep-form-field">
+            <label className="ep-label" htmlFor="announcement-expiry-select">
+              Announcement expiry{" "}
+              <span className="req" aria-hidden="true">
+                *
+              </span>
+            </label>
+            <Select
+              id="announcement-expiry-select"
+              value={announcementForm.expiryDuration}
+              onChange={(value) =>
+                setAnnouncementForm((prev) => ({
+                  ...prev,
+                  expiryDuration: value,
+                  ...(value !== "custom" ? { expiryDate: "", expiryTime: "" } : {}),
+                }))
               }
+              options={EXPIRY_DURATION_OPTIONS.map((opt) => ({
+                value: opt.value,
+                label: opt.label,
+              }))}
+              placeholder="Select expiry duration"
+              required={!editingAnnouncementId || Boolean(announcementForm.expiryDuration)}
+              matchTrigger
             />
-          </label>
+            {announcementForm.expiryDuration === "custom" ? (
+              <div className="announcement-expiry-custom-grid">
+                <label className="ep-form-field">
+                  <span className="ep-label">
+                    Expiry date{" "}
+                    <span className="req" aria-hidden="true">
+                      *
+                    </span>
+                  </span>
+                  <input
+                    className="ep-input"
+                    type="date"
+                    value={announcementForm.expiryDate}
+                    onChange={(event) =>
+                      setAnnouncementForm({
+                        ...announcementForm,
+                        expiryDate: event.target.value,
+                      })
+                    }
+                    required
+                  />
+                </label>
+                <label className="ep-form-field">
+                  <span className="ep-label">
+                    Expiry time{" "}
+                    <span className="req" aria-hidden="true">
+                      *
+                    </span>
+                  </span>
+                  <input
+                    className="ep-input"
+                    type="time"
+                    value={announcementForm.expiryTime}
+                    onChange={(event) =>
+                      setAnnouncementForm({
+                        ...announcementForm,
+                        expiryTime: event.target.value,
+                      })
+                    }
+                    required
+                  />
+                </label>
+              </div>
+            ) : null}
+            <p className="announcement-expiry-helper">
+              <Info size={14} aria-hidden />
+              <span>{expiryHelperText(announcementForm.expiryDuration)}</span>
+            </p>
+          </div>
         </div>
       </FormModal>
 
@@ -4031,7 +4418,17 @@ export default function OrgKnowledgePage({
         portal
         footerActions={
           <>
-            {canDeleteAnnouncement ? (
+            {selectedAnnouncement?.status === "published" && canEditAnnouncement ? (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() =>
+                  selectedAnnouncement && void unpublishAnnouncement(selectedAnnouncement.id)
+                }
+              >
+                Unpublish
+              </Button>
+            ) : selectedAnnouncement?.status !== "published" && canDeleteAnnouncement ? (
               <Button
                 type="button"
                 variant="ghost"
@@ -4039,7 +4436,7 @@ export default function OrgKnowledgePage({
                   selectedAnnouncement && void recallAnnouncement(selectedAnnouncement.id)
                 }
               >
-                {selectedAnnouncement?.status === "published" ? "Unpublish" : "Recall"}
+                Recall
               </Button>
             ) : null}
             <Button type="button" onClick={closeAnnouncementDetails}>
@@ -4073,6 +4470,12 @@ export default function OrgKnowledgePage({
                     </p>
                   ))}
               </div>
+              {selectedAnnouncement.hasImage ? (
+                <AnnouncementImage
+                  announcementId={selectedAnnouncement.id}
+                  alt={selectedAnnouncement.title || "Announcement image"}
+                />
+              ) : null}
             </section>
             <dl className="announcement-admin-detail-meta">
               <div>
@@ -4157,6 +4560,20 @@ export default function OrgKnowledgePage({
           busy={archivingAnnouncement}
           onClose={() => !archivingAnnouncement && setPendingAnnouncementArchive(null)}
           onConfirm={() => void archiveAnnouncement()}
+        />
+      ) : null}
+
+      {canDeleteAnnouncement ? (
+        <ConfirmDialog
+          open={Boolean(pendingAnnouncementDelete)}
+          title="Delete announcement?"
+          description="Are you sure you want to delete this announcement? It will no longer be visible to employees."
+          confirmLabel="Delete"
+          cancelLabel="Cancel"
+          danger
+          busy={deletingAnnouncement}
+          onClose={() => !deletingAnnouncement && setPendingAnnouncementDelete(null)}
+          onConfirm={() => void deleteAnnouncement()}
         />
       ) : null}
 

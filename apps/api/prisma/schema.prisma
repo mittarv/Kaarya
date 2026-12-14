@@ -2151,10 +2151,15 @@ model Announcement {
   organizationId  String
   title           String    @db.VarChar(191)
   content         String    @db.Text
+  imageFileName   String?   @db.VarChar(255)
+  imageMimeType   String?   @db.VarChar(128)
+  imageFileSize   Int?
+  imageStorageKey String?   @db.VarChar(191)
   status          String    @default("draft")
   publishedAt     DateTime?
   scheduledFor    DateTime?
   expiresAt       DateTime?
+  expiryDuration  String?   @db.VarChar(16)
   createdByUserId String?
   updatedByUserId String?
   createdAt       DateTime  @default(now())
