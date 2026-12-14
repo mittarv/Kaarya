@@ -676,11 +676,11 @@ router.post(
           updatedByUserId: req.user!.id,
           targets: targets.length
             ? {
-              create: targets.map((t) => ({
-                targetType: t.targetType,
-                targetValue: t.targetValue,
-              })),
-            }
+                create: targets.map((t) => ({
+                  targetType: t.targetType,
+                  targetValue: t.targetValue,
+                })),
+              }
             : undefined,
         },
         include: { targets: true },
@@ -877,11 +877,11 @@ router.patch(
               ? imageMeta
               : removingImage
                 ? {
-                  imageStorageKey: null,
-                  imageFileName: null,
-                  imageMimeType: null,
-                  imageFileSize: null,
-                }
+                    imageStorageKey: null,
+                    imageFileName: null,
+                    imageMimeType: null,
+                    imageFileSize: null,
+                  }
                 : {}),
             status,
             publishedAt,
