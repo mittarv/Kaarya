@@ -5,6 +5,9 @@ import Button from "./Button";
 type Props = {
   title: string;
   description?: ReactNode;
+  subtitle?: string;
+  mark?: ReactNode;
+  className?: string;
   confirmLabel?: string;
   cancelLabel?: string;
   busy?: boolean;
@@ -17,6 +20,9 @@ type Props = {
 export default function ConfirmModal({
   title,
   description,
+  subtitle,
+  mark,
+  className,
   confirmLabel = "Confirm",
   cancelLabel = "Cancel",
   busy = false,
@@ -67,6 +73,9 @@ export default function ConfirmModal({
   return (
     <AdminModal
       title={title}
+      subtitle={subtitle}
+      mark={mark}
+      className={className}
       onClose={handleClose}
       footer={
         <>
@@ -84,8 +93,12 @@ export default function ConfirmModal({
         </>
       }
     >
-      {description ? <p className="admin-confirm-copy">{description}</p> : null}
-      {children}
+      {description || children ? (
+        <>
+          {description ? <p className="admin-confirm-copy">{description}</p> : null}
+          {children}
+        </>
+      ) : null}
     </AdminModal>
   );
 }

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { api, ApiError } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
 import StructureActionPopover from "../../ui/StructureActionPopover";
-import SearchableSelect from "../../ui/SearchableSelect";
+import Select from "@hrms/ui/select";
 import {
   IconArrowUpDown,
   IconDepartments,
@@ -666,9 +666,7 @@ export default function JobTitlesSettingsPage({
               {/* 2. Department Selector */}
               <label className="figma-modal-field">
                 <span>Department</span>
-                <SearchableSelect
-                  variant="dropdown"
-                  placement="bottom"
+                <Select
                   value={addDepartmentId}
                   onChange={setAddDepartmentId}
                   placeholder="Select a department"
@@ -692,9 +690,7 @@ export default function JobTitlesSettingsPage({
               {/* 4. Status */}
               <label className="figma-modal-field">
                 <span>Status</span>
-                <SearchableSelect
-                  variant="dropdown"
-                  placement="bottom"
+                <Select
                   value={addStatus}
                   onChange={(value) => setAddStatus(value as "active" | "inactive")}
                   options={[
@@ -781,9 +777,7 @@ export default function JobTitlesSettingsPage({
               {/* 2. Department Selector */}
               <label className="figma-modal-field">
                 <span>Department</span>
-                <SearchableSelect
-                  variant="dropdown"
-                  placement="bottom"
+                <Select
                   value={editDepartmentId}
                   onChange={setEditDepartmentId}
                   placeholder="Select a department"
@@ -807,9 +801,7 @@ export default function JobTitlesSettingsPage({
               {/* 4. Status */}
               <label className="figma-modal-field">
                 <span>Status</span>
-                <SearchableSelect
-                  variant="dropdown"
-                  placement="bottom"
+                <Select
                   value={editStatus}
                   onChange={(value) => setEditStatus(value as "active" | "inactive")}
                   options={[

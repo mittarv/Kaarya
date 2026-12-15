@@ -6,7 +6,7 @@ import { readUser } from "../../lib/auth";
 import { submitHandler } from "../../lib/catalog";
 import Button from "../../ui/Button";
 import AdminModal from "../../ui/AdminModal";
-import SearchableSelect from "../../ui/SearchableSelect";
+import Select from "@hrms/ui/select";
 import { IconChevronRight, IconInfo, IconSearch, IconTrash, IconX } from "../admin/icons";
 import type { AdminSectionId } from "../admin/nav";
 import { usePlatform } from "../admin/PlatformContext";
@@ -397,7 +397,7 @@ export default function UamPage() {
                 <div className="uam-role-box">
                   <label htmlFor="uam-role-select">Role</label>
                   <div className="uam-role-select-wrap">
-                    <SearchableSelect
+                    <Select
                       id="uam-role-select"
                       value={selectedRole}
                       aria-describedby="uam-role-guidance"
@@ -407,8 +407,6 @@ export default function UamPage() {
                         { value: "Custom", label: "Custom" },
                       ]}
                       disabled={accessFieldsLocked}
-                      searchable={false}
-                      showOptionValue={false}
                     />
                   </div>
                 </div>

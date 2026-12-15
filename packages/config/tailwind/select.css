@@ -1,0 +1,277 @@
+.custom-select {
+  position: relative;
+  min-width: 0;
+}
+
+.custom-select-error {
+  display: block;
+  margin-top: 0.25rem;
+  color: var(--danger-text);
+  font-size: 0.8rem;
+}
+
+.custom-select-list button[role="option"]:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.custom-select-trigger {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: var(--touch);
+  padding: 0.7rem 0.8rem 0.7rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 0.85rem;
+  background: #ffffff;
+  color: var(--text);
+  font: inherit;
+  font-family: var(--sans);
+  text-align: left;
+  cursor: pointer;
+  line-height: 1.45;
+}
+
+.custom-select-trigger > span:not(.custom-select-leading):not(.custom-select-chevron) {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.45;
+  padding-top: 1px;
+  padding-bottom: 2px;
+}
+
+.custom-select-trigger > .custom-select-leading {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+
+.custom-select-trigger:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.custom-select-trigger .is-placeholder {
+  color: var(--muted);
+}
+
+.custom-select-trigger svg {
+  flex-shrink: 0;
+  color: var(--muted);
+}
+
+.custom-select-chevron {
+  display: grid;
+  place-items: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  position: absolute;
+  top: 50%;
+  right: 0.55rem;
+  margin: 0;
+  transform: translateY(-50%);
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+.custom-select-chevron svg {
+  display: block;
+}
+
+.custom-select.is-compact .custom-select-trigger {
+  min-height: 2.4rem;
+  padding: 0.4rem 2.3rem 0.4rem 0.75rem;
+  font-size: 0.88rem;
+  line-height: 1.45;
+}
+
+.custom-select-menu {
+  position: absolute;
+  z-index: 30;
+  left: 0;
+  right: 0;
+  top: calc(100% + 0.3rem);
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  max-height: 20rem;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow:
+    0 12px 32px color-mix(in srgb, var(--navy) 14%, transparent),
+    0 2px 8px color-mix(in srgb, var(--navy) 6%, transparent);
+  box-sizing: border-box;
+}
+
+.custom-select.is-open-above .custom-select-menu,
+.custom-select-menu.is-open-above {
+  top: auto;
+  bottom: calc(100% + 0.3rem);
+  box-shadow:
+    0 -12px 32px color-mix(in srgb, var(--navy) 14%, transparent),
+    0 -2px 8px color-mix(in srgb, var(--navy) 6%, transparent);
+}
+
+.custom-select-menu.is-portaled {
+  position: fixed;
+  z-index: var(--z-popover, 10100);
+  bottom: auto;
+}
+
+.custom-select-list {
+  --scrollbar-thumb: var(--text);
+  --scrollbar-track: var(--line);
+  --scrollbar-size: 6px;
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0.3rem;
+  list-style: none;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track) !important;
+}
+
+@supports selector(::-webkit-scrollbar) {
+  .custom-select-list {
+    scrollbar-width: auto !important;
+    scrollbar-color: auto !important;
+  }
+}
+
+.custom-select-list::-webkit-scrollbar {
+  width: var(--scrollbar-size) !important;
+  height: var(--scrollbar-size) !important;
+}
+
+.custom-select-list::-webkit-scrollbar-track {
+  background: var(--scrollbar-track) !important;
+  border-radius: 9999px !important;
+}
+
+.custom-select-list::-webkit-scrollbar-thumb,
+.custom-select-list::-webkit-scrollbar-thumb:vertical {
+  background-color: var(--scrollbar-thumb) !important;
+  background-image: none !important;
+  background-size: auto !important;
+  border-radius: 9999px !important;
+}
+
+.custom-select-list::-webkit-scrollbar-thumb:hover {
+  background-color: var(--scrollbar-thumb) !important;
+}
+
+.custom-select-list::-webkit-scrollbar-button,
+.custom-select-list::-webkit-scrollbar-button:single-button,
+.custom-select-list::-webkit-scrollbar-button:vertical:decrement,
+.custom-select-list::-webkit-scrollbar-button:vertical:increment,
+.custom-select-list::-webkit-scrollbar-button:vertical:start:decrement,
+.custom-select-list::-webkit-scrollbar-button:vertical:end:increment {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+
+.custom-select-menu li {
+  margin: 0;
+}
+
+.custom-select-menu button {
+  width: 100%;
+  text-align: left;
+  font-family: var(--sans);
+  font-size: 0.875rem;
+  font-weight: 500;
+  border: 1px solid transparent;
+  background: transparent;
+  padding: 0.52rem 0.7rem;
+  border-radius: 0.65rem;
+  cursor: pointer;
+  color: var(--text);
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: break-word;
+  transition:
+    background-color 0.12s ease,
+    border-color 0.12s ease,
+    color 0.12s ease;
+}
+
+.custom-select-menu button:hover,
+.custom-select-menu button.is-highlighted {
+  background: color-mix(in srgb, var(--bg) 82%, var(--surface));
+  border-color: var(--line);
+}
+
+.custom-select-menu button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+
+.custom-select-menu button.is-on {
+  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 26%, var(--line));
+  color: var(--text);
+  font-weight: 600;
+}
+
+.custom-select-option-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.12rem;
+  min-width: 0;
+}
+
+.custom-select-option-label {
+  display: block;
+  white-space: normal;
+  overflow-wrap: break-word;
+}
+
+.custom-select-option-description {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.custom-select-empty {
+  padding: 0.75rem 0.7rem;
+  text-align: center;
+  font-size: 0.84rem;
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .custom-select-trigger,
+html[data-theme="dark"] .custom-select-menu {
+  background: color-mix(in srgb, var(--surface) 88%, black);
+  color: var(--text);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .custom-select-menu button:hover,
+html[data-theme="dark"] .custom-select-menu button.is-highlighted {
+  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .custom-select-menu button.is-on {
+  background: color-mix(in srgb, var(--primary) 22%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 42%, var(--line));
+  color: var(--text);
+}
