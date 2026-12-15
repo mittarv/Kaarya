@@ -556,6 +556,10 @@ export type LeaveRequest = {
   cancelledAt?: string | null;
   cancelledByName?: string | null;
   cancelReason?: string | null;
+  /** Read-list annotation preserving the pre-union client CSV membership scope. */
+  clientExportable?: boolean;
+  /** Backend-derived pending approval permission for this request's employee scope. */
+  canApprove?: boolean;
   /** Only on GET /api/org/leave/requests/:id. */
   days?: LeaveDayBreakdown[];
 };

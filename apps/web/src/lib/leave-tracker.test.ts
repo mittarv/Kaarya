@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   addDays,
+  canShowLeaveDecisionActions,
   canRecordLeaveInRequestModal,
   csvCell,
   filterLeaveTypesByBalances,
@@ -109,31 +110,25 @@ describe("csvCell", () => {
 });
 
 describe("leaveTrackerRowAction", () => {
-  it("shows Review only for pending requests from other employees when approver has permission", () => {
+  it("shows Review only when the backend marks a pending request as approvable", () => {
     assert.equal(
       leaveTrackerRowAction({
-        canApprove: true,
+        canApprove: false,
         status: "pending",
-        membershipId: "emp-1",
-        currentMembershipId: "admin-1",
-      }),
-      "review",
-    );
-    assert.equal(
-      leaveTrackerRowAction({
-        canApprove: true,
-        status: "pending",
-        membershipId: "admin-1",
-        currentMembershipId: "admin-1",
       }),
       "view",
     );
     assert.equal(
       leaveTrackerRowAction({
         canApprove: true,
+        status: "pending",
+      }),
+      "review",
+    );
+    assert.equal(
+      leaveTrackerRowAction({
+        canApprove: true,
         status: "approved",
-        membershipId: "emp-1",
-        currentMembershipId: "admin-1",
       }),
       "view",
     );
@@ -141,10 +136,27 @@ describe("leaveTrackerRowAction", () => {
       leaveTrackerRowAction({
         canApprove: false,
         status: "pending",
-        membershipId: "emp-1",
-        currentMembershipId: "admin-1",
       }),
       "view",
+    );
+  });
+
+  it("shows modal decisions only for an authoritative approvable review row", () => {
+    assert.equal(
+      canShowLeaveDecisionActions({ mode: "review", canApprove: true, status: "pending" }),
+      true,
+    );
+    assert.equal(
+      canShowLeaveDecisionActions({ mode: "review", canApprove: false, status: "pending" }),
+      false,
+    );
+    assert.equal(
+      canShowLeaveDecisionActions({ mode: "view", canApprove: true, status: "pending" }),
+      false,
+    );
+    assert.equal(
+      canShowLeaveDecisionActions({ mode: "review", canApprove: true, status: "approved" }),
+      false,
     );
   });
 

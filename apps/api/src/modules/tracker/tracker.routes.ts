@@ -20,7 +20,10 @@ import {
 import { moduleEnabled } from "../../middleware/module-enabled.js";
 import { ACTIVE_EMPLOYMENT_STATUSES } from "../leave/leave.constants.js";
 import * as leaveService from "../leave/leave.service.js";
-import { membershipIdsForLeaveScope } from "../leave/leave-scope.js";
+import {
+  membershipIdsForLeaveReadScope,
+  membershipIdsForLeaveScope,
+} from "../leave/leave-scope.js";
 
 const router = Router();
 router.use(requireAuth, requireOrgMember);
@@ -43,6 +46,8 @@ const rosterQuery = z
     page: z.coerce.number().int().min(1).default(1),
     perPage: z.coerce.number().int().min(1).max(100).default(100),
     search: z.string().trim().max(100).default(""),
+    tracker: z.enum(["attendance", "leave"]).optional(),
+    membershipId: z.string().trim().min(1).optional(),
   })
   .strict();
 
@@ -135,7 +140,10 @@ const loadRosterRows = async (
     prisma.membership.count({ where }),
     prisma.membership.findMany({
       where,
-      orderBy: directoryOrderBy("name", "asc"),
+      orderBy:
+        eligibility === "tracker"
+          ? [...directoryOrderBy("name", "asc"), { id: "asc" }]
+          : directoryOrderBy("name", "asc"),
       skip,
       take,
       select: {
@@ -164,18 +172,32 @@ router.get(
       });
       return;
     }
+    if (
+      parsed.data.membershipId &&
+      ["page", "perPage", "search"].some((key) => req.query[key] !== undefined)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Membership lookup cannot be combined with search or pagination.",
+        code: "validation_error",
+      });
+      return;
+    }
 
     const [attendanceModule, leaveModule] = await Promise.all([
       moduleEnabled(req.organizationId!, "attendance"),
       moduleEnabled(req.organizationId!, "leave"),
     ]);
-    const leavePermission = LEAVE_TEAM_PERMISSIONS.find((permission) =>
-      req.permissions?.includes(permission),
-    );
     const [attendance, leave] = await Promise.all([
       idsForPermission(req, "attendance.view", attendanceModule),
-      leavePermission
-        ? idsForPermission(req, leavePermission, leaveModule)
+      leaveModule &&
+      req.permissions?.some((permission) =>
+        LEAVE_TEAM_PERMISSIONS.includes(permission as (typeof LEAVE_TEAM_PERMISSIONS)[number]),
+      )
+        ? membershipIdsForLeaveReadScope(req).then(({ membershipIds }) => ({
+            membershipIds: membershipIds === null ? null : new Set(membershipIds),
+            enabled: true,
+          }))
         : Promise.resolve({ membershipIds: new Set<string>(), enabled: false }),
     ]);
 
@@ -188,11 +210,72 @@ router.get(
       return;
     }
 
-    const restrictedIds = [attendance, leave].reduce<string[]>((ids, access) => {
+    const selectedAccess =
+      parsed.data.tracker === "attendance"
+        ? attendance
+        : parsed.data.tracker === "leave"
+          ? leave
+          : null;
+    if (selectedAccess && !selectedAccess.enabled) {
+      res.status(403).json({
+        success: false,
+        message: "Tracker employee access is required.",
+        code: "forbidden",
+      });
+      return;
+    }
+
+    if (parsed.data.membershipId) {
+      const row = await prisma.membership.findFirst({
+        where: {
+          id: parsed.data.membershipId,
+          organizationId: req.organizationId!,
+          ...orgAdminExclusion(),
+          ...rosterMembershipFilter("onboarded"),
+        },
+        select: {
+          id: true,
+          employeeNumber: true,
+          user: { select: { firstName: true, lastName: true } },
+        },
+      });
+      const inAttendance = Boolean(
+        row &&
+        attendance.enabled &&
+        (attendance.membershipIds === null || attendance.membershipIds.has(row.id)),
+      );
+      const inLeave = Boolean(
+        row && leave.enabled && (leave.membershipIds === null || leave.membershipIds.has(row.id)),
+      );
+      const eligible =
+        parsed.data.tracker === "attendance"
+          ? inAttendance
+          : parsed.data.tracker === "leave"
+            ? inLeave
+            : inAttendance || inLeave;
+      if (!row || !eligible) {
+        res
+          .status(404)
+          .json({ success: false, message: "Employee was not found.", code: "not_found" });
+        return;
+      }
+      res.json({
+        success: true,
+        data: {
+          members: [serializeTrackerEmployee(row, attendance, leave)],
+          pagination: { page: 1, perPage: 1, total: 1, totalPages: 1 },
+        },
+      });
+      return;
+    }
+
+    const restrictedIds = (selectedAccess ? [selectedAccess] : [attendance, leave]).reduce<
+      string[]
+    >((ids, access) => {
       if (access.enabled && access.membershipIds) ids.push(...access.membershipIds);
       return ids;
     }, []);
-    const unrestricted = [attendance, leave].some(
+    const unrestricted = (selectedAccess ? [selectedAccess] : [attendance, leave]).some(
       (access) => access.enabled && access.membershipIds === null,
     );
     const allowedIds = unrestricted ? null : [...new Set(restrictedIds)];

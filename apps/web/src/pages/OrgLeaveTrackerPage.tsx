@@ -11,8 +11,14 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
-import { activeMembership, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import {
+  filterAndSortLeaveExportRows,
+  leaveExportActionAvailable,
+  leaveExportEligibleRows,
+  leaveExportListParams,
+  leaveExportRowsMatch,
+} from "../lib/leave-export";
 import Select from "../ui/Select";
 import {
   LEAVE_TYPE_COLORS,
@@ -139,6 +145,7 @@ export default function OrgLeaveTrackerPage({
   enabled = true,
   membershipId,
   organizationContextKey = "",
+  authorizationContextKey = "",
   refreshSignal = 0,
 }: {
   canApprove: boolean;
@@ -150,11 +157,16 @@ export default function OrgLeaveTrackerPage({
   enabled?: boolean;
   membershipId?: string;
   organizationContextKey?: string;
+  authorizationContextKey?: string;
   refreshSignal?: number;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
-  const currentMembershipId = activeMembership(readUser())?.membershipId ?? null;
   const [csvOpen, setCsvOpen] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [preparedExport, setPreparedExport] = useState<{
+    contextKey: string;
+    rows: LeaveRequest[];
+  } | null>(null);
   const today = useMemo(() => toIso(new Date()), []);
   const thisMonth = today.slice(0, 7);
   const defaultCustom = useMemo(() => ({ from: today, to: addDays(today, 30) }), [today]);
@@ -179,7 +191,7 @@ export default function OrgLeaveTrackerPage({
     pending: LeaveRequest[];
   } | null>(null);
   const [summaryContext, setSummaryContext] = useState("");
-  const dataContext = `${organizationContextKey}|${membershipId ?? "all"}`;
+  const dataContext = `${organizationContextKey}|${membershipId ?? "all"}|${authorizationContextKey}|${refreshSignal}`;
   const visibleRows = rowsContext === dataContext ? rows : null;
   const visibleSummary = summaryContext === dataContext ? summary : null;
   const [selected, setSelected] = useState<{
@@ -434,10 +446,22 @@ export default function OrgLeaveTrackerPage({
       );
     });
   }, [baseFiltered, status, sortColumn, sortDir]);
+  const filteredExportEligibleRows = useMemo(() => leaveExportEligibleRows(filtered), [filtered]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const exportContextKey = `${dataContext}|${enabled}|${canExport}|${rangeFrom}|${rangeTo}|${status}|${leaveTypeId}|${departmentId}|${query}|${sortColumn}|${sortDir}`;
+  const exportContextRef = useRef(exportContextKey);
+  exportContextRef.current = exportContextKey;
+  const exportRequestSeq = useRef(0);
+
+  useEffect(() => {
+    exportRequestSeq.current += 1;
+    setCsvOpen(false);
+    setPreparedExport(null);
+    setExportBusy(false);
+  }, [exportContextKey]);
   const hasFilters = Boolean(
     tile || period !== "any" || status !== "all" || leaveTypeId || departmentId || query.trim(),
   );
@@ -495,51 +519,135 @@ export default function OrgLeaveTrackerPage({
     }
   };
 
-  const exportCsv = (fileName: string) => {
-    const head = [
-      "Employee",
-      "Employee ID",
-      "Department",
-      "Job title",
-      "Leave type",
-      "From",
-      "To",
-      "Half days",
-      "Days",
-      "Status",
-      "Applied on",
-      "Decided by",
-      "Reason",
-    ];
-    const lines = filtered.map((row) =>
-      [
-        personName(row),
-        row.membership?.employeeNumber,
-        row.membership?.departmentName,
-        row.membership?.designationName,
-        row.leaveType?.name,
-        row.startDate,
-        row.endDate,
-        halfNote(row),
-        row.dayCount,
-        row.status,
-        appliedOn(row),
-        row.approvedByName ?? row.cancelledByName,
-        row.reason,
-      ]
-        .map(csvCell)
-        .join(","),
+  const eligibleRowsForCurrentExport = (candidateRows: LeaveRequest[]) =>
+    leaveExportEligibleRows(
+      filterAndSortLeaveExportRows(candidateRows, {
+        query,
+        departmentId,
+        leaveTypeId,
+        status,
+        sortColumn,
+        sortDir,
+      }),
     );
-    const blob = new Blob([[head.join(","), ...lines].join("\n")], {
-      type: "text/csv;charset=utf-8",
+
+  const fetchEligibleExportRows = async () => {
+    const params = leaveExportListParams({
+      limit: LIST_LIMIT,
+      membershipId,
+      from: rangeFrom,
+      to: rangeTo,
+      status,
+      leaveTypeId,
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    link.click();
-    URL.revokeObjectURL(url);
-    setCsvOpen(false);
+    const body = await api<{ success: true; data: LeaveRequest[] }>(
+      `/api/org/leave/requests?${params}`,
+    );
+    return eligibleRowsForCurrentExport(body.data);
+  };
+
+  const openCsvExport = async () => {
+    if (!enabled || !canExport || !filtered.length || !rangeValid) return;
+    const contextKey = exportContextKey;
+    const sequence = ++exportRequestSeq.current;
+    setExportBusy(true);
+    try {
+      const freshRows = await fetchEligibleExportRows();
+      if (sequence !== exportRequestSeq.current || exportContextRef.current !== contextKey) return;
+      if (!freshRows.length) {
+        showError("No export-eligible leave requests match the current filters.");
+        return;
+      }
+      setPreparedExport({ contextKey, rows: freshRows });
+      setCsvOpen(true);
+    } catch (err) {
+      if (sequence === exportRequestSeq.current && exportContextRef.current === contextKey)
+        showError(err instanceof Error ? err.message : "Could not verify Leave export access.");
+    } finally {
+      if (sequence === exportRequestSeq.current) setExportBusy(false);
+    }
+  };
+
+  const exportCsv = async (fileName: string) => {
+    const prepared = preparedExport;
+    if (
+      !prepared ||
+      prepared.contextKey !== exportContextKey ||
+      exportContextRef.current !== prepared.contextKey ||
+      !enabled ||
+      !canExport
+    )
+      return;
+    const sequence = ++exportRequestSeq.current;
+    setExportBusy(true);
+    try {
+      const freshRows = await fetchEligibleExportRows();
+      if (sequence !== exportRequestSeq.current || exportContextRef.current !== prepared.contextKey)
+        return;
+      if (!freshRows.length) {
+        setCsvOpen(false);
+        setPreparedExport(null);
+        showError("No export-eligible leave requests match the current filters.");
+        return;
+      }
+      if (!leaveExportRowsMatch(freshRows, prepared.rows)) {
+        setPreparedExport({ contextKey: prepared.contextKey, rows: freshRows });
+        showError(
+          "Leave export eligibility changed. Review the updated record count and download again.",
+        );
+        return;
+      }
+      const head = [
+        "Employee",
+        "Employee ID",
+        "Department",
+        "Job title",
+        "Leave type",
+        "From",
+        "To",
+        "Half days",
+        "Days",
+        "Status",
+        "Applied on",
+        "Decided by",
+        "Reason",
+      ];
+      const lines = freshRows.map((row) =>
+        [
+          personName(row),
+          row.membership?.employeeNumber,
+          row.membership?.departmentName,
+          row.membership?.designationName,
+          row.leaveType?.name,
+          row.startDate,
+          row.endDate,
+          halfNote(row),
+          row.dayCount,
+          row.status,
+          appliedOn(row),
+          row.approvedByName ?? row.cancelledByName,
+          row.reason,
+        ]
+          .map(csvCell)
+          .join(","),
+      );
+      const blob = new Blob([[head.join(","), ...lines].join("\n")], {
+        type: "text/csv;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      link.click();
+      URL.revokeObjectURL(url);
+      setCsvOpen(false);
+      setPreparedExport(null);
+    } catch (err) {
+      if (sequence === exportRequestSeq.current)
+        showError(err instanceof Error ? err.message : "Could not verify Leave export access.");
+    } finally {
+      if (sequence === exportRequestSeq.current) setExportBusy(false);
+    }
   };
 
   return (
@@ -614,10 +722,17 @@ export default function OrgLeaveTrackerPage({
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => setCsvOpen(true)}
-                disabled={!filtered.length}
+                onClick={() => void openCsvExport()}
+                disabled={
+                  exportBusy ||
+                  !leaveExportActionAvailable(filteredExportEligibleRows, {
+                    canExport,
+                    loading: loadingRows,
+                    rangeValid,
+                  })
+                }
               >
-                <Download size={15} aria-hidden /> Export CSV
+                <Download size={15} aria-hidden /> {exportBusy ? "Preparing CSV…" : "Export CSV"}
               </Button>
             ) : null}
             {onAdjustBalance ? (
@@ -780,10 +895,8 @@ export default function OrgLeaveTrackerPage({
                     const days = formatDays(row.dayCount);
                     const applied = formatDay(appliedOn(row));
                     const actionMode = leaveTrackerRowAction({
-                      canApprove,
+                      canApprove: row.canApprove === true,
                       status: row.status,
-                      membershipId: row.membershipId,
-                      currentMembershipId,
                     });
                     const openAction = () =>
                       actionMode === "review" ? reviewRow(row) : openRow(row);
@@ -895,7 +1008,7 @@ export default function OrgLeaveTrackerPage({
           request={selected.row}
           mode={selected.mode}
           today={today}
-          canApprove={canApprove}
+          canApprove={selected.row.canApprove === true}
           canRecord={canRecordLeaveInRequestModal(canRecord, selected.row.status)}
           confirmingApproval={approving?.id === selected.row.id}
           colorFor={colorFor}
@@ -923,10 +1036,23 @@ export default function OrgLeaveTrackerPage({
         </p>
       </LeaveDecisionDialog>
       <CsvExportDialog
-        open={enabled && csvOpen}
+        open={
+          enabled &&
+          canExport &&
+          csvOpen &&
+          preparedExport?.contextKey === exportContextKey &&
+          Boolean(preparedExport.rows.length)
+        }
         defaultName={range ? `leave-${range.from}-to-${range.to}.csv` : "leave-all.csv"}
-        onClose={() => setCsvOpen(false)}
-        onDownload={exportCsv}
+        description={
+          preparedExport ? `Exporting ${preparedExport.rows.length} eligible requests.` : undefined
+        }
+        busy={exportBusy}
+        onClose={() => {
+          setCsvOpen(false);
+          setPreparedExport(null);
+        }}
+        onDownload={(fileName) => void exportCsv(fileName)}
       />
     </div>
   );

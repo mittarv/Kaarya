@@ -22,3 +22,41 @@ export const membershipIdsForLeaveScope = async (
   });
   return { scope, membershipIds: rows.map((row) => row.id) };
 };
+
+export const LEAVE_TEAM_READ_PERMISSIONS = [
+  "leave.view",
+  "leave.approve",
+  "leave.edit",
+  "leave.delete",
+] as const;
+
+export const membershipCanApproveLeaveRequest = (args: {
+  granted: boolean;
+  status: string;
+  membershipId: string;
+  actorMembershipId: string | null;
+  canSelfDecideOwnRequest: boolean;
+  approvalMembershipIds: string[] | null;
+}) =>
+  args.granted &&
+  args.status === "pending" &&
+  (args.membershipId !== args.actorMembershipId || args.canSelfDecideOwnRequest) &&
+  (args.approvalMembershipIds === null || args.approvalMembershipIds.includes(args.membershipId));
+
+/** Union the caller's independently resolved team Leave read scopes. */
+export const membershipIdsForLeaveReadScope = async (req: AuthedRequest) => {
+  const permissions = LEAVE_TEAM_READ_PERMISSIONS.filter((permission) =>
+    req.permissions?.includes(permission),
+  );
+  if (!permissions.length) return { membershipIds: [] as string[] };
+
+  const scopes = await Promise.all(
+    permissions.map((permission) => membershipIdsForLeaveScope(req, permission)),
+  );
+  if (scopes.some(({ membershipIds }) => membershipIds === null)) {
+    return { membershipIds: null as string[] | null };
+  }
+  return {
+    membershipIds: [...new Set(scopes.flatMap(({ membershipIds }) => membershipIds ?? []))],
+  };
+};

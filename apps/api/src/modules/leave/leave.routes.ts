@@ -12,7 +12,11 @@ import {
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { LEAVE_MESSAGES } from "./leave.constants.js";
 import * as leaveService from "./leave.service.js";
-import { membershipIdsForLeaveScope } from "./leave-scope.js";
+import {
+  membershipCanApproveLeaveRequest,
+  membershipIdsForLeaveReadScope,
+  membershipIdsForLeaveScope,
+} from "./leave-scope.js";
 import {
   serializeBalance,
   serializeLeavePreview,
@@ -84,15 +88,22 @@ router.get(
       });
       return;
     }
-    const scopePerm = req.permissions?.includes("leave.view")
+    const { membershipIds } = hasTeamView
+      ? await membershipIdsForLeaveReadScope(req)
+      : { membershipIds: [] as string[] };
+    const csvScopePermission = req.permissions?.includes("leave.view")
       ? "leave.view"
       : req.permissions?.includes("leave.approve")
         ? "leave.approve"
         : req.permissions?.includes("leave.edit")
           ? "leave.edit"
           : "leave.delete";
-    const { membershipIds } = hasTeamView
-      ? await membershipIdsForScope(req, scopePerm)
+    const csvScope =
+      req.permissions?.includes("leave.export") && hasTeamView
+        ? await membershipIdsForScope(req, csvScopePermission)
+        : null;
+    const approvalScope = req.permissions?.includes("leave.approve")
+      ? await membershipIdsForScope(req, "leave.approve")
       : { membershipIds: [] as string[] };
     const memberFilter =
       typeof req.query.membershipId === "string" ? req.query.membershipId.trim() : "";
@@ -118,7 +129,33 @@ router.get(
       to: to || undefined,
       limit,
     });
-    res.json({ success: true, data: rows.map(serializeLeaveRequest) });
+    const currentActorMembershipId = actorMembershipId(req);
+    const hasPendingOwnRequest = Boolean(
+      currentActorMembershipId &&
+      rows.some((row) => row.membershipId === currentActorMembershipId && row.status === "pending"),
+    );
+    const canSelfDecideOwnRequest =
+      req.permissions?.includes("leave.approve") && hasPendingOwnRequest
+        ? await canSelfDecideRequest(prisma, req, { membershipId: currentActorMembershipId })
+        : false;
+    res.json({
+      success: true,
+      data: rows.map((row) =>
+        Object.assign(serializeLeaveRequest(row), {
+          canApprove: membershipCanApproveLeaveRequest({
+            granted: Boolean(req.permissions?.includes("leave.approve")),
+            status: row.status,
+            membershipId: row.membershipId,
+            actorMembershipId: currentActorMembershipId,
+            canSelfDecideOwnRequest,
+            approvalMembershipIds: approvalScope.membershipIds,
+          }),
+          clientExportable: csvScope
+            ? csvScope.membershipIds === null || csvScope.membershipIds.includes(row.membershipId)
+            : true,
+        }),
+      ),
+    });
   }),
 );
 
@@ -327,21 +364,36 @@ router.get(
         res.status(403).json({ success: false, message: "Missing permission: leave.view" });
         return;
       }
-      const scopePerm = req.permissions?.includes("leave.view")
-        ? "leave.view"
-        : req.permissions?.includes("leave.approve")
-          ? "leave.approve"
-          : req.permissions?.includes("leave.edit")
-            ? "leave.edit"
-            : "leave.delete";
-      const { membershipIds } = await membershipIdsForScope(req, scopePerm);
+      const { membershipIds } = await membershipIdsForLeaveReadScope(req);
       if (membershipIds && !membershipIds.includes(row.membershipId)) {
         res.status(403).json({ success: false, message: "Outside your leave access scope." });
         return;
       }
     }
     const days = await leaveService.requestDayBreakdown(req.organizationId!, row);
-    res.json({ success: true, data: { ...serializeLeaveRequest(row), days } });
+    const approvalScope = req.permissions?.includes("leave.approve")
+      ? await membershipIdsForScope(req, "leave.approve")
+      : { membershipIds: [] as string[] };
+    const isOwnRequest = row.membershipId === actorMembershipId(req);
+    const canSelfDecideOwnRequest =
+      req.permissions?.includes("leave.approve") && isOwnRequest && row.status === "pending"
+        ? await canSelfDecideRequest(prisma, req, { membershipId: row.membershipId })
+        : false;
+    res.json({
+      success: true,
+      data: {
+        ...serializeLeaveRequest(row),
+        canApprove: membershipCanApproveLeaveRequest({
+          granted: Boolean(req.permissions?.includes("leave.approve")),
+          status: row.status,
+          membershipId: row.membershipId,
+          actorMembershipId: actorMembershipId(req),
+          canSelfDecideOwnRequest,
+          approvalMembershipIds: approvalScope.membershipIds,
+        }),
+        days,
+      },
+    });
   }),
 );
 
@@ -575,14 +627,7 @@ router.get(
         });
         return;
       }
-      const scopePerm = req.permissions?.includes("leave.view")
-        ? "leave.view"
-        : req.permissions?.includes("leave.approve")
-          ? "leave.approve"
-          : req.permissions?.includes("leave.edit")
-            ? "leave.edit"
-            : "leave.delete";
-      const { membershipIds } = await membershipIdsForScope(req, scopePerm);
+      const { membershipIds } = await membershipIdsForLeaveReadScope(req);
       if (membershipIds && !membershipIds.includes(membershipId)) {
         res.status(403).json({ success: false, message: "Outside your leave access scope." });
         return;

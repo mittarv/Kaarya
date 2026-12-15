@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { api } from "../lib/api";
-import { activeMembership, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   addDays,
+  canShowLeaveDecisionActions,
   formatDay,
   formatDays,
   fromIso,
@@ -397,11 +397,7 @@ export default function LeaveRequestModal({
     };
   }, [membershipId, reloadKey]);
 
-  const currentMembershipId = activeMembership(readUser())?.membershipId ?? null;
-  const isOwnRequest = Boolean(currentMembershipId && row.membershipId === currentMembershipId);
-  const pendingForMe = mode === "review" && canApprove && row.status === "pending" && !isOwnRequest;
-  const selfDecisionBlocked =
-    mode === "review" && canApprove && row.status === "pending" && isOwnRequest;
+  const canDecide = canShowLeaveDecisionActions({ mode, canApprove, status: row.status });
 
   const decideReject = async () => {
     const trimmed = note.trim();
@@ -548,38 +544,31 @@ export default function LeaveRequestModal({
           </section>
         </div>
 
-        {mode === "review" && (pendingForMe || selfDecisionBlocked) ? (
+        {canDecide ? (
           <footer className="lt-modal-foot">
             <div className="lt-modal-foot-content">
-              {pendingForMe ? (
-                <div className="lt-decide-actions">
-                  <button
-                    type="button"
-                    className="lt-review-btn is-reject"
-                    disabled={Boolean(deciding)}
-                    onClick={() => {
-                      setNote("");
-                      setNoteError("");
-                      setRejectModalOpen(true);
-                    }}
-                  >
-                    Reject
-                  </button>
-                  <button
-                    type="button"
-                    className="lt-review-btn is-approve"
-                    disabled={Boolean(deciding)}
-                    onClick={onApprove}
-                  >
-                    Approve
-                  </button>
-                </div>
-              ) : selfDecisionBlocked ? (
-                <p className="muted lt-note" role="status">
-                  You cannot approve or reject your own leave request. This request must be reviewed
-                  by the Super Admin or another authorized approver.
-                </p>
-              ) : null}
+              <div className="lt-decide-actions">
+                <button
+                  type="button"
+                  className="lt-review-btn is-reject"
+                  disabled={Boolean(deciding)}
+                  onClick={() => {
+                    setNote("");
+                    setNoteError("");
+                    setRejectModalOpen(true);
+                  }}
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  className="lt-review-btn is-approve"
+                  disabled={Boolean(deciding)}
+                  onClick={onApprove}
+                >
+                  Approve
+                </button>
+              </div>
             </div>
           </footer>
         ) : null}

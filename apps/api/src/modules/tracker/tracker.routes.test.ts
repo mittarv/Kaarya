@@ -213,6 +213,60 @@ describe("GET /api/org/tracker/employees", () => {
     );
   });
 
+  it("filters a Leave roster by the combined Leave read scope before pagination", async () => {
+    membership.findMany
+      .mockReset()
+      .mockResolvedValueOnce([{ id: "member-team" }])
+      .mockResolvedValueOnce([{ id: "member-team" }])
+      .mockResolvedValueOnce([
+        {
+          id: "member-team",
+          employeeNumber: "E-001",
+          user: { firstName: "Ada", lastName: "Lovelace" },
+        },
+      ]);
+    membership.count.mockResolvedValue(1);
+    const res = await callRoster({
+      permissions: ["attendance.view", "leave.view", "leave.approve"],
+      query: { tracker: "leave", page: "1", perPage: "100" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(membership.count).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: { in: ["member-team"] } }),
+      }),
+    );
+    expect(res.body).toMatchObject({ data: { members: [{ canViewLeave: true }] } });
+  });
+
+  it("rejects invalid tracker filters and ambiguous membership lookup pagination", async () => {
+    expect((await callRoster({ query: { tracker: "payroll" } })).statusCode).toBe(400);
+    expect((await callRoster({ query: { membershipId: "member-1", page: "2" } })).statusCode).toBe(
+      400,
+    );
+  });
+
+  it("validates selected membership capability inside the authenticated organization", async () => {
+    membership.findFirst.mockResolvedValue({
+      id: "member-team",
+      employeeNumber: "E-001",
+      user: { firstName: "Ada", lastName: "Lovelace" },
+    });
+    const res = await callRoster({
+      permissions: ["leave.view"],
+      query: { membershipId: "member-team", tracker: "leave" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(membership.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: "member-team", organizationId: "org-1" }),
+      }),
+    );
+    expect(res.body).toMatchObject({
+      data: { members: [{ membershipId: "member-team", canViewLeave: true }] },
+    });
+  });
+
   it("keeps Leave access available when the Attendance module is disabled", async () => {
     moduleEnabled.mockImplementation(
       async (_org: string, module: string) => module !== "attendance",
