@@ -11,7 +11,15 @@ import {
 } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { CALCULATION_METHODS } from "./calculation-engine.js";
-import { decimalToNumber, TEMPLATE_STATUSES } from "./payroll.helpers.js";
+import {
+  decimalToNumber,
+  DELETED_TEMPLATE_STATUS,
+  lockSalaryTemplate,
+  parseDateOnly,
+  templateAssignmentsOn,
+  TEMPLATE_STATUSES,
+  toDateOnly,
+} from "./payroll.helpers.js";
 import { serializeSalaryTemplate } from "./serialize-payroll.js";
 import { validateTemplateLines } from "./template-validation.js";
 import type { CalculationMethod, ComponentType } from "./calculation-engine.js";
@@ -41,6 +49,16 @@ const lineSchema = z.object({
 
 const templateSchema = z.object({
   name: z.string().trim().min(1).max(120),
+  documentTitle: z
+    .string()
+    .trim()
+    .max(80, "Payroll document title must be 80 characters or fewer.")
+    .refine(
+      (title) => !/[\p{Cc}\u2028\u2029]/u.test(title),
+      "Enter a single-line payroll document title.",
+    )
+    .transform((title) => title || null)
+    .nullish(),
   description: z.string().trim().max(500).optional().nullable(),
   currency: z.string().trim().length(3).optional(),
   salaryGradeId: z.string().uuid().optional().nullable(),
@@ -109,7 +127,8 @@ router.get("/", ...read, async (req: AuthedRequest, res) => {
   const rows = await prisma.salaryTemplate.findMany({
     where: {
       entityId: req.organizationId!,
-      ...(status ? { status } : {}),
+      status:
+        status && status !== DELETED_TEMPLATE_STATUS ? status : { not: DELETED_TEMPLATE_STATUS },
       ...(search ? { name: { contains: search } } : {}),
     },
     include: { _count: { select: { lines: true } } },
@@ -178,6 +197,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
       entityId: req.organizationId!,
       name: parsed.data.name,
       nameKey,
+      documentTitle: parsed.data.documentTitle ?? null,
       description: parsed.data.description ?? null,
       currency: (parsed.data.currency ?? org?.currency ?? "INR").toUpperCase(),
       salaryGradeId: parsed.data.salaryGradeId ?? null,
@@ -216,7 +236,11 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
 
 router.get("/:id", ...read, async (req: AuthedRequest, res) => {
   const row = await prisma.salaryTemplate.findFirst({
-    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    where: {
+      id: paramId(req.params.id),
+      entityId: req.organizationId!,
+      status: { not: DELETED_TEMPLATE_STATUS },
+    },
     include: templateInclude,
   });
   if (!row) {
@@ -235,7 +259,11 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
     return;
   }
   const existing = await prisma.salaryTemplate.findFirst({
-    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    where: {
+      id: paramId(req.params.id),
+      entityId: req.organizationId!,
+      status: { not: DELETED_TEMPLATE_STATUS },
+    },
     include: { lines: true },
   });
   if (!existing) {
@@ -325,10 +353,14 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
     }
 
     return tx.salaryTemplate.update({
-      where: { id: existing.id },
+      where: { id: existing.id, status: { not: DELETED_TEMPLATE_STATUS } },
       data: {
         name: parsed.data.name,
         nameKey,
+        documentTitle:
+          parsed.data.documentTitle === undefined
+            ? existing.documentTitle
+            : parsed.data.documentTitle,
         description: parsed.data.description ?? null,
         currency: parsed.data.currency ? parsed.data.currency.toUpperCase() : existing.currency,
         salaryGradeId:
@@ -354,8 +386,8 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
     feature: "salary_structure",
     description: `Updated salary template ${row.name}.`,
     ...snapshotDiff(
-      { name: existing.name, version: existing.version },
-      { name: row.name, version: row.version },
+      { name: existing.name, version: existing.version, documentTitle: existing.documentTitle },
+      { name: row.name, version: row.version, documentTitle: row.documentTitle },
     ),
   });
 
@@ -372,7 +404,11 @@ router.post("/:id/validate", ...manage, async (req: AuthedRequest, res) => {
     return;
   }
   const row = await prisma.salaryTemplate.findFirst({
-    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    where: {
+      id: paramId(req.params.id),
+      entityId: req.organizationId!,
+      status: { not: DELETED_TEMPLATE_STATUS },
+    },
     include: templateInclude,
   });
   if (!row) {
@@ -426,7 +462,11 @@ router.post("/:id/activate", ...manage, async (req: AuthedRequest, res) => {
     return;
   }
   const row = await prisma.salaryTemplate.findFirst({
-    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    where: {
+      id: paramId(req.params.id),
+      entityId: req.organizationId!,
+      status: { not: DELETED_TEMPLATE_STATUS },
+    },
     include: templateInclude,
   });
   if (!row) {
@@ -459,7 +499,7 @@ router.post("/:id/activate", ...manage, async (req: AuthedRequest, res) => {
   }
 
   const updated = await prisma.salaryTemplate.update({
-    where: { id: row.id },
+    where: { id: row.id, status: { not: DELETED_TEMPLATE_STATUS } },
     data: { status: "active" },
     include: templateInclude,
   });
@@ -486,7 +526,11 @@ router.patch("/:id/status", ...manage, async (req: AuthedRequest, res) => {
     return;
   }
   const existing = await prisma.salaryTemplate.findFirst({
-    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+    where: {
+      id: paramId(req.params.id),
+      entityId: req.organizationId!,
+      status: { not: DELETED_TEMPLATE_STATUS },
+    },
     include: templateInclude,
   });
   if (!existing) {
@@ -503,7 +547,7 @@ router.patch("/:id/status", ...manage, async (req: AuthedRequest, res) => {
   }
 
   const updated = await prisma.salaryTemplate.update({
-    where: { id: existing.id },
+    where: { id: existing.id, status: { not: DELETED_TEMPLATE_STATUS } },
     data: { status: parsed.data.status },
     include: templateInclude,
   });
@@ -524,45 +568,64 @@ router.patch("/:id/status", ...manage, async (req: AuthedRequest, res) => {
 });
 
 router.delete("/:id", ...manage, async (req: AuthedRequest, res) => {
-  const existing = await prisma.salaryTemplate.findFirst({
-    where: { id: paramId(req.params.id), entityId: req.organizationId! },
-    include: templateInclude,
+  const entityId = req.organizationId!;
+  const id = paramId(req.params.id);
+  const result = await prisma.$transaction(async (tx) => {
+    await lockSalaryTemplate(tx, entityId, id);
+    const existing = await tx.salaryTemplate.findFirst({
+      where: { id, entityId, status: { not: DELETED_TEMPLATE_STATUS } },
+    });
+    if (!existing) return null;
+
+    const assignmentScope = { entityId, templateId: id };
+    const activeAssignments = await tx.employeeCompensation.count({
+      where: {
+        ...assignmentScope,
+        ...templateAssignmentsOn(parseDateOnly(toDateOnly(new Date()))!),
+      },
+    });
+    if (activeAssignments) return { activeAssignments };
+
+    const historyCount = await tx.employeeCompensation.count({ where: assignmentScope });
+    if (historyCount) {
+      // CTC versions retain their own template and component snapshots. The remaining
+      // row provides the document title and satisfies the historical foreign key.
+      await tx.salaryTemplateLine.deleteMany({ where: { templateId: id } });
+      await tx.salaryTemplate.update({
+        where: { id },
+        data: { status: DELETED_TEMPLATE_STATUS, nameKey: `deleted:${id}` },
+      });
+    } else {
+      await tx.salaryTemplate.delete({ where: { id } });
+    }
+    await writeAuditLog(tx, {
+      organizationId: entityId,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "DELETE",
+      entityType: "salary_template",
+      entityId: id,
+      module: "payroll",
+      feature: "salary_structure",
+      description: `Deleted salary template ${existing.name}.`,
+    });
+    return { deleted: existing };
   });
-  if (!existing) {
+  if (!result) {
     res.status(404).json({ success: false, message: "Template not found." });
     return;
   }
-  const assigned = await prisma.employeeCompensation.count({
-    where: { templateId: existing.id },
-  });
-  if (assigned > 0) {
-    const updated = await prisma.salaryTemplate.update({
-      where: { id: existing.id },
-      data: { status: "inactive" },
-      include: templateInclude,
-    });
+  if (result.activeAssignments) {
     res.status(409).json({
       success: false,
       code: "template_in_use",
-      message: "Template was assigned to employees. It was deactivated instead of deleted.",
-      data: serializeSalaryTemplate(updated),
+      message: "Reassign employees with current or scheduled CTC before deleting this template.",
+      data: { assignmentCount: result.activeAssignments },
     });
     return;
   }
 
-  await prisma.salaryTemplate.delete({ where: { id: existing.id } });
-  await writeAuditLog(prisma, {
-    organizationId: req.organizationId!,
-    actorUserId: req.user!.id,
-    actorName: actorDisplayName(req.user!),
-    action: "DELETE",
-    entityType: "salary_template",
-    entityId: existing.id,
-    module: "payroll",
-    feature: "salary_structure",
-    description: `Deleted salary template ${existing.name}.`,
-  });
-  res.json({ success: true, data: serializeSalaryTemplate(existing) });
+  res.json({ success: true, data: { id } });
 });
 
 export default router;

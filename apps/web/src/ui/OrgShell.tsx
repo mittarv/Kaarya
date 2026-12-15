@@ -4,6 +4,7 @@ import {
   BookOpen,
   Building2,
   CalendarDays,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -42,10 +43,19 @@ import {
 } from "../lib/finance-access";
 import { canParticipateInRewards, hasRewardsAdminAccess } from "../lib/rewards-access";
 import { isModuleEnabled, type ModuleLike } from "../lib/module-access";
-import { logout, readUser } from "../lib/auth";
+import { logout, readUser, refreshEntityMemberships } from "../lib/auth";
+import { useAppSnackbar } from "../lib/app-snackbar";
+import {
+  activeMembership,
+  homePathForMembership,
+  membershipByOrganizationId,
+  roleLabelForMembership,
+  switchableEntityMemberships,
+} from "../lib/org-routes";
 import NotificationBell from "./NotificationBell";
 import { PersonAvatar } from "./PersonAvatar";
 import ConfirmDialog from "./ConfirmDialog";
+import Select from "./Select";
 // import {
 //   applyThemePreference,
 //   readThemePreference,
@@ -421,6 +431,20 @@ const isItemActive = (to: string, pathname: string, search: string, end?: boolea
   return true;
 };
 
+function EntityOptionLogo({ logoUrl }: { logoUrl?: string | null }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  return (
+    <span className="workspace-entity-option-icon" aria-hidden>
+      {logoUrl && logoUrl !== failedUrl ? (
+        <img src={logoUrl} alt="" loading="lazy" onError={() => setFailedUrl(logoUrl)} />
+      ) : (
+        <Building2 size={16} />
+      )}
+    </span>
+  );
+}
+
 export default function OrgShell({
   orgName,
   logoUrl,
@@ -444,6 +468,8 @@ export default function OrgShell({
     () => localStorage.getItem("hrms_sidebar_collapsed") === "1",
   );
   const [sessionUser, setSessionUser] = useState(readUser);
+  const [switchingEntity, setSwitchingEntity] = useState(false);
+  const { showError } = useAppSnackbar();
   // Dark mode disabled:
   // const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
   const [logoFailed, setLogoFailed] = useState(false);
@@ -509,6 +535,45 @@ export default function OrgShell({
     if (onNavigate && !onNavigate(to)) return;
     action();
   };
+
+  const activeEntityId = activeMembership(sessionUser)?.organization.id;
+  const entityMemberships = switchableEntityMemberships(sessionUser);
+  const switchEntity = async (organizationId: string) => {
+    if (switchingEntity || organizationId === activeEntityId) return;
+    setSwitchingEntity(true);
+    try {
+      const user = await refreshEntityMemberships();
+      const membership = switchableEntityMemberships(user).find(
+        (row) => row.organization.id === organizationId,
+      );
+      if (!membership) {
+        showError("You no longer have access to this entity.");
+        return;
+      }
+      const target = homePathForMembership(membership);
+      go(target, () => navigate(target));
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Could not switch entity.");
+    } finally {
+      setSwitchingEntity(false);
+    }
+  };
+
+  const entityMark =
+    logoUrl && !logoFailed ? (
+      <span className="workspace-org-logo is-lead" aria-hidden>
+        <img src={logoUrl} alt="" onError={() => setLogoFailed(true)} />
+      </span>
+    ) : (
+      <span className="workspace-org-mark" aria-hidden title={orgName}>
+        {orgName
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part[0]?.toUpperCase() || "")
+          .join("") || "ORG"}
+      </span>
+    );
 
   // Dark mode toggle disabled:
   // const toggleTheme = () => {
@@ -746,28 +811,51 @@ export default function OrgShell({
 
       <aside className="workspace-sidebar" aria-label="Workspace">
         <div className="workspace-brand">
-          {logoUrl && !logoFailed ? (
-            <img
-              className="workspace-org-logo is-lead"
-              src={logoUrl}
-              alt=""
-              title={orgName}
-              onError={() => setLogoFailed(true)}
+          {entityMemberships.length > 1 && activeEntityId ? (
+            <Select
+              aria-label={"Switch entity, current entity " + orgName}
+              className="workspace-entity-switch"
+              menuClassName={sidebarCollapsed ? "is-entity-sidebar-collapsed" : undefined}
+              disabled={switchingEntity}
+              value={activeEntityId}
+              onChange={(id) => void switchEntity(id)}
+              options={entityMemberships.map((row) => ({
+                value: row.organization.id,
+                label: row.organization.id === activeEntityId ? orgName : row.organization.name,
+                description: roleLabelForMembership(row),
+              }))}
+              matchTrigger
+              menuMinWidth={sidebarCollapsed ? 248 : undefined}
+              leadingIcon={entityMark}
+              renderLabel={(option) => {
+                const selected = option.value === activeEntityId;
+                const optionLogo = selected
+                  ? logoUrl
+                  : membershipByOrganizationId(sessionUser, option.value)?.organization.logoUrl;
+                return (
+                  <>
+                    <EntityOptionLogo logoUrl={optionLogo} />
+                    <span className="workspace-entity-option-text">
+                      <strong>{option.label}</strong>
+                      <small className="workspace-entity-product">Kaarya</small>
+                      <small className="workspace-entity-role">{option.description}</small>
+                    </span>
+                    {selected ? (
+                      <Check className="workspace-entity-check" size={16} aria-hidden />
+                    ) : null}
+                  </>
+                );
+              }}
             />
           ) : (
-            <span className="workspace-org-mark" aria-hidden title={orgName}>
-              {orgName
-                .split(/\s+/)
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((part) => part[0]?.toUpperCase() || "")
-                .join("") || "ORG"}
-            </span>
+            <>
+              {entityMark}
+              <div className="workspace-brand-copy">
+                <strong title={orgName}>{orgName}</strong>
+                <span>Kaarya</span>
+              </div>
+            </>
           )}
-          <div className="workspace-brand-copy">
-            <strong title={orgName}>{orgName}</strong>
-            <span>Kaarya</span>
-          </div>
           <button
             type="button"
             className="workspace-icon-btn workspace-sidebar-close"

@@ -2,13 +2,24 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   adminEmployeeNavGroups,
+  approvedDocumentIdsForSection,
   buildSectionPatch,
   customFieldPatch,
+  documentRowHighlightStatus,
+  documentSectionStatusBadges,
+  fieldChangeHighlightStatus,
+  filterVisibleProfileBadges,
   formatMissingRequiredDocumentsError,
+  identityUploadHighlightStatus,
   isWorkEmailEditable,
+  mergePendingDocumentBadges,
   missingRequiredDocuments,
   pendingApprovalPillsForSection,
+  pendingOnlyProfileStatuses,
+  profileChangeStatusClass,
+  profileChangeStatusPillsForSection,
   profileNavGroups,
+  quickSlotHighlightStatus,
   runDocumentUploadQueue,
   sectionFieldLabels,
   sectionFormKeys,
@@ -228,6 +239,15 @@ describe("employee profile sections", () => {
     );
     assert.equal(
       validateProfileSection(
+        "job",
+        { firstName: "Ada", employeeNumber: "1", joinedOn: "2026-01-01", workType: "" },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: true },
+      ),
+      "Work type is required.",
+    );
+    assert.equal(
+      validateProfileSection(
         "identity",
         { identityDocumentType: "", governmentId: "123", identityIssuingCountry: "IN" },
         {},
@@ -242,8 +262,74 @@ describe("employee profile sections", () => {
         {},
         { pending: false, isAdmin: false, joiningDateRequired: false },
       ),
-      "Document number is required.",
+      null,
     );
+    assert.equal(
+      validateProfileSection(
+        "identity",
+        {
+          identityDocumentType: "other",
+          identityDocumentOtherType: "",
+          governmentId: "",
+          identityIssuingCountry: "IN",
+        },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      null,
+    );
+    assert.equal(
+      validateProfileSection(
+        "identity",
+        {
+          identityDocumentType: "other",
+          identityDocumentOtherType: "OCI Card",
+          governmentId: "",
+          identityIssuingCountry: "IN",
+        },
+        {},
+        { pending: false, isAdmin: false, joiningDateRequired: false },
+      ),
+      null,
+    );
+
+    const blankOtherPatch = buildSectionPatch(
+      "identity",
+      {
+        identityDocumentType: "other",
+        identityDocumentOtherType: "",
+        governmentId: "",
+        identityIssuingCountry: "IN",
+      },
+      { pending: false, isAdmin: false, joiningDateRequired: false, revealed: new Set() },
+    );
+    assert.equal(blankOtherPatch.identityDocumentType, "other");
+
+    const otherPatch = buildSectionPatch(
+      "identity",
+      {
+        identityDocumentType: "other",
+        identityDocumentOtherType: "OCI Card",
+        governmentId: "",
+        identityIssuingCountry: "IN",
+      },
+      { pending: false, isAdmin: false, joiningDateRequired: false, revealed: new Set() },
+    );
+    assert.equal(otherPatch.identityDocumentType, "OCI Card");
+    assert.equal(otherPatch.identityDocumentOtherType, undefined);
+    assert.equal(otherPatch.governmentId, null);
+
+    const clearedOtherPatch = buildSectionPatch(
+      "identity",
+      {
+        identityDocumentType: "aadhaar",
+        identityDocumentOtherType: "OCI Card",
+        identityIssuingCountry: "IN",
+      },
+      { pending: false, isAdmin: false, joiningDateRequired: false, revealed: new Set() },
+    );
+    assert.equal(clearedOtherPatch.identityDocumentType, "aadhaar");
+    assert.equal(clearedOtherPatch.identityDocumentOtherType, undefined);
     assert.equal(
       validateProfileSection(
         "identity",
@@ -396,17 +482,402 @@ describe("employee profile sections", () => {
     );
     assert.deepEqual(
       pendingApprovalPillsForSection(pendingChanges, "personal").map((badge) => badge.label),
-      ["Personal update pending"],
+      ["Awaiting Admin Approval"],
     );
     assert.deepEqual(
       pendingApprovalPillsForSection(pendingChanges, "bank").map((badge) => badge.label),
-      ["Bank update pending", "Statutory update pending"],
+      ["Awaiting Admin Approval", "Awaiting Admin Approval"],
     );
     assert.deepEqual(
       pendingApprovalPillsForSection([{ id: "req-4", section: "identity" }], "identity").map(
         (badge) => badge.label,
       ),
-      ["Identity update pending"],
+      ["Awaiting Admin Approval"],
+    );
+  });
+
+  it("maps section approval badges and modified-only field highlights for pending, approved, and rejected states", () => {
+    const statuses = [
+      {
+        id: "req-job",
+        section: "job",
+        tabSection: "job" as const,
+        status: "pending" as const,
+        modifiedFields: ["workLocation", "secondaryWorkLocation"],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: "2026-06-01T10:00:00.000Z",
+        decidedAt: null,
+      },
+      {
+        id: "req-personal",
+        section: "personal",
+        tabSection: "personal" as const,
+        status: "approved" as const,
+        modifiedFields: ["phone"],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: "2026-06-01T10:00:00.000Z",
+        decidedAt: "2026-06-01T11:00:00.000Z",
+      },
+      {
+        id: "req-identity",
+        section: "identity",
+        tabSection: "identity" as const,
+        status: "rejected" as const,
+        modifiedFields: ["identityDocumentType", "governmentId"],
+        acknowledged: false,
+        decisionReason: "Mismatch with upload",
+        createdAt: "2026-06-01T10:00:00.000Z",
+        decidedAt: "2026-06-01T12:00:00.000Z",
+      },
+      {
+        id: "req-bank",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "rejected" as const,
+        modifiedFields: ["bankName"],
+        acknowledged: true,
+        decisionReason: "Invalid bank name",
+        createdAt: "2026-06-01T10:00:00.000Z",
+        decidedAt: "2026-06-01T13:00:00.000Z",
+      },
+    ];
+
+    assert.deepEqual(profileChangeStatusPillsForSection(statuses, "job"), [
+      {
+        id: "req-job",
+        key: "job:pending:req-job",
+        section: "job",
+        status: "pending",
+        tone: "progress",
+        label: "Awaiting Admin Approval",
+        description: "These updated fields are awaiting admin approval.",
+        decisionReason: null,
+      },
+    ]);
+    assert.deepEqual(profileChangeStatusPillsForSection(statuses, "personal"), [
+      {
+        id: "req-personal",
+        key: "personal:approved:req-personal",
+        section: "personal",
+        status: "approved",
+        tone: "active",
+        label: "Changes Approved",
+        description: "Your submitted profile changes have been approved.",
+        decisionReason: null,
+      },
+    ]);
+    assert.deepEqual(
+      profileChangeStatusPillsForSection(
+        statuses.map((item) =>
+          item.id === "req-personal" ? { ...item, acknowledged: true } : item,
+        ),
+        "personal",
+      ),
+      [],
+    );
+    assert.equal(
+      profileChangeStatusPillsForSection(statuses, "identity")[0]?.label,
+      "Changes Rejected",
+    );
+    assert.deepEqual(profileChangeStatusPillsForSection(statuses, "bank"), []);
+
+    assert.equal(fieldChangeHighlightStatus(statuses, "job", "primaryWorkLocation"), "pending");
+    assert.equal(fieldChangeHighlightStatus(statuses, "job", "departmentId"), null);
+    assert.equal(fieldChangeHighlightStatus(statuses, "personal", "phone"), "approved");
+    assert.equal(
+      fieldChangeHighlightStatus(
+        statuses.map((item) =>
+          item.id === "req-personal" ? { ...item, acknowledged: true } : item,
+        ),
+        "personal",
+        "phone",
+      ),
+      null,
+    );
+    assert.equal(
+      fieldChangeHighlightStatus(statuses, "identity", "identityDocumentOtherType", {
+        identityDocumentType: "other",
+      }),
+      "rejected",
+    );
+    assert.equal(fieldChangeHighlightStatus(statuses, "identity", "identityIssuingCountry"), null);
+    assert.equal(fieldChangeHighlightStatus(statuses, "bank", "bankName"), null);
+  });
+
+  it("enforces mandatory phone validation on employee personal edits", () => {
+    const base = {
+      firstName: "Aarav",
+      lastName: "Sharma",
+      country: "IN",
+      phone: "",
+    };
+    const ctx = { pending: false, isAdmin: true, joiningDateRequired: false };
+
+    assert.equal(
+      validateProfileSection("personal", { ...base, phone: "" }, {}, ctx),
+      "Enter a mobile number.",
+    );
+    assert.equal(
+      validateProfileSection("personal", { ...base, phone: "+91" }, {}, ctx),
+      "Enter the full mobile number after the dial code.",
+    );
+    assert.equal(
+      validateProfileSection("personal", { ...base, phone: "+91 123" }, {}, ctx),
+      "Enter a valid mobile number (8–15 digits including country code).",
+    );
+    assert.equal(
+      validateProfileSection("personal", { ...base, phone: "+91 9876543210" }, {}, ctx),
+      null,
+    );
+    assert.equal(
+      validateProfileSection("personal", { ...base, phone: "9876543210" }, {}, ctx),
+      null,
+    );
+    assert.equal(
+      validateProfileSection(
+        "personal",
+        { ...base, phone: "98******10" },
+        {},
+        { ...ctx, maskedFields: ["phone"] },
+      ),
+      null,
+    );
+    assert.equal(
+      validateProfileSection(
+        "personal",
+        { ...base, phone: "+91 9876543210", emergencyContactPhone: "+91" },
+        { emergencyContactPhone: "+91 9876500000" },
+        ctx,
+      ),
+      "Emergency contact mobile: Enter the full mobile number after the dial code.",
+    );
+  });
+
+  it("highlights uploaded document rows until approved while keeping upload boxes unhighlighted", () => {
+    const bankDocs = [
+      { title: "Aadhaar", documentType: "bank_statutory", verificationStatus: "pending" },
+      { title: "PAN", documentType: "bank_statutory", verificationStatus: "rejected" },
+      { title: "Cancelled Cheque", documentType: "bank_statutory", verificationStatus: "verified" },
+    ];
+
+    assert.equal(documentRowHighlightStatus(bankDocs[0]!), "pending");
+    assert.equal(documentRowHighlightStatus(bankDocs[1]!), "rejected");
+    assert.equal(documentRowHighlightStatus(bankDocs[2]!), null);
+
+    assert.equal(
+      quickSlotHighlightStatus({ slotTitle: "Aadhaar", documents: bankDocs, editing: false }),
+      null,
+    );
+    assert.equal(
+      quickSlotHighlightStatus({ slotTitle: "PAN", documents: bankDocs, editing: false }),
+      null,
+    );
+    assert.equal(
+      quickSlotHighlightStatus({
+        slotTitle: "PAN",
+        documents: bankDocs,
+        stagedFile: { name: "pan-new.pdf" },
+        editing: true,
+      }),
+      null,
+    );
+
+    assert.equal(profileChangeStatusClass("pending"), "is-change-pending");
+    assert.equal(profileChangeStatusClass("approved"), "is-change-approved");
+    assert.equal(profileChangeStatusClass("rejected"), "is-change-rejected");
+    assert.equal(profileChangeStatusClass("staged"), "is-change-staged");
+    assert.equal(profileChangeStatusClass(null), "");
+    assert.deepEqual(
+      missingRequiredDocuments(
+        [
+          { title: "Aadhaar", documentType: "bank_statutory", verificationStatus: "verified" },
+          { title: "PAN", documentType: "bank_statutory", verificationStatus: "rejected" },
+        ],
+        ["Aadhaar", "PAN"],
+      ),
+      ["PAN"],
+    );
+    const approvedIds = approvedDocumentIdsForSection(
+      [
+        {
+          id: "docdec:10",
+          section: "bank",
+          tabSection: "bank",
+          status: "approved",
+          modifiedFields: ["doc-9"],
+          acknowledged: false,
+          decisionReason: null,
+          createdAt: "2026-06-01T10:00:00.000Z",
+          decidedAt: "2026-06-01T10:00:00.000Z",
+        },
+      ],
+      "bank",
+    );
+    assert.equal(
+      documentRowHighlightStatus({ id: "doc-9", verificationStatus: "verified" }, { approvedIds }),
+      "approved",
+    );
+    const combinedBankBadges = mergePendingDocumentBadges(
+      [
+        {
+          id: "req-stat-rejected",
+          section: "statutory",
+          tabSection: "bank",
+          status: "rejected",
+          modifiedFields: ["taxIdentifier"],
+          acknowledged: false,
+          decisionReason: "Mismatch",
+          createdAt: "2026-06-01T09:00:00.000Z",
+          decidedAt: "2026-06-01T09:30:00.000Z",
+        },
+      ],
+      "bank",
+      { documents: bankDocs },
+    );
+    assert.deepEqual(
+      combinedBankBadges.map((b) => b.label),
+      ["Awaiting Admin Approval", "Changes Rejected"],
+    );
+
+    assert.equal(
+      identityUploadHighlightStatus({
+        rows: [{ verificationStatus: "pending" }],
+        editing: true,
+      }),
+      null,
+    );
+    assert.equal(
+      identityUploadHighlightStatus({
+        rows: [{ verificationStatus: "rejected" }],
+        stagedFile: { name: "id.png" },
+        editing: true,
+      }),
+      null,
+    );
+
+    const bankBadges = mergePendingDocumentBadges(undefined, "bank", { documents: bankDocs });
+    assert.equal(bankBadges.length, 1);
+    assert.equal(bankBadges[0]?.label, "Awaiting Admin Approval");
+
+    const identityBadges = mergePendingDocumentBadges(undefined, "identity", {
+      identityDocuments: [{ verificationStatus: "pending" }],
+    });
+    assert.equal(identityBadges.length, 1);
+    assert.equal(identityBadges[0]?.label, "Awaiting Admin Approval");
+
+    assert.equal(documentRowHighlightStatus(bankDocs[0]!, { includeRejected: false }), "pending");
+    assert.equal(documentRowHighlightStatus(bankDocs[1]!, { includeRejected: false }), null);
+
+    const adminFilteredStatuses = pendingOnlyProfileStatuses([
+      { id: "r1", section: "personal", status: "pending", fields: ["phone"], decisionReason: null },
+      {
+        id: "r2",
+        section: "identity",
+        status: "approved",
+        fields: ["profile.governmentId"],
+        decisionReason: null,
+      },
+      {
+        id: "r3",
+        section: "bank",
+        status: "rejected",
+        fields: ["profile.bankName"],
+        decisionReason: "Mismatch",
+      },
+    ]);
+    assert.deepEqual(
+      adminFilteredStatuses.map((item) => item.id),
+      ["r1"],
+    );
+
+    const mixedTabStatuses = [
+      {
+        id: "req-bank-pending",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "pending" as const,
+        modifiedFields: ["bankName"],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: "2026-06-02T11:00:00.000Z",
+        decidedAt: null,
+      },
+      {
+        id: "docdec:99",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "rejected" as const,
+        modifiedFields: [],
+        acknowledged: false,
+        decisionReason: "Blurry scan",
+        createdAt: "2026-06-02T12:00:00.000Z",
+        decidedAt: "2026-06-02T12:00:00.000Z",
+      },
+    ];
+    assert.deepEqual(
+      profileChangeStatusPillsForSection(mixedTabStatuses, "bank").map((b) => b.label),
+      ["Awaiting Admin Approval", "Changes Rejected"],
+    );
+    assert.equal(fieldChangeHighlightStatus(mixedTabStatuses, "bank", "bankName"), "pending");
+
+    const mixedApprovedPlusRejected = [
+      {
+        id: "req-bank-approved",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "approved" as const,
+        modifiedFields: ["bankName"],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: "2026-06-02T11:00:00.000Z",
+        decidedAt: "2026-06-02T12:05:00.000Z",
+      },
+      mixedTabStatuses[1]!,
+    ];
+    const badges = profileChangeStatusPillsForSection(mixedApprovedPlusRejected, "bank");
+    assert.deepEqual(
+      badges.map((b) => b.label),
+      ["Changes Approved", "Changes Rejected"],
+    );
+    assert.deepEqual(
+      filterVisibleProfileBadges(badges, true).map((b) => b.label),
+      [],
+    );
+    assert.deepEqual(
+      filterVisibleProfileBadges(badges, false).map((b) => b.label),
+      ["Changes Approved", "Changes Rejected"],
+    );
+  });
+
+  it("shows Related Documents pending pill only when a document itself is pending, not for field-only bank edits", () => {
+    const bankFieldPendingOnly = [
+      {
+        id: "req-bank-pending",
+        section: "bank",
+        tabSection: "bank" as const,
+        status: "pending" as const,
+        modifiedFields: ["bankAccountNumber"],
+        acknowledged: false,
+        decisionReason: null,
+        createdAt: "2026-06-03T10:00:00.000Z",
+        decidedAt: null,
+      },
+    ];
+    assert.deepEqual(
+      documentSectionStatusBadges(bankFieldPendingOnly, "bank", {
+        documents: [{ documentType: "bank_statutory", verificationStatus: "verified" }],
+      }),
+      [],
+    );
+
+    const withPendingDocument = documentSectionStatusBadges(bankFieldPendingOnly, "bank", {
+      documents: [{ documentType: "bank_statutory", verificationStatus: "pending" }],
+    });
+    assert.deepEqual(
+      withPendingDocument.map((b) => b.label),
+      ["Awaiting Admin Approval"],
     );
   });
 });

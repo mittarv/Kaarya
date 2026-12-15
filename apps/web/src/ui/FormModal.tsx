@@ -22,6 +22,8 @@ type Props = {
   /** Hide secondary or header close controls when the primary action is the only close control. */
   hideCancel?: boolean;
   hideCloseButton?: boolean;
+  /** Extra action buttons rendered beside the submit action. */
+  extraActions?: React.ReactNode;
   /** Stay fixed in the viewport with no inner scrollbar. */
   pinned?: boolean;
   /** Render outside a scrolling page so a tall dialog can use the viewport. */
@@ -45,6 +47,7 @@ export default function FormModal({
   drawer = false,
   hideCancel = false,
   hideCloseButton = false,
+  extraActions,
   pinned = false,
   portal = false,
   onClose,
@@ -155,9 +158,11 @@ export default function FormModal({
             </button>
           )}
         </div>
-        <fieldset className="policy-form-fields" disabled={busy}>
-          {children}
-        </fieldset>
+        <div className="policy-form-scroll">
+          <fieldset className="policy-form-fields" disabled={busy}>
+            {children}
+          </fieldset>
+        </div>
         <div className="form-save-actions">
           {hideCancel ? null : submitDanger ? (
             <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>
@@ -168,6 +173,7 @@ export default function FormModal({
               Cancel
             </Button>
           )}
+          {extraActions}
           {submitDanger ? (
             <button
               type="submit"

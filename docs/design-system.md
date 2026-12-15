@@ -253,15 +253,16 @@ Use `.data-table` inside `.table-wrap`.
 The shared implementation is at the end of `apps/web/src/index.css`. Keep the
 specific header colors above even when other page-level color tokens differ.
 Do not add per-table zebra striping, bold body defaults, or different cell
-padding. Column headers stay visible in a bounded table viewport: the header
-and body are one table, the header background is opaque (`#f7f9fc`), and
-pagination sits outside the scrolling rows. Preserve semantic emphasis on
-individual values only when the data calls for it. Keep empty-state text
-centered and muted.
+padding. On full Karya pages, the workspace scrolls and column headers stick
+to its top while the table is in view. In bounded dialogs and editors, the
+headers stick to the table viewport. Keep the header and body in one table,
+use an opaque header background (`#f7f9fc`), and place pagination below the
+rows. Preserve semantic emphasis on individual values only when the data
+calls for it. Keep empty-state text centered and muted.
 
 `.data-table` currently has a `44rem` minimum width for tables without
-pagination. Paginated tables keep the footer below the rows. Wide tables may
-retain horizontal overflow when that is needed to keep their columns readable.
+pagination. Wide unpaginated tables can scroll horizontally in the same
+container as the sticky header to keep their columns readable.
 
 ### Table pagination
 
@@ -269,9 +270,8 @@ retain horizontal overflow when that is needed to keep their columns readable.
   the page to the number of rows that fit in the viewport.
 - More than 10 matching rows are paginated. When 10 or fewer rows match, omit
   the pager and keep the table layout the same.
-- Paginated tables wrap cell content when the columns fit. Allow horizontal
-  scrolling only for a genuinely wide table, in the same container as the
-  sticky header so columns stay aligned.
+- Paginated Karya tables fit the workspace width and wrap cell content to keep
+  every column visible on narrow screens.
 - Apply filters and sorting before the visible page. Reset or clamp the current
   page when filters, sorting, or the result set change. Keep range text, totals,
   current page, and previous/next states in sync.

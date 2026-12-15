@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -27,9 +27,10 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
-import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
+import { formatRange } from "../lib/leave-tracker";
 import { CATEGORY_LABELS, executeWithdrawRequest, markMyRequestSeen } from "../lib/my-requests";
 import { downloadFromApi } from "../lib/payroll";
 import type {
@@ -44,7 +45,7 @@ import SearchField from "../ui/SearchField";
 
 const authHeaders = () => {
   const token = getToken();
-  const orgId = readSessionItem(SESSION_ORG_KEY);
+  const orgId = readRequestOrganizationId();
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (orgId) headers["x-organization-id"] = orgId;
@@ -74,6 +75,7 @@ export default function OrgMyRequestsPage({
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
   const limit = 10;
+  const listRequestId = useRef(0);
 
   // Data
   const [loading, setLoading] = useState(true);
@@ -177,6 +179,7 @@ export default function OrgMyRequestsPage({
 
   // Fetch unified requests list
   const fetchRequests = useCallback(async () => {
+    const requestId = ++listRequestId.current;
     setLoading(true);
     try {
       const q = new URLSearchParams();
@@ -204,14 +207,17 @@ export default function OrgMyRequestsPage({
         };
       }>(`/api/org/my-requests?${q.toString()}`);
 
+      if (requestId !== listRequestId.current) return;
       setItems(res.data.items);
       setTotalCount(res.data.total || 0);
       setTotalPages(res.data.totalPages || 1);
       setCounts(res.data.counts);
     } catch (err: unknown) {
-      showError(err instanceof Error ? err.message : "Failed to load requests.");
+      if (requestId === listRequestId.current) {
+        showError(err instanceof Error ? err.message : "Failed to load requests.");
+      }
     } finally {
-      setLoading(false);
+      if (requestId === listRequestId.current) setLoading(false);
     }
   }, [statusTab, categoryFilter, searchQuery, dateFrom, dateTo, page, showError]);
 
@@ -854,7 +860,7 @@ export default function OrgMyRequestsPage({
           <LoadingMark label="Loading your requests..." />
         ) : items.length ? (
           <div className="mr-table-container">
-            <div className="data-table-wrap">
+            <div className="data-table-wrap" data-paginated-table>
               <table className="data-table mr-table">
                 <thead>
                   <tr>
@@ -1327,6 +1333,25 @@ export default function OrgMyRequestsPage({
 
             <div className="mr-summary-body">
               <div className="mr-summary-meta-grid">
+                {selectedSummaryItem.leaveDetails ? (
+                  <>
+                    <div>
+                      <span className="mr-summary-meta-label">Leave type</span>
+                      <strong className="mr-summary-meta-value">
+                        {selectedSummaryItem.leaveDetails.typeName ?? "—"}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="mr-summary-meta-label">Requested dates</span>
+                      <strong className="mr-summary-meta-value">
+                        {formatRange(
+                          selectedSummaryItem.leaveDetails.startDate,
+                          selectedSummaryItem.leaveDetails.endDate,
+                        )}
+                      </strong>
+                    </div>
+                  </>
+                ) : null}
                 <div>
                   <span className="mr-summary-meta-label">Status</span>
                   <span

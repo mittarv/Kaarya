@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, CheckCircle2, Eye, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import ConfirmDialog from "./ConfirmDialog";
 import {
   amountInWords,
   breakupTotals,
@@ -10,6 +11,7 @@ import {
   currencySymbol,
   firstOfNextMonthIso,
   formatAmount,
+  formatCtcEmployeeDetails,
   formatDisplayDate,
   formatPayout,
   formatPlainNumber,
@@ -31,7 +33,13 @@ const REASON_SUGGESTIONS = ["New joiner", "Annual appraisal", "Promotion", "Corr
 type PreviewState =
   | { status: "idle" }
   | { status: "loading" }
-  | { status: "ok"; lines: CompensationLine[]; currency: string }
+  | {
+      status: "ok";
+      key: string;
+      lines: CompensationLine[];
+      currency: string;
+      replacement?: { id: string } | null;
+    }
   | { status: "error"; message: string };
 
 type Props = {
@@ -39,6 +47,7 @@ type Props = {
   templates: SalaryTemplate[];
   compensations: Compensation[];
   initialMembershipId?: string;
+  reassignment?: Compensation;
   onClose: () => void;
   onAssigned: () => Promise<void>;
 };
@@ -50,6 +59,7 @@ export default function AssignCtcModal({
   templates,
   compensations,
   initialMembershipId,
+  reassignment,
   onClose,
   onAssigned,
 }: Props) {
@@ -68,12 +78,22 @@ export default function AssignCtcModal({
 
   const [membershipId, setMembershipId] = useState(initialMembershipId ?? "");
   const [templateId, setTemplateId] = useState(() => defaultTemplateFor(initialMembershipId ?? ""));
-  const [amount, setAmount] = useState("");
+  const [amount, setAmount] = useState(() =>
+    reassignment && Number.isFinite(Number(reassignment.annualCtc)) ? reassignment.annualCtc : "",
+  );
   const [showPreview, setShowPreview] = useState(false);
-  const [effectiveFrom, setEffectiveFrom] = useState(today);
-  const [reason, setReason] = useState("");
+  const [effectiveFrom, setEffectiveFrom] = useState(
+    reassignment?.status === "scheduled"
+      ? reassignment.effectiveFrom
+      : reassignment
+        ? new Date().toISOString().slice(0, 10)
+        : today,
+  );
+  const [reason, setReason] = useState(reassignment ? "Template reassignment" : "");
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
   const [busy, setBusy] = useState(false);
+  const [confirmReplacement, setConfirmReplacement] = useState(false);
+  const [previewAttempt, setPreviewAttempt] = useState(0);
   const [fixedCtcByTemplate, setFixedCtcByTemplate] = useState<Record<string, number | null>>({});
   const requestId = useRef(0);
 
@@ -102,7 +122,7 @@ export default function AssignCtcModal({
   const employee = employees.find((e) => e.membershipId === membershipId);
   const personLocked = Boolean(initialMembershipId);
   const current = membershipId ? currentFor(membershipId) : undefined;
-  const currentCtc = current ? Number(current.annualCtc) : NaN;
+  const currentCtc = Number((reassignment ?? current)?.annualCtc);
   const currentKnown = Number.isFinite(currentCtc) && currentCtc > 0;
   const template = templates.find((t) => t.id === templateId);
   const currency = template?.currency ?? current?.currency ?? "INR";
@@ -113,13 +133,14 @@ export default function AssignCtcModal({
     fixedCtc ??
     (amount.trim() !== "" && Number.isFinite(typed) && typed > 0 ? roundMoney(typed) : 0);
   const canPreview = Boolean(membershipId && templateId && annualCtc > 0 && effectiveFrom);
+  const previewKey = JSON.stringify([membershipId, templateId, annualCtc, effectiveFrom]);
+  const readyPreview = preview.status === "ok" && preview.key === previewKey ? preview : null;
+  const replacement = readyPreview?.replacement;
 
   const employeeOptions = useMemo(
     () =>
       employees.map((e) => {
-        const detail = [e.designation, e.employeeNumber ? `#${e.employeeNumber}` : null]
-          .filter(Boolean)
-          .join(" · ");
+        const detail = formatCtcEmployeeDetails(e.department, e.employeeNumber);
         const hasCtc = compensations.some((c) => c.membershipId === e.membershipId);
         return {
           value: e.membershipId,
@@ -138,16 +159,16 @@ export default function AssignCtcModal({
     const id = ++requestId.current;
     setPreview({ status: "loading" });
     const timer = window.setTimeout(() => {
-      void api<{ success: true; data: { currency: string; lines: CompensationLine[] } }>(
-        "/api/org/payroll/compensations/preview",
-        {
-          method: "POST",
-          body: JSON.stringify({ membershipId, templateId, annualCtc, effectiveFrom }),
-        },
-      )
+      void api<{
+        success: true;
+        data: { currency: string; lines: CompensationLine[]; replacement?: { id: string } | null };
+      }>("/api/org/payroll/compensations/preview", {
+        method: "POST",
+        body: JSON.stringify({ membershipId, templateId, annualCtc, effectiveFrom }),
+      })
         .then((res) => {
           if (id !== requestId.current) return;
-          setPreview({ status: "ok", lines: res.data.lines, currency: res.data.currency });
+          setPreview({ status: "ok", key: previewKey, ...res.data });
         })
         .catch((err: unknown) => {
           if (id !== requestId.current) return;
@@ -158,7 +179,16 @@ export default function AssignCtcModal({
         });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [showPreview, canPreview, membershipId, templateId, annualCtc, effectiveFrom]);
+  }, [
+    showPreview,
+    canPreview,
+    membershipId,
+    templateId,
+    annualCtc,
+    effectiveFrom,
+    previewKey,
+    previewAttempt,
+  ]);
 
   const pickEmployee = (value: string) => {
     setMembershipId(value);
@@ -171,7 +201,7 @@ export default function AssignCtcModal({
   };
 
   const submit = async () => {
-    if (preview.status !== "ok") return;
+    if (!readyPreview) return;
     setBusy(true);
     try {
       const res = await api<{
@@ -187,10 +217,13 @@ export default function AssignCtcModal({
           effectiveFrom,
           changeReason: reason.trim() || null,
           confirm: true,
+          replaceVersionId: replacement?.id,
+          reassignVersionId: reassignment?.id,
         }),
       });
-      const saved =
-        res.data.status === "historical"
+      const saved = replacement
+        ? `CTC corrected from ${formatDisplayDate(effectiveFrom)}.`
+        : res.data.status === "historical"
           ? `Backdated CTC saved for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}. Later CTC versions remain unchanged.`
           : res.data.status === "scheduled"
             ? `CTC scheduled for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}.`
@@ -200,14 +233,21 @@ export default function AssignCtcModal({
       onClose();
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "Could not save CTC.");
+      if (
+        err instanceof ApiError &&
+        (err.code === "replacement_changed" || err.code === "effective_date_invalid")
+      ) {
+        setConfirmReplacement(false);
+        setPreview({ status: "idle" });
+        setPreviewAttempt((attempt) => attempt + 1);
+      }
     } finally {
       setBusy(false);
     }
   };
 
-  const totals = preview.status === "ok" ? breakupTotals(preview.lines) : null;
-  const money = (value: number) =>
-    formatAmount(value, preview.status === "ok" ? preview.currency : currency, { whole: true });
+  const totals = readyPreview ? breakupTotals(readyPreview.lines) : null;
+  const money = (value: number) => formatAmount(value, readyPreview?.currency ?? currency);
   const change = currentKnown && annualCtc > 0 ? annualCtc - currentCtc : null;
   const words = annualCtc > 0 ? amountInWords(annualCtc, currency) : "";
   const nextMonth = firstOfNextMonthIso();
@@ -222,7 +262,9 @@ export default function AssignCtcModal({
       >
         <div className="salary-modal-header">
           <div>
-            <h2 id="sal-assign-title">{current ? "Revise CTC" : "Assign CTC"}</h2>
+            <h2 id="sal-assign-title">
+              {reassignment ? "Reassign salary template" : current ? "Revise CTC" : "Assign CTC"}
+            </h2>
             <p className="salary-modal-subtitle">
               {personLocked
                 ? "Choose the template, the new yearly CTC and when it starts."
@@ -246,16 +288,19 @@ export default function AssignCtcModal({
               </div>
               {personLocked ? (
                 <div className="sal-person-card">
-                  <strong>{employee?.name ?? current?.employee?.name ?? "Employee"}</strong>
+                  <strong>
+                    {employee?.name ??
+                      reassignment?.employee?.name ??
+                      current?.employee?.name ??
+                      "Employee"}
+                  </strong>
                   <span>
-                    {[
-                      employee?.designation,
-                      (employee?.employeeNumber ?? current?.employee?.employeeNumber)
-                        ? `#${employee?.employeeNumber ?? current?.employee?.employeeNumber}`
-                        : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
+                    {formatCtcEmployeeDetails(
+                      employee?.department,
+                      employee?.employeeNumber ??
+                        reassignment?.employee?.employeeNumber ??
+                        current?.employee?.employeeNumber,
+                    )}
                   </span>
                 </div>
               ) : (
@@ -317,14 +362,13 @@ export default function AssignCtcModal({
                       </span>
                       <span className="sal-template-option-meta">
                         {t.lineCount} component{t.lineCount === 1 ? "" : "s"} · {t.currency}
-                        {t.description ? ` · ${t.description}` : ""}
                       </span>
                       {t.id in fixedCtcByTemplate ? (
                         <span
                           className={`sal-mode${fixedCtcByTemplate[t.id] !== null ? " is-fixed" : ""}`}
                         >
                           {fixedCtcByTemplate[t.id] !== null
-                            ? `Fixed CTC ${formatAmount(fixedCtcByTemplate[t.id]!, t.currency, { whole: true })}`
+                            ? `Fixed CTC ${formatAmount(fixedCtcByTemplate[t.id]!, t.currency)}`
                             : "Works for any CTC"}
                         </span>
                       ) : null}
@@ -349,7 +393,7 @@ export default function AssignCtcModal({
               {fixedCtc !== null ? (
                 <div className="sal-fixed-ctc">
                   <span className="sal-label">Yearly CTC</span>
-                  <strong>{formatAmount(fixedCtc, currency, { whole: true })}</strong>
+                  <strong>{formatAmount(fixedCtc, currency)}</strong>
                   {words ? <span>{words} a year</span> : null}
                   <p>
                     Set by the template. To give a different CTC, pick a template that works for any
@@ -375,13 +419,13 @@ export default function AssignCtcModal({
               </div>
               {annualCtc > 0 && fixedCtc === null ? (
                 <p className="sal-field-note">
-                  {formatAmount(annualCtc, currency)} a year{words ? ` (${words})` : ""}
+                  {formatAmount(annualCtc, currency)} a year
+                  {words ? ` (${words})` : ""}
                   {change !== null && change !== 0 ? (
                     <span className={change > 0 ? "sal-up" : "sal-down"}>
                       {" "}
                       · {change > 0 ? "+" : "−"}
-                      {formatAmount(Math.abs(change), currency, { whole: true })} (
-                      {change > 0 ? "+" : "−"}
+                      {formatAmount(Math.abs(change), currency)} ({change > 0 ? "+" : "−"}
                       {formatPlainNumber(
                         Math.abs(Math.round((change / currentCtc) * 1000) / 10),
                         currency,
@@ -428,27 +472,35 @@ export default function AssignCtcModal({
                   type="date"
                   className="salary-form-input sal-date"
                   value={effectiveFrom}
+                  readOnly={Boolean(reassignment)}
                   onChange={(e) => setEffectiveFrom(e.target.value)}
                   aria-label="Effective from"
                 />
-                <div className="sal-chip-row">
-                  <button
-                    type="button"
-                    className={`sal-chip${effectiveFrom === today ? " is-selected" : ""}`}
-                    onClick={() => setEffectiveFrom(today)}
-                  >
-                    Today
-                  </button>
-                  <button
-                    type="button"
-                    className={`sal-chip${effectiveFrom === nextMonth ? " is-selected" : ""}`}
-                    onClick={() => setEffectiveFrom(nextMonth)}
-                  >
-                    1st of next month
-                  </button>
-                </div>
+                {!reassignment ? (
+                  <div className="sal-chip-row">
+                    <button
+                      type="button"
+                      className={`sal-chip${effectiveFrom === today ? " is-selected" : ""}`}
+                      onClick={() => setEffectiveFrom(today)}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      className={`sal-chip${effectiveFrom === nextMonth ? " is-selected" : ""}`}
+                      onClick={() => setEffectiveFrom(nextMonth)}
+                    >
+                      1st of next month
+                    </button>
+                  </div>
+                ) : null}
               </div>
-              {effectiveFrom > today ? (
+              {replacement ? (
+                <p className="sal-field-note">
+                  A CTC version starts on this date. Confirm the replacement after reviewing the
+                  breakup.
+                </p>
+              ) : effectiveFrom > today ? (
                 <p className="sal-field-note">
                   Scheduled: it starts on {formatDisplayDate(effectiveFrom)}.
                 </p>
@@ -603,7 +655,7 @@ export default function AssignCtcModal({
 
         <div className="sal-builder-foot">
           <div className="sal-foot-hints" aria-live="polite">
-            {preview.status !== "ok" && canPreview ? (
+            {!readyPreview && canPreview ? (
               <span>Preview the breakup to enable saving.</span>
             ) : null}
           </div>
@@ -614,14 +666,34 @@ export default function AssignCtcModal({
             <button
               type="button"
               className="salary-modal-save-btn"
-              disabled={busy || preview.status !== "ok"}
-              onClick={() => void submit()}
+              disabled={busy || !readyPreview}
+              onClick={() => {
+                if (replacement) setConfirmReplacement(true);
+                else void submit();
+              }}
             >
-              {busy ? "Saving…" : current ? "Save new CTC" : "Assign CTC"}
+              {busy
+                ? "Saving…"
+                : replacement
+                  ? "Replace CTC for this date"
+                  : reassignment
+                    ? "Save reassignment"
+                    : current
+                      ? "Save new CTC"
+                      : "Assign CTC"}
             </button>
           </div>
         </div>
       </div>
+      <ConfirmDialog
+        open={confirmReplacement && Boolean(replacement)}
+        title="Replace CTC for this date?"
+        description={`This correction applies from ${formatDisplayDate(effectiveFrom)} and will be recorded in the audit log. Any difference for a published month is handled through payroll arrears.`}
+        confirmLabel="Replace CTC"
+        busy={busy}
+        onClose={() => setConfirmReplacement(false)}
+        onConfirm={submit}
+      />
     </div>
   );
 }

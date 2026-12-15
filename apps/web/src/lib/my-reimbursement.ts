@@ -7,6 +7,30 @@ export type ReimbursementMoney = {
   amountApproved?: string | number | null;
 };
 
+type ClaimLimitCategory = {
+  id: string;
+  policyLimit: string | null;
+  limitType?: string | null;
+};
+
+type PolicyUsageClaim = ReimbursementMoney & {
+  id: string;
+  expenseDate: string;
+  categoryId?: string | null;
+  category?: { id?: string } | null;
+};
+
+// Match the claim statuses counted by the reimbursement submission policy.
+const MONTH_USAGE_STATUSES = new Set([
+  "submitted",
+  "under_review",
+  "approved",
+  "partially_approved",
+  "ready_for_payout",
+  "queued_for_payroll",
+  "paid",
+]);
+
 const APPROVED_STATUSES = new Set([
   "approved",
   "partially_approved",
@@ -48,6 +72,46 @@ const asNumber = (value: string | number | null | undefined) => {
   return Number.isFinite(amount) ? amount : null;
 };
 
+const cents = (value: number) => Math.round((value + Number.EPSILON) * 100);
+
+export const exceededClaimLimit = (
+  category: ClaimLimitCategory | null,
+  amount: number | null,
+  expenseDate: string,
+  claims: PolicyUsageClaim[],
+  editingId: string,
+) => {
+  const limit = asNumber(category?.policyLimit);
+  if (!category || limit === null || amount === null || !Number.isFinite(amount)) return null;
+
+  const monthly = category.limitType === "per_month";
+  const expenseMonth = expenseDate.slice(0, 7);
+  const usedCents =
+    monthly && expenseMonth
+      ? claims.reduce((sum, claim) => {
+          if (
+            claim.id === editingId ||
+            (claim.categoryId ?? claim.category?.id) !== category.id ||
+            !MONTH_USAGE_STATUSES.has(claim.status) ||
+            claim.expenseDate.slice(0, 7) !== expenseMonth
+          ) {
+            return sum;
+          }
+          return sum + cents(asNumber(claim.amountApproved ?? claim.amountClaimed) ?? 0);
+        }, 0)
+      : 0;
+
+  const limitCents = cents(limit);
+  return usedCents + cents(amount) > limitCents
+    ? {
+        limit,
+        monthly,
+        usage: usedCents / 100,
+        remaining: Math.max(0, limitCents - usedCents) / 100,
+      }
+    : null;
+};
+
 /** Amount shown in Approved and Paid lists: what will be paid, when that differs. */
 export const listAmount = (claim: ReimbursementMoney, bucket: ReimbursementBucket | null) => {
   if ((bucket === "approved" || bucket === "paid") && asNumber(claim.amountApproved) !== null) {
@@ -65,12 +129,8 @@ export const cardTotal = (
   claims.reduce((sum, claim) => {
     const claimCurrency = (claim.currency || orgCurrency).toUpperCase();
     if (claimCurrency !== orgCurrency.toUpperCase()) return sum;
-    const claimed = asNumber(claim.amountClaimed) ?? 0;
-    if (bucket === "approved" || bucket === "paid") {
-      return sum + (asNumber(claim.amountApproved) ?? claimed);
-    }
-    return sum + claimed;
-  }, 0);
+    return sum + cents(asNumber(listAmount(claim, bucket)) ?? 0);
+  }, 0) / 100;
 
 export const filterClaims = <
   T extends { expenseDate: string; title?: string | null; category?: { name: string } | null },

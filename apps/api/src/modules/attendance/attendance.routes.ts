@@ -1,5 +1,10 @@
 import { Router, type NextFunction, type Response } from "express";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import {
+  canSelfDecideRequest,
+  shouldAutoApproveSelfRequest,
+  shouldExcludeOwnFromQueue,
+} from "../../lib/approval-policy.js";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { directoryPageBounds } from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
@@ -14,6 +19,7 @@ import {
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { attendanceUploadRouter } from "./attendance-upload.routes.js";
 import biometricRouter from "./biometric/biometric.routes.js";
+import { todayInTimeZone } from "./attendance-day-engine.js";
 import * as attendanceService from "./attendance.service.js";
 import {
   serializeAttendanceRecord,
@@ -28,6 +34,7 @@ import {
   parseListQuery,
   parsePunch,
   parseRegularizationDecision,
+  parseSubmitMissedCheckout,
 } from "./attendance.validation.js";
 
 const router = Router();
@@ -98,6 +105,8 @@ router.get(
       parsed.values.page,
       parsed.values.perPage,
     );
+    const timeZone = await attendanceService.orgTimeZone(req.organizationId!);
+    const today = todayInTimeZone(timeZone);
     const { total, rows } = await attendanceService.listRecords({
       organizationId: req.organizationId!,
       membershipIds: scopedIds,
@@ -111,7 +120,7 @@ router.get(
     });
     res.json({
       success: true,
-      data: rows.map(serializeAttendanceRecord),
+      data: rows.map((row) => serializeAttendanceRecord(row, { today, timeZone })),
       pagination: {
         page,
         perPage,
@@ -156,10 +165,8 @@ router.get(
       parsed.values.page,
       parsed.values.perPage,
     );
-    await attendanceService.closeMissedCheckouts({
-      organizationId: req.organizationId!,
-      membershipId: req.membershipId,
-    });
+    const timeZone = await attendanceService.orgTimeZone(req.organizationId!);
+    const today = todayInTimeZone(timeZone);
     const { total, rows } = await attendanceService.listRecords({
       organizationId: req.organizationId!,
       membershipIds: [req.membershipId],
@@ -172,13 +179,101 @@ router.get(
     });
     res.json({
       success: true,
-      data: rows.map(serializeAttendanceRecord),
+      data: rows.map((row) => serializeAttendanceRecord(row, { today, timeZone })),
       pagination: {
         page,
         perPage,
         total,
         totalPages: Math.max(1, Math.ceil(total / perPage)),
       },
+    });
+  }),
+);
+
+/** GET /api/org/attendance/missed-checkout — oldest eligible missed check-out for current member */
+router.get(
+  "/missed-checkout",
+  requireAuth,
+  requireAnyPermission(
+    "space.view",
+    "attendance.create",
+    "attendance.view",
+    "leave.create",
+    "leave.view",
+    "leave.approve",
+    "attendance.approve",
+  ),
+  requireOrgMember,
+  runAsync(async (req, res) => {
+    if (!req.membershipId) {
+      res.json({ success: true, data: null });
+      return;
+    }
+    const result = await attendanceService.getOldestMissedCheckout({
+      organizationId: req.organizationId!,
+      membershipId: req.membershipId,
+    });
+    if (!result) {
+      res.json({ success: true, data: null });
+      return;
+    }
+    res.json({
+      success: true,
+      data: {
+        record: serializeAttendanceRecord(result.record, {
+          today: result.today,
+          timeZone: result.timeZone,
+        }),
+        openCheckIn: result.openCheckIn.toISOString(),
+        remainingCount: result.remainingCount,
+        timeZone: result.timeZone,
+      },
+    });
+  }),
+);
+
+/** POST /api/org/attendance/missed-checkout — direct correction for a missed check-out (no approval) */
+router.post(
+  "/missed-checkout",
+  requireAuth,
+  requireAnyPermission(
+    "space.view",
+    "attendance.create",
+    "attendance.view",
+    "leave.create",
+    "leave.view",
+    "leave.approve",
+    "attendance.approve",
+  ),
+  requireOrgMember,
+  runAsync(async (req, res) => {
+    if (!req.membershipId) {
+      res.status(403).json({
+        success: false,
+        message: "Onboard as an employee before submitting attendance corrections.",
+      });
+      return;
+    }
+    const parsed = parseSubmitMissedCheckout(req.body);
+    if (!parsed.ok) {
+      res.status(400).json({ success: false, message: parsed.message, code: "validation_error" });
+      return;
+    }
+    const result = await attendanceService.submitMissedCheckout({
+      organizationId: req.organizationId!,
+      membershipId: req.membershipId,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user) ?? "Unknown",
+      attendanceRecordId: parsed.values.attendanceRecordId,
+      checkOut: parsed.values.checkOut,
+      reason: parsed.values.reason,
+    });
+    res.json({
+      success: true,
+      data: serializeAttendanceRecord(result.record, {
+        today: result.today,
+        timeZone: result.timeZone,
+      }),
     });
   }),
 );
@@ -216,7 +311,11 @@ router.post(
       action: parsed.values.action,
       payroll: payrollFromReq(req, parsed.values),
     });
-    res.status(201).json({ success: true, data: serializeAttendanceRecord(row) });
+    const timeZone = await attendanceService.orgTimeZone(req.organizationId!);
+    res.status(201).json({
+      success: true,
+      data: serializeAttendanceRecord(row, { today: todayInTimeZone(timeZone), timeZone }),
+    });
   }),
 );
 
@@ -250,6 +349,7 @@ router.post(
       proposedStatus: parsed.values.proposedStatus,
       reason: parsed.values.reason,
       payroll: payrollFromReq(req, parsed.values),
+      autoApproveSelf: await shouldAutoApproveSelfRequest(prisma, req, req.membershipId),
     });
     res.status(201).json({ success: true, data: serializeRegularization(row) });
   }),
@@ -280,11 +380,18 @@ router.get(
   requirePermission("attendance.approve"),
   runAsync(async (req, res) => {
     const { membershipIds } = await membershipIdsForScope(req, "attendance.approve");
-    const rows = await attendanceService.listPendingRegularizations({
-      organizationId: req.organizationId!,
-      membershipIds,
-    });
-    res.json({ success: true, data: rows.map(serializeRegularization) });
+    const [rows, excludeOwn] = await Promise.all([
+      attendanceService.listPendingRegularizations({
+        organizationId: req.organizationId!,
+        membershipIds,
+      }),
+      shouldExcludeOwnFromQueue(prisma, req),
+    ]);
+    const visible =
+      excludeOwn && req.membershipId
+        ? rows.filter((row) => row.membershipId !== req.membershipId)
+        : rows;
+    res.json({ success: true, data: visible.map(serializeRegularization) });
   }),
 );
 
@@ -304,6 +411,13 @@ router.post(
     });
     if (!existing) {
       res.status(404).json({ success: false, message: "Regularization request not found." });
+      return;
+    }
+    if (!(await canSelfDecideRequest(prisma, req, { membershipId: existing.membershipId }))) {
+      res.status(403).json({
+        success: false,
+        message: "You cannot approve or reject your own regularization request.",
+      });
       return;
     }
     const { membershipIds } = await membershipIdsForScope(req, "attendance.approve");
@@ -387,8 +501,10 @@ router.get(
       "workedMinutes",
       "shiftCode",
     ];
+    const timeZone = await attendanceService.orgTimeZone(req.organizationId!);
+    const today = todayInTimeZone(timeZone);
     const lines = rows.map((row) => {
-      const serialized = serializeAttendanceRecord(row);
+      const serialized = serializeAttendanceRecord(row, { today, timeZone });
       return [
         serialized.workDate,
         serialized.membership?.employeeNumber ?? "",

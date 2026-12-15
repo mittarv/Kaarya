@@ -1066,6 +1066,18 @@ function CurrentCycleCard({
 
 type WinnerRecord = MyRewardsDashboard["winners"][number]["winners"][number];
 
+function WinnerAvatar({ person, className }: { person: RewardPerson | null; className: string }) {
+  const [firstName, ...lastName] = person?.name.trim().split(/\s+/) ?? [];
+  return (
+    <PersonAvatar
+      firstName={firstName}
+      lastName={lastName.join(" ")}
+      avatarUrl={person?.avatarUrl}
+      className={className}
+    />
+  );
+}
+
 function WinnerGridCard({
   winner,
   categories,
@@ -1077,7 +1089,6 @@ function WinnerGridCard({
   active: boolean;
   onSelect: (winner: WinnerRecord, anchor: HTMLElement) => void;
 }) {
-  const initial = (winner.person?.name?.trim()?.charAt(0) || "?").toUpperCase();
   return (
     <li
       className={`rr-winner${active ? " is-active" : ""}`}
@@ -1095,9 +1106,7 @@ function WinnerGridCard({
       }}
     >
       <div className="rr-winner-head" data-figma="Frame 427320104">
-        <span className="rr-finalist-avatar" aria-hidden data-figma="Initials avatar">
-          {initial}
-        </span>
+        <WinnerAvatar person={winner.person} className="rr-finalist-avatar" />
         <div className="rr-finalist-info">
           <strong className="rr-finalist-name" data-figma="Text Finalist name">
             {winner.person?.name ?? "Former member"}
@@ -1500,7 +1509,6 @@ function WinnerDetailsListModal({
 }) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const name = winner.person?.name ?? "Former member";
-  const firstName = name.trim().split(/\s+/)[0];
   const citation = winner.citation?.trim();
   const badgeLabel = awardLabel(winner.awardType, categories);
 
@@ -1546,9 +1554,7 @@ function WinnerDetailsListModal({
           </button>
         </header>
         <header className="rr-winner-popover-header">
-          <span className="rr-winner-popover-avatar" aria-hidden>
-            {(firstName?.charAt(0) || "?").toUpperCase()}
-          </span>
+          <WinnerAvatar person={winner.person} className="rr-winner-popover-avatar" />
           <span className="rr-winner-popover-identity">
             <strong>{name}</strong>
             <small>{winner.person?.designation || winner.person?.department || "—"}</small>
@@ -1610,7 +1616,6 @@ function WinnerDetailsGridPopover({
     arrowTop: number;
   } | null>(null);
   const name = winner.person?.name ?? "Former member";
-  const firstName = name.trim().split(/\s+/)[0];
   const citation = winner.citation?.trim();
   const badgeLabel = awardLabel(winner.awardType, categories);
 
@@ -1778,9 +1783,7 @@ function WinnerDetailsGridPopover({
         <X size={15} aria-hidden />
       </button>
       <header className="rr-winner-popover-header">
-        <span className="rr-winner-popover-avatar" aria-hidden>
-          {(firstName?.charAt(0) || "?").toUpperCase()}
-        </span>
+        <WinnerAvatar person={winner.person} className="rr-winner-popover-avatar" />
         <span className="rr-winner-popover-identity">
           <strong>{name}</strong>
           <small>{winner.person?.designation || winner.person?.department || "—"}</small>

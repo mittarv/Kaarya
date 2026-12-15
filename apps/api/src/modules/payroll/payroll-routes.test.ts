@@ -1,17 +1,30 @@
 import type { Request, Response, Router } from "express";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { tx, db } = vi.hoisted(() => {
   const tx = {
     $queryRawUnsafe: vi.fn(),
     payrollRun: { findUniqueOrThrow: vi.fn() },
     payrollPeriodLock: { findFirst: vi.fn() },
-    payslip: { findMany: vi.fn(), findFirst: vi.fn() },
+    payslip: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+    payslipItem: { findMany: vi.fn() },
+    payslipAdjustment: { create: vi.fn(), count: vi.fn() },
+    salaryComponent: { findFirst: vi.fn(), delete: vi.fn() },
+    salaryTemplateLine: { count: vi.fn(), deleteMany: vi.fn() },
+    employeeCompensation: { findMany: vi.fn(), update: vi.fn(), create: vi.fn(), count: vi.fn() },
+    employeeCompensationLine: { count: vi.fn(), deleteMany: vi.fn() },
+    salaryTemplate: { update: vi.fn(), findFirst: vi.fn(), delete: vi.fn() },
+    auditLog: { create: vi.fn() },
   };
   const db = {
     payrollRun: { findFirst: vi.fn(), findMany: vi.fn() },
     organization: { findUniqueOrThrow: vi.fn(), findUnique: vi.fn() },
     payslip: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+    salaryComponent: { findMany: vi.fn() },
+    membership: { findFirst: vi.fn() },
+    employeeCompensation: { findFirst: vi.fn() },
+    salaryTemplate: { findFirst: vi.fn(), create: vi.fn() },
+    user: { findMany: vi.fn() },
     auditLog: { create: vi.fn() },
     $transaction: (work: (client: typeof tx) => unknown) => work(tx),
   };
@@ -21,7 +34,15 @@ const { tx, db } = vi.hoisted(() => {
 vi.mock("../../lib/prisma.js", () => ({ Prisma: {}, prisma: db }));
 
 import mePayslipRouter from "./me-payslip.routes.js";
+import compensationRouter from "./employee-compensation.routes.js";
 import payrollRunRouter from "./payroll-run.routes.js";
+import * as payrollService from "./payroll-run.service.js";
+import * as employeeAccess from "../../lib/employee-access.js";
+import { HttpError } from "../../lib/http.js";
+import salaryComponentRouter from "./salary-component.routes.js";
+import salaryTemplateRouter from "./salary-template.routes.js";
+
+type Method = "get" | "post" | "put" | "delete";
 
 type Layer = {
   route?: {
@@ -32,7 +53,7 @@ type Layer = {
 };
 
 /** The route's own handler, past the auth, permission and module middleware. */
-const handlerFor = (router: Router, method: "get" | "post", path: string) => {
+const handlerFor = (router: Router, method: Method, path: string) => {
   const layer = (router.stack as Layer[]).find(
     (row) => row.route?.path === path && row.route.methods[method],
   );
@@ -40,20 +61,23 @@ const handlerFor = (router: Router, method: "get" | "post", path: string) => {
   return stack[stack.length - 1]!.handle;
 };
 
-const call = async (
-  router: Router,
-  method: "get" | "post",
-  path: string,
-  req: Record<string, unknown>,
-) => {
+const call = async (router: Router, method: Method, path: string, req: Record<string, unknown>) => {
   const res = {
     statusCode: 200,
     body: null as unknown,
+    headers: {} as Record<string, string>,
+    setHeader(name: string, value: string) {
+      this.headers[name] = value;
+    },
     status(code: number) {
       this.statusCode = code;
       return this;
     },
     json(payload: unknown) {
+      this.body = payload;
+      return this;
+    },
+    send(payload: unknown) {
       this.body = payload;
       return this;
     },
@@ -72,8 +96,485 @@ const call = async (
 beforeEach(() => {
   vi.clearAllMocks();
 });
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("payroll adjustment components", () => {
+  it("lists only active earnings and deductions for the authenticated entity", async () => {
+    db.salaryComponent.findMany.mockResolvedValue([
+      { name: "Performance bonus", componentType: "earning", defaultAmount: 100 },
+      { name: "Advance recovery", componentType: "deduction" },
+      { name: "PF (Employee's Contribution)", componentType: "deduction" },
+    ]);
+    const res = await call(payrollRunRouter, "get", "/adjustment-components", {
+      query: { entityId: "another-entity" },
+    });
+
+    expect(db.salaryComponent.findMany).toHaveBeenCalledWith({
+      where: {
+        entityId: "o1",
+        status: "active",
+        componentType: { in: ["earning", "deduction"] },
+      },
+      select: { name: true, componentType: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    });
+    expect(res.body).toEqual({
+      success: true,
+      data: [
+        { name: "Performance bonus", componentType: "earning", employeePf: false },
+        { name: "Advance recovery", componentType: "deduction", employeePf: false },
+        { name: "PF (Employee's Contribution)", componentType: "deduction", employeePf: true },
+      ],
+    });
+  });
+
+  it("rejects a draft adjustment when the recalculation finds duplicate employee PF", async () => {
+    const run = { id: "r1", entityId: "o1", periodYear: 2026, periodMonth: 8, closedAt: null };
+    db.payrollRun.findFirst.mockResolvedValue(run);
+    tx.payrollRun.findUniqueOrThrow.mockResolvedValue(run);
+    tx.payrollPeriodLock.findFirst.mockResolvedValue(null);
+    tx.payslip.findFirst.mockResolvedValue({ id: "p1", membershipId: "m1", status: "draft" });
+    tx.payslipAdjustment.count.mockResolvedValue(0);
+    tx.payslipAdjustment.create.mockResolvedValue({ id: "new-pf" });
+    const recalculate = vi
+      .spyOn(payrollService, "calculateRun")
+      .mockRejectedValueOnce(
+        new HttpError(409, "Payroll already deducts employee PF for this payslip."),
+      );
+
+    const res = await call(payrollRunRouter, "post", "/:id/payslips/:payslipId/adjustments", {
+      params: { id: "r1", payslipId: "p1" },
+      body: { kind: "deduction", label: "Employee PF", amount: 939 },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({
+      message: expect.stringContaining("already deducts employee PF"),
+    });
+    expect(recalculate).toHaveBeenCalledWith(tx, run, {
+      actorUserId: "u1",
+      membershipIds: ["m1"],
+      checkAdjustmentId: "new-pf",
+    });
+    expect(db.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it("blocks publishing a legacy duplicate and leaves the finalized payslip untouched", async () => {
+    tx.payslip.findMany.mockResolvedValue([{ id: "s1", membershipId: "m1", status: "finalized" }]);
+    tx.payslipItem.findMany.mockResolvedValue([
+      { payslipId: "s1", source: "structure", label: "Employee PF Contribution" },
+      { payslipId: "s1", source: "adjustment", label: "PF (Employee Contribution)" },
+    ]);
+    await expect(
+      payrollService.applyPayslipAction(tx as never, { id: "run" } as never, {
+        action: "publish",
+        payslipIds: ["s1"],
+        actorUserId: "u1",
+      }),
+    ).rejects.toMatchObject({
+      status: 409,
+      message: expect.stringContaining("duplicate employee PF"),
+    });
+    expect(tx.payslip.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("keeps an already published slip immutable", async () => {
+    tx.payslip.findMany.mockResolvedValue([{ id: "s1", membershipId: "m1", status: "published" }]);
+    await expect(
+      payrollService.applyPayslipAction(tx as never, { id: "run" } as never, {
+        action: "reopen",
+        payslipIds: ["s1"],
+        actorUserId: "u1",
+      }),
+    ).rejects.toMatchObject({ status: 409 });
+    expect(tx.payslip.updateMany).not.toHaveBeenCalled();
+    expect(tx.payslipItem.findMany).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleting salary components", () => {
+  beforeEach(() => {
+    const now = new Date("2026-11-01");
+    tx.salaryComponent.findFirst.mockResolvedValue({
+      id: "component",
+      name: "Unused component",
+      status: "active",
+      createdAt: now,
+      updatedAt: now,
+    });
+    tx.salaryTemplateLine.count.mockReset().mockResolvedValue(0);
+    tx.employeeCompensationLine.count.mockReset().mockResolvedValue(0);
+  });
+
+  it("deletes and audits an unused component in the authenticated entity", async () => {
+    const res = await call(salaryComponentRouter, "delete", "/:id", {
+      params: { id: "component" },
+      body: { entityId: "another-entity" },
+    });
+    expect(res.body).toMatchObject({ success: true });
+    expect(tx.salaryComponent.findFirst).toHaveBeenCalledWith({
+      where: { id: "component", entityId: "o1" },
+    });
+    expect(tx.salaryComponent.delete).toHaveBeenCalledWith({ where: { id: "component" } });
+    expect(tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ action: "DELETE", resourceId: "component" }),
+      }),
+    );
+  });
+
+  it("reports historical CTC and reference-only dependencies without deleting", async () => {
+    tx.employeeCompensationLine.count.mockResolvedValueOnce(1);
+    tx.salaryTemplateLine.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+    const res = await call(salaryComponentRouter, "delete", "/:id", {
+      params: { id: "component" },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({
+      code: "component_in_use",
+      message: expect.stringMatching(
+        /employee CTC versions .*including history.*calculation references/,
+      ),
+    });
+    expect(tx.salaryTemplateLine.count).toHaveBeenCalledWith({
+      where: { referenceComponentId: "component", template: { entityId: "o1" } },
+    });
+    expect(tx.salaryComponent.delete).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("same-date salary corrections", () => {
+  const membershipId = "00000000-0000-4000-8000-000000000001";
+  const templateId = "00000000-0000-4000-8000-000000000002";
+  const previousId = "00000000-0000-4000-8000-000000000003";
+  const date = new Date("2026-01-01");
+  const end = new Date("2026-05-31");
+  const previous = {
+    id: previousId,
+    membershipId,
+    templateId,
+    annualCtc: "120000",
+    currency: "INR",
+    status: "historical",
+    effectiveFrom: date,
+    effectiveTo: end,
+    changeReason: null,
+  };
+  const body = { membershipId, templateId, annualCtc: 144000, effectiveFrom: "2026-01-01" };
+
+  beforeEach(() => {
+    vi.spyOn(employeeAccess, "ensureMemberAccessible").mockResolvedValue({} as never);
+    vi.spyOn(payrollService, "estimateArrears").mockResolvedValue([]);
+    db.membership.findFirst.mockResolvedValue({ id: membershipId, organizationId: "o1" });
+    db.salaryTemplate.findFirst.mockReset().mockResolvedValue({
+      id: templateId,
+      name: "Monthly salary",
+      status: "active",
+      currency: "INR",
+      version: 1,
+      lines: [
+        {
+          componentId: "basic",
+          component: {
+            name: "Basic",
+            componentType: "earning",
+            payFrequency: "monthly",
+            taxable: true,
+          },
+          calculationMethod: "percent_of_ctc",
+          percent: "100",
+          sortOrder: 0,
+        },
+      ],
+    });
+    db.employeeCompensation.findFirst.mockResolvedValue({ id: previousId });
+    tx.employeeCompensation.findMany
+      .mockReset()
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        previous,
+        {
+          id: "later",
+          status: "current",
+          effectiveFrom: new Date("2026-06-01"),
+          effectiveTo: null,
+        },
+      ]);
+    tx.employeeCompensation.create.mockResolvedValue({
+      ...previous,
+      id: "replacement",
+      annualCtc: "144000",
+      templateNameSnapshot: "Monthly salary",
+      createdAt: date,
+      updatedAt: date,
+      supersedesId: previousId,
+      changeReason: "Correction",
+    });
+    tx.salaryTemplate.findFirst.mockResolvedValue({ id: templateId });
+  });
+
+  it("includes the target id in a same-date preview without writing", async () => {
+    const res = await call(compensationRouter, "post", "/preview", { body });
+    expect(res.body).toMatchObject({ data: { replacement: { id: previousId } } });
+    expect(tx.employeeCompensation.update).not.toHaveBeenCalled();
+  });
+
+  it("supersedes the exact old version, audits both values, and preserves published payroll", async () => {
+    const res = await call(compensationRouter, "post", "/", {
+      body: { ...body, confirm: true, replaceVersionId: previousId, changeReason: "Correction" },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(tx.employeeCompensation.update).toHaveBeenCalledExactlyOnceWith({
+      where: { id: previousId },
+      data: { status: "superseded" },
+    });
+    expect(tx.employeeCompensation.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          annualCtc: 144000,
+          effectiveFrom: date,
+          effectiveTo: end,
+          supersedesId: previousId,
+        }),
+      }),
+    );
+    expect(tx.auditLog.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          action: "CORRECT",
+          resourceId: "replacement",
+          changedFields: expect.arrayContaining(["versionId", "annualCtc", "changeReason"]),
+          previousValues: expect.objectContaining({
+            versionId: previousId,
+            annualCtc: "[redacted]",
+          }),
+          updatedValues: expect.objectContaining({
+            versionId: "replacement",
+            annualCtc: "[redacted]",
+            changeReason: "Correction",
+          }),
+        }),
+      }),
+    );
+    expect(payrollService.estimateArrears).toHaveBeenCalledWith(db, "o1", membershipId);
+    expect(tx.payslip.updateMany).not.toHaveBeenCalled();
+    expect(tx.employeeCompensationLine.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("rejects a stale confirmation before writing the correction", async () => {
+    const res = await call(compensationRouter, "post", "/", {
+      body: { ...body, confirm: true, replaceVersionId: "00000000-0000-4000-8000-000000000005" },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({ code: "replacement_changed" });
+    expect(tx.employeeCompensation.create).not.toHaveBeenCalled();
+    expect(tx.auditLog.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("salary template document titles", () => {
+  const template = {
+    id: "template-1",
+    name: "Consultant monthly",
+    documentTitle: "Consulting Remittance",
+    entityId: "o1",
+    currency: "USD",
+    status: "active",
+    version: 3,
+    lines: [],
+    createdAt: new Date("2026-10-01"),
+    updatedAt: new Date("2026-10-01"),
+  };
+
+  it("saves an independent title on the authenticated entity's template", async () => {
+    db.organization.findUnique.mockResolvedValue({ currency: "USD" });
+    db.salaryTemplate.findFirst.mockResolvedValue(null);
+    db.salaryTemplate.create.mockResolvedValue({ ...template, status: "draft" });
+    const res = await call(salaryTemplateRouter, "post", "/", {
+      body: { name: template.name, documentTitle: "  Consulting Remittance  ", entityId: "o2" },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(db.salaryTemplate.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          entityId: "o1",
+          name: template.name,
+          documentTitle: "Consulting Remittance",
+        }),
+      }),
+    );
+    expect(res.body).toMatchObject({
+      data: { name: template.name, documentTitle: template.documentTitle },
+    });
+  });
+
+  it("clears the title without changing an active template's salary version", async () => {
+    db.salaryTemplate.findFirst.mockResolvedValueOnce(template).mockResolvedValueOnce(null);
+    tx.salaryTemplate.update.mockResolvedValue({ ...template, documentTitle: null });
+    const res = await call(salaryTemplateRouter, "put", "/:id", {
+      params: { id: template.id },
+      body: { name: template.name, documentTitle: " " },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(db.salaryTemplate.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: template.id, entityId: "o1", status: { not: "deleted" } },
+      }),
+    );
+    expect(tx.salaryTemplate.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ documentTitle: null, version: template.version }),
+      }),
+    );
+  });
+
+  it.each(["a".repeat(81), "Multiple\nLines"])(
+    "rejects an invalid title",
+    async (documentTitle) => {
+      const res = await call(salaryTemplateRouter, "post", "/", {
+        body: { name: template.name, documentTitle },
+      });
+      expect(res.statusCode).toBe(400);
+      expect(db.salaryTemplate.create).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("deleting salary templates", () => {
+  beforeEach(() => {
+    tx.salaryTemplate.findFirst.mockResolvedValue({ id: "template", name: "Regular salary" });
+    tx.employeeCompensation.count.mockReset();
+  });
+
+  it("deletes an unused template", async () => {
+    tx.employeeCompensation.count.mockResolvedValue(0);
+    const res = await call(salaryTemplateRouter, "delete", "/:id", { params: { id: "template" } });
+    expect(res.body).toEqual({ success: true, data: { id: "template" } });
+    expect(tx.salaryTemplate.delete).toHaveBeenCalledWith({ where: { id: "template" } });
+    expect(tx.salaryTemplate.update).not.toHaveBeenCalled();
+  });
+
+  it("leaves the template active when the user needs to reassign employees", async () => {
+    tx.employeeCompensation.count.mockResolvedValue(2);
+    const res = await call(salaryTemplateRouter, "delete", "/:id", { params: { id: "template" } });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({ code: "template_in_use", data: { assignmentCount: 2 } });
+    expect(tx.employeeCompensation.count).toHaveBeenCalledWith({
+      where: expect.objectContaining({
+        entityId: "o1",
+        templateId: "template",
+        status: { in: ["current", "scheduled"] },
+      }),
+    });
+    expect(tx.salaryTemplate.update).not.toHaveBeenCalled();
+    expect(tx.salaryTemplate.delete).not.toHaveBeenCalled();
+  });
+
+  it("removes a formerly assigned template from the catalogue and preserves its historical row", async () => {
+    tx.employeeCompensation.count.mockResolvedValueOnce(0).mockResolvedValueOnce(3);
+    const res = await call(salaryTemplateRouter, "delete", "/:id", { params: { id: "template" } });
+    expect(res.body).toEqual({ success: true, data: { id: "template" } });
+    expect(tx.salaryTemplate.update).toHaveBeenCalledWith({
+      where: { id: "template" },
+      data: { status: "deleted", nameKey: "deleted:template" },
+    });
+    expect(tx.salaryTemplate.delete).not.toHaveBeenCalled();
+    expect(tx.payslip.updateMany).not.toHaveBeenCalled();
+  });
+});
 
 describe("employee payslips", () => {
+  it.each([
+    {
+      employmentType: "Full-time",
+      entityName: "Northwind Studio",
+      title: "Salary Statement",
+      snapshotTitle: "Salary Statement",
+      kind: "payslip",
+    },
+    {
+      employmentType: "Independent Contractor",
+      entityName: "Harbour Labs",
+      title: "Contractor Remittance",
+      snapshotTitle: "Contractor Remittance",
+      kind: "payment_advice",
+    },
+    {
+      employmentType: "Contractor",
+      entityName: "Harbour Labs",
+      title: "Payment Advice",
+      snapshotTitle: null,
+      kind: "payment_advice",
+    },
+  ])(
+    "returns and downloads $title with the payroll entity and its data",
+    async ({ employmentType, entityName, title, snapshotTitle, kind }) => {
+      const date = new Date("2026-11-01T00:00:00Z");
+      db.payslip.findFirst.mockResolvedValue({
+        id: "doc-1",
+        entityId: "o1",
+        publishedByUserId: "u2",
+        status: "published",
+        documentTitle: snapshotTitle,
+        currency: "USD",
+        employee: {
+          name: "Avery Stone",
+          employeeNumber: "PAY-53",
+          employmentType,
+          frozen: {
+            company: {
+              name: "Historical Legal Name",
+              addressLines: ["Historic Lane"],
+              taxId: null,
+            },
+            identity: { bankName: "Harbour Bank", bankAccountNumber: "XXXX9876" },
+          },
+        },
+        entity: {
+          name: entityName,
+          legalName: "Current Legal Name",
+          logoUrl: null,
+        },
+        run: { periodYear: 2026, periodMonth: 11, periodStart: date, periodEnd: date },
+        membership: { profile: { bankAccountNumber: "1234569876" } },
+        items: [],
+        adjustments: [],
+        daysInPeriod: 30,
+        paidDays: 30,
+        employedDays: 30,
+        netPay: 2100,
+        grossEarnings: 2100,
+      });
+      db.user.findMany.mockResolvedValue([
+        {
+          id: "u2",
+          firstName: "Mora",
+          lastName: "Cruz",
+          memberships: [{ designation: { name: "Payroll Lead" } }],
+        },
+      ]);
+      const req = { params: { id: "doc-1" }, query: {} };
+      const detail = await call(mePayslipRouter, "get", "/:id", req);
+      expect(detail.body).toMatchObject({
+        data: {
+          documentKind: kind,
+          documentTitle: title,
+          company: { entityName, name: "Historical Legal Name" },
+          authorizedBy: { name: "Mora Cruz", designation: "Payroll Lead" },
+          identity: { bankAccount: "XXXX9876" },
+          netPay: 2100,
+        },
+      });
+
+      const pdf = await call(mePayslipRouter, "get", "/:id/pdf", req);
+      expect(pdf.headers["Content-Type"]).toBe("application/pdf");
+      expect(pdf.headers["Content-Disposition"]).toContain(title.replaceAll(" ", "_"));
+      expect((pdf.body as Buffer).subarray(0, 5).toString()).toBe("%PDF-");
+    },
+  );
+
   it("only reads the caller's own published payslip in their own entity", async () => {
     db.payslip.findFirst.mockResolvedValue(null);
     const res = await call(mePayslipRouter, "get", "/:id", { params: { id: "someone-elses" } });

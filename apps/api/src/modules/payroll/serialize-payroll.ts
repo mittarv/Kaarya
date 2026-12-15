@@ -1,4 +1,11 @@
+import { isEmployeePf } from "./employee-pf.js";
 import { decimalToString, toDateOnly } from "./payroll.helpers.js";
+
+export const serializeAdjustmentComponent = (row: { name: string; componentType: string }) => ({
+  name: row.name,
+  componentType: row.componentType,
+  employeePf: row.componentType === "deduction" && isEmployeePf(row.name),
+});
 
 export const serializeSalaryComponent = (row: {
   id: string;
@@ -82,6 +89,7 @@ export const serializeSalaryTemplate = (
   row: {
     id: string;
     name: string;
+    documentTitle: string | null;
     description: string | null;
     status: string;
     currency: string;
@@ -95,6 +103,7 @@ export const serializeSalaryTemplate = (
 ) => ({
   id: row.id,
   name: row.name,
+  documentTitle: row.documentTitle,
   description: row.description,
   status: row.status,
   currency: row.currency,

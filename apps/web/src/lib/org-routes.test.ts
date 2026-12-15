@@ -7,12 +7,14 @@ import {
   membershipBySlug,
   needsEntityPicker,
   orgSlugFromUser,
+  readRequestOrganizationId,
   roleLabelForMembership,
   SELECT_ENTITY_PATH,
+  switchableEntityMemberships,
   writeStoredOrganizationId,
   type UserMembership,
 } from "./org-routes";
-import { enableTabScopedSession } from "./session-store";
+import { enableTabScopedSession, SESSION_USER_KEY } from "./session-store";
 
 const memory = new Map<string, string>();
 const tabMemory = new Map<string, string>();
@@ -131,6 +133,38 @@ describe("activeMembership", () => {
 
     assert.equal(activeMembership(user), employee);
     assert.equal(orgSlugFromUser(user), "acme");
+  });
+});
+
+describe("sidebar entity switching", () => {
+  it("uses each tab's entity URL for requests, even after another tab changes the last entity", () => {
+    memory.set(
+      SESSION_USER_KEY,
+      JSON.stringify(
+        userWith(membership("o1", "acme", "member"), membership("o2", "beta", "org_admin")),
+      ),
+    );
+    writeStoredOrganizationId("o2");
+    assert.equal(readRequestOrganizationId("/acme/attendance"), "o1");
+    assert.equal(readRequestOrganizationId("/beta/payroll"), "o2");
+    assert.equal(readRequestOrganizationId("/removed-entity/payroll"), null);
+    assert.equal(readRequestOrganizationId("/select-entity"), "o2");
+  });
+
+  it("offers active real memberships and leaves platform access pinned to its entity", () => {
+    const leased = membership("o1", "acme", "member");
+    const second = membership("o2", "beta", "org_admin");
+    const suspended = membership("o3", "closed", "member");
+    suspended.organization.status = "SUSPENDED";
+    const user = userWith(leased, second, suspended, {
+      ...membership("o4", "handoff", "org_admin"),
+      accessMode: "organization_superadmin",
+    });
+    assert.deepEqual(switchableEntityMemberships(user), [leased, second]);
+    enableTabScopedSession();
+    writeStoredOrganizationId("o4");
+    assert.equal(readRequestOrganizationId("/acme/attendance"), "o4");
+    assert.deepEqual(switchableEntityMemberships(user), []);
   });
 });
 

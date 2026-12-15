@@ -1,15 +1,23 @@
-import { Trash2, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
+  documentRowHighlightStatus,
   formatMissingRequiredDocumentsError,
   missingRequiredDocuments,
+  profileChangeStatusClass,
   runDocumentUploadQueue,
   type NamedUploadQueueItem,
 } from "../lib/employee-profile-sections";
 import type { EmployeeDocument } from "../lib/types";
 import Button from "./Button";
+import {
+  DocumentRemoveButton,
+  DocumentViewButton,
+  useEmployeeDocumentPreview,
+} from "./EmployeeDocumentModal";
+import { ProfileStatusBadges, type ProfileSectionBadge } from "./EmployeeProfileChrome";
 import {
   DocumentLoadError,
   filterNamedDocuments,
@@ -18,6 +26,18 @@ import {
   namedDocumentsViewState,
 } from "./DocumentLoadError";
 import FilePicker from "./FilePicker";
+
+export const resolveNamedDocumentTitle = (enteredName: string, fileName: string): string => {
+  const trimmed = enteredName.trim();
+  if (trimmed) return trimmed;
+  const baseName = fileName
+    .trim()
+    .replace(/\.[^.]+$/, "")
+    .trim();
+  if (baseName.length >= 2) return baseName;
+  const fullName = fileName.trim();
+  return fullName.length >= 2 ? fullName : "Document";
+};
 
 type QuickDocumentSlot = {
   title: string;
@@ -43,9 +63,14 @@ const OrgNamedDocuments = forwardRef<
     includeTypes?: string[];
     initialDocuments?: EmployeeDocument[] | null;
     onLoaded?: (documents: EmployeeDocument[]) => void;
+    onChanged?: () => void;
+    onPendingChange?: (hasPending: boolean) => void;
     title?: string;
     hint?: string;
     quickDocuments?: QuickDocumentSlot[];
+    statusBadges?: ReadonlyArray<ProfileSectionBadge>;
+    showRejectedHighlight?: boolean;
+    approvedDocumentIds?: ReadonlySet<string>;
   }
 >(function OrgNamedDocuments(
   {
@@ -59,9 +84,14 @@ const OrgNamedDocuments = forwardRef<
     includeTypes,
     initialDocuments,
     onLoaded,
+    onChanged,
+    onPendingChange,
     title,
     hint,
     quickDocuments,
+    statusBadges,
+    showRejectedHighlight = true,
+    approvedDocumentIds,
   },
   ref,
 ) {
@@ -88,10 +118,19 @@ const OrgNamedDocuments = forwardRef<
     hint,
     hasQuickDocuments: Boolean(quickDocuments?.length),
   });
+  const allowView = canView;
   const rawDocumentsRef = useRef<EmployeeDocument[]>(initialDocuments ?? []);
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
+  const onChangedRef = useRef(onChanged);
+  onChangedRef.current = onChanged;
+  const onPendingChangeRef = useRef(onPendingChange);
+  onPendingChangeRef.current = onPendingChange;
   const retryAbortRef = useRef<AbortController | null>(null);
+  const { openPreview, previewModal } = useEmployeeDocumentPreview<EmployeeDocument>(
+    (doc) => `${endpoint}/${doc.id}/download`,
+    showError,
+  );
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -163,6 +202,14 @@ const OrgNamedDocuments = forwardRef<
     }
   }, [editing]);
 
+  const hasStagedPending =
+    allowUpload &&
+    Boolean(Object.values(quickFiles).some(Boolean) || file || name.trim().length > 0);
+
+  useEffect(() => {
+    onPendingChangeRef.current?.(hasStagedPending);
+  }, [hasStagedPending]);
+
   const postDocument = async (docFile: File, docTitle: string) => {
     const form = new FormData();
     form.append("document", docFile);
@@ -184,30 +231,32 @@ const OrgNamedDocuments = forwardRef<
         }
       }
       if (file || titleValue) {
-        if (titleValue.length < 2) {
-          showError("Enter a document name.");
-          return false;
-        }
         if (!file) {
           showError("Choose a file to upload.");
           return false;
         }
-        queue.push({ kind: "other", file, title: titleValue });
+        const resolvedTitle = resolveNamedDocumentTitle(titleValue, file.name);
+        if (resolvedTitle.length < 2) {
+          showError("Enter a document name.");
+          return false;
+        }
+        queue.push({ kind: "other", file, title: resolvedTitle });
       }
       if (!queue.length) {
         showError("Choose a file to upload.");
         return false;
       }
     } else {
-      if (titleValue.length < 2) {
-        showError("Enter a document name.");
-        return false;
-      }
       if (!file) {
         showError("Choose a file to upload.");
         return false;
       }
-      queue.push({ kind: "other", file, title: titleValue });
+      const resolvedTitle = resolveNamedDocumentTitle(titleValue, file.name);
+      if (resolvedTitle.length < 2) {
+        showError("Enter a document name.");
+        return false;
+      }
+      queue.push({ kind: "other", file, title: resolvedTitle });
     }
 
     setUploading(true);
@@ -233,6 +282,7 @@ const OrgNamedDocuments = forwardRef<
       );
       if (result.uploadedCount > 0) {
         await load();
+        onChangedRef.current?.();
       }
       if (result.error) {
         showError(
@@ -276,6 +326,7 @@ const OrgNamedDocuments = forwardRef<
       rawDocumentsRef.current = nextRaw;
       setDocuments((current) => current.filter((row) => row.id !== id));
       onLoadedRef.current?.(nextRaw);
+      onChangedRef.current?.();
     } catch (error) {
       showError(error instanceof Error ? error.message : "Could not remove document.");
     }
@@ -283,7 +334,7 @@ const OrgNamedDocuments = forwardRef<
 
   return (
     <div className={`named-documents${allowUpload ? "" : " is-readonly"}`}>
-      {title || resolvedHint ? (
+      {title || resolvedHint || statusBadges?.length ? (
         <div className="employee-profile-subhead named-documents-head">
           <div>
             {title ? <h3>{title}</h3> : null}
@@ -291,25 +342,52 @@ const OrgNamedDocuments = forwardRef<
               <p className={title ? "hint" : "hint employee-profile-intro"}>{resolvedHint}</p>
             ) : null}
           </div>
+          {statusBadges?.length ? (
+            <div className="employee-profile-panel-actions">
+              <ProfileStatusBadges badges={statusBadges} editing={editing} />
+            </div>
+          ) : null}
         </div>
       ) : null}
       {loading ? <p className="hint">Loading documents…</p> : null}
       {!loading && loadError ? (
         <DocumentLoadError message={loadError} onRetry={() => void load()} />
       ) : null}
-      {documents.map((row) => (
-        <div key={row.id} className="named-documents-row">
-          <span className="named-documents-row-copy">
-            <strong>{row.title}</strong>
-            <span>{row.fileName}</span>
-          </span>
-          {allowDelete ? (
-            <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
-              <Trash2 size={14} /> Remove
-            </Button>
-          ) : null}
-        </div>
-      ))}
+      {documents.map((row) => {
+        const rowStatusClass = profileChangeStatusClass(
+          documentRowHighlightStatus(row, {
+            includeRejected: showRejectedHighlight,
+            approvedIds: approvedDocumentIds,
+          }),
+        );
+        return (
+          <div
+            key={row.id}
+            className={`named-documents-row${rowStatusClass ? ` ${rowStatusClass}` : ""}`}
+          >
+            <span className="named-documents-row-copy">
+              <strong>{row.title}</strong>
+              <span>{row.fileName}</span>
+            </span>
+            {allowView || allowDelete ? (
+              <div className="named-documents-row-actions">
+                {allowView ? (
+                  <DocumentViewButton
+                    onClick={() => void openPreview(row)}
+                    ariaLabel={`View ${row.title}`}
+                  />
+                ) : null}
+                {allowDelete ? (
+                  <DocumentRemoveButton
+                    onClick={() => void remove(row.id)}
+                    ariaLabel={`Remove ${row.title}`}
+                  />
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+        );
+      })}
       {!loading &&
       !loadError &&
       documents.length === 0 &&
@@ -420,6 +498,7 @@ const OrgNamedDocuments = forwardRef<
           </div>
         </div>
       ) : null}
+      {previewModal}
     </div>
   );
 });

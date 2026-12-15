@@ -13,7 +13,15 @@ import {
   UserPlus,
   X,
 } from "lucide-react";
-import { PROFILE_INPUT_CLASS } from "../lib/employee-profile-sections";
+import {
+  summarizeProfileCompletion,
+  type ProfileCompletionSectionItem,
+} from "../lib/employee-profile-completion";
+import {
+  filterVisibleProfileBadges,
+  PROFILE_INPUT_CLASS,
+  type ProfileChangeStatusTone,
+} from "../lib/employee-profile-sections";
 import FieldLabel from "./FieldLabel";
 import { PersonAvatar } from "./PersonAvatar";
 
@@ -33,14 +41,24 @@ export function ReadOnlyProfileInput({ label, value }: { label: string; value: s
 export function EmployeeProfileField({
   label,
   required = false,
+  changeStatus = null,
   children,
 }: {
   label: string;
   required?: boolean;
+  changeStatus?: "pending" | "approved" | "rejected" | null;
   children: ReactNode;
 }) {
+  const statusClass =
+    changeStatus === "pending"
+      ? "is-change-pending"
+      : changeStatus === "approved"
+        ? "is-change-approved"
+        : changeStatus === "rejected"
+          ? "is-change-rejected"
+          : "";
   return (
-    <label className="employee-profile-field">
+    <label className={`employee-profile-field${statusClass ? ` ${statusClass}` : ""}`}>
       <FieldLabel required={required}>{label}</FieldLabel>
       {children}
     </label>
@@ -163,7 +181,107 @@ const keepModalFocusInside = (event: KeyboardEvent, container: HTMLElement | nul
   }
 };
 
-/** Shared Figma profile hero banner with 5-cell summary and completion ring. */
+/** Reusable synchronized profile completion indicator (ring, badge, count label, stepper). */
+export function ProfileCompletionSummary({
+  sections,
+}: {
+  sections: ReadonlyArray<ProfileCompletionSectionItem>;
+}) {
+  const { totalCount, completedCount, remainingCount, percent, allCompleted, badgeLabel } =
+    summarizeProfileCompletion(sections);
+  const unitLabel = totalCount === 1 ? "section" : "sections";
+
+  return (
+    <div className="employee-hero-right">
+      <div
+        className="employee-progress-ring-box"
+        style={{
+          background: `conic-gradient(var(--primary) ${percent * 3.6}deg, var(--line) 0deg)`,
+        }}
+      >
+        <div className="employee-progress-ring-inner">
+          <span className="ring-percent">{percent}%</span>
+        </div>
+      </div>
+      <div className="employee-progress-text-block">
+        <div className="progress-header-line">
+          <strong>Profile completion</strong>
+          {remainingCount > 0 ? (
+            <span className="progress-left-pill">{badgeLabel}</span>
+          ) : (
+            <span className="progress-done-pill">{badgeLabel}</span>
+          )}
+        </div>
+        <div className="progress-count-sub">
+          {allCompleted ? (
+            <>
+              <strong>All {totalCount}</strong> {unitLabel} completed
+            </>
+          ) : (
+            <>
+              <strong>{completedCount}</strong> of {totalCount} {unitLabel} completed
+            </>
+          )}
+        </div>
+        <div className="progress-stepper" aria-hidden>
+          {sections.map((sec) => (
+            <span
+              key={sec.label}
+              className={`progress-step-pill${sec.complete ? " is-filled" : ""}`}
+              title={`${sec.label}: ${sec.complete ? "Completed" : "Pending"}`}
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const markRevealOverflow = (target: HTMLElement | null) => {
+  if (!target) return;
+  const overflow = Math.ceil(target.scrollWidth - target.clientWidth);
+  if (overflow > 0) {
+    target.dataset.overflow = "true";
+    target.style.setProperty("--hero-reveal-shift", `-${overflow}px`);
+  } else {
+    delete target.dataset.overflow;
+    target.style.removeProperty("--hero-reveal-shift");
+  }
+};
+
+const clearRevealOverflow = (target: HTMLElement | null) => {
+  if (!target) return;
+  delete target.dataset.overflow;
+  target.style.removeProperty("--hero-reveal-shift");
+};
+
+/** Reusable single-line text container that slides overflowing text into view on hover. */
+function OverflowRevealText({
+  as: Tag = "span",
+  className,
+  textClassName = "preview-bar-val-text",
+  text,
+}: {
+  as?: "h1" | "p" | "span";
+  className: string;
+  textClassName?: string;
+  text: string;
+}) {
+  return (
+    <Tag
+      className={className}
+      title={text}
+      onMouseEnter={(event) => markRevealOverflow(event.currentTarget)}
+      onMouseLeave={(event) => clearRevealOverflow(event.currentTarget)}
+      onFocus={(event) => markRevealOverflow(event.currentTarget)}
+      onBlur={(event) => clearRevealOverflow(event.currentTarget)}
+    >
+      <span className={textClassName}>{text}</span>
+    </Tag>
+  );
+}
+
+/** Shared profile header card matching the Figma profile specification. */
 export function EmployeeProfileHero({
   firstName,
   lastName,
@@ -179,9 +297,6 @@ export function EmployeeProfileHero({
   employmentType,
   reportsToName,
   completionSections,
-  completedSectionCount,
-  remainingCount,
-  completionPercent,
 }: {
   firstName?: string | null;
   lastName?: string | null;
@@ -196,10 +311,10 @@ export function EmployeeProfileHero({
   workLocation?: string | null;
   employmentType?: string | null;
   reportsToName?: string | null;
-  completionSections: ReadonlyArray<{ label: string; complete: boolean }>;
-  completedSectionCount: number;
-  remainingCount: number;
-  completionPercent: number;
+  completionSections: ReadonlyArray<ProfileCompletionSectionItem>;
+  completedSectionCount?: number;
+  remainingCount?: number;
+  completionPercent?: number;
 }) {
   const isOffboarding = employmentStatus === "offboarding";
   const isOffboarded = employmentStatus === "offboarded" || employmentStatus === "deactivated";
@@ -208,6 +323,13 @@ export function EmployeeProfileHero({
     employmentType && !["user", "employee"].includes(employmentType.toLowerCase())
       ? employmentType
       : "Not Provided";
+  const heroDetails = [
+    { label: "Employee ID", value: employeeNumber || "Not Provided" },
+    { label: "Department", value: departmentName || "Not Provided" },
+    { label: "Work Location", value: workLocation || "Not Provided" },
+    { label: "Type", value: typeValue },
+    { label: "Reports To", value: reportsToName || "Not Provided" },
+  ];
 
   return (
     <div className="employee-hero-card">
@@ -227,9 +349,7 @@ export function EmployeeProfileHero({
           </div>
           <div className="employee-hero-identity">
             <div className="employee-hero-name-row">
-              <h1 className="employee-hero-name" title={displayName}>
-                {displayName}
-              </h1>
+              <OverflowRevealText as="h1" className="employee-hero-name" text={displayName} />
               <span
                 className={`employee-status-badge ${
                   pending
@@ -254,78 +374,81 @@ export function EmployeeProfileHero({
                         : employmentStatus || "Active"}
               </span>
             </div>
-            <p className="employee-hero-job-title">{jobTitle}</p>
+            <OverflowRevealText as="p" className="employee-hero-job-title" text={jobTitle} />
             <div className="employee-preview-bar">
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Employee ID</span>
-                <span className="preview-bar-val">{employeeNumber || "Not Provided"}</span>
-              </div>
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Department</span>
-                <span className="preview-bar-val">{departmentName || "Not Provided"}</span>
-              </div>
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Work Location</span>
-                <span className="preview-bar-val">{workLocation || "Not Provided"}</span>
-              </div>
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Type</span>
-                <span className="preview-bar-val">{typeValue}</span>
-              </div>
-              <div className="preview-bar-cell">
-                <span className="preview-bar-label">Reports To</span>
-                <span className="preview-bar-val">{reportsToName || "Not Provided"}</span>
-              </div>
+              {heroDetails.map((detail) => (
+                <div
+                  key={detail.label}
+                  className="preview-bar-cell"
+                  onMouseEnter={(event) =>
+                    markRevealOverflow(
+                      event.currentTarget.querySelector<HTMLElement>(".preview-bar-val"),
+                    )
+                  }
+                  onMouseLeave={(event) =>
+                    clearRevealOverflow(
+                      event.currentTarget.querySelector<HTMLElement>(".preview-bar-val"),
+                    )
+                  }
+                >
+                  <span className="preview-bar-label">{detail.label}</span>
+                  <OverflowRevealText className="preview-bar-val" text={detail.value} />
+                </div>
+              ))}
             </div>
           </div>
         </div>
 
-        <div className="employee-hero-right">
-          <div
-            className="employee-progress-ring-box"
-            style={{
-              background: `conic-gradient(var(--primary) ${completionPercent * 3.6}deg, var(--line) 0deg)`,
-            }}
-          >
-            <div className="employee-progress-ring-inner">
-              <span className="ring-percent">{completionPercent}%</span>
-            </div>
-          </div>
-          <div className="employee-progress-text-block">
-            <div className="progress-header-line">
-              <strong>Profile completion</strong>
-              {remainingCount > 0 ? (
-                <span className="progress-left-pill">• {remainingCount} left</span>
-              ) : (
-                <span className="progress-done-pill">Complete</span>
-              )}
-            </div>
-            <div className="progress-count-sub">
-              <strong>{completedSectionCount}</strong> of {completionSections.length} sections
-              complete
-            </div>
-            <div className="progress-stepper" aria-hidden>
-              {completionSections.map((sec) => (
-                <span
-                  key={sec.label}
-                  className={`progress-step-pill${sec.complete ? " is-filled" : ""}`}
-                  title={`${sec.label}: ${sec.complete ? "Completed" : "Pending"}`}
-                />
-              ))}
-            </div>
-            <p className="progress-footnote">
-              {completionPercent < 100
-                ? "Complete your profile to finish onboarding."
-                : "All profile sections complete"}
-            </p>
-          </div>
-        </div>
+        <ProfileCompletionSummary sections={completionSections} />
       </div>
     </div>
   );
 }
 
 /** Shared section panel header with Edit / Save Changes actions. */
+export type ProfileSectionBadge = {
+  id?: string;
+  key: string;
+  label: string;
+  description?: string;
+  status?: "pending" | "approved" | "rejected";
+  tone?: ProfileChangeStatusTone;
+};
+
+/** Renders visible profile section approval/rejection pills consistently across headers. */
+export function ProfileStatusBadges({
+  badges,
+  editing = false,
+}: {
+  badges?: ReadonlyArray<ProfileSectionBadge>;
+  editing?: boolean;
+}) {
+  const visible = filterVisibleProfileBadges(badges, editing);
+  if (!visible.length) return null;
+  return (
+    <>
+      {visible.map((badge) => {
+        const toneClass =
+          badge.tone === "active"
+            ? "is-active"
+            : badge.tone === "rejected"
+              ? "is-rejected"
+              : "is-progress";
+        return (
+          <span
+            key={badge.key}
+            className={`employee-status-badge ${toneClass} profile-pending-section-badge`}
+            role="status"
+            title={badge.description}
+          >
+            {badge.label}
+          </span>
+        );
+      })}
+    </>
+  );
+}
+
 export function ProfilePanelHead({
   activeSection,
   canEdit,
@@ -339,7 +462,7 @@ export function ProfilePanelHead({
   canEdit: boolean;
   editing: boolean;
   saving: boolean;
-  pendingBadges?: ReadonlyArray<{ key: string; label: string; description?: string }>;
+  pendingBadges?: ReadonlyArray<ProfileSectionBadge>;
   onStartEdit: () => void;
   onCancel: () => void;
 }) {
@@ -362,18 +485,7 @@ export function ProfilePanelHead({
     <div className="employee-profile-panel-head">
       {heading ? <h2>{heading}</h2> : <div />}
       <div className="employee-profile-panel-actions">
-        {!editing && pendingBadges?.length
-          ? pendingBadges.map((badge) => (
-              <span
-                key={badge.key}
-                className="employee-status-badge is-progress profile-pending-section-badge"
-                role="status"
-                title={badge.description}
-              >
-                {badge.label}
-              </span>
-            ))
-          : null}
+        <ProfileStatusBadges badges={pendingBadges} editing={editing} />
         {canEdit && !editing ? (
           <button type="button" className="profile-panel-btn-edit" onClick={onStartEdit}>
             <Pencil size={15} aria-hidden />

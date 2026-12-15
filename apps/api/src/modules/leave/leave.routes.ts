@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Response } from "express";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { actorDisplayName } from "../../lib/audit.js";
+import { canSelfDecideRequest, shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
 import {
@@ -207,6 +208,7 @@ router.post(
       reason: parsed.values.reason,
       allowPastDates: targetMembershipId !== req.membershipId,
       allowSubmissionDuringPayrollLock: true,
+      forceAutoApproveSelf: await shouldAutoApproveSelfRequest(prisma, req, targetMembershipId),
       payroll: {
         grantedPermissions: req.permissions,
         payrollOverrideReason: parsed.values.payrollOverrideReason,
@@ -380,7 +382,7 @@ router.post(
       return;
     }
     const approverId = actorMembershipId(req);
-    if (approverId && existing.membershipId === approverId) {
+    if (!(await canSelfDecideRequest(prisma, req, { membershipId: existing.membershipId }))) {
       res.status(403).json({ success: false, message: LEAVE_MESSAGES.selfDecisionForbidden });
       return;
     }
@@ -423,7 +425,7 @@ router.post(
       return;
     }
     const approverId = actorMembershipId(req);
-    if (approverId && existing.membershipId === approverId) {
+    if (!(await canSelfDecideRequest(prisma, req, { membershipId: existing.membershipId }))) {
       res.status(403).json({ success: false, message: LEAVE_MESSAGES.selfDecisionForbidden });
       return;
     }
@@ -565,7 +567,7 @@ router.patch(
 router.get(
   "/balances",
   requireAuth,
-  requireAnyPermission("leave.view", "leave.create", "space.view"),
+  requireAnyPermission("leave.view", "leave.create", "leave.approve", "leave.edit", "space.view"),
   runAsync(async (req, res) => {
     const membershipId =
       typeof req.query.membershipId === "string" && req.query.membershipId.trim()

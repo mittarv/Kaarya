@@ -72,7 +72,6 @@ export const employeeCompletionSections = (person: EmployeeProfileCompletionReco
 
   const identity = sectionProgress(
     person.profile?.identityDocumentType,
-    person.profile?.governmentId,
     person.profile?.identityIssuingCountry,
   );
 
@@ -89,8 +88,41 @@ export const employeeCompletionSections = (person: EmployeeProfileCompletionReco
   ] as const;
 };
 
-export const employeeCompletionPercent = (person: EmployeeProfileCompletionRecord) => {
-  const sections = employeeCompletionSections(person);
-  const completed = sections.filter((section) => section.complete).length;
-  return sections.length ? Math.round((completed / sections.length) * 100) : 0;
+export type ProfileCompletionSectionItem = {
+  label: string;
+  complete: boolean;
 };
+
+export type ProfileCompletionSummary = {
+  sections: ReadonlyArray<ProfileCompletionSectionItem>;
+  totalCount: number;
+  completedCount: number;
+  remainingCount: number;
+  percent: number;
+  allCompleted: boolean;
+  badgeLabel: string;
+};
+
+/** Derives synchronized profile completion metrics (counts, percent, badge, state) from sections. */
+export const summarizeProfileCompletion = (
+  sections: ReadonlyArray<ProfileCompletionSectionItem>,
+): ProfileCompletionSummary => {
+  const totalCount = sections.length;
+  const completedCount = sections.filter((section) => section.complete).length;
+  const remainingCount = Math.max(totalCount - completedCount, 0);
+  const percent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+  const allCompleted = totalCount > 0 && completedCount === totalCount;
+  const badgeLabel = remainingCount > 0 ? `• ${remainingCount} left` : "Completed";
+  return {
+    sections,
+    totalCount,
+    completedCount,
+    remainingCount,
+    percent,
+    allCompleted,
+    badgeLabel,
+  };
+};
+
+export const employeeCompletionPercent = (person: EmployeeProfileCompletionRecord) =>
+  summarizeProfileCompletion(employeeCompletionSections(person)).percent;

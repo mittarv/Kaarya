@@ -866,6 +866,30 @@ organizationRouter.patch(
                 );
               }
             }
+            if (source === "external") {
+              const current = await tx.reimbursementSettings.findUnique({
+                where: { entityId: existing.id },
+                select: { source: true },
+              });
+              if (current?.source !== "external") {
+                const openClaims = await tx.reimbursementClaim.count({
+                  where: {
+                    entityId: existing.id,
+                    externalImport: { is: null },
+                    status: { in: ["draft", "submitted", "under_review"] },
+                  },
+                });
+                if (openClaims > 0) {
+                  throw Object.assign(
+                    new Error(
+                      "Close open in-house reimbursement claims before switching to an external provider.",
+                    ),
+                    { status: 409, code: "open_in_house_reimbursements" },
+                  );
+                }
+              }
+            }
+
             const reimbursementUpdate: {
               source?: string;
               externalProvider?: string | null;
@@ -972,10 +996,10 @@ organizationRouter.patch(
         error &&
         typeof error === "object" &&
         "status" in error &&
-        Number((error as { status: number }).status) === 400
+        [400, 409].includes(Number((error as { status: number }).status))
       ) {
         const err = error as { status: number; message?: string; code?: string };
-        res.status(400).json({
+        res.status(err.status).json({
           success: false,
           code: err.code,
           message: err.message ?? "Invalid holiday calendars.",

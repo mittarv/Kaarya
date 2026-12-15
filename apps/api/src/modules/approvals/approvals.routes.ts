@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Response } from "express";
 import Busboy from "busboy";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
+import { shouldExcludeOwnFromQueue } from "../../lib/approval-policy.js";
 import {
   allowedDocumentMime,
   pendingVerificationWhere,
@@ -268,14 +269,15 @@ router.get(
 
     const canReviewRequests = REQUEST_REVIEW_PERMISSIONS.some((p) => granted.has(p));
 
+    const excludeOwn = await shouldExcludeOwnFromQueue(prisma, req);
     const serviceRequestsPromise = canReviewRequests
-      ? (async () =>
-          listServiceRequestsForApproval({
-            organizationId: req.organizationId!,
-            reviewer: await loadServiceRequestReviewer(req),
-            status: "open",
-            limit: 10,
-          }))()
+      ? listServiceRequestsForApproval({
+          organizationId: req.organizationId!,
+          reviewer: await loadServiceRequestReviewer(req),
+          status: "open",
+          limit: 10,
+          excludeMembershipId: excludeOwn && req.membershipId ? req.membershipId : undefined,
+        })
       : Promise.resolve({
           items: [],
           counts: { all: 0, hr_admin: 0, finance: 0, forms: 0, other: 0 },
@@ -289,7 +291,11 @@ router.get(
               organizationId: req.organizationId!,
               membershipIds,
             });
-            return rows.map(serializeLeaveRequest);
+            const filtered =
+              excludeOwn && req.membershipId
+                ? rows.filter((row) => row.membershipId !== req.membershipId)
+                : rows;
+            return filtered.map(serializeLeaveRequest);
           })()
         : Promise.resolve([]);
 
@@ -301,7 +307,11 @@ router.get(
               organizationId: req.organizationId!,
               membershipIds,
             });
-            return rows.map(serializeRegularization);
+            const filtered =
+              excludeOwn && req.membershipId
+                ? rows.filter((row) => row.membershipId !== req.membershipId)
+                : rows;
+            return filtered.map(serializeRegularization);
           })()
         : Promise.resolve([]);
 
@@ -314,7 +324,11 @@ router.get(
               membershipIds: membershipIds ?? undefined,
               status: "pending",
             });
-            return rows.map(serializeCompOffRequest);
+            const filtered =
+              excludeOwn && req.membershipId
+                ? rows.filter((row) => row.membershipId !== req.membershipId)
+                : rows;
+            return filtered.map(serializeCompOffRequest);
           })()
         : Promise.resolve([]);
 
@@ -326,7 +340,7 @@ router.get(
               where: pendingVerificationWhere({
                 organizationId: req.organizationId!,
                 membershipIds,
-                viewerUserId: req.user?.id,
+                viewerUserId: excludeOwn ? req.user?.id : undefined,
               }),
               include: {
                 uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
@@ -359,7 +373,13 @@ router.get(
       employeesOn && granted.has("people.edit")
         ? (async () => {
             const rows = await prisma.profileChangeRequest.findMany({
-              where: { organizationId: req.organizationId!, status: "pending" },
+              where: {
+                organizationId: req.organizationId!,
+                status: "pending",
+                ...(excludeOwn && req.membershipId
+                  ? { membershipId: { not: req.membershipId } }
+                  : {}),
+              },
               orderBy: { createdAt: "desc" },
               take: 100,
             });
@@ -469,6 +489,7 @@ router.get(
     const page = req.query.page ? Number.parseInt(String(req.query.page), 10) : 1;
     const limit = req.query.limit ? Number.parseInt(String(req.query.limit), 10) : 15;
 
+    const excludeOwn = await shouldExcludeOwnFromQueue(prisma, req);
     const result = await listServiceRequestsForApproval({
       organizationId: req.organizationId!,
       reviewer: await loadServiceRequestReviewer(req),
@@ -482,6 +503,7 @@ router.get(
       to: text("to"),
       page,
       limit,
+      excludeMembershipId: excludeOwn && req.membershipId ? req.membershipId : undefined,
     });
 
     res.json({ success: true, data: result });
@@ -568,12 +590,14 @@ router.post(
   reviewServiceRequests,
   runAsync(async (req, res) => {
     const { fields, files } = await parseMultipart(req);
+    const excludeOwn = await shouldExcludeOwnFromQueue(prisma, req);
     await approveServiceRequest({
       organizationId: req.organizationId!,
       requestId: paramId(req.params.id),
       reviewer: await loadServiceRequestReviewer(req),
       comment: fields.comment,
       responseFile: files[0],
+      allowSelfApproval: !excludeOwn,
     });
     res.json({ success: true, message: "Request approved successfully." });
   }),
@@ -590,11 +614,13 @@ router.post(
       res.status(400).json({ success: false, message: "Rejection reason is required." });
       return;
     }
+    const excludeOwn = await shouldExcludeOwnFromQueue(prisma, req);
     await rejectServiceRequest({
       organizationId: req.organizationId!,
       requestId: paramId(req.params.id),
       reviewer: await loadServiceRequestReviewer(req),
       reason,
+      allowSelfApproval: !excludeOwn,
     });
     res.json({ success: true, message: "Request rejected." });
   }),

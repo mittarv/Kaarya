@@ -224,6 +224,7 @@ export const createCompOffRequest = withRequestIndex(
     workDate: string;
     dayPortion: CompOffDayPortion;
     reason: string;
+    autoApproveSelf?: boolean;
   }) => {
     await assertActiveMembership(prisma, args.organizationId, args.membershipId);
     const leaveType = await findCompOffLeaveType(prisma, args.organizationId);
@@ -295,6 +296,18 @@ export const createCompOffRequest = withRequestIndex(
       throw error;
     }
 
+    if (args.autoApproveSelf) {
+      return approveCompOffRequest({
+        organizationId: args.organizationId,
+        requestId: created.id,
+        reviewerMembershipId: args.membershipId,
+        reviewerUserId: args.actorUserId,
+        reviewerName: args.actorName,
+        decisionNote: "Auto-approved",
+        allowSelfApproval: true,
+      });
+    }
+
     await notifyCompOffRequested(created);
     return created;
   },
@@ -327,11 +340,14 @@ export const approveCompOffRequest = withRequestIndex(
     reviewerUserId: string;
     reviewerName: string | null;
     decisionNote?: string | null;
+    allowSelfApproval?: boolean;
   }) => {
     const approved = await prisma
       .$transaction(async (tx) => {
         const pending = await loadForDecision(tx, args.organizationId, args.requestId);
-        assertNotOwnRequest(pending, args.reviewerMembershipId);
+        if (!args.allowSelfApproval) {
+          assertNotOwnRequest(pending, args.reviewerMembershipId);
+        }
 
         const leaveType = await tx.leaveType.findFirst({
           where: { id: pending.leaveTypeId, organizationId: args.organizationId },
@@ -429,10 +445,13 @@ export const rejectCompOffRequest = withRequestIndex(
     reviewerUserId: string;
     reviewerName: string | null;
     decisionNote: string;
+    allowSelfApproval?: boolean;
   }) => {
     const rejected = await prisma.$transaction(async (tx) => {
       const pending = await loadForDecision(tx, args.organizationId, args.requestId);
-      assertNotOwnRequest(pending, args.reviewerMembershipId);
+      if (!args.allowSelfApproval) {
+        assertNotOwnRequest(pending, args.reviewerMembershipId);
+      }
       const updated = await tx.compOffRequest.updateMany({
         where: { id: pending.id, organizationId: args.organizationId, status: "pending" },
         data: {

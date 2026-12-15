@@ -1,4 +1,6 @@
 import { maskValue, type ResolvedFieldPolicy } from "../../lib/field-sensitivity.js";
+import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
+import { filterPayslipNotes } from "./payslip-notes.js";
 import { decimalToNumber, toDateOnly } from "./payroll.helpers.js";
 import { maskAccountNumber, periodLabel } from "./payroll-run.rules.js";
 
@@ -135,7 +137,8 @@ export const payslipEmployee = (value: unknown): PayslipEmployee => {
  */
 export type PayslipFrozen = {
   identity: NonNullable<PayslipIdentitySource>;
-  company: PayslipCompany;
+  company: Omit<PayslipCompany, "entityName" | "logoUrl"> &
+    Partial<Pick<PayslipCompany, "entityName" | "logoUrl">>;
 };
 
 export const payslipFrozen = (employee: unknown): PayslipFrozen | null => {
@@ -145,32 +148,55 @@ export const payslipFrozen = (employee: unknown): PayslipFrozen | null => {
   return value.identity && value.company ? (value as PayslipFrozen) : null;
 };
 
-export const serializePayslipSummary = (row: PayslipRow) => ({
-  id: row.id,
-  runId: row.runId,
-  membershipId: row.membershipId,
-  status: row.status,
-  currency: row.currency,
-  employee: payslipEmployee(row.employee),
-  daysInPeriod: row.daysInPeriod,
-  employedDays: money(row.employedDays),
-  unpaidLeaveDays: money(row.unpaidLeaveDays),
-  manualLopDays: money(row.manualLopDays),
-  unassignedDays: money(row.unassignedDays),
-  paidDays: money(row.paidDays),
-  monthlyCtc: money(row.monthlyCtc),
-  grossEarnings: money(row.grossEarnings),
-  totalDeductions: money(row.totalDeductions),
-  reimbursementTotal: money(row.reimbursementTotal),
-  employerContributions: money(row.employerContributions),
-  lopAmount: money(row.lopAmount),
-  netPay: money(row.netPay),
-  notes: Array.isArray(row.notes) ? (row.notes as Array<{ code: string; message: string }>) : [],
-  skipReason: row.skipReason,
-  calculatedAt: iso(row.calculatedAt),
-  finalizedAt: iso(row.finalizedAt),
-  publishedAt: iso(row.publishedAt),
-});
+const CONTRACTOR_TYPES = new Set([
+  "contract",
+  "contractor",
+  "contractual",
+  "contract employee",
+  "independent contractor",
+  "consultant",
+]);
+
+export const payslipDocumentKind = (employmentType: string | null) =>
+  CONTRACTOR_TYPES.has(
+    employmentType
+      ?.trim()
+      .toLowerCase()
+      .replace(/[\s_-]+/g, " ") ?? "",
+  )
+    ? ("payment_advice" as const)
+    : ("payslip" as const);
+
+export const serializePayslipSummary = (row: PayslipRow) => {
+  const employee = payslipEmployee(row.employee);
+  return {
+    id: row.id,
+    runId: row.runId,
+    membershipId: row.membershipId,
+    status: row.status,
+    currency: row.currency,
+    employee,
+    documentKind: payslipDocumentKind(employee.employmentType),
+    daysInPeriod: row.daysInPeriod,
+    employedDays: money(row.employedDays),
+    unpaidLeaveDays: money(row.unpaidLeaveDays),
+    manualLopDays: money(row.manualLopDays),
+    unassignedDays: money(row.unassignedDays),
+    paidDays: money(row.paidDays),
+    monthlyCtc: money(row.monthlyCtc),
+    grossEarnings: money(row.grossEarnings),
+    totalDeductions: money(row.totalDeductions),
+    reimbursementTotal: money(row.reimbursementTotal),
+    employerContributions: money(row.employerContributions),
+    lopAmount: money(row.lopAmount),
+    netPay: money(row.netPay),
+    notes: Array.isArray(row.notes) ? (row.notes as Array<{ code: string; message: string }>) : [],
+    skipReason: row.skipReason,
+    calculatedAt: iso(row.calculatedAt),
+    finalizedAt: iso(row.finalizedAt),
+    publishedAt: iso(row.publishedAt),
+  };
+};
 
 export type PayslipIdentitySource = {
   taxIdentifier: string | null;
@@ -221,6 +247,8 @@ export const payslipIdentity = (
 export type PayslipIdentity = ReturnType<typeof payslipIdentity>;
 
 export type PayslipCompany = {
+  entityName: string;
+  logoUrl: string | null;
   name: string;
   addressLines: string[];
   taxId: string | null;
@@ -228,6 +256,7 @@ export type PayslipCompany = {
 
 export const payslipCompany = (org: {
   name: string;
+  logoUrl: string | null;
   legalName: string | null;
   addressLine1: string | null;
   addressLine2: string | null;
@@ -238,6 +267,8 @@ export const payslipCompany = (org: {
 }): PayslipCompany => {
   const cityLine = [org.city, org.postalCode].filter(Boolean).join(" ");
   return {
+    entityName: org.name,
+    logoUrl: org.logoUrl,
     name: org.legalName?.trim() || org.name,
     addressLines: [
       org.addressLine1,
@@ -252,6 +283,8 @@ export const payslipCompany = (org: {
 
 export const serializePayslipDetail = (
   row: PayslipRow & {
+    entityId: string;
+    documentTitle: string | null;
     run: { periodYear: number; periodMonth: number; periodStart: Date; periodEnd: Date };
     items: Array<{
       id: string;
@@ -277,45 +310,67 @@ export const serializePayslipDetail = (
       createdAt: Date;
     }>;
   },
-  extra: { identity: PayslipIdentity; company: PayslipCompany },
-) => ({
-  ...serializePayslipSummary(row),
-  period: {
-    year: row.run.periodYear,
-    month: row.run.periodMonth,
-    label: periodLabel(row.run.periodYear, row.run.periodMonth),
-    start: toDateOnly(row.run.periodStart),
-    end: toDateOnly(row.run.periodEnd),
+  extra: {
+    identity: PayslipIdentity;
+    company: PayslipCompany;
+    authorizedBy: { name: string; designation: string | null } | null;
   },
-  items: [...row.items]
-    .sort((a, b) => a.sortOrder - b.sortOrder)
-    .map((item) => ({
-      id: item.id,
-      section: item.section,
-      source: item.source,
-      label: item.label,
-      componentId: item.componentId,
-      sourceId: item.sourceId,
-      payFrequency: item.payFrequency,
-      monthlyRate: item.monthlyRate === null ? null : money(item.monthlyRate),
-      amount: money(item.amount),
-      taxable: item.taxable,
-    })),
-  // Removed arrears stay behind at zero so a recalculation does not add them back.
-  adjustments: row.adjustments
-    .filter((adjustment) => money(adjustment.amount) > 0)
-    .map((adjustment) => ({
-      id: adjustment.id,
-      kind: adjustment.kind,
-      label: adjustment.label,
-      amount: money(adjustment.amount),
-      taxable: adjustment.taxable,
-      note: adjustment.note,
-      arrearsFor: adjustment.arrearsFor,
-      createdAt: iso(adjustment.createdAt),
-    })),
-  identity: extra.identity,
-  company: extra.company,
-});
+) => {
+  const summary = serializePayslipSummary(row);
+  const lines = row.items.map((item) => ({ ...item, amount: money(item.amount) }));
+  return {
+    ...summary,
+    notes: filterPayslipNotes(summary.notes, lines),
+    ...(row.status === "draft"
+      ? {
+          automaticEmployeePf: hasAutomaticEmployeePf(lines),
+        }
+      : {}),
+    period: {
+      year: row.run.periodYear,
+      month: row.run.periodMonth,
+      label: periodLabel(row.run.periodYear, row.run.periodMonth),
+      start: toDateOnly(row.run.periodStart),
+      end: toDateOnly(row.run.periodEnd),
+    },
+    items: [...row.items]
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((item) => ({
+        id: item.id,
+        section: item.section,
+        source: item.source,
+        label: item.label,
+        componentId: item.componentId,
+        sourceId: item.sourceId,
+        payFrequency: item.payFrequency,
+        monthlyRate: item.monthlyRate === null ? null : money(item.monthlyRate),
+        amount: money(item.amount),
+        taxable: item.taxable,
+      })),
+    // Removed arrears stay behind at zero so a recalculation does not add them back.
+    adjustments: row.adjustments
+      .filter((adjustment) => money(adjustment.amount) > 0)
+      .map((adjustment) => ({
+        id: adjustment.id,
+        kind: adjustment.kind,
+        label: adjustment.label,
+        amount: money(adjustment.amount),
+        taxable: adjustment.taxable,
+        note: adjustment.note,
+        arrearsFor: adjustment.arrearsFor,
+        createdAt: iso(adjustment.createdAt),
+        ...(row.status === "draft"
+          ? { employeePf: adjustment.kind === "deduction" && isEmployeePf(adjustment.label) }
+          : {}),
+      })),
+    identity: extra.identity,
+    company: extra.company,
+    documentTitle:
+      row.documentTitle ??
+      (summary.documentKind === "payment_advice" ? "Payment Advice" : "Payslip"),
+    authorizedBy: extra.authorizedBy,
+    entityId: row.entityId,
+  };
+};
 
 export type PayslipDetail = ReturnType<typeof serializePayslipDetail>;

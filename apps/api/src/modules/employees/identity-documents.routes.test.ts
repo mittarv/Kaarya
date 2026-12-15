@@ -47,22 +47,53 @@ const mocks = vi.hoisted(() => {
   };
 
   const mockSaveDocument = vi.fn().mockResolvedValue(mockIdentityRow.document);
+  const mockReadDocumentFile = vi.fn().mockResolvedValue(Buffer.from("png-bytes"));
   const mockDeleteDocumentFile = vi.fn().mockResolvedValue(undefined);
 
   const mockPrisma = {
     membership: {
       findFirst: vi.fn().mockResolvedValue(mockMembership),
+      count: vi.fn().mockResolvedValue(1),
+      findUnique: vi.fn().mockResolvedValue({
+        ...mockMembership,
+        roleSlug: "member",
+        user: { phone: null },
+        profile: null,
+      }),
+      update: vi.fn().mockResolvedValue(mockMembership),
     },
     employeeIdentityDocument: {
       findMany: vi.fn().mockResolvedValue([]),
+      findFirst: vi.fn().mockResolvedValue(null),
+      count: vi.fn().mockResolvedValue(1),
       create: vi.fn().mockResolvedValue(mockIdentityRow),
+    },
+    employeeProfile: {
+      findUnique: vi.fn().mockResolvedValue(null),
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      upsert: vi.fn().mockResolvedValue({}),
+    },
+    user: {
+      findUnique: vi.fn().mockResolvedValue({ phone: "+91 9000000000" }),
     },
     employeeDocument: {
       delete: vi.fn().mockResolvedValue(mockIdentityRow.document),
     },
   };
 
-  return { mockDeleteDocumentFile, mockIdentityRow, mockMembership, mockPrisma, mockSaveDocument };
+  (mockPrisma.membership as Record<string, unknown>).findUnique = vi
+    .fn()
+    .mockResolvedValue({ id: "mem-1", userId: "user-1", roleSlug: "employee" });
+  (mockPrisma.membership as Record<string, unknown>).update = vi.fn().mockResolvedValue({});
+
+  return {
+    mockDeleteDocumentFile,
+    mockIdentityRow,
+    mockMembership,
+    mockPrisma,
+    mockReadDocumentFile,
+    mockSaveDocument,
+  };
 });
 
 vi.mock("../../lib/prisma.js", () => ({
@@ -75,6 +106,7 @@ vi.mock("../../lib/employee-documents.js", async (importOriginal) => {
   return {
     ...actual,
     saveEmployeeDocument: mocks.mockSaveDocument,
+    readEmployeeDocumentFile: mocks.mockReadDocumentFile,
     deleteEmployeeDocumentFile: mocks.mockDeleteDocumentFile,
   };
 });
@@ -107,9 +139,9 @@ type Layer = {
   };
 };
 
-const findRouteHandler = (method: "get" | "post") => {
+const findRouteHandler = (method: "get" | "post", path = "/") => {
   const layer = (identityDocumentsRouter.stack as Layer[]).find(
-    (row) => row.route?.path === "/" && row.route.methods[method],
+    (row) => row.route?.path === path && row.route.methods[method],
   );
   const stack = layer?.route?.stack ?? [];
   return stack[stack.length - 1]!.handle;
@@ -117,6 +149,7 @@ const findRouteHandler = (method: "get" | "post") => {
 
 const getHandler = findRouteHandler("get");
 const postHandler = findRouteHandler("post");
+const downloadHandler = findRouteHandler("get", "/:identityId/download");
 
 const callGet = async (overrides: Record<string, unknown> = {}) => {
   const res = {
@@ -155,6 +188,13 @@ describe("GET /identity-documents", () => {
     const res = await callGet();
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({ success: true, data: [] });
+    expect(mocks.mockPrisma.employeeIdentityDocument.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          verificationStatus: { not: "rejected" },
+        }),
+      }),
+    );
   });
 
   it("returns full document numbers for the profile owner", async () => {
@@ -212,7 +252,10 @@ describe("POST /identity-documents error classification", () => {
     mocks.mockDeleteDocumentFile.mockReset().mockResolvedValue(undefined);
   });
 
-  const callPost = async () => {
+  const callPost = async (
+    uploadOverrides: Record<string, unknown> = {},
+    reqOverrides: Record<string, unknown> = {},
+  ) => {
     const res = {
       statusCode: 200,
       body: null as unknown,
@@ -232,8 +275,10 @@ describe("POST /identity-documents error classification", () => {
         membershipId: "mem-1",
         permissions: ["profile.edit"],
         user: { id: "user-1", firstName: "Pavan", lastName: "Daravath" },
+        ...reqOverrides,
         documentUpload: {
           identityDocumentType: "aadhaar",
+          otherDocumentType: "",
           documentType: "aadhaar",
           documentNumber: "123456789012",
           issuingCountry: "IN",
@@ -241,6 +286,7 @@ describe("POST /identity-documents error classification", () => {
           fileName: "aadhaar.png",
           mime: "image/png",
           buffer: Buffer.alloc(2048),
+          ...uploadOverrides,
         },
       } as never,
       res as never,
@@ -269,5 +315,340 @@ describe("POST /identity-documents error classification", () => {
     expect(mocks.mockPrisma.employeeDocument.delete).toHaveBeenCalledWith({
       where: { id: mocks.mockIdentityRow.document.id },
     });
+  });
+
+  it("auto-verifies identity document for eligible Platform SuperAdmin self-upload", async () => {
+    mocks.mockSaveDocument.mockClear();
+    mocks.mockPrisma.employeeIdentityDocument.create.mockClear();
+    const res = await (async () => {
+      const r = {
+        statusCode: 200,
+        body: null as unknown,
+        status(code: number) {
+          this.statusCode = code;
+          return this;
+        },
+        json(payload: unknown) {
+          this.body = payload;
+          return this;
+        },
+      };
+      await postHandler(
+        {
+          params: {},
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          permissions: ["profile.edit"],
+          platformEntityAccessActive: true,
+          user: {
+            id: "user-1",
+            firstName: "SA",
+            lastName: "User",
+            isPlatformSuperadmin: true,
+          },
+          documentUpload: {
+            identityDocumentType: "aadhaar",
+            documentType: "aadhaar",
+            otherDocumentType: "",
+            documentNumber: "123456789012",
+            issuingCountry: "IN",
+            expiresOn: "",
+            fileName: "aadhaar.png",
+            mime: "image/png",
+            buffer: Buffer.alloc(2048),
+          },
+        } as never,
+        r as never,
+      );
+      return r;
+    })();
+
+    expect(res.statusCode).toBe(201);
+    expect(mocks.mockSaveDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ verificationStatus: "verified" }),
+    );
+    expect(mocks.mockPrisma.employeeIdentityDocument.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ verificationStatus: "verified" }),
+      }),
+    );
+  });
+
+  it("keeps verificationStatus pending for ineligible Platform SuperAdmin without Owner/uam gate", async () => {
+    mocks.mockSaveDocument.mockClear();
+    const r = {
+      statusCode: 200,
+      body: null as unknown,
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+    };
+    await postHandler(
+      {
+        params: {},
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        permissions: ["profile.edit"],
+        platformEntityAccessActive: false,
+        user: {
+          id: "user-1",
+          firstName: "SA",
+          lastName: "User",
+          isPlatformSuperadmin: true,
+        },
+        documentUpload: {
+          identityDocumentType: "aadhaar",
+          documentType: "aadhaar",
+          otherDocumentType: "",
+          documentNumber: "123456789012",
+          issuingCountry: "IN",
+          expiresOn: "",
+          fileName: "aadhaar.png",
+          mime: "image/png",
+          buffer: Buffer.alloc(2048),
+        },
+      } as never,
+      r as never,
+    );
+
+    expect(r.statusCode).toBe(201);
+    expect(mocks.mockSaveDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ verificationStatus: "pending" }),
+    );
+  });
+
+  it("allows empty documentNumber and optional custom document name when type is other", async () => {
+    mocks.mockPrisma.employeeIdentityDocument.create.mockResolvedValueOnce({
+      ...mocks.mockIdentityRow,
+      documentType: "other",
+      documentNumber: null,
+    } as never);
+
+    const blankOtherRes = await callPost({
+      identityDocumentType: "other",
+      documentType: "other",
+      otherDocumentType: " ",
+      documentNumber: "",
+    });
+    expect(blankOtherRes.statusCode).toBe(201);
+    const blankArgs = mocks.mockPrisma.employeeIdentityDocument.create.mock.calls.at(-1)?.[0] as {
+      data: { documentType: string; documentNumber: string | null };
+    };
+    expect(blankArgs.data).toMatchObject({
+      documentType: "other",
+      documentNumber: null,
+    });
+
+    mocks.mockPrisma.employeeIdentityDocument.create.mockResolvedValueOnce({
+      ...mocks.mockIdentityRow,
+      documentType: "OCI Card",
+      documentNumber: null,
+    } as never);
+
+    const okRes = await callPost({
+      identityDocumentType: "other",
+      documentType: "other",
+      otherDocumentType: "OCI Card",
+      documentNumber: "",
+    });
+    expect(okRes.statusCode).toBe(201);
+    const createdArgs = mocks.mockPrisma.employeeIdentityDocument.create.mock.calls.at(-1)?.[0] as {
+      data: {
+        documentType: string;
+        documentNumber: string | null;
+      };
+    };
+    expect(createdArgs.data).toMatchObject({
+      documentType: "OCI Card",
+      documentNumber: null,
+    });
+  });
+
+  it("marks regular employee and multi-admin self-uploads pending without overwriting EmployeeProfile while saving sole org_admin self-uploads directly as verified", async () => {
+    mocks.mockPrisma.employeeProfile.upsert.mockClear();
+    const employeeRes = await callPost({}, { membershipRole: "employee" });
+    expect(employeeRes.statusCode).toBe(201);
+    expect(mocks.mockSaveDocument).toHaveBeenLastCalledWith(
+      expect.objectContaining({ verificationStatus: "pending" }),
+    );
+    expect(mocks.mockPrisma.employeeIdentityDocument.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ verificationStatus: "pending" }),
+      }),
+    );
+    expect(mocks.mockPrisma.employeeProfile.upsert).not.toHaveBeenCalled();
+
+    mocks.mockPrisma.membership.count.mockResolvedValueOnce(1);
+    mocks.mockPrisma.employeeIdentityDocument.findFirst.mockResolvedValueOnce({
+      ...mocks.mockIdentityRow,
+      verificationStatus: "verified",
+    });
+    const soleAdminRes = await callPost({}, { membershipRole: "org_admin" });
+    expect(soleAdminRes.statusCode).toBe(201);
+    expect(mocks.mockSaveDocument).toHaveBeenLastCalledWith(
+      expect.objectContaining({ verificationStatus: "verified" }),
+    );
+    expect(mocks.mockPrisma.employeeIdentityDocument.create).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ verificationStatus: "verified" }),
+      }),
+    );
+    expect(mocks.mockPrisma.employeeProfile.upsert).toHaveBeenCalledTimes(1);
+
+    mocks.mockPrisma.employeeProfile.upsert.mockClear();
+    mocks.mockPrisma.membership.count.mockResolvedValueOnce(2);
+    const multiAdminRes = await callPost({}, { membershipRole: "org_admin" });
+    expect(multiAdminRes.statusCode).toBe(201);
+    expect(mocks.mockSaveDocument).toHaveBeenLastCalledWith(
+      expect.objectContaining({ verificationStatus: "pending" }),
+    );
+    expect(mocks.mockPrisma.employeeProfile.upsert).not.toHaveBeenCalled();
+  });
+
+  it("streams inline identity document previews for both owner and authorized admin", async () => {
+    mocks.mockPrisma.employeeIdentityDocument.findFirst.mockResolvedValue({
+      ...mocks.mockIdentityRow,
+    });
+    const makeDownloadRes = () => {
+      const headers = new Map<string, string>();
+      return {
+        statusCode: 200,
+        body: null as unknown,
+        headers,
+        setHeader(key: string, value: string) {
+          headers.set(key.toLowerCase(), value);
+        },
+        status(code: number) {
+          this.statusCode = code;
+          return this;
+        },
+        json(payload: unknown) {
+          this.body = payload;
+          return this;
+        },
+        send(payload: unknown) {
+          this.body = payload;
+          return this;
+        },
+      };
+    };
+
+    const ownerRes = makeDownloadRes();
+    await downloadHandler(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        params: { identityId: "ident-1" },
+        query: { inline: "1" },
+        permissions: ["profile.edit"],
+        user: { id: "user-1", firstName: "Pavan", lastName: "Daravath" },
+      } as never,
+      ownerRes as never,
+    );
+    expect(ownerRes.statusCode).toBe(200);
+    expect(ownerRes.headers.get("content-type")).toBe("image/png");
+    expect(ownerRes.headers.get("content-disposition")).toBe('inline; filename="Aadhaar.png"');
+
+    const adminRes = makeDownloadRes();
+    await downloadHandler(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-admin",
+        params: { userId: "user-1", identityId: "ident-1" },
+        query: { inline: "1" },
+        permissions: ["people.read"],
+        user: { id: "admin-1", firstName: "Admin", lastName: "User" },
+      } as never,
+      adminRes as never,
+    );
+    expect(adminRes.statusCode).toBe(200);
+    expect(adminRes.headers.get("content-disposition")).toBe('inline; filename="Aadhaar.png"');
+
+    const forbiddenRes = makeDownloadRes();
+    await downloadHandler(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-other",
+        params: { userId: "user-1", identityId: "ident-1" },
+        query: { inline: "1" },
+        permissions: ["leave.read"],
+        user: { id: "user-2", firstName: "Other", lastName: "User" },
+      } as never,
+      forbiddenRes as never,
+    );
+    expect(forbiddenRes.statusCode).toBe(403);
+  });
+
+  it("maps missing-object storage errors to 404 and rethrows AccessDenied client faults", async () => {
+    mocks.mockPrisma.employeeIdentityDocument.findFirst.mockResolvedValue({
+      ...mocks.mockIdentityRow,
+      document: {
+        id: "doc-1",
+        fileName: "Aadhaar.png",
+        mimeType: "image/png",
+        storageKey: "aadhaar.png",
+      },
+    });
+    const makeDownloadRes = () => ({
+      statusCode: 200,
+      headers: new Map<string, string>(),
+      body: null as unknown,
+      setHeader(name: string, value: string) {
+        this.headers.set(name.toLowerCase(), value);
+        return this;
+      },
+      status(code: number) {
+        this.statusCode = code;
+        return this;
+      },
+      json(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+      send(payload: unknown) {
+        this.body = payload;
+        return this;
+      },
+    });
+
+    mocks.mockReadDocumentFile.mockRejectedValueOnce(
+      Object.assign(new Error("Missing"), { name: "NotFound" }),
+    );
+    const missingRes = makeDownloadRes();
+    await downloadHandler(
+      {
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        params: { identityId: "ident-1" },
+        query: {},
+        permissions: ["profile.edit"],
+        user: { id: "user-1", firstName: "Pavan", lastName: "Daravath" },
+      } as never,
+      missingRes as never,
+    );
+    expect(missingRes.statusCode).toBe(404);
+
+    mocks.mockReadDocumentFile.mockRejectedValueOnce(
+      Object.assign(new Error("Access Denied"), { name: "AccessDenied", $fault: "client" }),
+    );
+    const deniedRes = makeDownloadRes();
+    await expect(
+      downloadHandler(
+        {
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          params: { identityId: "ident-1" },
+          query: {},
+          permissions: ["profile.edit"],
+          user: { id: "user-1", firstName: "Pavan", lastName: "Daravath" },
+        } as never,
+        deniedRes as never,
+      ),
+    ).rejects.toThrow("Access Denied");
   });
 });

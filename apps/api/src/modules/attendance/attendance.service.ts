@@ -13,13 +13,17 @@ import { assertActiveMembership, assertMembershipInOrg } from "../leave/leave.se
 import { formatUnits, parseUnits } from "../leave/leave-units.js";
 import { recomputeAttendanceRange, todayInTimeZone } from "./attendance-day-engine.js";
 import { parentClocksFromSegments } from "./attendance-segments.js";
+import { lockAttendanceMembership } from "./attendance-punch-lock.js";
 import {
   ATTENDANCE_MESSAGES,
+  ATTENDANCE_SOURCE_MISSED_CHECKOUT,
   ATTENDANCE_SOURCE_PUNCH,
   ATTENDANCE_STATUSES,
+  BIOMETRIC_CHECKOUT_REQUIRED,
   COMP_OFF_SOURCE,
   DEFAULT_REGULARIZATION_WINDOW_DAYS,
   isCorrectableDay,
+  isOvernightShift,
 } from "./attendance.constants.js";
 import { withRequestIndex } from "../employees/request-index.js";
 
@@ -27,8 +31,13 @@ type Db = Prisma.TransactionClient | typeof prisma;
 
 const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 const dateKey = (value: Date) => value.toISOString().slice(0, 10);
+const nextIsoDate = (isoDate: string) => {
+  const date = toDate(isoDate);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return dateKey(date);
+};
 
-const orgTimeZone = async (organizationId: string) => {
+export const orgTimeZone = async (organizationId: string) => {
   const org = await prisma.organization.findFirst({
     where: { id: organizationId },
     select: { timezone: true },
@@ -66,145 +75,346 @@ const wallTimeToUtc = (workDate: string, time: string, timeZone: string) => {
   return new Date(utc.getTime() - (zonedAsUtc - utc.getTime()));
 };
 
-const missedCheckoutAt = (
-  workDate: string,
-  endTime: string | null | undefined,
-  timeZone: string,
-  checkIn: Date,
-) => {
-  const shiftEnd = /^\d{2}:\d{2}/.test(endTime ?? "") ? endTime!.slice(0, 5) : "23:59";
-  let checkOut = wallTimeToUtc(workDate, shiftEnd, timeZone);
-  if (checkOut.getTime() <= checkIn.getTime()) {
-    checkOut = wallTimeToUtc(workDate, "23:59", timeZone);
-  }
-  if (checkOut.getTime() <= checkIn.getTime()) {
-    checkOut = new Date(checkIn.getTime() + 60_000);
-  }
-  return checkOut;
+const isWithinRegularizationWindow = (workDate: string, now: Date) => {
+  const windowEnd = toDate(workDate);
+  windowEnd.setUTCDate(windowEnd.getUTCDate() + DEFAULT_REGULARIZATION_WINDOW_DAYS);
+  return now <= windowEnd;
 };
 
-/** Close open punches from earlier work dates so a missed checkout does not carry into today. */
-export const closeMissedCheckouts = async (args: {
+const isActiveOvernightShift = (
+  workDate: string,
+  shiftType: { startTime: string; endTime: string } | null | undefined,
+  timeZone: string,
+  now: Date,
+) => {
+  if (!shiftType || !isOvernightShift(shiftType.startTime, shiftType.endTime)) {
+    return false;
+  }
+  const shiftEndInstant = wallTimeToUtc(
+    nextIsoDate(workDate),
+    shiftType.endTime.slice(0, 5),
+    timeZone,
+  );
+  return now < shiftEndInstant;
+};
+
+type MissedCheckoutCandidate = {
+  id: string;
+  organizationId: string;
+  membershipId: string;
+  workDate: Date;
+  status: string;
+  leaveRequestId: string | null;
+  checkIn: Date | null;
+  checkOut: Date | null;
+  locked: boolean;
+  shiftType?: { startTime: string; endTime: string } | null;
+  segments: Array<{ id: string; checkIn: Date; checkOut: Date | null }>;
+  regularizations: Array<{ id: string }>;
+};
+
+const findOpenTargetSegment = (record: {
+  checkIn: Date | null;
+  checkOut: Date | null;
+  segments: Array<{ id: string; checkIn: Date; checkOut: Date | null }>;
+}) => {
+  const openSegments = record.segments.filter((segment) => segment.checkOut === null);
+  if (openSegments.length > 0) {
+    return {
+      kind: "segment" as const,
+      segment: openSegments[openSegments.length - 1]!,
+      checkIn: openSegments[openSegments.length - 1]!.checkIn,
+    };
+  }
+  if (record.segments.length === 0 && record.checkIn && !record.checkOut) {
+    return {
+      kind: "legacy" as const,
+      segment: null,
+      checkIn: record.checkIn,
+    };
+  }
+  return null;
+};
+
+const checkMissedCheckoutEligibility = async (
+  db: Db,
+  record: MissedCheckoutCandidate,
+  ctx: { today: string; timeZone: string; now: Date },
+): Promise<
+  | { ok: true; openTarget: NonNullable<ReturnType<typeof findOpenTargetSegment>> }
+  | { ok: false; message: string }
+> => {
+  const workDate = dateKey(record.workDate);
+  if (workDate >= ctx.today) {
+    return { ok: false, message: "Only previous working days can have a missed check-out." };
+  }
+  if (record.locked) {
+    return { ok: false, message: ATTENDANCE_MESSAGES.recordLocked };
+  }
+  if (!isCorrectableDay(record)) {
+    return { ok: false, message: ATTENDANCE_MESSAGES.regularizationNotNeeded };
+  }
+  if (record.regularizations.length > 0) {
+    return { ok: false, message: "A pending regularization already exists for this day." };
+  }
+  const openTarget = findOpenTargetSegment(record);
+  if (!openTarget) {
+    return { ok: false, message: "This attendance record has no open check-in to close." };
+  }
+  if (!isWithinRegularizationWindow(workDate, ctx.now)) {
+    return { ok: false, message: ATTENDANCE_MESSAGES.regularizationWindowClosed };
+  }
+  if (isActiveOvernightShift(workDate, record.shiftType, ctx.timeZone, ctx.now)) {
+    return { ok: false, message: "Your overnight shift is still in progress." };
+  }
+  try {
+    await assertPayrollUnlockedForDates(db, record.organizationId, workDate, workDate, {
+      feature: "attendance",
+    });
+  } catch (err) {
+    if (err instanceof HttpError) {
+      return { ok: false, message: err.message };
+    }
+    throw err;
+  }
+  return { ok: true, openTarget };
+};
+
+export const getOldestMissedCheckout = async (args: {
   organizationId: string;
   membershipId: string;
 }) => {
   const timeZone = await orgTimeZone(args.organizationId);
-  const today = todayInTimeZone(timeZone);
-  const openRecords = await prisma.attendanceRecord.findMany({
+  const now = new Date();
+  const today = todayInTimeZone(timeZone, now);
+  const candidates = await prisma.attendanceRecord.findMany({
     where: {
       organizationId: args.organizationId,
       membershipId: args.membershipId,
       workDate: { lt: toDate(today) },
+      locked: false,
+      leaveRequestId: null,
+      status: { notIn: ["holiday", "weekly_off"] },
       OR: [{ checkOut: null, checkIn: { not: null } }, { segments: { some: { checkOut: null } } }],
     },
     include: {
-      segments: { orderBy: { checkIn: "asc" } },
-      shiftType: { select: { endTime: true } },
+      ...recordInclude,
+      regularizations: {
+        where: { status: "pending" },
+        select: { id: true },
+      },
     },
+    orderBy: [{ workDate: "asc" }, { id: "asc" }],
   });
 
-  for (const candidate of openRecords) {
-    if (candidate.locked) continue;
-    const workDate = dateKey(candidate.workDate);
-    try {
-      await assertPayrollUnlockedForDates(prisma, args.organizationId, workDate, workDate, {
-        feature: "attendance",
-      });
-    } catch (err) {
-      if (err instanceof HttpError) continue;
-      throw err;
-    }
-    await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw`
-        SELECT id FROM hrms_ce_attendance_records
-        WHERE id = ${candidate.id} AND organizationId = ${args.organizationId}
-        FOR UPDATE
-      `;
-      const record = await tx.attendanceRecord.findFirst({
-        where: {
-          id: candidate.id,
-          organizationId: args.organizationId,
-          locked: false,
-        },
-        include: {
-          segments: { orderBy: { checkIn: "asc" } },
-          shiftType: { select: { endTime: true } },
-        },
-      });
-      if (!record) return;
-      const openSegments = record.segments.filter((segment) => segment.checkOut === null);
-      if (!openSegments.length && (record.checkOut || !record.checkIn)) return;
+  const eligible: Array<{
+    record: (typeof candidates)[number];
+    openCheckIn: Date;
+  }> = [];
 
-      let closed = false;
-      if (!openSegments.length && record.checkIn) {
-        const existing = await tx.attendanceSegment.findFirst({
-          where: {
-            organizationId: args.organizationId,
-            attendanceRecordId: record.id,
-            checkIn: record.checkIn,
-          },
-          select: { id: true },
-        });
-        if (!existing) {
-          await tx.attendanceSegment.create({
-            data: {
-              organizationId: args.organizationId,
-              attendanceRecordId: record.id,
-              checkIn: record.checkIn,
-              checkOut: missedCheckoutAt(
-                workDate,
-                record.shiftType?.endTime,
-                timeZone,
-                record.checkIn,
-              ),
-            },
-          });
-          closed = true;
-        }
-      }
-      for (const segment of openSegments) {
-        const updated = await tx.attendanceSegment.updateMany({
-          where: {
-            id: segment.id,
-            organizationId: args.organizationId,
-            checkOut: null,
-          },
-          data: {
-            checkOut: missedCheckoutAt(
-              workDate,
-              record.shiftType?.endTime,
-              timeZone,
-              segment.checkIn,
-            ),
-          },
-        });
-        if (updated.count > 0) closed = true;
-      }
-      if (!closed) return;
-      const segments = await tx.attendanceSegment.findMany({
-        where: { attendanceRecordId: record.id, organizationId: args.organizationId },
-        orderBy: { checkIn: "asc" },
-      });
-      await tx.attendanceRecord.update({
-        where: { id: record.id },
-        data: parentClocksFromSegments(segments),
-      });
-      await writeAuditLog(tx, {
-        organizationId: args.organizationId,
-        actorUserId: null,
-        actorName: "System",
-        actorType: "SYSTEM",
-        action: "UPDATE",
-        entityType: "attendance_record",
-        entityId: record.id,
-        feature: "attendance",
-        description: `Automatically closed a missed checkout for ${workDate}.`,
-        metadata: { membershipId: args.membershipId, workDate },
-      });
+  for (const candidate of candidates) {
+    const check = await checkMissedCheckoutEligibility(prisma, candidate, {
+      today,
+      timeZone,
+      now,
     });
+    if (check.ok) {
+      eligible.push({ record: candidate, openCheckIn: check.openTarget.checkIn });
+    }
   }
 
-  return today;
+  if (!eligible.length) {
+    return null;
+  }
+
+  return {
+    record: eligible[0]!.record,
+    openCheckIn: eligible[0]!.openCheckIn,
+    remainingCount: eligible.length,
+    timeZone,
+    today,
+  };
+};
+
+export const submitMissedCheckout = async (args: {
+  organizationId: string;
+  membershipId: string;
+  actorUserId: string;
+  actorName: string;
+  attendanceRecordId: string;
+  checkOut: string;
+  reason?: string | null;
+}) => {
+  const normalizedReason = args.reason?.trim() || null;
+  await assertActiveMembership(prisma, args.organizationId, args.membershipId);
+  const timeZone = await orgTimeZone(args.organizationId);
+  const now = new Date();
+  const today = todayInTimeZone(timeZone, now);
+  const checkOutDate = new Date(args.checkOut);
+  if (Number.isNaN(checkOutDate.getTime())) {
+    throw new HttpError(400, "Enter a valid check-out date and time.");
+  }
+  if (checkOutDate.getTime() > now.getTime()) {
+    throw new HttpError(400, "Check-out cannot be in the future.");
+  }
+
+  const workDate = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`
+      SELECT id FROM hrms_ce_attendance_records
+      WHERE id = ${args.attendanceRecordId} AND organizationId = ${args.organizationId}
+      FOR UPDATE
+    `;
+    const record = await tx.attendanceRecord.findFirst({
+      where: { id: args.attendanceRecordId, organizationId: args.organizationId },
+      include: {
+        segments: { orderBy: { checkIn: "asc" } },
+        shiftType: { select: { id: true, startTime: true, endTime: true } },
+        regularizations: { where: { status: "pending" }, select: { id: true } },
+      },
+    });
+    if (!record) {
+      throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
+    }
+    if (record.membershipId !== args.membershipId) {
+      throw new HttpError(403, "You can only submit a missed check-out for your own attendance.");
+    }
+
+    const eligibility = await checkMissedCheckoutEligibility(tx, record, {
+      today,
+      timeZone,
+      now,
+    });
+    if (!eligibility.ok) {
+      throw new HttpError(409, eligibility.message);
+    }
+
+    const recordWorkDate = dateKey(record.workDate);
+    if (checkOutDate.getTime() <= eligibility.openTarget.checkIn.getTime()) {
+      throw new HttpError(400, "Check-out must be after check-in.");
+    }
+    const isOvernight = Boolean(
+      record.shiftType &&
+      isOvernightShift(
+        record.shiftType.startTime.slice(0, 5),
+        record.shiftType.endTime.slice(0, 5),
+      ),
+    );
+    const expectedCheckOutDate = isOvernight ? nextIsoDate(recordWorkDate) : recordWorkDate;
+    const checkOutLocalDate = todayInTimeZone(timeZone, checkOutDate);
+    if (checkOutLocalDate !== expectedCheckOutDate) {
+      throw new HttpError(
+        400,
+        isOvernight
+          ? "Check-out must be on the following calendar day for your overnight shift."
+          : "Check-out must be on the original work date.",
+      );
+    }
+
+    const before = {
+      checkIn: record.checkIn?.toISOString() ?? null,
+      checkOut: record.checkOut?.toISOString() ?? null,
+      status: record.status,
+      workDate: recordWorkDate,
+    };
+
+    if (eligibility.openTarget.kind === "segment") {
+      const updated = await tx.attendanceSegment.updateMany({
+        where: {
+          id: eligibility.openTarget.segment.id,
+          attendanceRecordId: record.id,
+          checkOut: null,
+        },
+        data: {
+          checkOut: checkOutDate,
+          organizationId: record.organizationId,
+        },
+      });
+      if (updated.count === 0) {
+        throw new HttpError(409, "This missed check-out has already been submitted.");
+      }
+    } else {
+      await tx.attendanceSegment.create({
+        data: {
+          organizationId: args.organizationId,
+          attendanceRecordId: record.id,
+          checkIn: eligibility.openTarget.checkIn,
+          checkOut: checkOutDate,
+          source: "web",
+        },
+      });
+    }
+
+    const segments = await tx.attendanceSegment.findMany({
+      where: { attendanceRecordId: record.id },
+      orderBy: { checkIn: "asc" },
+    });
+    const clocks = parentClocksFromSegments(segments);
+    const updatedRecord = await tx.attendanceRecord.update({
+      where: { id: record.id },
+      data: {
+        checkIn: clocks.checkIn,
+        checkOut: clocks.checkOut,
+      },
+    });
+
+    const after = {
+      checkIn: updatedRecord.checkIn?.toISOString() ?? null,
+      checkOut: updatedRecord.checkOut?.toISOString() ?? null,
+      status: updatedRecord.status,
+      workDate: recordWorkDate,
+    };
+
+    await writeCorrectionHistory(tx, {
+      organizationId: args.organizationId,
+      membershipId: record.membershipId,
+      attendanceRecordId: record.id,
+      before,
+      after,
+      changedFields: ["checkOut"],
+      reason: normalizedReason,
+      actorUserId: args.actorUserId,
+      actorName: args.actorName,
+      source: ATTENDANCE_SOURCE_MISSED_CHECKOUT,
+    });
+
+    await writeAuditLog(tx, {
+      organizationId: args.organizationId,
+      actorUserId: args.actorUserId,
+      actorName: args.actorName,
+      actorType: "USER",
+      action: "UPDATE",
+      entityType: "attendance_record",
+      entityId: record.id,
+      feature: "attendance",
+      description: `Submitted missed check-out for ${recordWorkDate}.`,
+      changedFields: ["checkOut"],
+      previousValues: { checkOut: before.checkOut },
+      updatedValues: { checkOut: after.checkOut },
+      metadata: {
+        membershipId: args.membershipId,
+        workDate: recordWorkDate,
+        previousCheckOut: before.checkOut,
+        checkOut: checkOutDate.toISOString(),
+        reason: normalizedReason,
+        source: ATTENDANCE_SOURCE_MISSED_CHECKOUT,
+      },
+    });
+
+    return recordWorkDate;
+  });
+
+  await recomputeAttendanceRange(prisma, {
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    startDate: workDate,
+    endDate: workDate,
+  });
+
+  const record = await prisma.attendanceRecord.findFirstOrThrow({
+    where: { id: args.attendanceRecordId, organizationId: args.organizationId },
+    include: recordInclude,
+  });
+  return { record, timeZone, today };
 };
 
 const recordInclude = {
@@ -212,7 +422,7 @@ const recordInclude = {
     select: { id: true, checkIn: true, checkOut: true, source: true },
     orderBy: { checkIn: "asc" as const },
   },
-  shiftType: { select: { id: true, name: true, code: true } },
+  shiftType: { select: { id: true, name: true, code: true, startTime: true, endTime: true } },
   membership: {
     select: {
       id: true,
@@ -363,20 +573,17 @@ export const punchToday = async (args: {
   payroll?: PayrollWriteContext;
 }) => {
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
-  const workDate = await closeMissedCheckouts({
-    organizationId: args.organizationId,
-    membershipId: args.membershipId,
-  });
-  await assertPayrollUnlockedForDates(
-    prisma,
-    args.organizationId,
-    workDate,
-    workDate,
-    payrollCtx(args.payroll),
-  );
-
   const now = new Date();
+  const workDate = todayInTimeZone(await orgTimeZone(args.organizationId), now);
   const recordId = await prisma.$transaction(async (tx) => {
+    await lockAttendanceMembership(tx, args.organizationId, args.membershipId);
+    await assertPayrollUnlockedForDates(
+      tx,
+      args.organizationId,
+      workDate,
+      workDate,
+      payrollCtx(args.payroll),
+    );
     const existing = await tx.attendanceRecord.findUnique({
       where: {
         membershipId_workDate: { membershipId: args.membershipId, workDate: toDate(workDate) },
@@ -409,6 +616,9 @@ export const punchToday = async (args: {
           : "You must check in first before checking out.",
       );
     }
+    if (open && (storedOpen?.source ?? legacyOpen?.statusSource) === "biometric") {
+      throw new HttpError(409, BIOMETRIC_CHECKOUT_REQUIRED);
+    }
     if (existing?.locked) {
       throw new HttpError(409, ATTENDANCE_MESSAGES.recordLocked);
     }
@@ -438,7 +648,7 @@ export const punchToday = async (args: {
           status: "present",
           statusSource: ATTENDANCE_SOURCE_PUNCH,
           segments: {
-            create: { organizationId: args.organizationId, checkIn: now },
+            create: { organizationId: args.organizationId, checkIn: now, source: "web" },
           },
         },
       });
@@ -446,10 +656,11 @@ export const punchToday = async (args: {
     }
 
     if (open && storedOpen) {
-      await tx.attendanceSegment.update({
-        where: { id: storedOpen.id },
+      const closed = await tx.attendanceSegment.updateMany({
+        where: { id: storedOpen.id, organizationId: args.organizationId, checkOut: null },
         data: { checkOut: now },
       });
+      if (!closed.count) throw new HttpError(409, "This check-in has already been closed.");
     } else if (open && legacyOpen?.checkIn) {
       await tx.attendanceSegment.create({
         data: {
@@ -457,6 +668,7 @@ export const punchToday = async (args: {
           attendanceRecordId: existing.id,
           checkIn: legacyOpen.checkIn,
           checkOut: now,
+          source: "web",
         },
       });
     } else {
@@ -465,6 +677,7 @@ export const punchToday = async (args: {
           organizationId: args.organizationId,
           attendanceRecordId: existing.id,
           checkIn: now,
+          source: "web",
         },
       });
     }
@@ -507,6 +720,7 @@ export const createRegularization = withRequestIndex(
     proposedStatus?: string | null;
     reason: string;
     payroll?: PayrollWriteContext;
+    autoApproveSelf?: boolean;
   }) => {
     await assertActiveMembership(prisma, args.organizationId, args.membershipId);
     const existing = args.attendanceRecordId
@@ -609,6 +823,19 @@ export const createRegularization = withRequestIndex(
       description: `Submitted attendance regularization for ${workDate}.`,
       metadata: { attendanceRecordId: record.id, workDate },
     });
+
+    if (args.autoApproveSelf) {
+      return decideRegularization({
+        organizationId: args.organizationId,
+        regularizationId: row.id,
+        approverMembershipId: args.membershipId,
+        approverUserId: args.actorUserId,
+        approverName: args.actorName ?? "Superadmin",
+        decision: "approve",
+        decisionNote: "Auto-approved",
+        payroll: args.payroll,
+      });
+    }
 
     await notifyRegularizationSubmitted(row);
 
@@ -803,6 +1030,27 @@ export const decideRegularization = withRequestIndex(
       }),
 );
 
+const assertNoSegmentOverlap = (
+  segments: Array<{ id: string; checkIn: Date; checkOut: Date | null }>,
+  targetSegmentId: string,
+  nextIn: Date,
+  nextOut: Date | null,
+) => {
+  const nIn = nextIn.getTime();
+  const nOut = nextOut ? nextOut.getTime() : Number.POSITIVE_INFINITY;
+  for (const seg of segments) {
+    if (seg.id === targetSegmentId) continue;
+    const sIn = seg.checkIn.getTime();
+    const sOut = seg.checkOut ? seg.checkOut.getTime() : Number.POSITIVE_INFINITY;
+    if (nIn < sOut && sIn < nOut) {
+      throw new HttpError(
+        400,
+        "Updated session times cannot overlap another work session on the same day.",
+      );
+    }
+  }
+};
+
 export const bulkCorrect = async (args: {
   organizationId: string;
   actorUserId: string;
@@ -811,6 +1059,7 @@ export const bulkCorrect = async (args: {
   reason: string;
   corrections: Array<{
     recordId: string;
+    segmentId?: string;
     status?: string;
     checkIn?: string | null;
     checkOut?: string | null;
@@ -823,6 +1072,7 @@ export const bulkCorrect = async (args: {
       for (const item of args.corrections) {
         const record = await tx.attendanceRecord.findFirst({
           where: { id: item.recordId, organizationId: args.organizationId },
+          include: { segments: { orderBy: { checkIn: "asc" } } },
         });
         if (!record) {
           throw new HttpError(404, ATTENDANCE_MESSAGES.recordNotFound);
@@ -844,6 +1094,11 @@ export const bulkCorrect = async (args: {
           checkIn: record.checkIn?.toISOString() ?? null,
           checkOut: record.checkOut?.toISOString() ?? null,
           status: record.status,
+          segments: record.segments.map((segment) => ({
+            id: segment.id,
+            checkIn: segment.checkIn.toISOString(),
+            checkOut: segment.checkOut?.toISOString() ?? null,
+          })),
         };
         const data: Prisma.AttendanceRecordUpdateInput = { statusSource: "manual" };
         const changed: string[] = [];
@@ -851,36 +1106,163 @@ export const bulkCorrect = async (args: {
           data.status = item.status as Prisma.AttendanceRecordUpdateInput["status"];
           changed.push("status");
         }
-        if (item.checkIn !== undefined) {
-          data.checkIn = item.checkIn ? new Date(item.checkIn) : null;
-          changed.push("checkIn");
+
+        const nextCheckIn =
+          item.checkIn !== undefined ? (item.checkIn ? new Date(item.checkIn) : null) : undefined;
+        const nextCheckOut =
+          item.checkOut !== undefined
+            ? item.checkOut
+              ? new Date(item.checkOut)
+              : null
+            : undefined;
+
+        const checkInActuallyChanged =
+          nextCheckIn !== undefined &&
+          (nextCheckIn?.getTime() ?? null) !== (record.checkIn?.getTime() ?? null);
+        const checkOutActuallyChanged =
+          nextCheckOut !== undefined &&
+          (nextCheckOut?.getTime() ?? null) !== (record.checkOut?.getTime() ?? null);
+
+        if (item.segmentId) {
+          const targetSegment = record.segments.find((segment) => segment.id === item.segmentId);
+          if (!targetSegment) {
+            throw new HttpError(404, "Attendance segment not found.");
+          }
+          const resolvedIn = nextCheckIn !== undefined ? nextCheckIn : targetSegment.checkIn;
+          const resolvedOut = nextCheckOut !== undefined ? nextCheckOut : targetSegment.checkOut;
+          if (!resolvedIn) {
+            throw new HttpError(400, "Segment check-in cannot be empty.");
+          }
+          if (resolvedOut && resolvedOut.getTime() <= resolvedIn.getTime()) {
+            throw new HttpError(400, "Check-out must be after check-in.");
+          }
+          assertNoSegmentOverlap(record.segments, targetSegment.id, resolvedIn, resolvedOut);
+          await tx.attendanceSegment.update({
+            where: { id: targetSegment.id },
+            data: { checkIn: resolvedIn, checkOut: resolvedOut },
+          });
+          if (nextCheckIn !== undefined) changed.push("checkIn");
+          if (nextCheckOut !== undefined) changed.push("checkOut");
+        } else if (
+          record.segments.length > 1 &&
+          (checkInActuallyChanged || checkOutActuallyChanged)
+        ) {
+          if (checkInActuallyChanged && checkOutActuallyChanged) {
+            throw new HttpError(
+              409,
+              "This record has multiple work sessions. Specify segmentId or update only check-in or check-out to preserve break history.",
+            );
+          }
+          if (checkOutActuallyChanged) {
+            const openSegments = record.segments.filter((segment) => segment.checkOut === null);
+            if (openSegments.length > 1) {
+              throw new HttpError(
+                409,
+                "Multiple open work sessions exist for this day. Specify segmentId to correct a specific session.",
+              );
+            }
+            const targetSegment =
+              openSegments.length === 1
+                ? openSegments[0]!
+                : record.segments[record.segments.length - 1]!;
+            if (nextCheckOut && nextCheckOut.getTime() <= targetSegment.checkIn.getTime()) {
+              throw new HttpError(400, "Check-out must be after check-in.");
+            }
+            assertNoSegmentOverlap(
+              record.segments,
+              targetSegment.id,
+              targetSegment.checkIn,
+              nextCheckOut ?? null,
+            );
+            await tx.attendanceSegment.update({
+              where: { id: targetSegment.id },
+              data: { checkOut: nextCheckOut ?? null },
+            });
+            changed.push("checkOut");
+          } else if (checkInActuallyChanged) {
+            const targetSegment = record.segments[0]!;
+            if (!nextCheckIn) {
+              throw new HttpError(400, "Check-in cannot be empty when multiple sessions exist.");
+            }
+            if (
+              targetSegment.checkOut &&
+              nextCheckIn.getTime() >= targetSegment.checkOut.getTime()
+            ) {
+              throw new HttpError(400, "Check-in must be before check-out.");
+            }
+            assertNoSegmentOverlap(
+              record.segments,
+              targetSegment.id,
+              nextCheckIn,
+              targetSegment.checkOut,
+            );
+            await tx.attendanceSegment.update({
+              where: { id: targetSegment.id },
+              data: { checkIn: nextCheckIn },
+            });
+            changed.push("checkIn");
+          }
+        } else {
+          const resolvedIn = nextCheckIn !== undefined ? nextCheckIn : record.checkIn;
+          const resolvedOut = nextCheckOut !== undefined ? nextCheckOut : record.checkOut;
+          if (resolvedIn && resolvedOut && resolvedOut.getTime() <= resolvedIn.getTime()) {
+            throw new HttpError(400, "Check-out must be after check-in.");
+          }
+          if (nextCheckIn !== undefined) {
+            data.checkIn = nextCheckIn;
+            changed.push("checkIn");
+          }
+          if (nextCheckOut !== undefined) {
+            data.checkOut = nextCheckOut;
+            changed.push("checkOut");
+          }
         }
-        if (item.checkOut !== undefined) {
-          data.checkOut = item.checkOut ? new Date(item.checkOut) : null;
-          changed.push("checkOut");
-        }
+
         if (!changed.length) {
           continue;
         }
 
-        const updatedRecord = await tx.attendanceRecord.update({
+        let updatedRecord = await tx.attendanceRecord.update({
           where: { id: record.id },
           data,
         });
+
         if (changed.includes("checkIn") || changed.includes("checkOut")) {
-          await replaceSegmentsFromPair(tx, {
-            organizationId: args.organizationId,
-            attendanceRecordId: updatedRecord.id,
-            checkIn: updatedRecord.checkIn,
-            checkOut: updatedRecord.checkOut,
-          });
+          if (item.segmentId || record.segments.length > 1) {
+            const segments = await tx.attendanceSegment.findMany({
+              where: { attendanceRecordId: record.id, organizationId: args.organizationId },
+              orderBy: { checkIn: "asc" },
+            });
+            const clocks = parentClocksFromSegments(segments);
+            updatedRecord = await tx.attendanceRecord.update({
+              where: { id: record.id },
+              data: { checkIn: clocks.checkIn, checkOut: clocks.checkOut },
+            });
+          } else {
+            await replaceSegmentsFromPair(tx, {
+              organizationId: args.organizationId,
+              attendanceRecordId: updatedRecord.id,
+              checkIn: updatedRecord.checkIn,
+              checkOut: updatedRecord.checkOut,
+            });
+          }
         }
         updated.push(record.id);
+
+        const finalSegments = await tx.attendanceSegment.findMany({
+          where: { attendanceRecordId: record.id, organizationId: args.organizationId },
+          orderBy: { checkIn: "asc" },
+        });
 
         const after = {
           checkIn: updatedRecord.checkIn?.toISOString() ?? null,
           checkOut: updatedRecord.checkOut?.toISOString() ?? null,
           status: updatedRecord.status,
+          segments: finalSegments.map((segment) => ({
+            id: segment.id,
+            checkIn: segment.checkIn.toISOString(),
+            checkOut: segment.checkOut?.toISOString() ?? null,
+          })),
         };
 
         await writeCorrectionHistory(tx, {

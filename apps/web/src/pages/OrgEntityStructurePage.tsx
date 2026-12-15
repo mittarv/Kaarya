@@ -277,6 +277,7 @@ export default function OrgEntityStructurePage({
   >([]);
   const [deptEmployeesLoading, setDeptEmployeesLoading] = useState(false);
   const [deptEmpPage, setDeptEmpPage] = useState(1);
+  const deptEmployeesRequestId = useRef(0);
   const [deptEmpTotal, setDeptEmpTotal] = useState(0);
   const [deptEmpTotalPages, setDeptEmpTotalPages] = useState(1);
   const [deptEmpSortBy, setDeptEmpSortBy] = useState<"name" | "employeeNumber">("name");
@@ -424,6 +425,7 @@ export default function OrgEntityStructurePage({
   // Fetch employees for viewing a selected department (Screenshot 1)
   const loadDepartmentEmployees = useCallback(
     async (deptId: string, pageNumber = 1) => {
+      const requestId = ++deptEmployeesRequestId.current;
       setDeptEmployeesLoading(true);
       try {
         const res = await api<{
@@ -449,15 +451,18 @@ export default function OrgEntityStructurePage({
           };
         }>(`/api/org/employees?departmentId=${deptId}&page=${pageNumber}&perPage=10`);
 
+        if (requestId !== deptEmployeesRequestId.current) return;
         if (res?.data?.members) {
           setDeptEmployees(res.data.members);
           setDeptEmpTotal(res.data.pagination?.total ?? res.data.members.length);
           setDeptEmpTotalPages(res.data.pagination?.totalPages ?? 1);
         }
       } catch (err) {
-        showError(err instanceof Error ? err.message : "Failed to load department employees.");
+        if (requestId === deptEmployeesRequestId.current) {
+          showError(err instanceof Error ? err.message : "Failed to load department employees.");
+        }
       } finally {
-        setDeptEmployeesLoading(false);
+        if (requestId === deptEmployeesRequestId.current) setDeptEmployeesLoading(false);
       }
     },
     [showError],
@@ -468,6 +473,7 @@ export default function OrgEntityStructurePage({
       setDeptEmpPage(1);
       void loadDepartmentEmployees(selectedDepartmentId, 1);
     } else {
+      deptEmployeesRequestId.current += 1;
       setDeptEmployees([]);
       setDeptEmpTotal(0);
     }
@@ -1527,7 +1533,7 @@ export default function OrgEntityStructurePage({
           />
 
           {/* Job Titles Table */}
-          <div className="job-titles-table-wrap">
+          <div className="job-titles-table-wrap" data-paginated-table>
             <table className="job-titles-table" aria-label="Job titles table">
               <thead>
                 <tr>
@@ -1709,7 +1715,7 @@ export default function OrgEntityStructurePage({
           </div>
 
           <div className="entity-table-card dept-employees-card">
-            <div className="entity-table-wrap">
+            <div className="entity-table-wrap" data-paginated-table>
               <table className="entity-table" aria-label="Department employees">
                 <thead>
                   <tr>
@@ -1942,7 +1948,7 @@ export default function OrgEntityStructurePage({
                     <LoadingMark label={`Loading ${currentTabConfig.label.toLowerCase()}…`} />
                   </div>
                 ) : hasRows && rows ? (
-                  <div className="entity-table-wrap">
+                  <div className="entity-table-wrap" data-paginated-table>
                     <table
                       className="entity-table entity-catalog-table"
                       aria-label={`${currentTabConfig.label} table`}

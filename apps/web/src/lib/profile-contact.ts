@@ -31,7 +31,7 @@ export const validateMobileNumber = (
   const ownDial = matchingDialCode(trimmed);
   const dial = ownDial || dialCodeForCountry(countries, country);
 
-  if (dial && !ownDial) {
+  if (dial && !ownDial && trimmed.startsWith("+")) {
     const dialDigits = dial.replace(/\D/g, "");
     if (!normalized.replace(/\D/g, "").startsWith(dialDigits)) {
       return `Mobile number should start with ${dial}.`;

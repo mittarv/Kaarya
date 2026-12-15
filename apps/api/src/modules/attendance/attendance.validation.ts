@@ -98,6 +98,7 @@ export const parseRegularizationDecision = (body: unknown) => {
 export const parseBulkCorrect = (body: unknown) => {
   const correctionSchema = z.object({
     recordId: z.string().trim().min(1),
+    segmentId: z.string().trim().min(1).optional(),
     status: statusSchema.optional(),
     checkIn: dateTimeSchema.optional().nullable(),
     checkOut: dateTimeSchema.optional().nullable(),
@@ -130,6 +131,31 @@ export const parsePunch = (body: unknown) => {
   const parsed = schema.safeParse(body ?? {});
   if (!parsed.success) {
     return { ok: false as const, message: ATTENDANCE_MESSAGES.fieldsInvalid };
+  }
+  return { ok: true as const, values: parsed.data };
+};
+
+export const parseSubmitMissedCheckout = (body: unknown) => {
+  const schema = z.object({
+    attendanceRecordId: z.string().trim().min(1, "Attendance record is required."),
+    checkOut: dateTimeSchema,
+    reason: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .nullable()
+      .transform((value) => (value && value.length > 0 ? value : null)),
+  });
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      message: parsed.error.issues[0]?.message ?? ATTENDANCE_MESSAGES.fieldsInvalid,
+    };
+  }
+  if (Number.isNaN(Date.parse(parsed.data.checkOut))) {
+    return { ok: false as const, message: "Enter a valid check-out date and time." };
   }
   return { ok: true as const, values: parsed.data };
 };

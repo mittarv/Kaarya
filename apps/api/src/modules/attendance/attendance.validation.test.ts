@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parseCreateRegularization, parseListQuery } from "./attendance.validation.js";
+import {
+  parseCreateRegularization,
+  parseListQuery,
+  parseSubmitMissedCheckout,
+} from "./attendance.validation.js";
 
 describe("parseListQuery", () => {
   it("can filter legacy absent records without allowing absent as a proposed status", () => {
@@ -63,5 +67,69 @@ describe("parseCreateRegularization", () => {
       reason: "x",
     });
     expect(result).toEqual({ ok: false, message: "Check-out must be after check-in." });
+  });
+});
+
+describe("parseSubmitMissedCheckout", () => {
+  it("accepts a valid missed checkout payload", () => {
+    const result = parseSubmitMissedCheckout({
+      attendanceRecordId: "rec-1",
+      checkOut: "2026-10-05T12:45:00.000Z",
+      reason: "Forgot to punch out before leaving",
+    });
+    expect(result.ok).toBe(true);
+  });
+
+  it("accepts omitted, empty, null, or whitespace-only reason and normalizes to null", () => {
+    const omitted = parseSubmitMissedCheckout({
+      attendanceRecordId: "rec-1",
+      checkOut: "2026-10-05T12:45:00.000Z",
+    });
+    expect(omitted).toEqual({
+      ok: true,
+      values: {
+        attendanceRecordId: "rec-1",
+        checkOut: "2026-10-05T12:45:00.000Z",
+        reason: null,
+      },
+    });
+
+    const whitespace = parseSubmitMissedCheckout({
+      attendanceRecordId: "rec-1",
+      checkOut: "2026-10-05T12:45:00.000Z",
+      reason: "   ",
+    });
+    expect(whitespace).toEqual({
+      ok: true,
+      values: {
+        attendanceRecordId: "rec-1",
+        checkOut: "2026-10-05T12:45:00.000Z",
+        reason: null,
+      },
+    });
+
+    const nullable = parseSubmitMissedCheckout({
+      attendanceRecordId: "rec-1",
+      checkOut: "2026-10-05T12:45:00.000Z",
+      reason: null,
+    });
+    expect(nullable).toEqual({
+      ok: true,
+      values: {
+        attendanceRecordId: "rec-1",
+        checkOut: "2026-10-05T12:45:00.000Z",
+        reason: null,
+      },
+    });
+  });
+
+  it("rejects invalid timestamp", () => {
+    expect(
+      parseSubmitMissedCheckout({
+        attendanceRecordId: "rec-1",
+        checkOut: "not-a-timestamp",
+        reason: "Forgot",
+      }).ok,
+    ).toBe(false);
   });
 });

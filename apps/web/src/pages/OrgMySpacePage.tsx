@@ -9,7 +9,6 @@ import {
   ClipboardList,
   Clock,
   LogIn,
-  LogOut,
   Mail,
   User,
 } from "lucide-react";
@@ -32,6 +31,7 @@ import {
   payrollModuleEnabled,
 } from "../lib/module-access";
 import type { AttendanceRecord, OrgSetupProgress, Workspace } from "../lib/types";
+import AttendanceCheckoutButton from "../ui/AttendanceCheckoutButton";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
 import FormModal from "../ui/FormModal";
@@ -973,6 +973,19 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
       ? openAttendanceSegment(todayRecord)
       : null;
   const checkedIn = Boolean(open);
+  const biometricCheckout = open?.source === "biometric";
+  useEffect(() => {
+    if (busy) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadToday();
+    };
+    const interval = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [busy, loadToday]);
   const statusText = open
     ? `In since ${new Date(open.checkIn).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
     : todayRecord?.checkOut
@@ -982,15 +995,12 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
   return (
     <div className="dash-punch" aria-label="Daily attendance" title={statusText}>
       {checkedIn ? (
-        <button
-          type="button"
+        <AttendanceCheckoutButton
           className="dash-punch-btn is-checkout"
-          disabled={busy}
-          onClick={() => void punch("check_out")}
-        >
-          <LogOut size={16} aria-hidden />
-          <span>{busy ? "Saving…" : "Check-Out"}</span>
-        </button>
+          biometricOnly={biometricCheckout}
+          busy={busy}
+          onCheckOut={() => void punch("check_out")}
+        />
       ) : (
         <button
           type="button"
@@ -1005,7 +1015,7 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
       <div className="dash-total-hours" aria-label="Total hours today">
         <Clock size={16} aria-hidden />
         <span>Total hours</span>
-        <strong>{formatAttendanceHours(todayRecord, nowMs)}</strong>
+        <strong>{formatAttendanceHours(todayRecord, nowMs, timeZone)}</strong>
       </div>
     </div>
   );

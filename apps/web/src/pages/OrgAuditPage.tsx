@@ -3,7 +3,7 @@ import { Download, X } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { readUser } from "../lib/auth";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import CsvExportDialog from "../ui/CsvExportDialog";
 import { shortDisplayName } from "../lib/display-name";
@@ -178,7 +178,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
     setCsvBusy(true);
     try {
       const token = getToken();
-      const org = readStoredOrganizationId();
+      const org = readRequestOrganizationId();
       const response = await fetch(`/api/org/audit-logs/export?${query()}`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -337,7 +337,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         ) : null}
 
         {list?.items.length ? (
-          <div className={`audit-table-wrap${loading ? " is-loading" : ""}`}>
+          <div className={`audit-table-wrap${loading ? " is-loading" : ""}`} data-paginated-table>
             <table className="audit-table">
               <thead>
                 <tr>
@@ -398,7 +398,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
 
         {list && list.total > 0 ? (
           <TablePagination
-            page={page}
+            page={list.page}
             pageSize={list.pageSize}
             totalItems={list.total}
             totalPages={totalPages}

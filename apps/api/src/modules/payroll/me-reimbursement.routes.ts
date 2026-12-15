@@ -2,6 +2,7 @@ import { Router, type Response } from "express";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import { prisma } from "../../lib/prisma.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { reimbursementReceiptObjectKey } from "../../lib/storage/document-keys.js";
@@ -320,6 +321,7 @@ const createOrUpdateClaim = async (
     const limit = evaluateClaimLimits({
       category,
       amount: amountClaimed,
+      currency,
       monthOtherTotal: monthTotal,
       hasReceipt:
         Boolean(existing?.receiptStorageKey) ||
@@ -355,14 +357,20 @@ const createOrUpdateClaim = async (
   }
 
   const fromStatus = existing?.status ?? null;
+  const autoApproveReview = Boolean(
+    wantSubmit && (await shouldAutoApproveSelfRequest(prisma, req, membershipId)),
+  );
   // Keep submitted claims in the Ops queue when saving field tweaks without
   // re-submit; only explicit withdraw (or a fresh draft create) should demote.
-  const toStatus: ClaimStatus = wantSubmit
-    ? "submitted"
-    : existing?.status === "submitted"
+  const toStatus: ClaimStatus = autoApproveReview
+    ? "approved"
+    : wantSubmit
       ? "submitted"
-      : "draft";
+      : existing?.status === "submitted"
+        ? "submitted"
+        : "draft";
 
+  const now = new Date();
   const row = await prisma.$transaction(async (tx) => {
     const data = {
       categoryId,
@@ -373,7 +381,13 @@ const createOrUpdateClaim = async (
       amountClaimed,
       exceededLimit,
       status: toStatus,
-      submittedAt: wantSubmit ? new Date() : (existing?.submittedAt ?? null),
+      submittedAt: wantSubmit ? now : (existing?.submittedAt ?? null),
+      ...(autoApproveReview
+        ? {
+            amountApproved: amountClaimed,
+            reviewerComment: "Auto-approved",
+          }
+        : {}),
       resubmittedFromId:
         parsed.data.resubmittedFromId !== undefined
           ? parsed.data.resubmittedFromId
@@ -400,10 +414,21 @@ const createOrUpdateClaim = async (
       actorUserId: req.user!.id,
       action: existing ? (wantSubmit ? "submit" : "update") : wantSubmit ? "submit" : "create",
       fromStatus,
-      toStatus,
+      toStatus: wantSubmit ? "submitted" : toStatus,
       amountClaimed,
       comment: null,
     });
+    if (autoApproveReview) {
+      await appendEvent(tx, {
+        claimId: saved.id,
+        actorUserId: req.user!.id,
+        action: "approve",
+        fromStatus: "submitted",
+        toStatus: "approved",
+        amountApproved: amountClaimed,
+        comment: "Auto-approved",
+      });
+    }
     return saved;
   });
 
@@ -416,14 +441,16 @@ const createOrUpdateClaim = async (
     entityId: row.id,
     module: "my_space",
     feature: "my_reimbursement",
-    description: wantSubmit
-      ? "Submitted reimbursement claim."
-      : existing?.status === "submitted"
-        ? "Updated submitted reimbursement claim."
-        : "Saved reimbursement claim draft.",
+    description: autoApproveReview
+      ? "Submitted and auto-approved reimbursement claim (awaiting finance)."
+      : wantSubmit
+        ? "Submitted reimbursement claim."
+        : existing?.status === "submitted"
+          ? "Updated submitted reimbursement claim."
+          : "Saved reimbursement claim draft.",
   });
 
-  if (wantSubmit) {
+  if (wantSubmit && !autoApproveReview) {
     await notifyClaimSubmitted(row, {
       membershipId,
       name: actorDisplayName(req.user!),

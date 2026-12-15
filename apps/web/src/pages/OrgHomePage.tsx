@@ -31,18 +31,31 @@ import { submitHandler } from "../lib/catalog";
 import { ORG_DATA_EVENT } from "../lib/org-events";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { membershipBySlug, SELECT_ENTITY_PATH, writeStoredOrganizationId } from "../lib/org-routes";
-import type { PeopleDirectory, PeopleOptions, OrgSetupProgress, Workspace } from "../lib/types";
+import {
+  membershipBySlug,
+  readRequestOrganizationId,
+  SELECT_ENTITY_PATH,
+  writeStoredOrganizationId,
+} from "../lib/org-routes";
+import type {
+  MissedCheckoutPrompt,
+  OrgSetupProgress,
+  PeopleDirectory,
+  PeopleOptions,
+  Workspace,
+} from "../lib/types";
 import Button from "../ui/Button";
 import SearchField from "../ui/SearchField";
 import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import OnboardAsEmployee from "../ui/OnboardAsEmployee";
 import OrgShell from "../ui/OrgShell";
+import MissedCheckoutModal from "../ui/MissedCheckoutModal";
 import AdjustLeaveBalanceModal from "../ui/AdjustLeaveBalanceModal";
 import BulkOnboardModal from "../ui/BulkOnboardModal";
 import RecordLeaveModal from "../ui/RecordLeaveModal";
 import OrgBulkCenterAssignModal from "../ui/OrgBulkCenterAssignModal";
+import EmployeeOffboardDialog from "../ui/EmployeeOffboardDialog";
 import BiometricAttendancePanel from "../ui/BiometricAttendancePanel";
 import OrgCenterReportsPage from "./OrgCenterReportsPage";
 import OrgAccessPage from "./OrgAccessPage";
@@ -161,6 +174,11 @@ const canOpenPeopleDirectory = (permissions: string[] | undefined) =>
   can(permissions, "people.reveal_sensitive");
 
 export default function OrgHomePage() {
+  const { orgSlug } = useParams<{ orgSlug: string }>();
+  return <OrgWorkspacePage key={orgSlug} />;
+}
+
+function OrgWorkspacePage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { orgSlug: urlSlug } = useParams<{ orgSlug: string }>();
@@ -179,6 +197,7 @@ export default function OrgHomePage() {
   const [profileDirty, setProfileDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<string | null>(null);
   const [displayName, setDisplayName] = useState<string | undefined>(undefined);
+  const [missedCheckout, setMissedCheckout] = useState<MissedCheckoutPrompt | null>(null);
   const orgId = membership?.organization.id ?? "";
   const showErrorRef = useRef(showError);
   showErrorRef.current = showError;
@@ -186,9 +205,22 @@ export default function OrgHomePage() {
   const loadWorkspace = async () => {
     const body = await api<{ success: true; data: Workspace }>("/api/org/workspace");
     setWorkspace(body.data);
-    applyColorScheme(body.data.organization.colorScheme);
+    if (readRequestOrganizationId() === orgId) {
+      applyColorScheme(body.data.organization.colorScheme);
+    }
     return body.data;
   };
+
+  const loadMissedCheckout = useCallback(async () => {
+    try {
+      const body = await api<{ success: true; data: MissedCheckoutPrompt | null }>(
+        "/api/org/attendance/missed-checkout",
+      );
+      setMissedCheckout(body.data ?? null);
+    } catch {
+      /* keep current prompt state if check fails */
+    }
+  }, []);
 
   useEffect(() => {
     if (!orgId) {
@@ -219,6 +251,21 @@ export default function OrgHomePage() {
     window.addEventListener(ORG_DATA_EVENT, onOrgData);
     return () => window.removeEventListener(ORG_DATA_EVENT, onOrgData);
   }, []);
+
+  const canPromptMissedCheckout = Boolean(
+    workspace &&
+    workspace.isEmployed !== false &&
+    isModuleEnabled(workspace.modules, "attendance") &&
+    section !== "complete-profile",
+  );
+
+  useEffect(() => {
+    if (!canPromptMissedCheckout) {
+      setMissedCheckout(null);
+      return;
+    }
+    void loadMissedCheckout();
+  }, [canPromptMissedCheckout, loadMissedCheckout, orgId]);
 
   const allowNav = useCallback(
     (to: string) => {
@@ -462,6 +509,13 @@ export default function OrgHomePage() {
       }
       onNavigate={allowNav}
     >
+      <MissedCheckoutModal
+        prompt={missedCheckout}
+        onSubmitted={async () => {
+          await loadMissedCheckout();
+          window.dispatchEvent(new Event(ORG_DATA_EVENT));
+        }}
+      />
       {section === "home" ? <OrgMySpacePage workspace={workspace} /> : null}
       {section === "my-requests" ? (
         workspace.isEmployed !== false ? (
@@ -1026,6 +1080,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const canAssignCenters = permissions.includes("centers.assign");
   const canViewExit = EXIT_UI_ENABLED && permissions.includes("exit.view");
   const canCreateOffboard = EXIT_UI_ENABLED && permissions.includes("exit.create_offboarding");
+  const canOffboardImmediately = permissions.includes("exit.bypass_offboarding");
   const canManageRoster = canInvite || canBulkOnboard || permissions.includes("people.edit");
   const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(() => new Set());
   const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
@@ -1079,6 +1134,11 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       : parsePeopleRoster(searchParams.get("roster")),
   );
   const canOpenExit = canViewExit || canCreateOffboard || canManageRoster;
+  const showOffboardColumn = canCreateOffboard && !employeeDirectory && roster === "onboarded";
+  const [employeeToOffboard, setEmployeeToOffboard] = useState<{
+    membershipId: string;
+    name: string;
+  } | null>(null);
   const [moduleTab, setModuleTab] = useState<PeopleModuleTab>(() => {
     if (employeeDirectory || !canOpenExit) return "employees";
     return searchParams.get("tab") === "exit" || searchParams.get("action") === "offboard"
@@ -1471,11 +1531,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const isEmpty = roster === "onboarding" ? resultTotal === 0 : membersOnPage === 0;
   const isDataLoading = loading;
 
-  const openExitTab = (caseId?: string, initiateOffboard = false) => {
+  const openExitTab = (caseId?: string, initiateOffboard = false, membershipId = "") => {
     if (!canOpenExit) return;
     setModuleTab("exit");
     setExitCaseId(caseId ?? "");
     setOffboardAction(initiateOffboard);
+    setOffboardMembershipId(membershipId);
   };
 
   const resendPendingInvite = async (inviteId: string, fallbackEmail: string) => {
@@ -1841,7 +1902,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <>
                     {roster === "onboarding" && people?.pendingInvites.length ? (
                       <div className="people-group">
-                        <div className="data-table-wrap">
+                        <div className="data-table-wrap" data-paginated-table>
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
@@ -1868,20 +1929,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                           email={invite.email}
                                           size="sm"
                                         />
-                                        <div
-                                          style={{
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: "0.15rem",
-                                          }}
-                                        >
+                                        <span className="people-table-person-copy">
                                           <span style={{ fontWeight: 600 }}>{name}</span>
-                                          <span
-                                            style={{ fontSize: "0.75rem", color: "var(--muted)" }}
-                                          >
+                                          <span className="people-table-email" title={invite.email}>
                                             {invite.email}
                                           </span>
-                                        </div>
+                                        </span>
                                       </span>
                                     </td>
                                     <td
@@ -2001,7 +2054,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             </Button>
                           </div>
                         ) : null}
-                        <div className="data-table-wrap">
+                        <div className="data-table-wrap" data-paginated-table>
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
@@ -2028,6 +2081,13 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 {canManagePeople && !employeeDirectory ? (
                                   <th className="people-manager-col">Reporting manager</th>
                                 ) : null}
+                                {showOffboardColumn ? (
+                                  <th
+                                    scope="col"
+                                    className="people-offboard-col"
+                                    aria-label="Offboarding"
+                                  />
+                                ) : null}
                               </tr>
                             </thead>
                             <tbody>
@@ -2036,6 +2096,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                   [member.firstName, member.lastName].filter(Boolean).join(" ") ||
                                   member.email;
                                 const canOpenProfile = canViewEmployeeDetail && !employeeDirectory;
+                                const membershipId = member.membershipId;
+                                const canOffboardEmployee =
+                                  membershipId &&
+                                  member.isEmployed !== false &&
+                                  member.employmentStatus !== "exited" &&
+                                  !member.openExitCase;
                                 const employeePath = `${orgPath(orgSlug, `people/${member.id}`)}?roster=${roster}`;
                                 return (
                                   <tr
@@ -2096,22 +2162,17 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                           avatarUrl={member.avatarUrl}
                                           size="sm"
                                         />
-                                        <div
-                                          style={{
-                                            display: "flex",
-                                            flexDirection: "column",
-                                            gap: "0.15rem",
-                                          }}
-                                        >
+                                        <span className="people-table-person-copy">
                                           <span style={{ fontWeight: 600 }}>{personName}</span>
                                           {member.email && (
                                             <span
-                                              style={{ fontSize: "0.75rem", color: "var(--muted)" }}
+                                              className="people-table-email"
+                                              title={member.email}
                                             >
                                               {member.email}
                                             </span>
                                           )}
-                                        </div>
+                                        </span>
                                       </span>
                                     </td>
                                     <td
@@ -2157,6 +2218,28 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                         )}
                                       </td>
                                     ) : null}
+                                    {showOffboardColumn ? (
+                                      <td
+                                        className="people-offboard-col"
+                                        onClick={(event) => event.stopPropagation()}
+                                      >
+                                        {canOffboardEmployee ? (
+                                          <button
+                                            type="button"
+                                            className="btn-primary"
+                                            aria-label={"Offboard " + personName}
+                                            onClick={() =>
+                                              setEmployeeToOffboard({
+                                                membershipId,
+                                                name: personName,
+                                              })
+                                            }
+                                          >
+                                            Offboard
+                                          </button>
+                                        ) : null}
+                                      </td>
+                                    ) : null}
                                   </tr>
                                 );
                               })}
@@ -2167,8 +2250,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     ) : null}
 
                     <TablePagination
-                      page={page}
-                      pageSize={PEOPLE_PAGE_SIZE}
+                      page={people?.pagination?.page ?? page}
+                      pageSize={people?.pagination?.perPage ?? PEOPLE_PAGE_SIZE}
                       totalItems={resultTotal}
                       totalPages={totalPages}
                       onPageChange={setPage}
@@ -2181,6 +2264,26 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           </section>
         </>
       )}
+
+      {showOffboardColumn && employeeToOffboard ? (
+        <EmployeeOffboardDialog
+          employee={employeeToOffboard}
+          canOffboardImmediately={canOffboardImmediately}
+          onClose={() => setEmployeeToOffboard(null)}
+          onOpenCase={() => {
+            const membershipId = employeeToOffboard.membershipId;
+            setEmployeeToOffboard(null);
+            openExitTab(undefined, true, membershipId);
+          }}
+          onOffboarded={(caseId, message) => {
+            setEmployeeToOffboard(null);
+            setDirectoryRetry((current) => current + 1);
+            showSuccess(message);
+            if (canViewExit || canInvite || permissions.includes("people.edit"))
+              openExitTab(caseId);
+          }}
+        />
+      ) : null}
 
       {inviteOpen && canOpenInvite ? (
         <div className="guide-overlay" role="presentation">
