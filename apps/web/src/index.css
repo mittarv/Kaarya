@@ -75702,7 +75702,7 @@ body:has(.workspace)
   box-sizing: border-box;
   max-height: min(36rem, calc(100svh - 15.5rem));
   overflow: auto;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto; /* Hand the wheel to the page once the table reaches its end. */
 }
 
 /* Full-page tables and their sticky headers use the workspace scroll container. */
