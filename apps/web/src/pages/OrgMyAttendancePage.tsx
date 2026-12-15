@@ -1,4 +1,5 @@
 import Select from "../ui/Select";
+import AverageWorkingHoursCard from "../ui/AverageWorkingHoursCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -773,6 +774,13 @@ export default function OrgMyAttendancePage({
               </article>
             </div>
           </section>
+
+          <AverageWorkingHoursCard
+            year={calMonth.year}
+            month={calMonth.month}
+            showShiftWarning={false}
+            refreshKey={todayRecord?.checkOut ? 1 : 0}
+          />
 
           {/* Today intervals if recorded */}
           {todayRecord && todayRecord.segments && todayRecord.segments.length > 1 ? (
