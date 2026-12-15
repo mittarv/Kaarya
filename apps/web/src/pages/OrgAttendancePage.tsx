@@ -944,7 +944,7 @@ export default function OrgAttendancePage({
                   setFilters({ ...range, status: "", departmentId: "", shiftTypeId: "" });
                 }}
               >
-                <TrackerFilterField label="Date range">
+                <TrackerFilterField label="Date range" wide>
                   <div className="tracker-filter-dates">
                     <label className="la-field att-range-field">
                       <span>From</span>

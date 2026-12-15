@@ -770,7 +770,7 @@ export default function OrgLeaveTrackerPage({
               setDepartmentId("");
             }}
           >
-            <TrackerFilterField label="Date range">
+            <TrackerFilterField label="Date range" wide>
               <div className="tracker-filter-dates">
                 <label className="la-field att-range-field">
                   <span>From</span>
