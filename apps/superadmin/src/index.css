@@ -15748,7 +15748,6 @@ body.is-instance-admin .instance-admin-main.figma-main,
 .figma-card-header-copy {
   width: 100% !important;
   max-width: 634px !important;
-  height: 36px !important;
   display: flex !important;
   flex-direction: column !important;
   gap: 2px !important;
@@ -15775,26 +15774,23 @@ body.is-instance-admin .instance-admin-main.figma-main,
   margin: 0 !important;
 }
 
-/* Palette 4-card grid: 634 Fill x 92 Hug */
+/* Size palette columns to the editor card, including beside the preview. */
 .figma-palette-grid {
   display: grid !important;
-  grid-template-columns: repeat(4, 1fr) !important;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8.5rem), 1fr)) !important;
   gap: 12.33px !important;
   width: 100% !important;
   max-width: 634px !important;
-  min-height: 92px !important;
   margin-bottom: 24px !important;
   box-sizing: border-box !important;
 }
 
-/* Palette option: Flow Vertical, Width Fill (149.25px), Height Fixed (92px), Radius 12px, Border 1px #D1D9E5, Padding 14px, Gap 10px, Colors #FFFFFF */
+/* Palette options grow with their labels. */
 .figma-palette-card {
   position: relative !important;
   width: 100% !important;
-  max-width: 149.25px !important;
-  height: 92px !important;
+  min-width: 0 !important;
   min-height: 92px !important;
-  max-height: 92px !important;
   border: 1px solid #d1d9e5 !important;
   border-radius: 12px !important;
   padding: 14px !important;
@@ -15877,11 +15873,11 @@ body.is-instance-admin .instance-admin-main.figma-main,
   font-family: var(--sans) !important;
   font-weight: 500 !important;
   font-size: 14px !important;
-  line-height: 100% !important;
+  line-height: 1.25 !important;
   letter-spacing: 0% !important;
   color: #1f2937 !important;
   margin: 0 !important;
-  white-space: nowrap !important;
+  overflow-wrap: anywhere;
 }
 
 .figma-color-theme-divider {
@@ -15897,7 +15893,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
    Color swatch: Width 26px, Height 30px, Radius 5px, Border 1px #D1D9E5 */
 .figma-color-inputs-grid {
   display: grid !important;
-  grid-template-columns: repeat(2, 1fr) !important;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr)) !important;
   gap: 16px 16px !important;
   width: 100% !important;
   max-width: 634px !important;
@@ -15971,6 +15967,7 @@ body.is-instance-admin .instance-admin-main.figma-main,
   font-weight: 400 !important;
   color: #080d2d !important;
   width: 100% !important;
+  min-width: 0;
   padding: 0 !important;
 }
 
@@ -16239,9 +16236,6 @@ body.is-instance-admin .instance-admin-main.figma-main,
   .figma-branding-preview {
     width: 100% !important;
     max-width: 100% !important;
-  }
-  .figma-palette-grid {
-    grid-template-columns: repeat(2, 1fr) !important;
   }
 }
 
