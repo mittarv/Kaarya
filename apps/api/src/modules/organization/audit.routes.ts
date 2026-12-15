@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { actorDisplayName, humanAuditDescription, writeAuditLog } from "../../lib/audit.js";
+import { loadFieldPolicies } from "../../lib/field-sensitivity.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { auditCsvHeader, auditCsvRow, serializeAuditLog } from "./serialize-audit.js";
@@ -87,7 +88,7 @@ auditRouter.get("/", ...viewer, async (req: AuthedRequest, res) => {
   }
   const where = await buildWhere(req.organizationId!, parsed.data);
   const skip = (parsed.data.page - 1) * parsed.data.pageSize;
-  const [total, rows, org] = await Promise.all([
+  const [total, rows, org, policies] = await Promise.all([
     prisma.auditLog.count({ where }),
     prisma.auditLog.findMany({
       where,
@@ -99,11 +100,12 @@ auditRouter.get("/", ...viewer, async (req: AuthedRequest, res) => {
       where: { id: req.organizationId },
       select: { auditRetentionYears: true },
     }),
+    loadFieldPolicies(req.organizationId!),
   ]);
   res.json({
     success: true,
     data: {
-      items: rows.map(serializeAuditLog),
+      items: rows.map((row) => serializeAuditLog(row, policies)),
       page: parsed.data.page,
       pageSize: parsed.data.pageSize,
       total,
@@ -314,7 +316,10 @@ auditRouter.get("/:id", ...viewer, async (req: AuthedRequest, res) => {
     res.status(404).json({ success: false, message: "Audit event not found." });
     return;
   }
-  res.json({ success: true, data: serializeAuditLog(row) });
+  res.json({
+    success: true,
+    data: serializeAuditLog(row, await loadFieldPolicies(req.organizationId!)),
+  });
 });
 
 export default auditRouter;

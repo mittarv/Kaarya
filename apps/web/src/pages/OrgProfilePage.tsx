@@ -20,6 +20,7 @@ import {
   mergePendingDocumentBadges,
   profileNavGroups,
   sectionFormKeys,
+  customFieldPatch,
   validateProfileSection,
   type ProfileSectionId,
 } from "../lib/employee-profile-sections";
@@ -143,6 +144,12 @@ const buildProfileFormValues = (data: SelfProfile): Record<string, string> => ({
   uan: data.profile.uan || "",
   pfNumber: data.profile.pfNumber || "",
   esicNumber: data.profile.esicNumber || "",
+  ...Object.fromEntries(
+    (data.customFieldLayout ?? []).map((row) => [
+      `custom:${row.fieldKey}`,
+      data.customFields?.[row.fieldKey] ?? "",
+    ]),
+  ),
 });
 
 const sameFormRecord = (a: Record<string, string>, b: Record<string, string>) => {
@@ -842,6 +849,12 @@ export default function OrgProfilePage({
               postalCode: form.postalCode || null,
               country: form.country || null,
             };
+    const customFields = customFieldPatch(
+      editingSection,
+      form,
+      { maskedFields: masked, revealed: revealedFields, layout: meta?.customFieldLayout },
+      true,
+    );
     setSaving(true);
     try {
       const body = await api<{
@@ -857,7 +870,7 @@ export default function OrgProfilePage({
         };
       }>("/api/org/me/profile", {
         method: "PATCH",
-        body: JSON.stringify(payload),
+        body: JSON.stringify(customFields ? { ...payload, customFields } : payload),
       });
 
       const token = getToken();
@@ -883,7 +896,9 @@ export default function OrgProfilePage({
     }
   };
 
-  const editingKeys = editingSection ? sectionFormKeys(editingSection, { form }) : [];
+  const editingKeys = editingSection
+    ? sectionFormKeys(editingSection, { form, layout: meta?.customFieldLayout })
+    : [];
   const dirty =
     Boolean(editingSection) &&
     (sectionIsDirty(editingKeys, form, snapshot) ||
@@ -896,7 +911,9 @@ export default function OrgProfilePage({
   }, [dirty, onDirtyChange]);
 
   const restoreSnapshot = () => {
-    const keys = editingSection ? sectionFormKeys(editingSection, { form }) : Object.keys(form);
+    const keys = editingSection
+      ? sectionFormKeys(editingSection, { form, layout: meta?.customFieldLayout })
+      : Object.keys(form);
     setForm(restoreSection(keys, form, snapshot));
     setSameAsResidential(permanentMatchesResidential(snapshot));
     setRevealedFields(new Set());
@@ -906,7 +923,11 @@ export default function OrgProfilePage({
 
   const onCancel = () => {
     if (!editingSection) return;
-    const restored = cancelSectionEdit(sectionFormKeys(editingSection, { form }), form, snapshot);
+    const restored = cancelSectionEdit(
+      sectionFormKeys(editingSection, { form, layout: meta?.customFieldLayout }),
+      form,
+      snapshot,
+    );
     setForm(restored.form);
     setSameAsResidential(permanentMatchesResidential(snapshot));
     setEditingSection(null);
@@ -1239,6 +1260,7 @@ export default function OrgProfilePage({
     policies: [],
     revealPath,
     readOnlyKeys: ["identityVerificationStatus", "bankVerificationStatus", "employmentStatus"],
+    selfService: true,
     onSameAsResidential: (next) => {
       setSameAsResidential(next);
       if (next) setForm((current) => copyResidentialToPermanent(current));

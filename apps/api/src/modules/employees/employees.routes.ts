@@ -79,6 +79,8 @@ import {
 import { ACCESS_MESSAGES } from "../organization/access.validation.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { prisma, Prisma } from "../../lib/prisma.js";
+import { loadCustomFieldLayout, normalizeCustomValue } from "../../lib/custom-field-placement.js";
+import { HttpError } from "../../lib/http.js";
 import {
   requireAuth,
   requireAnyPermission,
@@ -106,6 +108,7 @@ import { bulkOnboardRouter } from "./bulk-onboard.routes.js";
 import { loadCurrentMemberCenters } from "../centers/member-centers.js";
 import { loadCurrentLegalEntity } from "../statutory/statutory.shared.js";
 import {
+  applyPendingCustomFieldOverlay,
   applyPendingProfileOverlay,
   buildReviewSectionProfile,
   emptyProfile,
@@ -2133,6 +2136,7 @@ employeesRouter.get(
       customFields,
       centers,
       currentLegalEntity,
+      customFieldLayout,
       pendingRows,
       profileChangeStatuses,
     ] = await Promise.all([
@@ -2142,6 +2146,7 @@ employeesRouter.get(
       loadCustomFieldValues(membership.id),
       loadCurrentMemberCenters(req.organizationId!, membership.id),
       loadCurrentLegalEntity(req.organizationId!, membership.id),
+      loadCustomFieldLayout(req.organizationId!),
       prisma.profileChangeRequest.findMany({
         where: {
           organizationId: req.organizationId!,
@@ -2216,13 +2221,14 @@ employeesRouter.get(
           modules,
           departmentTools,
           plain ? undefined : { policies },
-          customFields,
+          applyPendingCustomFieldOverlay(customFields, pendingRows),
         ),
         ...(plain ? { maskedFields: [] as string[] } : {}),
         pendingProfileChanges,
         profileChangeStatuses,
         ...centers,
         currentLegalEntity,
+        customFieldLayout,
         canRevealSensitive,
         canEdit: canEditRecord,
       },
@@ -2473,6 +2479,13 @@ employeesRouter.patch(
         workLocation: membership.workLocation,
         confirmedOn: membership.confirmedOn,
       };
+      const customBefore = parsed.data.customFields
+        ? await loadCustomFieldValues(membership.id)
+        : {};
+      const customAudit: { before: Record<string, unknown>; after: Record<string, unknown> } = {
+        before: {},
+        after: {},
+      };
       await prisma.$transaction(async (tx) => {
         await tx.user.update({
           where: { id: membership.userId },
@@ -2544,10 +2557,19 @@ employeesRouter.patch(
           const definitions = await tx.employeeCustomFieldDefinition.findMany({
             where: { organizationId: req.organizationId! },
           });
-          for (const [fieldKey, value] of Object.entries(parsed.data.customFields)) {
+          for (const [fieldKey, raw] of Object.entries(parsed.data.customFields)) {
             const definition = definitions.find((row) => row.fieldKey === fieldKey);
             if (!definition) {
               continue;
+            }
+            const checked = normalizeCustomValue(definition, raw);
+            if ("error" in checked) {
+              throw new HttpError(400, checked.error);
+            }
+            const value = checked.value;
+            if ((customBefore[fieldKey] ?? "") !== value) {
+              customAudit.before[`custom.${fieldKey}`] = customBefore[fieldKey] ?? null;
+              customAudit.after[`custom.${fieldKey}`] = value || null;
             }
             await tx.employeeCustomFieldValue.upsert({
               where: {
@@ -2616,7 +2638,7 @@ employeesRouter.patch(
           module: "operations",
           feature: "employee_records",
           description: "Updated the employee record.",
-          ...snapshotDiff(before, after),
+          ...snapshotDiff({ ...before, ...customAudit.before }, { ...after, ...customAudit.after }),
         });
       });
     } catch (error) {
@@ -2626,7 +2648,9 @@ employeesRouter.patch(
         success: false,
         message: duplicate
           ? "That employee ID is already in use."
-          : "Could not save employee details.",
+          : error instanceof HttpError
+            ? error.message
+            : "Could not save employee details.",
       });
       return;
     }
@@ -2827,6 +2851,15 @@ employeesRouter.post(
         }
       }
     }
+    const customData = Object.entries(payload ?? {})
+      .filter(
+        ([key, value]) =>
+          key.startsWith("custom.") && (typeof value === "string" || value === null),
+      )
+      .map(([key, value]) => ({
+        fieldKey: key.slice("custom.".length),
+        value: (value as string | null) ?? "",
+      }));
     const phone =
       payload && fields?.phone && typeof payload.phone === "string" ? payload.phone : undefined;
     const userData: Record<string, string> = {};
@@ -2910,6 +2943,29 @@ employeesRouter.post(
           update: profileData,
         });
       }
+      if (customData.length > 0) {
+        const definitions = await tx.employeeCustomFieldDefinition.findMany({
+          where: {
+            organizationId: req.organizationId!,
+            fieldKey: { in: customData.map((row) => row.fieldKey) },
+          },
+        });
+        for (const row of customData) {
+          const definition = definitions.find((item) => item.fieldKey === row.fieldKey);
+          // A field deleted while the request was pending is skipped.
+          if (!definition) continue;
+          await tx.employeeCustomFieldValue.upsert({
+            where: {
+              membershipId_definitionId: {
+                membershipId: membership.id,
+                definitionId: definition.id,
+              },
+            },
+            create: { membershipId: membership.id, definitionId: definition.id, value: row.value },
+            update: { value: row.value },
+          });
+        }
+      }
       if (decision === "approved") {
         const [profileRow, userRow, identityCount] = await Promise.all([
           tx.employeeProfile.findUnique({ where: { membershipId: membership.id } }),
@@ -2959,6 +3015,7 @@ employeesRouter.post(
       changedFields: Object.keys(profileData).concat(
         phone !== undefined ? ["phone"] : [],
         Object.keys(userData),
+        customData.map((row) => `custom.${row.fieldKey}`),
       ),
       metadata: { membershipId: membership.id, section: request.section, decision, reason },
     });
