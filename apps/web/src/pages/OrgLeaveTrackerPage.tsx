@@ -19,6 +19,7 @@ import {
   leaveExportListParams,
   leaveExportRowsMatch,
 } from "../lib/leave-export";
+import TrackerFilterDrawer, { TrackerFilterField } from "../ui/TrackerFilterDrawer";
 import Select from "../ui/Select";
 import {
   LEAVE_TYPE_COLORS,
@@ -753,72 +754,95 @@ export default function OrgLeaveTrackerPage({
 
             aria-label="Search employees"
           />
-          <label className="la-field att-range-field">
-            <span>From</span>
-            <input
-              type="date"
-              aria-label="From"
-              value={shownRange.from}
-              max={shownRange.to || undefined}
-              onChange={(event) => applyShownRange({ from: event.target.value, to: shownRange.to })}
-            />
-          </label>
-          <label className="la-field att-range-field">
-            <span>To</span>
-            <input
-              type="date"
-              aria-label="To"
-              value={shownRange.to}
-              min={shownRange.from || undefined}
-              onChange={(event) =>
-                applyShownRange({ from: shownRange.from, to: event.target.value })
-              }
-            />
-          </label>
-          <div className="tracker-select-field">
-            <Select
-              compact
-              aria-label="Status"
-              value={status}
-              onChange={(value) => {
-                setTile(null);
-                setStatus(value as StatusFilter);
-              }}
-              options={STATUS_OPTIONS.map((option) => ({
-                value: option.value,
-                label:
-                  option.value === "all" || (status !== "all" && option.value !== status)
-                    ? option.label
-                    : `${option.label} (${statusCounts[option.value] ?? 0})`,
-              }))}
-            />
-          </div>
-          <div className="tracker-select-field">
-            <Select
-              compact
-              aria-label="Leave type"
-              value={leaveTypeId}
-              placeholder="All leave types"
-              onChange={setLeaveTypeId}
-              options={[
-                { value: "", label: "All leave types" },
-                ...typeOrder.map(([id, name]) => ({ value: id, label: name })),
-              ]}
-            />
-          </div>
-          <div className="tracker-select-field">
-            <Select
-              compact
-              aria-label="Department"
-              value={departmentId}
-              placeholder="All departments"
-              onChange={setDepartmentId}
-              options={[
-                { value: "", label: "All departments" },
-                ...departments.map(([id, name]) => ({ value: id, label: name })),
-              ]}
-            />
-          </div>
+          <TrackerFilterDrawer
+            activeCount={
+              (period !== "any" ? 1 : 0) +
+              (status !== "all" ? 1 : 0) +
+              (leaveTypeId ? 1 : 0) +
+              (departmentId ? 1 : 0)
+            }
+            onReset={() => {
+              setTile(null);
+              setPeriod("any");
+              setCustom(defaultCustom);
+              setStatus("all");
+              setLeaveTypeId("");
+              setDepartmentId("");
+            }}
+          >
+            <TrackerFilterField label="Date range">
+              <div className="tracker-filter-dates">
+                <label className="la-field att-range-field">
+                  <span>From</span>
+                  <input
+                    type="date"
+                    aria-label="From"
+                    value={shownRange.from}
+                    max={shownRange.to || undefined}
+                    onChange={(event) =>
+                      applyShownRange({ from: event.target.value, to: shownRange.to })
+                    }
+                  />
+                </label>
+                <label className="la-field att-range-field">
+                  <span>To</span>
+                  <input
+                    type="date"
+                    aria-label="To"
+                    value={shownRange.to}
+                    min={shownRange.from || undefined}
+                    onChange={(event) =>
+                      applyShownRange({ from: shownRange.from, to: event.target.value })
+                    }
+                  />
+                </label>
+              </div>
+            </TrackerFilterField>
+            <TrackerFilterField label="Status">
+              <Select
+                compact
+                aria-label="Status"
+                value={status}
+                onChange={(value) => {
+                  setTile(null);
+                  setStatus(value as StatusFilter);
+                }}
+                options={STATUS_OPTIONS.map((option) => ({
+                  value: option.value,
+                  label:
+                    option.value === "all" || (status !== "all" && option.value !== status)
+                      ? option.label
+                      : `${option.label} (${statusCounts[option.value] ?? 0})`,
+                }))}
+              />
+            </TrackerFilterField>
+            <TrackerFilterField label="Leave type">
+              <Select
+                compact
+                aria-label="Leave type"
+                value={leaveTypeId}
+                placeholder="All leave types"
+                onChange={setLeaveTypeId}
+                options={[
+                  { value: "", label: "All leave types" },
+                  ...typeOrder.map(([id, name]) => ({ value: id, label: name })),
+                ]}
+              />
+            </TrackerFilterField>
+            <TrackerFilterField label="Department">
+              <Select
+                compact
+                aria-label="Department"
+                value={departmentId}
+                placeholder="All departments"
+                onChange={setDepartmentId}
+                options={[
+                  { value: "", label: "All departments" },
+                  ...departments.map(([id, name]) => ({ value: id, label: name })),
+                ]}
+              />
+            </TrackerFilterField>
+          </TrackerFilterDrawer>
           {hasFilters ? (
             <div className="lt-filter-note">
               {tile ? (

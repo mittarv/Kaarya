@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CalendarDays, Download, Info, LogIn, Upload, UserCheck, UserX, X } from "lucide-react";
+import { CalendarDays, Download, Info, LogIn, Upload, UserCheck, UserX } from "lucide-react";
 import { api } from "../lib/api";
 import { attendanceWorkedMinutes } from "../lib/attendance-time";
 import { fetchValidHistoryPage, pageForHistoryContext } from "../lib/attendance-history-page";
@@ -13,6 +13,7 @@ import { attendanceExportContextIsCurrent, attendanceExportParams } from "../lib
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { MAX_TABLE_PAGE_SIZE } from "../lib/table-page";
 import { localTodayIso } from "../lib/leave";
+import TrackerFilterDrawer, { TrackerFilterField } from "../ui/TrackerFilterDrawer";
 import Select from "../ui/Select";
 import type {
   AttendanceRecord,
@@ -312,6 +313,7 @@ export default function OrgAttendancePage({
     setShifts(shiftBody.data.filter((row) => row.status === "active"));
   }, []);
 
+  const loadedOnceRef = useRef(false);
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
   const teamContextKey = `${organizationContextKey}|${permissions.join(",")}|${(modules ?? [])
@@ -772,7 +774,9 @@ export default function OrgAttendancePage({
     return tabs;
   }, [canView, showBiometric]);
 
-  if (loading) {
+  // Only the first load replaces the page; later reloads keep the filter drawer and table mounted.
+  if (!loading) loadedOnceRef.current = true;
+  if (loading && !loadedOnceRef.current) {
     return <LoadingMark label="Loading attendance" />;
   }
 
@@ -916,7 +920,7 @@ export default function OrgAttendancePage({
                 ) : null}
               </div>
             </div>
-            <div className="la-filterbar la-filterbar-fields tracker-filter-toolbar att-history-filters">
+            <div className="la-filterbar tracker-filter-toolbar att-history-filters">
               <SearchField
                 containerClassName="la-search"
 
@@ -926,101 +930,95 @@ export default function OrgAttendancePage({
 
                 aria-label="Search employees"
               />
-              <label className="la-field att-range-field">
-                <span>From</span>
-                <input
-                  type="date"
-                  aria-label="From"
-                  value={dateRange.from}
-                  onChange={(event) => {
-                    const next = { ...dateRange, from: event.target.value };
-                    setDateRange(next);
-                    if (!next.from || !next.to || next.from <= next.to) {
-                      setFilters((current) => ({ ...current, from: next.from, to: next.to }));
-                      setPeriod(periodForRange(next.from, next.to));
-                    }
-                  }}
-                />
-              </label>
-              <label className="la-field att-range-field">
-                <span>To</span>
-                <input
-                  type="date"
-                  aria-label="To"
-                  value={dateRange.to}
-                  onChange={(event) => {
-                    const next = { ...dateRange, to: event.target.value };
-                    setDateRange(next);
-                    if (!next.from || !next.to || next.from <= next.to) {
-                      setFilters((current) => ({ ...current, from: next.from, to: next.to }));
-                      setPeriod(periodForRange(next.from, next.to));
-                    }
-                  }}
-                />
-              </label>
-              <div className="tracker-select-field">
-                <Select
-                  compact
-                  aria-label="Status"
-                  value={filters.status}
-                  onChange={(next) => setFilters((c) => ({ ...c, status: next }))}
-                  options={[
-                    { value: "", label: "All statuses" },
-                    ...ATTENDANCE_STATUSES.map((value) => ({ value, label: statusLabel(value) })),
-                  ]}
-                />
-              </div>
-              <div className="tracker-select-field">
-                <Select
-                  compact
-                  aria-label="Department"
-                  value={filters.departmentId}
-                  placeholder="All departments"
-                  onChange={(next) => setFilters((c) => ({ ...c, departmentId: next }))}
-                  options={[
-                    { value: "", label: "All departments" },
-                    ...departments.map((d) => ({ value: d.id, label: d.name })),
-                  ]}
-                />
-              </div>
-              <div className="tracker-select-field">
-                <Select
-                  compact
-                  aria-label="Shift"
-                  value={filters.shiftTypeId}
-                  placeholder="All shifts"
-                  onChange={(next) => setFilters((c) => ({ ...c, shiftTypeId: next }))}
-                  options={[
-                    { value: "", label: "All shifts" },
-                    ...shifts.map((s) => ({ value: s.id, label: s.name })),
-                  ]}
-                />
-              </div>
-              {period !== "today" ||
-              filters.status ||
-              filters.departmentId ||
-              filters.shiftTypeId ||
-              recordQuery ? (
-                <button
-                  type="button"
-                  className="att-range-reset-btn"
-                  onClick={() => {
-                    const range = rangeForPeriod("today");
-                    setPeriod("today");
-                    setDateRange(range);
-                    setFilters({
-                      ...range,
-                      status: "",
-                      departmentId: "",
-                      shiftTypeId: "",
-                    });
-                    setRecordQuery("");
-                  }}
-                  title="Reset all filters"
-                >
-                  <X size={13} aria-hidden /> Reset filters
-                </button>
-              ) : null}
+              <TrackerFilterDrawer
+                activeCount={
+                  (period === null ? 1 : 0) +
+                  (filters.status ? 1 : 0) +
+                  (filters.departmentId ? 1 : 0) +
+                  (filters.shiftTypeId ? 1 : 0)
+                }
+                onReset={() => {
+                  const range = rangeForPeriod("today");
+                  setPeriod("today");
+                  setDateRange(range);
+                  setFilters({ ...range, status: "", departmentId: "", shiftTypeId: "" });
+                }}
+              >
+                <TrackerFilterField label="Date range">
+                  <div className="tracker-filter-dates">
+                    <label className="la-field att-range-field">
+                      <span>From</span>
+                      <input
+                        type="date"
+                        aria-label="From"
+                        value={dateRange.from}
+                        onChange={(event) => {
+                          const next = { ...dateRange, from: event.target.value };
+                          setDateRange(next);
+                          if (!next.from || !next.to || next.from <= next.to) {
+                            setFilters((current) => ({ ...current, from: next.from, to: next.to }));
+                            setPeriod(periodForRange(next.from, next.to));
+                          }
+                        }}
+                      />
+                    </label>
+                    <label className="la-field att-range-field">
+                      <span>To</span>
+                      <input
+                        type="date"
+                        aria-label="To"
+                        value={dateRange.to}
+                        onChange={(event) => {
+                          const next = { ...dateRange, to: event.target.value };
+                          setDateRange(next);
+                          if (!next.from || !next.to || next.from <= next.to) {
+                            setFilters((current) => ({ ...current, from: next.from, to: next.to }));
+                            setPeriod(periodForRange(next.from, next.to));
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                </TrackerFilterField>
+                <TrackerFilterField label="Status">
+                  <Select
+                    compact
+                    aria-label="Status"
+                    value={filters.status}
+                    onChange={(next) => setFilters((c) => ({ ...c, status: next }))}
+                    options={[
+                      { value: "", label: "All statuses" },
+                      ...ATTENDANCE_STATUSES.map((value) => ({ value, label: statusLabel(value) })),
+                    ]}
+                  />
+                </TrackerFilterField>
+                <TrackerFilterField label="Department">
+                  <Select
+                    compact
+                    aria-label="Department"
+                    value={filters.departmentId}
+                    placeholder="All departments"
+                    onChange={(next) => setFilters((c) => ({ ...c, departmentId: next }))}
+                    options={[
+                      { value: "", label: "All departments" },
+                      ...departments.map((d) => ({ value: d.id, label: d.name })),
+                    ]}
+                  />
+                </TrackerFilterField>
+                <TrackerFilterField label="Shift">
+                  <Select
+                    compact
+                    aria-label="Shift"
+                    value={filters.shiftTypeId}
+                    placeholder="All shifts"
+                    onChange={(next) => setFilters((c) => ({ ...c, shiftTypeId: next }))}
+                    options={[
+                      { value: "", label: "All shifts" },
+                      ...shifts.map((s) => ({ value: s.id, label: s.name })),
+                    ]}
+                  />
+                </TrackerFilterField>
+              </TrackerFilterDrawer>
             </div>
             {visibleRecords.length ? (
               <div className="data-table-wrap att-history-table-wrap" data-paginated-table>

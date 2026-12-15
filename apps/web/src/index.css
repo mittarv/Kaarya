@@ -81041,6 +81041,8 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
   grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 1rem;
   align-items: stretch;
+  /* The tracker sections below sit in a plain wrapper, so the grid supplies their gap. */
+  margin-bottom: 1rem;
 }
 
 .unified-leave-balance-column {
@@ -81372,4 +81374,86 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
   gap: 0.4rem;
   margin-top: 0.5rem !important;
   color: var(--danger-text);
+}
+
+/* Tracker filters: one button in the toolbar, fields in a side drawer. */
+.tracker-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.5rem;
+  padding: 0 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface);
+  color: var(--navy);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tracker-filter-trigger:hover,
+.tracker-filter-trigger.is-active {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.tracker-filter-trigger:focus-visible,
+.tracker-filter-close:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.tracker-filter-count {
+  min-width: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--surface);
+  font-size: 0.72rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.tracker-filter-drawer {
+  width: min(24rem, 100%);
+}
+
+.tracker-filter-close {
+  display: inline-flex;
+  padding: 0.3rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tracker-filter-close:hover {
+  color: var(--navy);
+}
+
+.tracker-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.tracker-filter-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.tracker-filter-dates {
+  display: grid;
+  gap: 0.6rem;
+}
+
+/* The drawer stacks labels in a column; the date field keeps its inline label. */
+.tracker-filter-body .att-range-field {
+  flex-direction: row;
+  min-width: 0;
 }
