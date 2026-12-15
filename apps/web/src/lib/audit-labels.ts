@@ -80,6 +80,9 @@ const formatValue = (value: unknown) => {
   if (value === null || value === undefined || value === "") {
     return "—";
   }
+  if (value === "[redacted]") {
+    return "Hidden";
+  }
   if (typeof value === "boolean") {
     return value ? "Yes" : "No";
   }
@@ -92,6 +95,8 @@ const formatValue = (value: unknown) => {
     return String(value);
   }
 };
+
+export const formatAuditValue = formatValue;
 
 export const labelAuditAction = (action: string) =>
   ACTION_LABELS[action] || titleCase(action.replace(/_/g, " "));
@@ -109,9 +114,6 @@ export const labelAuditField = (field: string) =>
   FIELD_LABELS[field] || titleCase(field.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " "));
 
 export const labelAuditStatus = (status: string) => titleCase(status.replace(/_/g, " "));
-
-export const formatAuditChange = (previous: unknown, next: unknown) =>
-  `${formatValue(previous)} → ${formatValue(next)}`;
 
 /** Product timestamps are 30 Sep 2026, 16:50:51. */
 export const formatAuditTimestamp = (iso: string) => {

@@ -6,6 +6,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import type { EmployeeCustomFieldDefinition, FieldSensitivityPolicy } from "../lib/types";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import PagedTable from "./PagedTable";
+import RowActions from "./RowActions";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 
@@ -24,6 +25,9 @@ const LEVEL_OPTIONS = [
   { value: "sensitive", label: "Sensitive" },
   { value: "highly_sensitive", label: "Highly sensitive" },
 ];
+
+const labelFor = (options: Array<{ value: string; label: string }>, value: string) =>
+  options.find((opt) => opt.value === value)?.label ?? value;
 
 const PREVIEW_SAMPLE = "9551234567";
 
@@ -252,83 +256,276 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
         </div>
       ) : null}
 
-      {/* Main Settings Card Container (Screenshot 1 & 2) */}
-      <div className="settings-main-card">
-        {/* Custom employee fields section at top */}
-        <div className="settings-custom-fields-header">
-          <div className="settings-custom-fields-meta">
-            <div className="settings-custom-fields-header-line">
-              <span className="settings-custom-fields-title">Custom employee fields</span>
-              <span className="settings-custom-fields-desc">
-                Additional profile fields that use the same masking and reveal rules.
-              </span>
-            </div>
-            {!customDefinitions.length ? (
-              <div className="settings-custom-fields-empty">No custom fields yet.</div>
-            ) : null}
+      <section className="settings-main-card" aria-labelledby="settings-fields-title">
+        {/* One header for both states, so Edit never moves the table. */}
+        <div className="settings-card-head">
+          <div className="settings-card-copy">
+            <h2 id="settings-fields-title" className="settings-card-title">
+              Employee fields
+            </h2>
+            <p className="settings-card-desc">
+              {isEditing
+                ? "Choose which fields are sensitive and how their values are masked."
+                : "Sensitive fields are masked for everyone except the employee, entity admins, and platform superadmins."}
+            </p>
           </div>
-
           {canManage ? (
             <div className="settings-card-actions">
-              {!isEditing ? (
-                <button type="button" className="settings-btn-primary" onClick={onStartEdit}>
-                  Edit
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="settings-btn-outline"
-                onClick={() => setCustomModal(true)}
-              >
-                + Add custom field
-              </button>
+              {isEditing ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    disabled={saving}
+                    onClick={onCancel}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn-primary${saving ? " is-busy" : ""}`}
+                    disabled={saving}
+                    onClick={() => void onSave()}
+                  >
+                    Save settings
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => setCustomModal(true)}
+                  >
+                    Add custom field
+                  </button>
+                  <button type="button" className="btn-primary" onClick={onStartEdit}>
+                    Edit
+                  </button>
+                </>
+              )}
             </div>
           ) : null}
         </div>
 
-        {/* Existing Custom Field Definitions (if any) */}
+        <PagedTable
+          items={rows}
+          resetKey={rows.length}
+          itemLabel="fields"
+          className="settings-table-wrap"
+        >
+          {(pageRows) => (
+            <table className="settings-table">
+              <colgroup>
+                <col className="col-field" />
+                <col className="col-sensitive" />
+                <col className="col-level" />
+                <col className="col-pattern" />
+                <col className="col-firstn" />
+                <col className="col-preview" />
+              </colgroup>
+              <thead>
+                <tr>
+                  <th scope="col">Field</th>
+                  <th scope="col">Sensitive</th>
+                  <th scope="col">Level</th>
+                  <th scope="col">Mask pattern</th>
+                  <th scope="col">First N</th>
+                  <th scope="col">Preview</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pageRows.map((row) => {
+                  const editable = canManage && isEditing;
+                  return (
+                    <tr key={row.key}>
+                      <td>
+                        <span className="settings-cell">
+                          <span className="settings-field-name">{row.label}</span>
+                          {row.custom ? <span className="settings-custom-tag">Custom</span> : null}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="settings-cell">
+                          {editable ? (
+                            <input
+                              type="checkbox"
+                              className="settings-checkbox"
+                              checked={row.sensitive}
+                              onChange={(event) =>
+                                setRow(row.key, { sensitive: event.target.checked })
+                              }
+                              aria-label={`${row.label} sensitive`}
+                            />
+                          ) : (
+                            <span className={`settings-flag${row.sensitive ? " is-on" : ""}`}>
+                              {row.sensitive ? "Yes" : "No"}
+                            </span>
+                          )}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="settings-cell">
+                          {editable ? (
+                            <Select
+                              className="settings-select"
+                              value={row.sensitivityLevel}
+                              disabled={!row.sensitive}
+                              onChange={(nextValue) =>
+                                setRow(row.key, { sensitivityLevel: nextValue })
+                              }
+                              aria-label={`${row.label} sensitivity level`}
+                              options={LEVEL_OPTIONS}
+                            />
+                          ) : row.sensitive ? (
+                            labelFor(LEVEL_OPTIONS, row.sensitivityLevel)
+                          ) : (
+                            <span className="settings-muted">—</span>
+                          )}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="settings-cell">
+                          {editable ? (
+                            <Select
+                              className="settings-select"
+                              value={row.maskPattern}
+                              disabled={!row.sensitive}
+                              onChange={(nextValue) =>
+                                setRow(row.key, {
+                                  maskPattern: nextValue,
+                                  maskFirstN: nextValue === "firstN" ? (row.maskFirstN ?? 2) : null,
+                                })
+                              }
+                              aria-label={`${row.label} mask pattern`}
+                              options={MASK_OPTIONS}
+                            />
+                          ) : row.sensitive ? (
+                            labelFor(MASK_OPTIONS, row.maskPattern)
+                          ) : (
+                            <span className="settings-muted">—</span>
+                          )}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="settings-cell">
+                          {editable && row.sensitive && row.maskPattern === "firstN" ? (
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              className="settings-firstn-input"
+                              value={row.maskFirstN ?? 2}
+                              onChange={(event) => {
+                                const next = Number.parseInt(event.target.value, 10);
+                                if (!Number.isFinite(next) || next < 1) {
+                                  return;
+                                }
+                                setRow(row.key, { maskFirstN: Math.min(next, 32) });
+                              }}
+                              aria-label={`${row.label} first N`}
+                            />
+                          ) : row.sensitive && row.maskPattern === "firstN" ? (
+                            (row.maskFirstN ?? 2)
+                          ) : (
+                            <span className="settings-muted">—</span>
+                          )}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="settings-cell">
+                          <span className="settings-preview-pill">
+                            {row.sensitive
+                              ? previewMask(row.maskPattern, row.maskFirstN)
+                              : "Not masked"}
+                          </span>
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+        </PagedTable>
+      </section>
+
+      <section className="settings-main-card" aria-labelledby="settings-custom-title">
+        <div className="settings-card-head">
+          <div className="settings-card-copy">
+            <h2 id="settings-custom-title" className="settings-card-title">
+              Custom employee fields
+            </h2>
+            <p className="settings-card-desc">
+              Extra profile fields. They follow the same masking and reveal rules and appear in the
+              table above.
+            </p>
+          </div>
+        </div>
         {customDefinitions.length ? (
           <PagedTable
             items={customDefinitions}
             resetKey={customDefinitions.length}
             itemLabel="custom fields"
-            className="settings-custom-table-wrapper"
+            className="settings-table-wrap"
           >
             {(pageRows) => (
-              <table className="settings-table settings-custom-table">
+              <table className="settings-table">
+                <colgroup>
+                  <col className="col-field" />
+                  <col className="col-key" />
+                  <col className="col-level" />
+                  <col className="col-pattern" />
+                  {canManage ? <col className="col-actions" /> : null}
+                </colgroup>
                 <thead>
                   <tr>
-                    <th>Custom field</th>
-                    <th>Key</th>
-                    <th>Level</th>
-                    <th>Mask pattern</th>
-                    {canManage ? <th className="text-right">Action</th> : null}
+                    <th scope="col">Field</th>
+                    <th scope="col">Key</th>
+                    <th scope="col">Default level</th>
+                    <th scope="col">Default mask pattern</th>
+                    {canManage ? (
+                      <th scope="col">
+                        <span className="sr-only">Actions</span>
+                      </th>
+                    ) : null}
                   </tr>
                 </thead>
                 <tbody>
                   {pageRows.map((item) => (
                     <tr key={item.id}>
                       <td>
-                        <span className="settings-field-name">{item.label}</span>
-                      </td>
-                      <td>
-                        <code className="settings-key-pill">{item.fieldKey}</code>
-                      </td>
-                      <td>
-                        <span className="settings-level-pill">
-                          {item.sensitivityLevel.replace(/_/g, " ")}
+                        <span className="settings-cell">
+                          <span className="settings-field-name">{item.label}</span>
                         </span>
                       </td>
-                      <td>{item.maskPattern}</td>
+                      <td>
+                        <span className="settings-cell">
+                          <code className="settings-key-pill">{item.fieldKey}</code>
+                        </span>
+                      </td>
+                      <td>
+                        <span className="settings-cell">
+                          {labelFor(LEVEL_OPTIONS, item.sensitivityLevel)}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="settings-cell">
+                          {labelFor(MASK_OPTIONS, item.maskPattern)}
+                        </span>
+                      </td>
                       {canManage ? (
-                        <td className="text-right">
-                          <button
-                            type="button"
-                            className="settings-btn-delete"
-                            onClick={() => setPendingDeleteFieldId(item.id)}
-                          >
-                            Delete
-                          </button>
+                        <td>
+                          <span className="settings-cell is-end">
+                            <RowActions
+                              subject={item.label}
+                              items={[
+                                {
+                                  kind: "delete",
+                                  onSelect: () => setPendingDeleteFieldId(item.id),
+                                },
+                              ]}
+                            />
+                          </span>
                         </td>
                       ) : null}
                     </tr>
@@ -337,133 +534,10 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               </table>
             )}
           </PagedTable>
-        ) : null}
-
-        <PagedTable
-          items={rows}
-          resetKey={rows.length}
-          itemLabel="fields"
-          className="settings-table-wrapper"
-        >
-          {(pageRows) => (
-            <table className="settings-table">
-              <thead>
-                <tr>
-                  <th className="col-field">Field</th>
-                  <th className="col-sensitive text-center">Sensitive</th>
-                  <th className="col-level">Level</th>
-                  <th className="col-pattern">Mask pattern</th>
-                  <th className="col-firstn text-center">First N</th>
-                  <th className="col-preview">Preview</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageRows.map((row) => (
-                  <tr key={row.key}>
-                    <td className="col-field">
-                      <span className="settings-field-name">
-                        {row.label}
-                        {row.custom ? <span className="settings-custom-tag">Custom</span> : null}
-                      </span>
-                    </td>
-                    <td className="col-sensitive text-center">
-                      <input
-                        type="checkbox"
-                        className="settings-checkbox"
-                        checked={row.sensitive}
-                        disabled={!canManage || !isEditing}
-                        onChange={(event) => setRow(row.key, { sensitive: event.target.checked })}
-                        aria-label={`${row.label} sensitive`}
-                      />
-                    </td>
-                    <td className="col-level">
-                      <Select
-                        className="settings-select"
-                        value={row.sensitivityLevel}
-                        disabled={!canManage || !isEditing || !row.sensitive}
-                        onChange={(nextValue) => setRow(row.key, { sensitivityLevel: nextValue })}
-                        aria-label={`${row.label} sensitivity level`}
-                        options={LEVEL_OPTIONS.map((opt) => ({
-                          value: opt.value,
-                          label: opt.label,
-                        }))}
-                      />
-                    </td>
-                    <td className="col-pattern">
-                      <Select
-                        className="settings-select"
-                        value={row.maskPattern}
-                        disabled={!canManage || !isEditing || !row.sensitive}
-                        onChange={(nextValue) =>
-                          setRow(row.key, {
-                            maskPattern: nextValue,
-                            maskFirstN: nextValue === "firstN" ? (row.maskFirstN ?? 2) : null,
-                          })
-                        }
-                        aria-label={`${row.label} mask pattern`}
-                        options={MASK_OPTIONS.map((opt) => ({
-                          value: opt.value,
-                          label: opt.label,
-                        }))}
-                      />
-                    </td>
-                    <td className="col-firstn text-center">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        className="settings-firstn-input"
-                        value={row.maskPattern === "firstN" ? (row.maskFirstN ?? 2) : ""}
-                        placeholder="-"
-                        disabled={!canManage || !isEditing || !row.sensitive}
-                        onChange={(event) => {
-                          const next = Number.parseInt(event.target.value, 10);
-                          if (!Number.isFinite(next) || next < 1) {
-                            return;
-                          }
-                          setRow(row.key, {
-                            maskPattern: "firstN",
-                            maskFirstN: Math.min(next, 32),
-                          });
-                        }}
-                        aria-label={`${row.label} first N`}
-                      />
-                    </td>
-                    <td className="col-preview">
-                      <span className="settings-preview-pill">
-                        {row.sensitive ? previewMask(row.maskPattern, row.maskFirstN) : "unmasked"}
-                      </span>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </PagedTable>
-
-        {/* Bottom Toolbar: Save settings */}
-        {canManage && isEditing ? (
-          <div className="settings-card-footer">
-            <div className="settings-card-actions">
-              <button
-                type="button"
-                className="settings-btn-outline"
-                disabled={saving}
-                onClick={onCancel}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="settings-btn-primary"
-                disabled={saving}
-                onClick={() => void onSave()}
-              >
-                {saving ? "Saving…" : "Save settings"}
-              </button>
-            </div>
-          </div>
-        ) : null}
-      </div>
+        ) : (
+          <p className="settings-empty">No custom fields yet.</p>
+        )}
+      </section>
 
       {/* Add Custom Field Modal */}
       <FormModal
