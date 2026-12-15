@@ -38,6 +38,10 @@ export default function InstanceAdminShell({ children }: Props) {
   );
   const location = useLocation();
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const mobileNavOpener = useRef<HTMLButtonElement>(null);
+  const mobileNavClose = useRef<HTMLButtonElement>(null);
+  const signOutButton = useRef<HTMLButtonElement>(null);
+  const sidebarCollapseButton = useRef<HTMLButtonElement>(null);
   const railCollapsed = sidebarCollapsed && !mobileNavOpen;
   const [flyout, setFlyout] = useState<{ label: string; top: number; left: number } | null>(null);
   const hoverCloseTimer = useRef<number | undefined>(undefined);
@@ -116,9 +120,43 @@ export default function InstanceAdminShell({ children }: Props) {
   useEffect(() => {
     if (!mobileNavOpen) return;
     const desktop = window.matchMedia("(min-width: 1025px)");
+    const opener = mobileNavOpener.current;
+    const first = mobileNavClose.current;
+    const last = signOutButton.current;
+    const focusDrawer = () => {
+      if (!first) return;
+      if (window.getComputedStyle(first).visibility === "visible") {
+        first.focus({ preventScroll: true });
+      } else {
+        focusFrame = window.requestAnimationFrame(focusDrawer);
+      }
+    };
+    let focusFrame = window.requestAnimationFrame(focusDrawer);
+
     const close = () => setMobileNavOpen(false);
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        close();
+      } else if (event.key === "Tab") {
+        const boundary = event.shiftKey ? first : last;
+        const target = event.shiftKey ? last : first;
+        if (document.activeElement === boundary && target) {
+          event.preventDefault();
+          target.focus();
+        }
+      }
+    };
     desktop.addEventListener("change", close);
-    return () => desktop.removeEventListener("change", close);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.cancelAnimationFrame(focusFrame);
+      desktop.removeEventListener("change", close);
+      document.removeEventListener("keydown", onKeyDown);
+      const restoreTarget = desktop.matches ? sidebarCollapseButton.current : opener;
+      window.requestAnimationFrame(() => restoreTarget?.focus({ preventScroll: true }));
+    };
   }, [mobileNavOpen]);
 
   const openFlyout = (label: string, trigger: HTMLElement) => {
@@ -147,13 +185,13 @@ export default function InstanceAdminShell({ children }: Props) {
         className={
           "instance-admin-sidebar figma-sidebar" + (mobileNavOpen ? " is-mobile-open" : "")
         }
-        aria-label="Main"
-        onKeyDown={(event) => {
-          if (mobileNavOpen && event.key === "Escape") setMobileNavOpen(false);
-        }}
+        role={mobileNavOpen ? "dialog" : undefined}
+        aria-modal={mobileNavOpen || undefined}
+        aria-label={mobileNavOpen ? "Super Admin navigation" : "Main"}
       >
         <button
           type="button"
+          ref={mobileNavClose}
           className="figma-sidebar-close-btn"
           aria-label="Close sidebar"
           onClick={() => setMobileNavOpen(false)}
@@ -162,6 +200,7 @@ export default function InstanceAdminShell({ children }: Props) {
         </button>
         <button
           type="button"
+          ref={sidebarCollapseButton}
           className="figma-sidebar-collapse-btn"
           aria-label={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
           aria-expanded={!railCollapsed}
@@ -318,9 +357,13 @@ export default function InstanceAdminShell({ children }: Props) {
         <div className="figma-sidebar-foot">
           <button
             type="button"
+            ref={signOutButton}
             className="figma-signout-btn"
             aria-label="Sign out"
-            onClick={() => setConfirmSignOut(true)}
+            onClick={() => {
+              setMobileNavOpen(false);
+              setConfirmSignOut(true);
+            }}
           >
             <IconSignOut width={16} height={16} aria-hidden />
             <span>Sign Out</span>
@@ -329,11 +372,12 @@ export default function InstanceAdminShell({ children }: Props) {
       </aside>
 
       {/* Main Content Area */}
-      <div className="instance-admin-main figma-main">
+      <div className="instance-admin-main figma-main" inert={mobileNavOpen}>
         {/* Top Navbar matching Figma exact reference (media_1794210933855_88e7e986.png) */}
         <header className="figma-exact-navbar">
           <button
             type="button"
+            ref={mobileNavOpener}
             className="figma-sidebar-toggle-btn"
             aria-label="Open sidebar"
             aria-expanded={mobileNavOpen}
