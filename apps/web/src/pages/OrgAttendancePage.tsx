@@ -2,6 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { CalendarDays, Download, Info, LogIn, Upload, UserCheck, UserX, X } from "lucide-react";
 import { api } from "../lib/api";
 import { attendanceWorkedMinutes } from "../lib/attendance-time";
+import { fetchValidHistoryPage, pageForHistoryContext } from "../lib/attendance-history-page";
+import {
+  attendanceCardValue,
+  attendanceHistoryQueryContextKey,
+  attendanceStatusCounts,
+  attendanceSummaryPage,
+} from "../lib/attendance-status-cards";
+import { attendanceExportContextIsCurrent, attendanceExportParams } from "../lib/attendance-export";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { MAX_TABLE_PAGE_SIZE } from "../lib/table-page";
 import { localTodayIso } from "../lib/leave";
@@ -34,8 +42,6 @@ import SearchField from "../ui/SearchField";
 import CompactTableDetails from "../ui/CompactTableDetails";
 
 type Tab = "team" | "regularizations" | "biometric";
-
-type AttendanceStatKey = "present" | "half_day" | "on_leave" | "not_checked_in";
 
 type Pagination = {
   page: number;
@@ -86,11 +92,6 @@ function formatClock(value: string | null) {
   return date
     .toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
     .replace(" ", "\u00a0");
-}
-
-function matchesStat(row: AttendanceRecord, key: AttendanceStatKey) {
-  if (key === "not_checked_in") return !row.checkIn && row.status !== "on_leave";
-  return row.status === key;
 }
 
 function formatHours(row: AttendanceRecord) {
@@ -159,6 +160,13 @@ export default function OrgAttendancePage({
   onOpenLeave,
   hideSectionTabs = false,
   modules,
+  selectedMembershipId,
+  selectedMonth,
+  selectedDate,
+  selectedDateVersion,
+  organizationContextKey = "",
+  refreshSignal = 0,
+  enabled = true,
 }: {
   permissions: string[];
   isEmployed?: boolean;
@@ -168,10 +176,21 @@ export default function OrgAttendancePage({
   opsOnly?: boolean;
   hideSectionTabs?: boolean;
   modules?: ReadonlyArray<ModuleLike>;
+  selectedMembershipId?: string;
+  selectedMonth?: { year: number; month: number };
+  selectedDate?: string;
+  selectedDateVersion?: number;
+  organizationContextKey?: string;
+  refreshSignal?: number;
+  enabled?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [csvOpen, setCsvOpen] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
+  const [csvSnapshot, setCsvSnapshot] = useState<{
+    contextKey: string;
+    membershipId?: string;
+  } | null>(null);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const canView = permissions.includes("attendance.view");
   const canApprove = permissions.includes("attendance.approve");
@@ -186,24 +205,59 @@ export default function OrgAttendancePage({
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [summaryRows, setSummaryRows] = useState<AttendanceRecord[]>([]);
+  const [summaryRowsKey, setSummaryRowsKey] = useState("");
+  const [filteredHistoryTotal, setFilteredHistoryTotal] = useState<{
+    key: string;
+    total: number;
+  } | null>(null);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
   const teamRequestSeq = useRef(0);
+  const teamRequestRef = useRef<{ key: string; promise: Promise<unknown> } | null>(null);
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
     perPage: MAX_TABLE_PAGE_SIZE,
     total: 0,
     totalPages: 1,
   });
+  const paginationRef = useRef(pagination);
+  paginationRef.current = pagination;
   const [departments, setDepartments] = useState<Department[]>([]);
   const [shifts, setShifts] = useState<ShiftType[]>([]);
-  const [period, setPeriod] = useState<AttendancePeriod | null>("today");
-  const [dateRange, setDateRange] = useState(() => rangeForPeriod("today"));
+  const selectedMonthRange = useMemo(
+    () =>
+      selectedMonth
+        ? {
+            from: `${selectedMonth.year}-${String(selectedMonth.month + 1).padStart(2, "0")}-01`,
+            to: `${selectedMonth.year}-${String(selectedMonth.month + 1).padStart(2, "0")}-${String(new Date(selectedMonth.year, selectedMonth.month + 1, 0).getDate()).padStart(2, "0")}`,
+          }
+        : null,
+    [selectedMonth?.year, selectedMonth?.month],
+  );
+  const synchronizedRange = useMemo(
+    () =>
+      selectedMembershipId && selectedMonthRange
+        ? selectedMonthRange
+        : !selectedMembershipId && selectedDateVersion && selectedDate
+          ? { from: selectedDate, to: selectedDate }
+          : null,
+    [selectedMembershipId, selectedMonthRange, selectedDateVersion, selectedDate],
+  );
+  const synchronizedRangeKey = synchronizedRange
+    ? `${selectedMembershipId ? `employee:${selectedMembershipId}` : `date:${selectedDateVersion}`}|${synchronizedRange.from}|${synchronizedRange.to}`
+    : "none";
+  const initialRange = synchronizedRange ? synchronizedRange : rangeForPeriod("today");
+  const [period, setPeriod] = useState<AttendancePeriod | null>(() =>
+    selectedMembershipId || (selectedDateVersion && selectedDate) ? null : "today",
+  );
+  const [dateRange, setDateRange] = useState(() => initialRange);
   const [filters, setFilters] = useState(() => ({
-    ...rangeForPeriod("today"),
+    ...initialRange,
     status: "",
     departmentId: "",
     shiftTypeId: "",
   }));
+  const [appliedRangeKey, setAppliedRangeKey] = useState(synchronizedRangeKey);
   const [recordQuery, setRecordQuery] = useState("");
 
   const [decision, setDecision] = useState<{
@@ -225,6 +279,30 @@ export default function OrgAttendancePage({
   const [regSaving, setRegSaving] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
 
+  const overlayContextKey = `${organizationContextKey}|${permissions.join(",")}|${(modules ?? []).map((module) => `${module.id}:${module.enabled !== false}`).join(",")}`;
+  const attendanceExportContextKey = `${overlayContextKey}|${enabled}|${selectedMembershipId ?? "all"}|${filters.from}|${filters.to}|${filters.status}|${filters.departmentId}|${filters.shiftTypeId}|${recordQuery}`;
+  const attendanceExportContextRef = useRef(attendanceExportContextKey);
+  attendanceExportContextRef.current = attendanceExportContextKey;
+  const previousOverlayContext = useRef(overlayContextKey);
+  useEffect(() => {
+    if (enabled && previousOverlayContext.current === overlayContextKey) return;
+    previousOverlayContext.current = overlayContextKey;
+    setCsvOpen(false);
+    setUploadModalOpen(false);
+    setDecision(null);
+    setDecisionNote("");
+    setGuide(null);
+    setRegModal(false);
+    setSelectedRecord(null);
+  }, [enabled, overlayContextKey]);
+
+  useEffect(() => {
+    if (csvSnapshot && csvSnapshot.contextKey !== attendanceExportContextKey) {
+      setCsvOpen(false);
+      setCsvSnapshot(null);
+    }
+  }, [attendanceExportContextKey, csvSnapshot]);
+
   const loadMeta = useCallback(async () => {
     const [deptBody, shiftBody] = await Promise.all([
       api<{ success: true; data: Department[] }>("/api/org/departments"),
@@ -236,28 +314,105 @@ export default function OrgAttendancePage({
 
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
+  const teamContextKey = `${organizationContextKey}|${permissions.join(",")}|${(modules ?? [])
+    .map((module) => `${module.id}:${module.enabled !== false}`)
+    .join(",")}`;
+  const filterKey = `${filters.from}|${filters.to}|${filters.status}|${filters.departmentId}|${filters.shiftTypeId}`;
+  const historyDataContextKey = [
+    teamContextKey,
+    selectedMembershipId ?? "all",
+    selectedDateVersion ?? 0,
+    selectedMonthRange?.from ?? "",
+    selectedMonthRange?.to ?? "",
+    filterKey,
+  ].join("|");
+  const currentHistoryParams = new URLSearchParams({
+    page: String(pagination.page),
+    perPage: String(pagination.perPage),
+  });
+  if (selectedMembershipId) currentHistoryParams.set("membershipId", selectedMembershipId);
+  if (filters.from) currentHistoryParams.set("from", filters.from);
+  if (filters.to) currentHistoryParams.set("to", filters.to);
+  if (filters.status) currentHistoryParams.set("status", filters.status);
+  if (filters.departmentId) currentHistoryParams.set("departmentId", filters.departmentId);
+  if (filters.shiftTypeId) currentHistoryParams.set("shiftTypeId", filters.shiftTypeId);
+  const currentFilteredQueryKey = attendanceHistoryQueryContextKey(
+    teamContextKey,
+    selectedDateVersion ?? 0,
+    refreshSignal,
+    currentHistoryParams,
+  );
+  const lastHistoryDataContextRef = useRef<string | null>(null);
+  const summaryPage = attendanceSummaryPage(
+    lastHistoryDataContextRef.current !== historyDataContextKey,
+    pagination.page,
+  );
+  const currentSummaryParams = new URLSearchParams(currentHistoryParams);
+  currentSummaryParams.delete("status");
+  const currentSummaryBaseKey = attendanceHistoryQueryContextKey(
+    teamContextKey,
+    selectedDateVersion ?? 0,
+    refreshSignal,
+    currentSummaryParams,
+  );
+  const currentSummaryQueryKey = `${currentSummaryBaseKey}|page:${summaryPage}`;
+  const currentSummaryQueryString = currentSummaryParams.toString();
+  const hasStatusFilter = Boolean(filters.status);
 
-  const loadTeam = useCallback(async (page = 1) => {
-    const current = filtersRef.current;
-    const seq = ++teamRequestSeq.current;
-    const params = new URLSearchParams({
-      page: String(page),
-      perPage: String(MAX_TABLE_PAGE_SIZE),
-    });
-    if (current.from) params.set("from", current.from);
-    if (current.to) params.set("to", current.to);
-    if (current.status) params.set("status", current.status);
-    if (current.departmentId) params.set("departmentId", current.departmentId);
-    if (current.shiftTypeId) params.set("shiftTypeId", current.shiftTypeId);
-    const body = await api<{
-      success: true;
-      data: AttendanceRecord[];
-      pagination: Pagination;
-    }>(`/api/org/attendance?${params}`);
-    if (seq !== teamRequestSeq.current) return;
-    setRecords(body.data);
-    setPagination(body.pagination);
-  }, []);
+  const loadTeam = useCallback(
+    async (page = 1, force = false) => {
+      const current = filtersRef.current;
+      const params = new URLSearchParams({
+        page: String(page),
+        perPage: String(MAX_TABLE_PAGE_SIZE),
+      });
+      if (selectedMembershipId) params.set("membershipId", selectedMembershipId);
+      if (current.from) params.set("from", current.from);
+      if (current.to) params.set("to", current.to);
+      if (current.status) params.set("status", current.status);
+      if (current.departmentId) params.set("departmentId", current.departmentId);
+      if (current.shiftTypeId) params.set("shiftTypeId", current.shiftTypeId);
+      const requestKey = `${teamContextKey}|${selectedDateVersion ?? 0}|${refreshSignal}|${params}`;
+      const inFlight = teamRequestRef.current;
+      if (!force && inFlight?.key === requestKey) return inFlight.promise;
+      const seq = ++teamRequestSeq.current;
+      const fetchPage = (requestedPage: number) => {
+        const pageParams = new URLSearchParams(params);
+        pageParams.set("page", String(requestedPage));
+        return api<{
+          success: true;
+          data: AttendanceRecord[];
+          pagination: Pagination;
+        }>(`/api/org/attendance?${pageParams}`);
+      };
+      const promise = (async () => {
+        const body = await fetchValidHistoryPage(fetchPage, page);
+        if (seq !== teamRequestSeq.current) return;
+        setRecords(body.data);
+        paginationRef.current = body.pagination;
+        setPagination(body.pagination);
+        const queryKey = attendanceHistoryQueryContextKey(
+          teamContextKey,
+          selectedDateVersion ?? 0,
+          refreshSignal,
+          params,
+        );
+        if (current.status)
+          setFilteredHistoryTotal({ key: queryKey, total: body.pagination.total });
+        else {
+          setSummaryRows(body.data);
+          setSummaryRowsKey(`${queryKey}|page:${body.pagination.page}`);
+        }
+      })();
+      teamRequestRef.current = { key: requestKey, promise };
+      try {
+        await promise;
+      } finally {
+        if (teamRequestRef.current?.promise === promise) teamRequestRef.current = null;
+      }
+    },
+    [selectedMembershipId, selectedDateVersion, refreshSignal, teamContextKey],
+  );
 
   const loadPending = useCallback(async () => {
     if (!canApprove) {
@@ -270,15 +425,122 @@ export default function OrgAttendancePage({
     setPendingRegs(body.data);
   }, [canApprove]);
 
+  const pageForCurrentContext = () =>
+    lastHistoryDataContextRef.current === historyDataContextKey ? paginationRef.current.page : 1;
   const load = useCallback(async () => {
-    await Promise.all([canView ? loadTeam(1) : Promise.resolve(), loadPending()]);
-  }, [canView, loadTeam, loadPending]);
+    await Promise.all([
+      canView ? loadTeam(pageForCurrentContext(), true) : Promise.resolve(),
+      loadPending(),
+    ]);
+  }, [canView, loadTeam, loadPending, historyDataContextKey]);
+
+  const summaryRequestSeq = useRef(0);
+  const summaryRequestCache = useRef(
+    new Map<string, Promise<{ success: true; data: AttendanceRecord[]; pagination: Pagination }>>(),
+  );
+  useEffect(() => {
+    if (!enabled || !canView || !hasStatusFilter || summaryRowsKey === currentSummaryQueryKey)
+      return;
+    const seq = ++summaryRequestSeq.current;
+    let request = summaryRequestCache.current.get(currentSummaryQueryKey);
+    if (!request) {
+      request = fetchValidHistoryPage((requestedPage) => {
+        const params = new URLSearchParams(currentSummaryQueryString);
+        params.set("page", String(requestedPage));
+        return api<{ success: true; data: AttendanceRecord[]; pagination: Pagination }>(
+          `/api/org/attendance?${params}`,
+        );
+      }, summaryPage);
+      summaryRequestCache.current.set(currentSummaryQueryKey, request);
+      void request.then(
+        () => summaryRequestCache.current.delete(currentSummaryQueryKey),
+        () => summaryRequestCache.current.delete(currentSummaryQueryKey),
+      );
+    }
+    void request
+      .then((body) => {
+        if (seq !== summaryRequestSeq.current) return;
+        setSummaryRows(body.data);
+        setSummaryRowsKey(`${currentSummaryBaseKey}|page:${body.pagination.page}`);
+      })
+      .catch((err: unknown) => {
+        if (seq === summaryRequestSeq.current)
+          showError(
+            err instanceof Error ? err.message : "Could not refresh attendance summary counts.",
+          );
+      });
+    return () => {
+      if (seq === summaryRequestSeq.current) summaryRequestSeq.current += 1;
+    };
+  }, [
+    enabled,
+    canView,
+    hasStatusFilter,
+    currentSummaryQueryKey,
+    currentSummaryBaseKey,
+    summaryRowsKey,
+    currentSummaryQueryString,
+    summaryPage,
+    showError,
+  ]);
+  useEffect(() => {
+    if (!synchronizedRange) {
+      setAppliedRangeKey(synchronizedRangeKey);
+      return;
+    }
+    if (
+      filtersRef.current.from === synchronizedRange.from &&
+      filtersRef.current.to === synchronizedRange.to
+    ) {
+      setAppliedRangeKey(synchronizedRangeKey);
+      return;
+    }
+    setPeriod(null);
+    setDateRange(synchronizedRange);
+    setFilters((current) => {
+      const next = { ...current, ...synchronizedRange };
+      filtersRef.current = next;
+      return next;
+    });
+    setAppliedRangeKey(synchronizedRangeKey);
+  }, [synchronizedRangeKey, synchronizedRange]);
 
   useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    void Promise.all([loadMeta(), loadPending()]).catch((err) => {
+      if (!cancelled) {
+        showError(err instanceof Error ? err.message : "Could not load attendance options.");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, loadMeta, loadPending, showError]);
+
+  useEffect(() => {
+    if (!enabled) {
+      teamRequestSeq.current += 1;
+      setLoading(false);
+      return;
+    }
+    if (appliedRangeKey !== synchronizedRangeKey) {
+      teamRequestSeq.current += 1;
+      setLoading(true);
+      return;
+    }
+    if (!canView) {
+      teamRequestSeq.current += 1;
+      setRecords([]);
+      setLoading(false);
+      return;
+    }
+    const contextChanged = lastHistoryDataContextRef.current !== historyDataContextKey;
+    lastHistoryDataContextRef.current = historyDataContextKey;
+    const page = pageForHistoryContext(contextChanged, paginationRef.current.page);
     let cancelled = false;
     setLoading(true);
-    void loadMeta()
-      .then(() => load())
+    void loadTeam(page)
       .catch((err) => {
         if (!cancelled) {
           showError(err instanceof Error ? err.message : "Could not load attendance.");
@@ -290,26 +552,21 @@ export default function OrgAttendancePage({
     return () => {
       cancelled = true;
     };
-  }, [load, loadMeta, showError]);
-
-  const filterKey = `${filters.from}|${filters.to}|${filters.status}|${filters.departmentId}|${filters.shiftTypeId}`;
-  const filtersReady = useRef(false);
-  useEffect(() => {
-    if (!filtersReady.current) {
-      filtersReady.current = true;
-      return;
-    }
-    if (!canView) return;
-    let cancelled = false;
-    void loadTeam(1).catch((err) => {
-      if (!cancelled) {
-        showError(err instanceof Error ? err.message : "Could not load attendance.");
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [filterKey, canView, loadTeam, showError]);
+  }, [
+    filterKey,
+    canView,
+    loadTeam,
+    showError,
+    selectedDateVersion,
+    selectedMembershipId,
+    selectedMonthRange?.from,
+    selectedMonthRange?.to,
+    appliedRangeKey,
+    synchronizedRangeKey,
+    refreshSignal,
+    historyDataContextKey,
+    enabled,
+  ]);
 
   const openDecision = (reg: AttendanceRegularization, action: "approve" | "reject") => {
     setDecisionNote("");
@@ -376,10 +633,18 @@ export default function OrgAttendancePage({
   };
 
   const exportCsv = async (fileName: string) => {
+    const snapshot = csvSnapshot;
+    if (
+      !snapshot ||
+      !attendanceExportContextIsCurrent(
+        snapshot.contextKey,
+        attendanceExportContextRef.current,
+        enabled,
+      )
+    )
+      return;
     setCsvBusy(true);
-    const params = new URLSearchParams();
-    if (filters.from) params.set("from", filters.from);
-    if (filters.to) params.set("to", filters.to);
+    const params = attendanceExportParams(filters, snapshot.membershipId);
     const headers = new Headers();
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -389,6 +654,14 @@ export default function OrgAttendancePage({
       const response = await fetch(`/api/org/attendance/export?${params}`, { headers });
       if (!response.ok) throw new Error("Export failed.");
       const blob = await response.blob();
+      if (
+        !attendanceExportContextIsCurrent(
+          snapshot.contextKey,
+          attendanceExportContextRef.current,
+          enabled,
+        )
+      )
+        return;
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -452,21 +725,18 @@ export default function OrgAttendancePage({
     },
     { label: "Total Hours", render: formatHours },
   ];
-  const pageStatCounts = useMemo(() => {
-    const count = (key: AttendanceStatKey) =>
-      visibleRecords.filter((row) => matchesStat(row, key)).length;
-    return {
-      present: count("present"),
-      half_day: count("half_day"),
-      on_leave: count("on_leave"),
-      not_checked_in: count("not_checked_in"),
-    };
-  }, [visibleRecords]);
-  const [summaryCounts, setSummaryCounts] = useState(pageStatCounts);
-  useEffect(() => {
-    if (filters.status) return;
-    setSummaryCounts(pageStatCounts);
-  }, [filters.status, pageStatCounts]);
+  const summaryCounts = useMemo(() => {
+    if (summaryRowsKey !== currentSummaryQueryKey) return null;
+    const query = recordQuery.trim().toLowerCase();
+    const rows = query
+      ? summaryRows.filter((row) =>
+          `${row.membership?.name ?? ""} ${row.membership?.employeeNumber ?? ""}`
+            .toLowerCase()
+            .includes(query),
+        )
+      : summaryRows;
+    return attendanceStatusCounts(rows);
+  }, [summaryRows, summaryRowsKey, currentSummaryQueryKey, recordQuery]);
 
   const attendanceStats = [
     {
@@ -556,14 +826,22 @@ export default function OrgAttendancePage({
               const Icon = stat.icon;
               const filtersByStatus = stat.key !== "not_checked_in";
               const selected = filtersByStatus && filters.status === stat.key;
-              const value = selected ? pagination.total : summaryCounts[stat.key];
+              const value = attendanceCardValue(
+                selected,
+                stat.key,
+                summaryCounts,
+                filteredHistoryTotal
+                  ? { queryKey: filteredHistoryTotal.key, total: filteredHistoryTotal.total }
+                  : null,
+                currentFilteredQueryKey,
+              );
               const body = (
                 <>
                   <span className="la-stat-icon" aria-hidden>
                     <Icon size={18} />
                   </span>
                   <span>
-                    <strong>{value}</strong>
+                    <strong>{value ?? "—"}</strong>
                     <span>{stat.label}</span>
                   </span>
                 </>
@@ -620,11 +898,17 @@ export default function OrgAttendancePage({
                     <Upload size={15} aria-hidden /> Upload Attendance
                   </Button>
                 ) : null}
-                {canExport ? (
+                {canExport && enabled ? (
                   <Button
                     type="button"
                     variant="ghost"
-                    onClick={() => setCsvOpen(true)}
+                    onClick={() => {
+                      setCsvSnapshot({
+                        contextKey: attendanceExportContextKey,
+                        membershipId: selectedMembershipId,
+                      });
+                      setCsvOpen(true);
+                    }}
                     disabled={!visibleRecords.length}
                   >
                     <Download size={15} aria-hidden /> Export CSV
@@ -905,7 +1189,7 @@ export default function OrgAttendancePage({
       ) : null}
 
       <FormModal
-        open={decision !== null}
+        open={enabled && decision !== null}
         title={decision?.action === "reject" ? "Reject correction" : "Approve correction"}
         description={
           decision?.action === "reject"
@@ -965,7 +1249,7 @@ export default function OrgAttendancePage({
         </label>
       </FormModal>
 
-      {guide === "regularizations" ? (
+      {enabled && guide === "regularizations" ? (
         <GuideModal title="Regularizations" onClose={() => setGuide(null)}>
           <ol className="guide-steps">
             <li>
@@ -1003,7 +1287,7 @@ export default function OrgAttendancePage({
       ) : null}
 
       <FormModal
-        open={regModal}
+        open={enabled && regModal}
         title="Request regularization"
         description="Propose corrected times or status for a day you already have on record."
         busy={regSaving}
@@ -1071,7 +1355,7 @@ export default function OrgAttendancePage({
       </FormModal>
 
       <FormModal
-        open={Boolean(selectedRecord)}
+        open={enabled && Boolean(selectedRecord)}
         className="att-punch-history-modal"
         title={`Clock-in Details: ${selectedRecord?.membership?.name ?? "Employee"} (${selectedRecord?.workDate ?? ""})`}
         description="Detailed check-in and check-out times for this work day."
@@ -1178,19 +1462,20 @@ export default function OrgAttendancePage({
         </div>
       </FormModal>
       <CsvExportDialog
-        open={csvOpen}
+        open={enabled && csvOpen && csvSnapshot?.contextKey === attendanceExportContextKey}
         defaultName="attendance-export.csv"
         busy={csvBusy}
         onClose={() => setCsvOpen(false)}
         onDownload={(fileName) => void exportCsv(fileName)}
       />
       <UploadAttendanceModal
-        open={uploadModalOpen}
+        open={enabled && uploadModalOpen}
         permissions={permissions}
+        organizationContextKey={organizationContextKey}
         onClose={() => setUploadModalOpen(false)}
         onSuccess={() => {
           showSuccess("Attendance data imported successfully.");
-          void loadTeam(1);
+          void loadTeam(pageForCurrentContext(), true);
         }}
       />
     </div>

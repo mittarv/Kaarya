@@ -484,10 +484,31 @@ router.get(
   runAsync(async (req, res) => {
     const from = typeof req.query.from === "string" ? req.query.from : undefined;
     const to = typeof req.query.to === "string" ? req.query.to : undefined;
+    const requestedMembershipId = req.query.membershipId;
+    if (
+      requestedMembershipId !== undefined &&
+      (typeof requestedMembershipId !== "string" || !requestedMembershipId.trim())
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid employee selection.",
+        code: "validation_error",
+      });
+      return;
+    }
     const { membershipIds } = await membershipIdsForScope(req, "attendance.export");
+    const selectedMembershipId =
+      typeof requestedMembershipId === "string" ? requestedMembershipId.trim() : undefined;
+    const scopedMembershipIds = selectedMembershipId
+      ? membershipIds === null
+        ? [selectedMembershipId]
+        : membershipIds.includes(selectedMembershipId)
+          ? [selectedMembershipId]
+          : []
+      : membershipIds;
     const rows = await attendanceService.listRecordsForExport({
       organizationId: req.organizationId!,
-      membershipIds,
+      membershipIds: scopedMembershipIds,
       from,
       to,
     });

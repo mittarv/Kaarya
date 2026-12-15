@@ -71,7 +71,12 @@ import OrgPoliciesPage from "./OrgPoliciesPage";
 import CompOffTeamPanel from "./CompOffTeamPanel";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgAttendancePage from "./OrgAttendancePage";
-import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
+import OrgUnifiedTrackerPage from "./OrgUnifiedTrackerPage";
+import {
+  resolveOrgTrackerRoute,
+  withOrgTrackerView,
+  type OrgTrackerView,
+} from "../lib/org-tracker-routing";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
 import OrgSettingsPage from "./OrgSettingsPage";
@@ -81,6 +86,11 @@ import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
 import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
+import {
+  canAdjustLeaveBalance as hasLeaveBalanceAdjustmentAccess,
+  canRecordLeaveAction as hasRecordLeaveAccess,
+  isAuthorizedModalOpen,
+} from "../lib/org-tracker-lifecycle";
 import NotFoundPage from "./NotFoundPage";
 import OrgLeaveByEmailPage from "./OrgLeaveByEmailPage";
 
@@ -714,6 +724,7 @@ function OrgWorkspacePage() {
         <OrgAttendancePage
           permissions={permissions}
           isEmployed={workspace.isEmployed !== false}
+          organizationContextKey={slug}
           initialTab="team"
           opsOnly
           modules={workspace.modules}
@@ -898,7 +909,7 @@ function LeaveSection({
     (effectivePermissions.includes("attendance.biometric_manage") ||
       effectivePermissions.includes("attendance.view")) &&
     (modules ? biometricModuleEnabled(modules) : true);
-  const canAdjust = leaveEnabled && effectivePermissions.includes("leave.adjust");
+  const canAdjust = hasLeaveBalanceAdjustmentAccess(effectivePermissions, leaveEnabled);
   const canConfigure =
     (leaveEnabled && effectivePermissions.includes("leave.edit")) ||
     effectivePermissions.includes("policies.configure") ||
@@ -909,24 +920,46 @@ function LeaveSection({
       effectivePermissions.includes("leave.edit")) &&
     isModuleEnabled(modules, "leave_by_email");
   const canPersonal = Boolean(isEmployed);
-  const canRecordLeave =
-    effectivePermissions.includes("leave.edit") || effectivePermissions.includes("leave.approve");
+  const canRecordLeave = hasRecordLeaveAccess(effectivePermissions, leaveEnabled);
   const [recordOpen, setRecordOpen] = useState(false);
+  const [recordFromTracker, setRecordFromTracker] = useState(false);
+  const [recordContext, setRecordContext] = useState<{
+    membershipId: string;
+    label: string;
+    date: string;
+  } | null>(null);
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [adjustContext, setAdjustContext] = useState<{
+    membershipId: string;
+    label: string;
+  } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  type OpsTab =
-    | "leave-tracker"
-    | "attendance-tracker"
-    | "biometric"
-    | "comp-off"
-    | "configuration"
-    | "leave-by-email";
+  const [trackerRefreshSignal, setTrackerRefreshSignal] = useState(0);
+  useEffect(() => {
+    setRecordOpen(false);
+    setRecordFromTracker(false);
+    setRecordContext(null);
+    setAdjustOpen(false);
+    setAdjustContext(null);
+  }, [orgSlug]);
+  useEffect(() => {
+    if (!canRecordLeave) {
+      setRecordOpen(false);
+      setRecordFromTracker(false);
+      setRecordContext(null);
+    }
+    if (!canAdjust) {
+      setAdjustOpen(false);
+      setAdjustContext(null);
+    }
+  }, [canRecordLeave, canAdjust]);
+  type OpsTab = "unified-tracker" | "biometric" | "comp-off" | "configuration" | "leave-by-email";
+  const canUnified = canTeamLeave || canAttendance;
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
-    { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
     {
-      id: "attendance-tracker",
-      label: "Attendance Tracker",
-      show: canAttendance,
+      id: "unified-tracker",
+      label: "Leave & Attendance",
+      show: canUnified,
     },
     { id: "biometric", label: "Biometric (eSSL)", show: canBiometric },
     { id: "comp-off", label: "Comp Off", show: canTeamLeave },
@@ -936,23 +969,59 @@ function LeaveSection({
   const visible = tabs.filter((item) => item.show);
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
+  const trackerRoute = resolveOrgTrackerRoute(requestedTab, searchParams.get("tracker"), {
+    attendance: canAttendance,
+    leave: canTeamLeave,
+  });
   if (requestedTab === "payroll-locks" && hasPayrollLockAccess(effectivePermissions)) {
     return <Navigate to={orgPath(orgSlug, "payroll-locks")} replace />;
   }
-  const defaultTab: OpsTab = canTeamLeave
-    ? "leave-tracker"
-    : canAttendance
-      ? "attendance-tracker"
-      : canBiometric
-        ? "biometric"
-        : "configuration";
+  const defaultTab: OpsTab = canUnified
+    ? "unified-tracker"
+    : canBiometric
+      ? "biometric"
+      : "configuration";
   const tab: OpsTab =
-    visible.find((item) => item.id === requestedTab)?.id ?? visible[0]?.id ?? defaultTab;
+    visible.find((item) => item.id === trackerRoute.tab)?.id ?? visible[0]?.id ?? defaultTab;
+  const trackerLocationRef = useRef(`${tab}|${trackerRoute.tracker ?? ""}`);
+  useEffect(() => {
+    const nextLocation = `${tab}|${trackerRoute.tracker ?? ""}`;
+    if (trackerLocationRef.current !== nextLocation) {
+      if (recordFromTracker) {
+        setRecordOpen(false);
+        setRecordFromTracker(false);
+        setRecordContext(null);
+      }
+      setAdjustOpen(false);
+      setAdjustContext(null);
+      trackerLocationRef.current = nextLocation;
+    }
+  }, [tab, trackerRoute.tracker, recordFromTracker]);
+  useEffect(() => {
+    if (tab !== "unified-tracker" || !trackerRoute.tracker) return;
+    if (
+      requestedTab === "attendance-tracker" ||
+      requestedTab === "leave-tracker" ||
+      searchParams.get("tab") !== "unified-tracker" ||
+      searchParams.get("tracker") !== trackerRoute.tracker
+    ) {
+      setSearchParams(
+        (current) => {
+          const params = new URLSearchParams(current);
+          params.set("tab", "unified-tracker");
+          params.set("tracker", trackerRoute.tracker!);
+          return params;
+        },
+        { replace: true },
+      );
+    }
+  }, [tab, requestedTab, searchParams, trackerRoute.tracker, setSearchParams]);
   const setTab = (next: OpsTab) =>
     setSearchParams(
       (current) => {
         const params = new URLSearchParams(current);
         params.set("tab", next);
+        if (next !== "unified-tracker") params.delete("tracker");
         return params;
       },
       { replace: true },
@@ -977,7 +1046,14 @@ function LeaveSection({
           <h1>Leave & Attendance</h1>
           {canRecordLeave ? (
             <div className="la-page-head-actions">
-              <Button type="button" onClick={() => setRecordOpen(true)}>
+              <Button
+                type="button"
+                onClick={() => {
+                  setRecordContext(null);
+                  setRecordFromTracker(false);
+                  setRecordOpen(true);
+                }}
+              >
                 <CalendarPlus size={16} strokeWidth={2.2} aria-hidden />
                 Record Leave
               </Button>
@@ -989,14 +1065,37 @@ function LeaveSection({
         </p>
       </header>
       <RecordLeaveModal
-        open={recordOpen}
-        onClose={() => setRecordOpen(false)}
-        onRecorded={() => setRefreshKey((current) => current + 1)}
+        open={isAuthorizedModalOpen(recordOpen, canRecordLeave)}
+        organizationContextKey={orgSlug}
+        onClose={() => {
+          setRecordOpen(false);
+          setRecordFromTracker(false);
+          setRecordContext(null);
+        }}
+        onRecorded={() => {
+          setRefreshKey((current) => current + 1);
+          setTrackerRefreshSignal((current) => current + 1);
+        }}
+        initialEmployee={
+          recordContext
+            ? { membershipId: recordContext.membershipId, label: recordContext.label }
+            : undefined
+        }
+        initialDate={recordContext?.date ?? ""}
+        lockEmployee={Boolean(recordContext)}
       />
       <AdjustLeaveBalanceModal
-        open={adjustOpen}
-        onClose={() => setAdjustOpen(false)}
-        onAdjusted={() => setRefreshKey((current) => current + 1)}
+        open={isAuthorizedModalOpen(adjustOpen, canAdjust)}
+        organizationContextKey={orgSlug}
+        onClose={() => {
+          setAdjustOpen(false);
+          setAdjustContext(null);
+        }}
+        onAdjusted={() => {
+          setRefreshKey((current) => current + 1);
+          setTrackerRefreshSignal((current) => current + 1);
+        }}
+        initialEmployee={adjustContext ?? undefined}
       />
       <div className="la-subnav" role="tablist" aria-label="Leave and attendance">
         {visible.map((item) => (
@@ -1012,26 +1111,34 @@ function LeaveSection({
           </button>
         ))}
       </div>
-      {tab === "leave-tracker" && canTeamLeave ? (
-        <OrgLeaveTrackerPage
-          key={refreshKey}
-          canApprove={effectivePermissions.includes("leave.approve")}
-          canEdit={effectivePermissions.includes("leave.edit")}
-          canCancel={effectivePermissions.includes("leave.delete")}
-          canExport={effectivePermissions.includes("leave.export")}
-          canRecord={canRecordLeave}
-          onAdjustBalance={canAdjust ? () => setAdjustOpen(true) : undefined}
-        />
-      ) : null}
-      {tab === "attendance-tracker" ? (
-        <OrgAttendancePage
-          key={refreshKey}
+      {tab === "unified-tracker" && canUnified ? (
+        <OrgUnifiedTrackerPage
           permissions={effectivePermissions}
           isEmployed={isEmployed}
-          initialTab="team"
-          opsOnly
-          hideSectionTabs
+          organizationContextKey={orgSlug}
           modules={modules}
+          recordLeaveOpen={recordOpen}
+          refreshSignal={trackerRefreshSignal}
+          trackerView={trackerRoute.tracker ?? (canAttendance ? "attendance" : "leave")}
+          canViewAttendance={canAttendance}
+          canViewLeave={canTeamLeave}
+          onTrackerViewChange={(view: OrgTrackerView) =>
+            setSearchParams((current) => withOrgTrackerView(current, view))
+          }
+          canAdjustLeaveBalance={canAdjust}
+          onAdjustLeaveBalance={(context) => {
+            setAdjustContext(context ?? null);
+            setAdjustOpen(true);
+          }}
+          onRecordLeave={
+            canRecordLeave
+              ? (context) => {
+                  setRecordFromTracker(true);
+                  setRecordContext(context);
+                  setRecordOpen(true);
+                }
+              : undefined
+          }
         />
       ) : null}
       {tab === "biometric" && canBiometric ? (
