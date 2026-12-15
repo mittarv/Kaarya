@@ -747,6 +747,8 @@ export const fieldChangeHighlightStatus = (
       (formKey === "identityDocumentOtherType" &&
         form?.identityDocumentType === "other" &&
         fields.has("identityDocumentType")) ||
+      // Custom fields are keyed `custom:<key>` in the form and `custom.<key>` in change requests.
+      (formKey.startsWith("custom:") && fields.has(`custom.${formKey.slice("custom:".length)}`)) ||
       (formKey === "primaryWorkLocation" && fields.has("workLocation")) ||
       (formKey === "workLocation" && fields.has("primaryWorkLocation"));
     if (!directMatch && !mappedMatch) continue;

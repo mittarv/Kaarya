@@ -585,6 +585,14 @@ describe("employee profile sections", () => {
 
     assert.equal(fieldChangeHighlightStatus(statuses, "job", "primaryWorkLocation"), "pending");
     assert.equal(fieldChangeHighlightStatus(statuses, "job", "departmentId"), null);
+    const customStatuses = [
+      { ...statuses[0], tabSection: "identity", modifiedFields: ["custom.passport_number"] },
+    ];
+    assert.equal(
+      fieldChangeHighlightStatus(customStatuses, "identity", "custom:passport_number"),
+      statuses[0].status,
+    );
+    assert.equal(fieldChangeHighlightStatus(customStatuses, "identity", "custom:visa"), null);
     assert.equal(fieldChangeHighlightStatus(statuses, "personal", "phone"), "approved");
     assert.equal(
       fieldChangeHighlightStatus(
