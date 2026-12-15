@@ -22,6 +22,8 @@ type Props = {
   /** Hide secondary or header close controls when the primary action is the only close control. */
   hideCancel?: boolean;
   hideCloseButton?: boolean;
+  /** Hide the footer submit button when the form supplies its own action. */
+  hideSubmit?: boolean;
   /** Extra action buttons rendered beside the submit action. */
   extraActions?: React.ReactNode;
   /** Stay fixed in the viewport with no inner scrollbar. */
@@ -47,6 +49,7 @@ export default function FormModal({
   drawer = false,
   hideCancel = false,
   hideCloseButton = false,
+  hideSubmit = false,
   extraActions,
   pinned = false,
   portal = false,
@@ -174,7 +177,7 @@ export default function FormModal({
             </Button>
           )}
           {extraActions}
-          {submitDanger ? (
+          {hideSubmit ? null : submitDanger ? (
             <button
               type="submit"
               className={`btn-secondary is-danger${busy ? " is-busy" : ""}`}

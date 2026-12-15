@@ -272,7 +272,7 @@ export default function CompOffTeamPanel({
               />
             </div>
           ) : null}
-          <label className="comp-off-range-field">
+          <label className="att-range-field">
             <span>From</span>
             <input
               type="date"
@@ -282,7 +282,7 @@ export default function CompOffTeamPanel({
               onChange={(event) => setRange((c) => ({ ...c, from: event.target.value }))}
             />
           </label>
-          <label className="comp-off-range-field">
+          <label className="att-range-field">
             <span>To</span>
             <input
               type="date"
