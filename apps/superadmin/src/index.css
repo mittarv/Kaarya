@@ -8467,7 +8467,7 @@ body.is-instance-admin {
   min-height: 0;
   max-height: clamp(12rem, calc(100svh - 20rem), 32rem);
   overflow-y: auto;
-  overscroll-behavior-y: contain;
+  overscroll-behavior-y: auto;
 }
 
 .uam-admin-item {
@@ -8722,7 +8722,7 @@ body.is-instance-admin {
 
 .uam-right-card .uam-permissions-list {
   max-height: clamp(9rem, calc(100svh - 22rem), 28rem);
-  overscroll-behavior-y: contain;
+  overscroll-behavior-y: auto;
 }
 
 .uam-permission-row {
@@ -18787,7 +18787,7 @@ html.is-instance-admin
   ):has(> table) {
   max-height: min(36rem, calc(100svh - 16rem)) !important;
   overflow: auto !important;
-  overscroll-behavior: contain;
+  overscroll-behavior: auto; /* Hand the wheel to the page once the table reaches its end. */
 }
 
 html.is-instance-admin
