@@ -721,7 +721,8 @@ legend {
 }
 
 /* Required labels use a max-content first column for the marker; help text must span. */
-label > .field-help {
+label > .field-help,
+label > .field-error {
   grid-column: 1 / -1;
 }
 
@@ -13879,86 +13880,107 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
   width: min(44rem, 100%);
 }
 
+.audit-event-summary {
+  margin: 0.35rem 0 0;
+  color: var(--text);
+  font-size: 0.95rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
 .audit-event-meta {
   display: grid;
   grid-template-columns: 1fr;
-  gap: 0.75rem;
+  gap: 0.75rem 1.5rem;
   margin: 1rem 0 0;
+  padding: 0.9rem 0;
+  border-block: 1px solid var(--line);
 }
 
 .audit-event-meta > div {
   min-width: 0;
   display: grid;
-  align-content: start;
-  gap: 0.35rem;
-  padding: 0.8rem 0.9rem;
-  background: color-mix(in srgb, var(--surface) 72%, var(--cream));
-  border: 1px solid var(--line);
-  border-radius: 1rem;
+  gap: 0.2rem;
 }
 
 .audit-event-meta dt {
   color: var(--muted);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 0.8rem;
+  font-weight: 500;
 }
 
 .audit-event-meta dd {
   margin: 0;
   display: grid;
-  gap: 0.2rem;
+  gap: 0.15rem;
   color: var(--text);
-  font-size: 0.95rem;
-  font-weight: 650;
+  font-size: 0.92rem;
+  font-weight: 600;
   line-height: 1.4;
   overflow-wrap: anywhere;
-  word-break: break-word;
 }
 
 .audit-event-meta dd small {
   color: var(--muted);
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 500;
-  line-height: 1.4;
 }
 
-.audit-event-copy {
-  margin: 1rem 0 0;
-  color: var(--text);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.audit-event-changes {
-  list-style: none;
-  margin: 0.85rem 0 0;
-  padding: 0;
-  display: grid;
-  gap: 0.55rem;
-}
-
-.audit-event-changes li {
-  min-width: 0;
-  display: grid;
-  gap: 0.2rem;
-  padding: 0.7rem 0.8rem;
-  border-radius: 0.7rem;
-  background: color-mix(in srgb, var(--bg) 55%, transparent);
-}
-
-.audit-event-changes span {
-  color: var(--muted);
-  font-size: 0.84rem;
-  line-height: 1.45;
-  overflow-wrap: anywhere;
-  word-break: break-word;
-}
-
-.audit-event-modal .row-actions {
+.audit-event-changes-section {
   margin-top: 1rem;
-  justify-content: end;
+}
+
+.audit-event-changes-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.audit-change-table-wrap {
+  max-height: 18rem;
+  overflow: auto;
+}
+
+.audit-change-table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.audit-change-table th,
+.audit-change-table td {
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.audit-change-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.audit-event-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audit-event-fields li {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.82rem;
+}
+
+.audit-event-empty,
+.audit-event-note {
+  margin: 0.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.8rem;
 }
 
 @media (min-width: 640px) {
@@ -14210,49 +14232,49 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
 
 .audit-table th:nth-child(1),
 .audit-table td:nth-child(1) {
-  width: 13%;
+  width: 14%;
   min-width: 105px;
 }
 
 .audit-table th:nth-child(2),
 .audit-table td:nth-child(2) {
-  width: 15%;
+  width: 18%;
   min-width: 130px;
 }
 
 .audit-table th:nth-child(3),
 .audit-table td:nth-child(3) {
-  width: 12%;
+  width: 13%;
   min-width: 100px;
 }
 
 .audit-table th:nth-child(4),
 .audit-table td:nth-child(4) {
-  width: 13%;
+  width: 15%;
   min-width: 110px;
 }
 
 .audit-table th:nth-child(5),
 .audit-table td:nth-child(5) {
-  width: 14%;
-  min-width: 120px;
+  width: 12%;
+  min-width: 90px;
 }
 
 .audit-table th:nth-child(6),
 .audit-table td:nth-child(6) {
-  width: 23%;
+  width: 28%;
   min-width: 180px;
-  word-break: break-word;
+  overflow-wrap: anywhere;
 }
 
-.audit-table th:nth-child(7),
-.audit-table td:nth-child(7) {
-  width: 10%;
-  min-width: 90px;
+.audit-table th,
+.audit-table td {
+  padding: 0.85rem 1rem;
+  text-align: left;
+  vertical-align: middle;
 }
 
 .audit-table th {
-  padding: 0.75rem 1rem;
   font-weight: 500;
   color: var(--muted);
   border-bottom: 1px solid var(--line);
@@ -14260,9 +14282,7 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
 }
 
 .audit-table td {
-  padding: 0.85rem 1rem;
   border-bottom: 1px solid color-mix(in srgb, var(--line) 50%, transparent);
-  vertical-align: middle;
   color: var(--text);
 }
 
@@ -49473,138 +49493,227 @@ html[data-theme="dark"] .people-btn-submit:hover {
   margin: 0;
 }
 
-/* Card & Table */
+/* Fields and Privacy cards. View and edit share one header and one column grid. */
 .settings-main-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.1rem 1.25rem 1.25rem;
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 14px;
-  overflow: hidden;
-  box-shadow: 0 1px 3px color-mix(in srgb, var(--ink) 4%, transparent);
-  display: flex;
-  flex-direction: column;
 }
 
-.settings-table-wrapper {
-  width: 100%;
+.settings-card-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.settings-card-copy {
+  display: grid;
+  gap: 0.25rem;
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+
+.settings-card-title {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.settings-card-desc {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+.settings-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.settings-table-wrap {
   overflow-x: auto;
 }
 
 .settings-table {
   width: 100%;
-  border-collapse: collapse;
-  text-align: left;
-  min-width: 1020px;
+  min-width: 52rem;
+  table-layout: fixed;
 }
 
-.settings-table th.col-field,
-.settings-table td.col-field {
-  min-width: 190px;
+.settings-table col.col-field {
+  width: 24%;
 }
 
-.settings-table th.col-sensitive,
-.settings-table td.col-sensitive {
-  width: 90px;
-  min-width: 90px;
-  text-align: center;
+.settings-table col.col-sensitive,
+.settings-table col.col-firstn {
+  width: 10%;
 }
 
-.settings-table th.col-level,
-.settings-table td.col-level {
-  width: 195px;
-  min-width: 195px;
+.settings-table col.col-level {
+  width: 16%;
 }
 
-.settings-table th.col-pattern,
-.settings-table td.col-pattern {
-  width: 195px;
-  min-width: 195px;
+.settings-table col.col-preview {
+  width: 20%;
 }
 
-.settings-table th.col-firstn,
-.settings-table td.col-firstn {
-  width: 85px;
-  min-width: 85px;
-  text-align: center;
+.settings-table col.col-pattern,
+.settings-table col.col-key {
+  width: 20%;
 }
 
-.settings-table th.col-preview,
-.settings-table td.col-preview {
-  min-width: 170px;
+.settings-table col.col-actions {
+  width: 6rem;
 }
 
-.settings-table th.col-reason,
-.settings-table td.col-reason {
-  width: 110px;
-  min-width: 110px;
-  text-align: center;
+.settings-table col.col-placement {
+  width: 30%;
 }
 
-.settings-table thead th {
-  background: color-mix(in srgb, var(--navy) 4%, var(--surface));
-  color: var(--text);
-  font-size: 0.86rem;
+.settings-cell.is-stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 0.25rem;
+}
+
+/* The shared fields fieldset neither clips nor scrolls in Chrome, so this tall dialog
+   scrolls as a whole and keeps its actions pinned to the bottom. */
+.guide-modal.policy-form-modal.custom-field-dialog:not(.is-pinned) {
+  overflow-y: auto;
+}
+
+.guide-modal.policy-form-modal.custom-field-dialog:not(.is-pinned) .policy-form-fields {
+  flex: none;
+  overflow: visible;
+}
+
+.guide-modal.policy-form-modal.custom-field-dialog:not(.is-pinned) .form-save-actions {
+  position: sticky;
+  /* Cover the dialog's bottom padding so scrolled content never shows beneath the actions. */
+  bottom: -1.3rem;
+  margin-bottom: -1.3rem;
+  padding-bottom: 1.3rem;
+  background: var(--surface);
+}
+
+.custom-field-dialog .custom-field-group {
+  display: grid;
+  gap: 0.85rem;
+  min-width: 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.custom-field-dialog .custom-field-group:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.custom-field-dialog .custom-field-group h3 {
+  margin: 0;
+  font-family: var(--heading);
+  font-size: 0.95rem;
   font-weight: 600;
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--line);
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-}
-
-.settings-table thead th.text-center,
-.settings-table tbody td.text-center {
-  text-align: center;
-}
-
-.settings-table tbody tr {
-  border-bottom: 1px solid color-mix(in srgb, var(--line) 45%, transparent);
-  transition: background-color 0.1s ease;
-}
-
-.settings-table tbody tr:hover {
-  background-color: color-mix(in srgb, var(--navy) 2%, var(--surface));
-}
-
-.settings-table tbody td {
-  padding: 8px 18px;
-  font-size: 0.88rem;
   color: var(--text);
-  vertical-align: middle;
+}
+
+.custom-field-choices {
+  display: grid;
+  gap: 0.6rem;
+}
+
+.custom-field-choices-label {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.check.custom-field-mask {
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+}
+
+.check.custom-field-mask:has(input:checked) {
+  border-color: var(--primary);
+}
+
+.settings-table td {
+  overflow-wrap: anywhere;
+}
+
+/* Text and controls get the same row height, so Edit does not resize rows. */
+.settings-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.25rem;
+}
+
+.settings-cell.is-end {
+  justify-content: flex-end;
 }
 
 .settings-field-name {
-  font-weight: 500;
   color: var(--text);
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+  font-weight: 500;
 }
 
 .settings-custom-tag {
-  font-size: 0.72rem;
-  font-weight: 500;
   padding: 1px 6px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--line) 60%, var(--surface));
   color: var(--muted);
+  font-size: 0.72rem;
+  font-weight: 500;
 }
 
-/* Checkbox */
+.settings-flag {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 50%, var(--surface));
+  color: var(--muted);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.settings-flag.is-on {
+  background: var(--warning-surface);
+  color: var(--warning-text);
+}
+
+.settings-muted {
+  color: var(--muted);
+}
+
 .settings-checkbox {
   appearance: none;
   -webkit-appearance: none;
+  position: relative;
+  display: inline-flex;
   width: 18px;
   height: 18px;
-  border-radius: 4px;
+  margin: 0;
   border: 1.5px solid color-mix(in srgb, var(--line) 75%, var(--text));
+  border-radius: 4px;
   background-color: var(--surface);
   cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  vertical-align: middle;
-  position: relative;
-  transition: all 0.12s ease;
-  margin: 0;
 }
 
 .settings-checkbox:checked {
@@ -49616,20 +49725,15 @@ html[data-theme="dark"] .people-btn-submit:hover {
   background-size: 12px 12px;
 }
 
-.settings-checkbox:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 25%, transparent);
+.settings-checkbox:focus-visible,
+.settings-firstn-input:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
 }
 
-.settings-checkbox:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Keep sensitivity dropdowns aligned with the other table controls. */
 .settings-select {
   width: 100%;
-  min-width: 180px;
+  min-width: 0;
 }
 
 .settings-select.custom-select .custom-select-trigger {
@@ -49639,221 +49743,51 @@ html[data-theme="dark"] .people-btn-submit:hover {
   font-size: 0.86rem;
 }
 
-/* First N Input */
 .settings-firstn-input {
-  width: 58px;
+  width: 4rem;
+  min-height: 0;
   height: 36px;
-  text-align: center;
-  font-size: 0.86rem;
-  color: var(--text);
-  background-color: var(--surface);
+  padding: 0 4px;
   border: 1px solid var(--line);
   border-radius: 6px;
-  transition:
-    border-color 0.12s ease,
-    box-shadow 0.12s ease;
-  padding: 0 4px;
-  box-sizing: border-box;
+  background-color: var(--surface);
+  color: var(--text);
+  font-size: 0.86rem;
+  text-align: center;
 }
 
-.settings-firstn-input:hover:not(:disabled) {
-  border-color: color-mix(in srgb, var(--line) 50%, var(--text));
-}
-
-.settings-firstn-input:focus {
-  outline: none;
-  border-color: var(--teal);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--teal) 20%, transparent);
-}
-
-.settings-firstn-input:disabled {
-  background-color: color-mix(in srgb, var(--line) 20%, var(--surface));
-  border-color: color-mix(in srgb, var(--line) 50%, transparent);
-  color: var(--muted);
-  cursor: not-allowed;
-}
-
-.settings-firstn-input::placeholder {
-  color: var(--muted);
-}
-
-/* Preview Pill */
 .settings-preview-pill {
   display: inline-flex;
   align-items: center;
-  height: 36px;
-  padding: 0 14px;
+  max-width: 100%;
+  padding: 0.25rem 0.6rem;
   border-radius: 6px;
   background: color-mix(in srgb, var(--line) 35%, var(--surface));
   color: var(--muted);
   font-size: 0.86rem;
-  min-width: 145px;
-  box-sizing: border-box;
-  white-space: nowrap;
-}
-
-/* Custom Definitions Sub-table */
-.settings-custom-table-wrapper {
-  border-top: 1px solid var(--line);
-  background: color-mix(in srgb, var(--navy) 2%, var(--surface));
-}
-
-.settings-custom-table {
-  width: 100%;
-}
-
-.settings-custom-table thead th {
-  background: color-mix(in srgb, var(--navy) 4%, var(--surface));
-  font-size: 0.82rem;
-  padding: 10px 18px;
-  color: var(--muted);
-}
-
-.settings-custom-table tbody td {
-  padding: 8px 18px;
-  font-size: 0.85rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
 }
 
 .settings-key-pill {
-  font-size: 0.8rem;
   padding: 2px 6px;
   border-radius: 4px;
   background: color-mix(in srgb, var(--line) 40%, var(--surface));
   color: var(--text);
-}
-
-.settings-level-pill {
-  text-transform: capitalize;
-  font-size: 0.84rem;
-  color: var(--muted);
-}
-
-.settings-btn-delete {
-  background: transparent;
-  border: 1px solid var(--danger-line);
-  color: var(--danger-text);
-  border-radius: 5px;
-  padding: 4px 10px;
   font-size: 0.8rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: all 0.12s ease;
 }
 
-.settings-btn-delete:hover {
-  background: var(--danger-surface);
-}
-
-/* Top Section: Custom Employee Fields Header */
-.settings-custom-fields-header {
-  padding: 16px 22px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--line);
-  background: var(--surface);
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-/* Bottom Toolbar Footer */
-.settings-card-footer {
-  padding: 16px 22px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  border-top: 1px solid var(--line);
-  background: var(--surface);
-  gap: 16px;
-  flex-wrap: wrap;
-}
-
-.settings-custom-fields-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.settings-custom-fields-header-line {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.settings-custom-fields-title {
-  font-size: 0.9rem;
-  font-weight: 700;
-  color: var(--navy);
-}
-
-.settings-custom-fields-desc {
-  font-size: 0.84rem;
+.settings-empty {
+  margin: 0;
+  padding: 1rem 0;
   color: var(--muted);
-}
-
-.settings-custom-fields-empty {
-  font-size: 0.84rem;
-  color: var(--muted);
-}
-
-.settings-card-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.settings-btn-outline {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 38px;
-  padding: 0 16px;
-  border-radius: 6px;
-  border: 1px solid color-mix(in srgb, var(--line) 75%, var(--text));
-  background: var(--surface);
-  color: var(--text);
-  font-size: 0.88rem;
-  font-weight: 550;
-  cursor: pointer;
-  transition: all 0.12s ease;
-  white-space: nowrap;
-}
-
-.settings-btn-outline:hover {
-  background: color-mix(in srgb, var(--line) 20%, var(--surface));
-}
-
-.settings-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  height: 38px;
-  padding: 0 20px;
-  border-radius: 6px;
-  border: none;
-  background: var(--primary);
-  color: var(--on-primary);
-  font-size: 0.88rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.12s ease;
-  white-space: nowrap;
-}
-
-.settings-btn-primary:hover:not(:disabled) {
-  background: var(--navy-deep);
-}
-
-.settings-btn-primary:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
+  font-size: 0.875rem;
+  text-align: center;
 }
 
 /* Dark Theme Adjustments */
 html[data-theme="dark"] .settings-page-title,
-html[data-theme="dark"] .settings-info-modal-title,
-html[data-theme="dark"] .settings-custom-fields-title {
+html[data-theme="dark"] .settings-info-modal-title {
   color: var(--text);
 }
 
@@ -49864,16 +49798,6 @@ html[data-theme="dark"] .settings-info-trigger-btn {
 
 html[data-theme="dark"] .settings-info-trigger-btn:hover {
   background: color-mix(in srgb, var(--teal) 30%, var(--surface));
-}
-
-html[data-theme="dark"] .settings-btn-primary {
-  background: var(--teal);
-  color: var(--navy);
-}
-
-html[data-theme="dark"] .settings-btn-primary:hover:not(:disabled) {
-  background: var(--teal-deep);
-  color: var(--surface);
 }
 
 .employee-profile-layout {
@@ -78987,27 +78911,6 @@ body:has(.workspace) .payrun-table.data-table.employee-payslips-table thead th.n
   .employee-payslips-download-btn {
     width: 100%;
   }
-}
-
-.settings-main-card:has(.settings-card-footer) {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  max-height: calc(100svh - 8.5rem);
-}
-
-.settings-main-card:has(.settings-card-footer) .settings-table-wrap,
-.settings-main-card:has(.settings-card-footer) .sensitivity-table-wrap {
-  flex: 1 1 auto;
-  min-height: 0;
-}
-
-.settings-main-card .settings-card-footer {
-  position: static;
-  flex-shrink: 0;
-  background: var(--surface);
-  padding-bottom: calc(0.75rem + env(safe-area-inset-bottom, 0px));
-  z-index: 2;
 }
 
 .leave-email-page {

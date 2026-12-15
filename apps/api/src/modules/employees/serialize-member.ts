@@ -472,7 +472,8 @@ export const sanitizeReviewPayload = (
   if (canRevealSensitive) return payload;
   const sanitized: Record<string, unknown> = { ...payload };
   for (const key of Object.keys(sanitized)) {
-    if (SENSITIVE_PROFILE_KEYS.has(key)) {
+    // shortcut: custom values are always masked here (no policy lookup); use field policies if HR asks to see non-sensitive ones.
+    if (SENSITIVE_PROFILE_KEYS.has(key) || key.startsWith("custom.")) {
       const val = sanitized[key];
       if (val !== null && val !== undefined) {
         sanitized[key] = maskValue(String(val), "last4");
@@ -502,6 +503,20 @@ export const mergePendingProfilePayloads = (
  * Overlays pending ProfileChangeRequest payloads onto a committed member's user/profile objects
  * for display and completion checks without mutating persisted database rows prior to approval.
  */
+/** Pending `custom.<key>` values from queued change requests, laid over saved custom field values. */
+export const applyPendingCustomFieldOverlay = (
+  values: Record<string, string>,
+  pendingRequests: ReadonlyArray<{ payload?: unknown }>,
+): Record<string, string> => {
+  const next = { ...values };
+  for (const [key, value] of Object.entries(mergePendingProfilePayloads(pendingRequests))) {
+    if (key.startsWith("custom.") && typeof value === "string") {
+      next[key.slice("custom.".length)] = value;
+    }
+  }
+  return next;
+};
+
 export const applyPendingProfileOverlay = <
   TUser extends { firstName?: string | null; lastName?: string | null; phone?: string | null },
   TProfile extends Record<string, unknown>,
@@ -516,6 +531,10 @@ export const applyPendingProfileOverlay = <
     return { user: nextUser, profile: nextProfile as TProfile };
   }
   for (const [key, value] of Object.entries(merged)) {
+    // Custom field values live in their own table; see applyPendingCustomFieldOverlay.
+    if (key.startsWith("custom.")) {
+      continue;
+    }
     if (USER_OVERLAY_KEYS.has(key)) {
       if (key === "phone" && (typeof value === "string" || value === null)) {
         nextUser.phone = value;

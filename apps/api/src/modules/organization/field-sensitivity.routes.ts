@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
+import { CUSTOM_FIELD_SECTIONS, CUSTOM_FIELD_TYPES } from "../../lib/custom-field-placement.js";
 import {
   customFieldKey,
   FIELD_SENSITIVITY_CATALOG,
@@ -165,7 +166,25 @@ const customFieldSchema = z.object({
   sensitivityLevel: sensitivityLevelSchema.optional(),
   maskPattern: maskPatternSchema.optional(),
   maskFirstN: z.number().int().min(1).max(32).optional().nullable(),
+  section: z.enum(CUSTOM_FIELD_SECTIONS).nullable().optional(),
+  fieldType: z.enum(CUSTOM_FIELD_TYPES).optional(),
+  options: z.array(z.string().trim().min(1).max(100)).max(50).optional(),
+  employeeEditable: z.boolean().optional(),
+  requiresApproval: z.boolean().optional(),
 });
+
+const placementData = (data: Partial<z.infer<typeof customFieldSchema>>) => ({
+  ...(data.section !== undefined ? { section: data.section } : {}),
+  ...(data.fieldType ? { fieldType: data.fieldType } : {}),
+  ...(data.options !== undefined ? { options: [...new Set(data.options)] } : {}),
+  ...(data.employeeEditable !== undefined ? { employeeEditable: data.employeeEditable } : {}),
+  ...(data.requiresApproval !== undefined ? { requiresApproval: data.requiresApproval } : {}),
+});
+
+const dropdownNeedsOptions = (
+  fieldType: string | undefined,
+  options: string[] | undefined | null,
+) => fieldType === "dropdown" && !(options && options.length > 0);
 
 router.post(
   "/custom-fields",
@@ -178,6 +197,10 @@ router.post(
         success: false,
         message: parsed.error.issues[0]?.message ?? "Invalid custom field.",
       });
+      return;
+    }
+    if (dropdownNeedsOptions(parsed.data.fieldType, parsed.data.options)) {
+      res.status(400).json({ success: false, message: "Add at least one dropdown option." });
       return;
     }
     const fieldKey = normalizeNameKey(parsed.data.fieldKey).replace(/-/g, "_");
@@ -199,6 +222,7 @@ router.post(
         sensitivityLevel: parsed.data.sensitivityLevel ?? "sensitive",
         maskPattern: parsed.data.maskPattern ?? "full",
         maskFirstN: parsed.data.maskFirstN ?? null,
+        ...placementData(parsed.data),
       },
     });
     await writeAuditLog(prisma, {
@@ -236,6 +260,14 @@ router.patch(
       res.status(404).json({ success: false, message: "Custom field not found." });
       return;
     }
+    const nextType = parsed.data.fieldType ?? existing.fieldType;
+    const nextOptions =
+      parsed.data.options ??
+      (Array.isArray(existing.options) ? (existing.options as string[]) : []);
+    if (dropdownNeedsOptions(nextType, nextOptions)) {
+      res.status(400).json({ success: false, message: "Add at least one dropdown option." });
+      return;
+    }
     const row = await prisma.employeeCustomFieldDefinition.update({
       where: { id: existing.id },
       data: {
@@ -246,6 +278,7 @@ router.patch(
         ...(parsed.data.sensitivityLevel ? { sensitivityLevel: parsed.data.sensitivityLevel } : {}),
         ...(parsed.data.maskPattern ? { maskPattern: parsed.data.maskPattern } : {}),
         ...(parsed.data.maskFirstN !== undefined ? { maskFirstN: parsed.data.maskFirstN } : {}),
+        ...placementData(parsed.data),
       },
     });
     await writeAuditLog(prisma, {
@@ -257,6 +290,10 @@ router.patch(
       entityId: row.id,
       feature: "org_settings",
       description: `Updated custom field ${row.label}.`,
+      ...snapshotDiff(
+        { label: existing.label, section: existing.section, fieldType: existing.fieldType },
+        { label: row.label, section: row.section, fieldType: row.fieldType },
+      ),
       metadata: { fieldKey: row.fieldKey },
     });
     res.json({ success: true, message: "Custom field updated.", data: row });
