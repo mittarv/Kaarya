@@ -16,7 +16,12 @@ import {
   customFieldMaskedKey,
   type ProfileSectionId,
 } from "../lib/employee-profile-sections";
-import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib/types";
+import type {
+  CustomFieldSection,
+  FieldSensitivityPolicy,
+  PeopleOptions,
+  PersonRecord,
+} from "../lib/types";
 import CountrySelect from "./CountrySelect";
 import { EmployeeProfileField, ReadOnlyProfileInput } from "./EmployeeProfileChrome";
 import PhoneDialField from "./PhoneDialField";
@@ -51,6 +56,8 @@ export type ProfileEditor = {
   policies: FieldSensitivityPolicy[];
   revealPath?: string;
   readOnlyKeys?: string[];
+  /** Employee editing their own profile: custom fields marked HR-only stay read-only. */
+  selfService?: boolean;
   onSameAsResidential: (next: boolean) => void;
   set: (key: string, value: string) => void;
   setForm: Dispatch<SetStateAction<Record<string, string>>>;
@@ -97,7 +104,7 @@ function ProfileText({
   required?: boolean;
   readOnly?: boolean;
   lockedIcon?: boolean;
-  kind?: "text" | "email" | "date";
+  kind?: "text" | "email" | "date" | "number";
   maskedKey?: string;
   minLength?: number;
 }) {
@@ -130,13 +137,7 @@ function ProfileText({
           {(current, fieldEditable) => (
             <input
               className={PROFILE_INPUT_CLASS}
-              type={
-                fieldEditable && kind === "date"
-                  ? "date"
-                  : fieldEditable && kind === "email"
-                    ? "email"
-                    : "text"
-              }
+              type={fieldEditable && kind !== "text" ? kind : "text"}
               value={
                 fieldEditable ? current : readText(current, kind === "date" ? "date" : undefined)
               }
@@ -157,7 +158,7 @@ function ProfileText({
   const inputElement = (
     <input
       className={PROFILE_INPUT_CLASS}
-      type={editable && kind === "date" ? "date" : editable && kind === "email" ? "email" : "text"}
+      type={editable && kind !== "text" ? kind : "text"}
       value={editable ? value : readText(value, kind === "date" ? "date" : undefined)}
       readOnly={!editable}
       required={required && editable}
@@ -511,6 +512,7 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
               <ReadOnlyProfileInput label="Offboard note" value={editor.person.offboardNote} />
             </EmployeeProfileField>
           ) : null}
+          <PlacedCustomFields editor={editor} placement="job" />
         </>
       )}
     </div>
@@ -636,6 +638,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           maskedKey="profile.alternatePhone"
           suggestedDial={suggestedDial}
         />
+        <PlacedCustomFields editor={editor} placement="personal_basic" />
       </div>
       <div className="employee-profile-subhead">
         <h3>Residential Address</h3>
@@ -676,6 +679,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
             />
           </EmployeeProfileField>
         )}
+        <PlacedCustomFields editor={editor} placement="personal_address" />
       </div>
       <div className="employee-profile-subhead">
         <h3>Permanent Address</h3>
@@ -728,6 +732,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
             />
           </EmployeeProfileField>
         )}
+        <PlacedCustomFields editor={editor} placement="personal_permanent" />
       </div>
       <div className="employee-profile-subhead">
         <h3>Emergency Contact</h3>
@@ -749,6 +754,7 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           suggestedDial={suggestedDial}
           required
         />
+        <PlacedCustomFields editor={editor} placement="personal_emergency" />
       </div>
     </>
   );
@@ -830,6 +836,7 @@ function IdentityFields({ editor }: { editor: ProfileEditor }) {
         placeholder="Select status"
         options={VERIFICATION_STATUS_OPTIONS}
       />
+      <PlacedCustomFields editor={editor} placement="identity" />
     </div>
   );
 }
@@ -902,6 +909,7 @@ function BankFields({ editor, panelHead }: { editor: ProfileEditor; panelHead?: 
             placeholder="Select status"
             options={VERIFICATION_STATUS_OPTIONS}
           />
+          <PlacedCustomFields editor={editor} placement="bank_account" />
         </div>
       </div>
       <div className="employee-profile-subcard">
@@ -928,8 +936,62 @@ function BankFields({ editor, panelHead }: { editor: ProfileEditor; panelHead?: 
             formKey="esicNumber"
             maskedKey="profile.esicNumber"
           />
+          <PlacedCustomFields editor={editor} placement="statutory" />
         </div>
       </div>
+    </>
+  );
+}
+
+const YES_NO_OPTIONS = [
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
+];
+
+/** Custom fields an admin placed in one sub-group; rendered inside that sub-group's grid. */
+function PlacedCustomFields({
+  editor,
+  placement,
+}: {
+  editor: ProfileEditor;
+  placement: CustomFieldSection;
+}) {
+  const rows = (editor.person.customFieldLayout ?? []).filter((row) => row.section === placement);
+  return (
+    <>
+      {rows.map((row) => {
+        const formKey = `custom:${row.fieldKey}`;
+        const readOnly = Boolean(editor.selfService && !row.employeeEditable);
+        if (row.fieldType === "dropdown" || row.fieldType === "yes_no") {
+          return (
+            <ProfileChoice
+              key={formKey}
+              editor={editor}
+              label={row.label}
+              formKey={formKey}
+              readOnly={readOnly}
+              options={
+                row.fieldType === "yes_no"
+                  ? YES_NO_OPTIONS
+                  : row.options.map((option) => ({ value: option, label: option }))
+              }
+            />
+          );
+        }
+        return (
+          <ProfileText
+            key={formKey}
+            editor={editor}
+            label={row.label}
+            formKey={formKey}
+            readOnly={readOnly}
+            kind={
+              row.fieldType === "date" ? "date" : row.fieldType === "number" ? "number" : "text"
+            }
+            maskedKey={`custom.${row.fieldKey}`}
+          />
+        );
+      })}
     </>
   );
 }

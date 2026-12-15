@@ -21,6 +21,11 @@ import {
 } from "../../lib/profile-completion.js";
 import { seedOrgRoles, type Permission } from "../../lib/permissions.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
+import {
+  loadCustomFieldLayout,
+  normalizeCustomValue,
+  placementsForSelfSection,
+} from "../../lib/custom-field-placement.js";
 import { rejectEntityStructureWrite } from "../../lib/structure-catalog-guard.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
 import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-logo-upload.js";
@@ -75,6 +80,7 @@ import {
 import { permissionsForRole } from "../employees/provision.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
 import {
+  applyPendingCustomFieldOverlay,
   applyPendingProfileOverlay,
   loadProfileSectionStatuses,
   memberInclude,
@@ -601,34 +607,43 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     res.status(404).json({ success: false, message: "Membership not found." });
     return;
   }
-  const [modules, departmentTools, customFields, documents, centers, pendingRows, baseStatuses] =
-    await Promise.all([
-      prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
-      loadDepartmentTools(membership.departmentId),
-      loadCustomFieldValues(membership.id),
-      prisma.employeeDocument.findMany({
-        where: {
-          organizationId: req.organizationId!,
-          membershipId: membership.id,
-          verificationStatus: { not: "rejected" },
-        },
-        include: {
-          uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-        },
-        orderBy: { createdAt: "desc" },
-      }),
-      loadCurrentMemberCenters(req.organizationId!, membership.id),
-      prisma.profileChangeRequest.findMany({
-        where: {
-          organizationId: req.organizationId!,
-          membershipId: membership.id,
-          status: "pending",
-        },
-        select: { id: true, section: true, payload: true, createdAt: true },
-        orderBy: { createdAt: "asc" },
-      }),
-      loadProfileSectionStatuses(prisma, req.organizationId!, membership.id),
-    ]);
+  const [
+    modules,
+    departmentTools,
+    customFields,
+    documents,
+    centers,
+    pendingRows,
+    baseStatuses,
+    customFieldLayout,
+  ] = await Promise.all([
+    prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
+    loadDepartmentTools(membership.departmentId),
+    loadCustomFieldValues(membership.id),
+    prisma.employeeDocument.findMany({
+      where: {
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        verificationStatus: { not: "rejected" },
+      },
+      include: {
+        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+    loadCurrentMemberCenters(req.organizationId!, membership.id),
+    prisma.profileChangeRequest.findMany({
+      where: {
+        organizationId: req.organizationId!,
+        membershipId: membership.id,
+        status: "pending",
+      },
+      select: { id: true, section: true, payload: true, createdAt: true },
+      orderBy: { createdAt: "asc" },
+    }),
+    loadProfileSectionStatuses(prisma, req.organizationId!, membership.id),
+    loadCustomFieldLayout(req.organizationId!),
+  ]);
   const profileChangeStatuses = await mergeProfileDocumentDecisionStatuses(
     prisma,
     req.organizationId!,
@@ -654,7 +669,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     modules,
     departmentTools,
     undefined,
-    customFields,
+    applyPendingCustomFieldOverlay(customFields, pendingRows),
   );
   const missingFields = missingEmployeeProfileFieldLabels({
     phone: overlaid.user.phone,
@@ -677,6 +692,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
       pendingProfileChanges,
       profileChangeStatuses,
       ...centers,
+      customFieldLayout,
       isEmployed: membership.isEmployed !== false,
       profile: {
         ...record.profile,
@@ -758,6 +774,7 @@ export const employeeSelfProfileSchema = z
     esicNumber: optionalText,
     workLocation: optionalText,
     employmentType: optionalText,
+    customFields: z.record(z.string(), z.string().max(2000)).optional(),
   })
   .superRefine((data, ctx) => {
     if (data.section === "statutory" || data.section === "identity") return;
@@ -990,6 +1007,57 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     phone: membership.user.phone,
     profile: membership.profile,
   });
+  // Custom fields placed in this tab: type-checked, then saved directly or queued for HR per field.
+  const customDirect: Array<{ definitionId: string; value: string }> = [];
+  const customQueued: Record<string, string | null> = {};
+  const customBefore: Record<string, unknown> = {};
+  const customAfter: Record<string, unknown> = {};
+  if (values.customFields && Object.keys(values.customFields).length > 0) {
+    const [definitions, currentValues] = await Promise.all([
+      prisma.employeeCustomFieldDefinition.findMany({
+        where: {
+          organizationId: req.organizationId!,
+          section: { in: [...placementsForSelfSection(section)] },
+        },
+      }),
+      loadCustomFieldValues(membership.id),
+    ]);
+    for (const [fieldKey, raw] of Object.entries(values.customFields)) {
+      const definition = definitions.find((row) => row.fieldKey === fieldKey);
+      if (!definition || !definition.employeeEditable) {
+        res.status(403).json({ success: false, message: "You cannot edit one of these fields." });
+        return;
+      }
+      const checked = normalizeCustomValue(definition, raw);
+      if ("error" in checked) {
+        res.status(400).json({ success: false, message: checked.error });
+        return;
+      }
+      if ((currentValues[fieldKey] ?? "") === checked.value) continue;
+      if (definition.requiresApproval && membership.roleSlug !== "org_admin") {
+        customQueued[`custom.${fieldKey}`] = checked.value || null;
+        continue;
+      }
+      customDirect.push({ definitionId: definition.id, value: checked.value });
+      customBefore[`custom.${fieldKey}`] = currentValues[fieldKey] ?? null;
+      customAfter[`custom.${fieldKey}`] = checked.value || null;
+    }
+  }
+  const writeDirectCustom = async (db: Prisma.TransactionClient) => {
+    for (const row of customDirect) {
+      await db.employeeCustomFieldValue.upsert({
+        where: {
+          membershipId_definitionId: {
+            membershipId: membership.id,
+            definitionId: row.definitionId,
+          },
+        },
+        create: { membershipId: membership.id, definitionId: row.definitionId, value: row.value },
+        update: { value: row.value },
+      });
+    }
+  };
+
   const personalProfileAlreadyComplete = isEmployeeProfileComplete({
     phone: membership.user.phone,
     dateOfBirth: current?.dateOfBirth,
@@ -1071,7 +1139,23 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
         ? { firstName: values.firstName, lastName: values.lastName, phone: values.phone }
         : {}),
     };
-    const onlyChanged = changedSelfProfileFields(before, reviewUpdate);
+    const onlyChanged = { ...changedSelfProfileFields(before, reviewUpdate), ...customQueued };
+    if (customDirect.length > 0) {
+      await writeDirectCustom(prisma);
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user),
+        action: "UPDATE",
+        entityType: "employee_profile",
+        entityId: membership.id,
+        module: "my_space",
+        feature: "my_profile",
+        source: "profile",
+        description: "Updated custom fields from Profile.",
+        ...snapshotDiff(customBefore, customAfter),
+      });
+    }
     if (Object.keys(onlyChanged).length === 0) {
       const sectionsToClear = section === "bank" ? ["bank", "statutory"] : [section];
       const existing = await prisma.profileChangeRequest.findMany({
@@ -1110,7 +1194,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
       }
       res.json({
         success: true,
-        message: "No profile changes detected.",
+        message: customDirect.length > 0 ? "Profile saved." : "No profile changes detected.",
         data: {
           profileComplete: membership.profileComplete,
           firstName: membership.user.firstName,
@@ -1168,6 +1252,7 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
       },
       update: directSectionUpdate,
     });
+    await writeDirectCustom(tx);
     const profileRow = await tx.employeeProfile.findUnique({
       where: { membershipId: membership.id },
     });
@@ -1218,8 +1303,12 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
     feature: "my_profile",
     source: "profile",
     description: "Updated personal details from Profile.",
-    ...snapshotDiff(before, after),
+    ...snapshotDiff({ ...before, ...customBefore }, { ...after, ...customAfter }),
   });
+  const queuedCustom = Object.keys(customQueued).length > 0;
+  if (queuedCustom) {
+    await queueProfileChange(section, customQueued as Prisma.InputJsonValue);
+  }
 
   emitProfileUpdated({
     organizationId: req.organizationId!,
@@ -1228,7 +1317,9 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
   });
   res.json({
     success: true,
-    message: "Profile saved.",
+    message: queuedCustom
+      ? "Profile saved. Some changes were sent for admin approval."
+      : "Profile saved.",
     data: {
       profileComplete: fresh?.profileComplete ?? membership.profileComplete,
       firstName: fresh?.user.firstName,
