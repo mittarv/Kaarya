@@ -75519,24 +75519,6 @@ body:has(.workspace)
   }
 }
 
-/* Phones: when whole-word columns cannot fit, the table scrolls inside its own frame. */
-@media (max-width: 640px) {
-  .workspace-content [data-paginated-table]:not([role="dialog"] *) {
-    overflow-x: auto !important;
-  }
-
-  .workspace-content [data-paginated-table]:not([role="dialog"] *) > table thead th {
-    white-space: nowrap !important;
-  }
-
-  /* Five or more columns cannot share a phone width readably, so they get room to scroll. */
-  .workspace-content
-    [data-paginated-table]:not([role="dialog"] *)
-    > table:has(> thead > tr > th:nth-child(5)) {
-    min-width: 40rem;
-  }
-}
-
 /* Configuration tables (Leave types, Holiday calendars, Shifts) */
 .policies-page,
 .policies-page .card.policies-card {
