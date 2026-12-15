@@ -81041,6 +81041,8 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
   grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
   gap: 1rem;
   align-items: stretch;
+  /* The tracker sections below sit in a plain wrapper, so the grid supplies their gap. */
+  margin-bottom: 1rem;
 }
 
 .unified-leave-balance-column {
@@ -81343,4 +81345,172 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
 
 .att-history-table tbody tr:last-child td:last-child {
   border-bottom-right-radius: 11px;
+}
+
+/* Average working hours (tracker and My Attendance). */
+.average-hours-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.average-hours-card p {
+  margin: 0;
+}
+
+.average-hours-value {
+  font-family: var(--heading);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.average-hours-value .muted {
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.average-hours-warning {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem !important;
+  color: var(--danger-text);
+}
+
+/* Tracker filters: one button in the toolbar, fields in a compact panel under it. */
+.tracker-filter {
+  position: relative;
+  flex: 0 0 auto;
+}
+
+.tracker-filter-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  height: 2.5rem;
+  padding: 0 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface);
+  color: var(--navy);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.tracker-filter-trigger:hover,
+.tracker-filter-trigger.is-active,
+.tracker-filter-trigger[aria-expanded="true"] {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+
+.tracker-filter-trigger:focus-visible,
+.tracker-filter-close:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.tracker-filter-count {
+  min-width: 1.25rem;
+  padding: 0 0.35rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--surface);
+  font-size: 0.72rem;
+  line-height: 1.25rem;
+  text-align: center;
+}
+
+.tracker-filter-panel {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  right: 0;
+  z-index: 40;
+  width: min(32rem, calc(100vw - 2rem));
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--surface);
+  box-shadow: 0 16px 40px color-mix(in srgb, var(--navy) 16%, transparent);
+}
+
+.tracker-filter-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 0.9rem 0.2rem;
+}
+
+.tracker-filter-head h2 {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.tracker-filter-close {
+  display: inline-flex;
+  padding: 0.25rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.tracker-filter-close:hover {
+  color: var(--navy);
+}
+
+.tracker-filter-body {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.7rem 0.75rem;
+  padding: 0.5rem 0.9rem 0.85rem;
+}
+
+.tracker-filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+}
+
+.tracker-filter-field.is-wide {
+  grid-column: 1 / -1;
+}
+
+.tracker-filter-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.tracker-filter-dates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+
+.tracker-filter-body .att-range-field {
+  min-width: 0;
+}
+
+.tracker-filter-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  border-top: 1px solid var(--line);
+}
+
+@media (max-width: 640px) {
+  .tracker-filter-body,
+  .tracker-filter-dates {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Average working hours: the value uses the Info accent so it stands out. */
+.average-hours-value {
+  color: #455ac3;
 }

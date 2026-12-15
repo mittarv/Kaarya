@@ -578,7 +578,8 @@ export default function OrgAccessPage({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState("");
   const [saving, setSaving] = useState(false);
-  const [editing, setEditing] = useState(false);
+  // Admins edit in place; Save and Cancel appear once something changes.
+  const editing = canManage;
   const [pendingRoleId, setPendingRoleId] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [openModules, setOpenModules] = useState<Set<string>>(new Set());
@@ -611,10 +612,6 @@ export default function OrgAccessPage({
     onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
-
-  useEffect(() => {
-    setEditing(false);
-  }, [expandedId]);
 
   useEffect(() => {
     if (!dirty) {
@@ -894,7 +891,6 @@ export default function OrgAccessPage({
       setConfigs((current) => ({ ...current, [expandedId]: body.data }));
       setDraft(next);
       setBaseline(snapshot(next));
-      setEditing(false);
       showSuccess(message);
     } catch (err) {
       if (err instanceof ApiError && err.fields) {
@@ -1432,57 +1428,35 @@ export default function OrgAccessPage({
                 </div>
 
                 {canManage ? (
-                  <div className={`access-save-bar${editing && dirty ? " is-dirty" : ""}`}>
-                    {editing ? (
-                      <>
-                        <p className="access-save-status">
-                          {dirty ? (
-                            <>
-                              <span className="access-save-dot" aria-hidden />
-                              Unsaved changes
-                            </>
-                          ) : (
-                            <span>Editing access</span>
-                          )}
-                        </p>
-                        <div className="access-save-actions">
-                          <button
-                            type="button"
-                            className="access-btn-ghost"
-                            disabled={saving}
-                            onClick={() => {
-                              discardChanges();
-                              setEditing(false);
-                            }}
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            className="access-btn-primary"
-                            disabled={!dirty || saving}
-                            onClick={() => void onSave()}
-                          >
-                            {saving ? "Saving…" : "Save changes"}
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <p className="access-save-status">
-                          <span>View only</span>
-                        </p>
-                        <div className="access-save-actions">
-                          <button
-                            type="button"
-                            className="access-btn-primary"
-                            onClick={() => setEditing(true)}
-                          >
-                            Edit
-                          </button>
-                        </div>
-                      </>
-                    )}
+                  <div className={`access-save-bar${dirty ? " is-dirty" : ""}`}>
+                    <p className="access-save-status">
+                      {dirty ? (
+                        <>
+                          <span className="access-save-dot" aria-hidden />
+                          Unsaved changes
+                        </>
+                      ) : (
+                        <span>All changes saved</span>
+                      )}
+                    </p>
+                    <div className="access-save-actions">
+                      <button
+                        type="button"
+                        className="access-btn-ghost"
+                        disabled={!dirty || saving}
+                        onClick={discardChanges}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="access-btn-primary"
+                        disabled={!dirty || saving}
+                        onClick={() => void onSave()}
+                      >
+                        {saving ? "Saving…" : "Save changes"}
+                      </button>
+                    </div>
                   </div>
                 ) : null}
               </>
