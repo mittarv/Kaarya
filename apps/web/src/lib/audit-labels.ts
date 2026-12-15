@@ -74,6 +74,11 @@ const FIELD_LABELS: Record<string, string> = {
   lastName: "Last name",
   employeeNumber: "Employee ID",
   isActive: "Active",
+  governmentId: "Government ID",
+  uan: "UAN",
+  pfNumber: "PF number",
+  esicNumber: "ESIC number",
+  annualCtc: "Annual CTC",
 };
 
 const formatValue = (value: unknown) => {
@@ -110,8 +115,14 @@ export const labelAuditModule = (module: string) =>
 export const labelAuditEntity = (entityType: string) =>
   ENTITY_LABELS[entityType] || titleCase(entityType.replace(/_/g, " "));
 
-export const labelAuditField = (field: string) =>
-  FIELD_LABELS[field] || titleCase(field.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " "));
+export const labelAuditField = (field: string) => {
+  // Sensitive-field keys look like profile.addressLine1 or custom.passport_number.
+  const leaf = field.split(".").pop() || field;
+  const known = FIELD_LABELS[field] || FIELD_LABELS[leaf];
+  if (known) return known;
+  const label = titleCase(leaf.replace(/([a-z])([A-Z0-9])/g, "$1 $2").replace(/_/g, " "));
+  return label.charAt(0) + label.slice(1).toLowerCase();
+};
 
 export const labelAuditStatus = (status: string) => titleCase(status.replace(/_/g, " "));
 

@@ -13630,6 +13630,7 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
 
 .audit-change-table th,
 .audit-change-table td {
+  text-align: left;
   vertical-align: top;
   overflow-wrap: anywhere;
 }
@@ -13638,6 +13639,23 @@ html[data-theme="dark"] .employee-directory-table tbody td:nth-child(2) {
   position: sticky;
   top: 0;
   z-index: 1;
+}
+
+.audit-event-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.audit-event-fields li {
+  padding: 0.2rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--text);
+  font-size: 0.82rem;
 }
 
 .audit-event-empty,
@@ -49171,9 +49189,12 @@ html[data-theme="dark"] .people-btn-submit:hover {
   width: 10%;
 }
 
-.settings-table col.col-level,
+.settings-table col.col-level {
+  width: 16%;
+}
+
 .settings-table col.col-preview {
-  width: 18%;
+  width: 20%;
 }
 
 .settings-table col.col-pattern,

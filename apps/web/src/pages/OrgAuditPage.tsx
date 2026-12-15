@@ -220,6 +220,13 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
     }
   };
 
+  // Reveal and read events list field names only; they never carry values.
+  const hasChangeValues = Boolean(
+    selected?.changedFields.some(
+      (field) => field in selected.previousValues || field in selected.updatedValues,
+    ),
+  );
+
   const totalPages = list ? Math.ceil(list.total / list.pageSize) : 1;
   useEffect(() => {
     if (list && page > totalPages) setPage(Math.max(1, totalPages));
@@ -461,9 +468,17 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
             </dl>
             <section className="audit-event-changes-section" aria-labelledby="audit-changes-title">
               <h3 id="audit-changes-title" className="audit-event-changes-title">
-                Changes
+                {hasChangeValues ? "Changes" : "Fields"}
               </h3>
-              {selected.changedFields.length ? (
+              {!selected.changedFields.length ? (
+                <p className="audit-event-empty">No fields were recorded for this activity.</p>
+              ) : !hasChangeValues ? (
+                <ul className="audit-event-fields">
+                  {selected.changedFields.map((field) => (
+                    <li key={field}>{labelAuditField(field)}</li>
+                  ))}
+                </ul>
+              ) : (
                 <div className="audit-change-table-wrap">
                   <table className="audit-change-table">
                     <thead>
@@ -484,8 +499,6 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                     </tbody>
                   </table>
                 </div>
-              ) : (
-                <p className="audit-event-empty">No field values were changed.</p>
               )}
               <p className="audit-event-note">Sensitive values stay masked in the activity log.</p>
             </section>
