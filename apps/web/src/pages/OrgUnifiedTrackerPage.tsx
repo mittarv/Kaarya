@@ -19,6 +19,7 @@ import AttendanceCalendarCard, {
   type CalendarAttendanceRecord,
   type CalendarLeaveRequest,
 } from "../ui/AttendanceCalendarCard";
+import AverageWorkingHoursCard from "../ui/AverageWorkingHoursCard";
 import TrackerEmployeeSelect, { type TrackerEmployeeOption } from "../ui/TrackerEmployeeSelect";
 import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
 import type { OrgTrackerView } from "../lib/org-tracker-routing";
@@ -679,6 +680,19 @@ export default function OrgUnifiedTrackerPage({
                   </div>
                 )}
               </div>
+
+              {selectionMode === "employee" &&
+              selectedMembershipId &&
+              selectedEmployee?.canViewAttendance &&
+              canViewAttendancePermission ? (
+                <AverageWorkingHoursCard
+                  membershipId={selectedMembershipId}
+                  year={calMonth.year}
+                  month={calMonth.month}
+                  showShiftWarning
+                  refreshKey={refreshSignal}
+                />
+              ) : null}
 
               {selectionMode === "employee" && detailsOpen && selectedDay
                 ? (() => {

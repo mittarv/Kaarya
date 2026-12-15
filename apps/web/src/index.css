@@ -81344,3 +81344,32 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
 .att-history-table tbody tr:last-child td:last-child {
   border-bottom-right-radius: 11px;
 }
+
+/* Average working hours (tracker and My Attendance). */
+.average-hours-card h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+}
+
+.average-hours-card p {
+  margin: 0;
+}
+
+.average-hours-value {
+  font-family: var(--heading);
+  font-size: 1.5rem;
+  font-weight: 600;
+}
+
+.average-hours-value .muted {
+  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.average-hours-warning {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.5rem !important;
+  color: var(--danger-text);
+}
