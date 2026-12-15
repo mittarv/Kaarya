@@ -378,6 +378,56 @@ describe("GET /api/org/tracker/employees", () => {
     expect(membership.findMany).not.toHaveBeenCalled();
   });
 
+  it("resolves a preselected employee through the Record Leave scope", async () => {
+    membership.findMany
+      .mockReset()
+      .mockResolvedValueOnce([{ id: "record-target" }])
+      .mockResolvedValueOnce([
+        {
+          id: "record-target",
+          employeeNumber: "E-009",
+          user: { firstName: "Rae", lastName: "Manager" },
+        },
+      ]);
+    membership.count.mockResolvedValue(1);
+    const res = await callRecordRoster({
+      permissions: ["leave.approve"],
+      query: { membershipId: "record-target" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({
+      data: { members: [{ membershipId: "record-target", canRecordLeave: true }] },
+    });
+    expect(membership.findMany.mock.calls[1]?.[0].where).toMatchObject({
+      organizationId: "org-1",
+      employmentStatus: { in: ["active", "on_leave"] },
+      AND: [{ id: "record-target" }],
+    });
+  });
+
+  it("hides missing and out-of-scope Record Leave memberships behind not-found", async () => {
+    membership.findMany
+      .mockReset()
+      .mockResolvedValueOnce([{ id: "allowed" }])
+      .mockResolvedValueOnce([]);
+    membership.count.mockResolvedValue(0);
+    const res = await callRecordRoster({
+      permissions: ["leave.approve"],
+      query: { membershipId: "outside-scope" },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.body).toMatchObject({ code: "not_found" });
+  });
+
+  it("rejects Record Leave membership lookup combined with search", async () => {
+    const res = await callRecordRoster({
+      permissions: ["leave.approve"],
+      query: { membershipId: "record-target", search: "Rae" },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(membership.count).not.toHaveBeenCalled();
+  });
+
   it("keeps Record Leave targets on the mutation endpoint's approve scope", async () => {
     membership.findMany
       .mockReset()
@@ -508,6 +558,56 @@ describe("GET /api/org/tracker/employees", () => {
 });
 
 describe("GET /api/org/tracker/adjust-balance-employees", () => {
+  it("resolves a preselected employee through the leave.adjust scope", async () => {
+    membership.findMany
+      .mockReset()
+      .mockResolvedValueOnce([{ id: "adjust-member" }])
+      .mockResolvedValueOnce([
+        {
+          id: "adjust-member",
+          employeeNumber: "E-700",
+          user: { firstName: "Alex", lastName: "Scope" },
+        },
+      ]);
+    membership.count.mockResolvedValue(1);
+    const res = await callAdjustRoster({
+      permissions: ["leave.adjust"],
+      query: { membershipId: "adjust-member" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({
+      data: { members: [{ membershipId: "adjust-member", employeeNumber: "E-700" }] },
+    });
+    expect(membership.findMany.mock.calls[1]?.[0].where).toMatchObject({
+      organizationId: "org-1",
+      id: { in: ["adjust-member"] },
+      AND: [{ id: "adjust-member" }],
+    });
+  });
+
+  it("hides missing and out-of-scope adjustment memberships behind not-found", async () => {
+    membership.findMany
+      .mockReset()
+      .mockResolvedValueOnce([{ id: "allowed" }])
+      .mockResolvedValueOnce([]);
+    membership.count.mockResolvedValue(0);
+    const res = await callAdjustRoster({
+      permissions: ["leave.adjust"],
+      query: { membershipId: "outside-scope" },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.body).toMatchObject({ code: "not_found" });
+  });
+
+  it("rejects adjustment membership lookup combined with pagination", async () => {
+    const res = await callAdjustRoster({
+      permissions: ["leave.adjust"],
+      query: { membershipId: "adjust-member", page: "1" },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(membership.count).not.toHaveBeenCalled();
+  });
+
   it("returns employees only from the leave.adjust scope", async () => {
     membership.findMany
       .mockReset()

@@ -9,6 +9,7 @@ import {
   trackerEmployeeClickIsOutside,
   trackerEmployeeAtOptionIndex,
   trackerEmployeeIsEligible,
+  trackerEmployeeRosterUrl,
   type TrackerRosterState,
   visibleTrackerEmployeeOptions,
 } from "./tracker-selection";
@@ -55,6 +56,30 @@ test("merges changing pages without duplicating membership options", () => {
       { membershipId: "c", name: "C" },
     ],
   );
+});
+
+test("builds server-search and page requests for the dedicated mutation rosters", () => {
+  const request = new URL(
+    trackerEmployeeRosterUrl("/api/org/tracker/record-leave-employees", "leave", {
+      page: 2,
+      perPage: 50,
+      search: "Rae Manager",
+    }),
+    "http://local.test",
+  );
+  assert.equal(request.pathname, "/api/org/tracker/record-leave-employees");
+  assert.equal(request.searchParams.get("page"), "2");
+  assert.equal(request.searchParams.get("perPage"), "50");
+  assert.equal(request.searchParams.get("search"), "Rae Manager");
+  assert.equal(request.searchParams.has("tracker"), false);
+
+  const selected = new URL(
+    trackerEmployeeRosterUrl("/api/org/tracker/adjust-balance-employees", "leave", {
+      membershipId: "member-1",
+    }),
+    "http://local.test",
+  );
+  assert.deepEqual([...selected.searchParams.entries()], [["membershipId", "member-1"]]);
 });
 
 test("checks selected employee capability independently for each tracker", () => {
