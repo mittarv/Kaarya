@@ -67,6 +67,7 @@ function formatCountry(code: unknown): string {
 
 function humanizeKey(key: string): string {
   return key
+    .replace(/^custom\./, "")
     .replace(/([A-Z])/g, " $1")
     .replace(/[_-]+/g, " ")
     .trim()

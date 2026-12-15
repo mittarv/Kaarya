@@ -1210,6 +1210,13 @@ model EmployeeCustomFieldDefinition {
   sensitivityLevel String   @default("sensitive")
   maskPattern      String   @default("full")
   maskFirstN       Int?
+  /// Profile section the field renders in; null keeps it hidden until an admin places it.
+  section          String?  @db.VarChar(32)
+  fieldType        String   @default("text") @db.VarChar(16)
+  /// Dropdown choices as a JSON array of strings.
+  options          Json?
+  employeeEditable Boolean  @default(true)
+  requiresApproval Boolean  @default(true)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 

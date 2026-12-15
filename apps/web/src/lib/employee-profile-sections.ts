@@ -1,3 +1,5 @@
+import type { CustomFieldLayoutItem, CustomFieldSection } from "./types";
+
 export const PROFILE_INPUT_CLASS = "employee-profile-input";
 export const SENSITIVE_INSET_CLASS = "sensitive-reveal-btn is-inset";
 export const SENSITIVE_INSET_WRAP_CLASS = "employee-profile-control sensitive-field-inset";
@@ -214,7 +216,45 @@ export type ProfileSaveContext = {
   maskedFields?: string[];
   revealed: ReadonlySet<string>;
   expectedUpdatedAt?: string | null;
+  layout?: readonly CustomFieldLayoutItem[];
 };
+
+/**
+ * Custom field values for one tab, skipping masked values the viewer has not revealed.
+ * `editableOnly` drops fields the employee may not change (self-service saves).
+ */
+export const customFieldPatch = (
+  id: ProfileSectionId,
+  form: Record<string, string>,
+  ctx: Pick<ProfileSaveContext, "maskedFields" | "revealed" | "layout">,
+  editableOnly = false,
+) => {
+  const customFields: Record<string, string> = {};
+  for (const row of customLayoutForTab(id, ctx.layout)) {
+    if (editableOnly && !row.employeeEditable) continue;
+    const maskedKey = `custom.${row.fieldKey}`;
+    if (isMasked(ctx.maskedFields, maskedKey) && !ctx.revealed.has(maskedKey)) continue;
+    customFields[row.fieldKey] = form[`custom:${row.fieldKey}`]?.trim() ?? "";
+  }
+  return Object.keys(customFields).length ? customFields : undefined;
+};
+
+/** Profile tab each custom field placement renders in. */
+const CUSTOM_PLACEMENT_TAB: Record<CustomFieldSection, ProfileSectionId> = {
+  personal_basic: "personal",
+  personal_address: "personal",
+  personal_permanent: "personal",
+  personal_emergency: "personal",
+  identity: "identity",
+  bank_account: "bank",
+  statutory: "bank",
+  job: "job",
+};
+
+export const customLayoutForTab = (
+  id: ProfileSectionId,
+  layout: readonly CustomFieldLayoutItem[] | undefined,
+) => (layout ?? []).filter((row) => CUSTOM_PLACEMENT_TAB[row.section] === id);
 
 export const isSectionEditable = (id: ProfileSectionId) => id !== "documents" && id !== "payslips";
 
@@ -285,12 +325,19 @@ export const sectionFieldLabels = (
 
 export const sectionFormKeys = (
   id: ProfileSectionId,
-  options: { pending?: boolean; form?: Record<string, string> } = {},
+  options: {
+    pending?: boolean;
+    form?: Record<string, string>;
+    layout?: readonly CustomFieldLayoutItem[];
+  } = {},
 ) => {
-  if (id === "job") return [...(options.pending ? JOB_KEYS_PENDING : JOB_KEYS_EMPLOYED)];
-  if (id === "personal") return [...PERSONAL_KEYS];
-  if (id === "identity") return [...IDENTITY_KEYS];
-  if (id === "bank") return [...BANK_KEYS, ...STATUTORY_KEYS];
+  const custom = options.pending
+    ? []
+    : customLayoutForTab(id, options.layout).map((row) => `custom:${row.fieldKey}`);
+  if (id === "job") return [...(options.pending ? JOB_KEYS_PENDING : JOB_KEYS_EMPLOYED), ...custom];
+  if (id === "personal") return [...PERSONAL_KEYS, ...custom];
+  if (id === "identity") return [...IDENTITY_KEYS, ...custom];
+  if (id === "bank") return [...BANK_KEYS, ...STATUTORY_KEYS, ...custom];
   if (id === "custom") {
     return Object.keys(options.form ?? {}).filter((key) => key.startsWith("custom:"));
   }
@@ -393,6 +440,8 @@ export const buildSectionPatch = (
     body.primaryWorkLocation = textOrNull(form.primaryWorkLocation);
     body.secondaryWorkLocation = textOrNull(form.secondaryWorkLocation);
     body.workLocation = textOrNull(form.primaryWorkLocation);
+    const jobCustom = customFieldPatch(id, form, ctx);
+    if (jobCustom) body.customFields = jobCustom;
     return body;
   }
 
@@ -428,6 +477,8 @@ export const buildSectionPatch = (
     const value = sensitiveOrPlain(key, form, ctx);
     if (value !== undefined) body[key] = value;
   }
+  const custom = customFieldPatch(id, form, ctx);
+  if (custom) body.customFields = custom;
 
   return body;
 };

@@ -467,7 +467,8 @@ export const sanitizeReviewPayload = (
   if (canRevealSensitive) return payload;
   const sanitized: Record<string, unknown> = { ...payload };
   for (const key of Object.keys(sanitized)) {
-    if (SENSITIVE_PROFILE_KEYS.has(key)) {
+    // shortcut: custom values are always masked here (no policy lookup); use field policies if HR asks to see non-sensitive ones.
+    if (SENSITIVE_PROFILE_KEYS.has(key) || key.startsWith("custom.")) {
       const val = sanitized[key];
       if (val !== null && val !== undefined) {
         sanitized[key] = maskValue(String(val), "last4");

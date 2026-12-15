@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import {
   adminEmployeeNavGroups,
   buildSectionPatch,
+  customFieldPatch,
   formatMissingRequiredDocumentsError,
   isWorkEmailEditable,
   missingRequiredDocuments,
@@ -10,6 +11,7 @@ import {
   profileNavGroups,
   runDocumentUploadQueue,
   sectionFieldLabels,
+  sectionFormKeys,
   validateProfileSection,
   type NamedUploadQueueItem,
 } from "./employee-profile-sections.ts";
@@ -406,5 +408,62 @@ describe("employee profile sections", () => {
       ),
       ["Identity update pending"],
     );
+  });
+});
+
+describe("custom fields placed in profile tabs", () => {
+  const layout = [
+    {
+      fieldKey: "passport_number",
+      label: "Passport number",
+      section: "identity" as const,
+      fieldType: "text" as const,
+      options: [],
+      employeeEditable: true,
+      requiresApproval: true,
+    },
+    {
+      fieldKey: "badge",
+      label: "Badge",
+      section: "identity" as const,
+      fieldType: "text" as const,
+      options: [],
+      employeeEditable: false,
+      requiresApproval: true,
+    },
+    {
+      fieldKey: "uan_extra",
+      label: "Extra",
+      section: "statutory" as const,
+      fieldType: "text" as const,
+      options: [],
+      employeeEditable: true,
+      requiresApproval: false,
+    },
+  ];
+  const form = {
+    "custom:passport_number": " A123 ",
+    "custom:badge": "B1",
+    "custom:uan_extra": "x",
+  };
+
+  it("sends only the tab's fields, and only editable ones for self-service", () => {
+    const ctx = { revealed: new Set<string>(), layout };
+    assert.deepEqual(customFieldPatch("identity", form, ctx), {
+      passport_number: "A123",
+      badge: "B1",
+    });
+    assert.deepEqual(customFieldPatch("identity", form, ctx, true), { passport_number: "A123" });
+    assert.deepEqual(customFieldPatch("bank", form, ctx), { uan_extra: "x" });
+    assert.equal(customFieldPatch("personal", form, ctx), undefined);
+  });
+
+  it("skips masked values that were not revealed", () => {
+    const ctx = { revealed: new Set<string>(), layout, maskedFields: ["custom.badge"] };
+    assert.deepEqual(customFieldPatch("identity", form, ctx), { passport_number: "A123" });
+  });
+
+  it("includes placed keys in the tab's form keys", () => {
+    assert.ok(sectionFormKeys("identity", { layout }).includes("custom:badge"));
   });
 });

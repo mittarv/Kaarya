@@ -133,7 +133,10 @@ function formFrom(person: PersonRecord): Record<string, string> {
     pfNumber: blank(person.profile.pfNumber),
     esicNumber: blank(person.profile.esicNumber),
     ...Object.fromEntries(
-      Object.entries(person.customFields ?? {}).map(([key, value]) => [`custom:${key}`, value]),
+      (person.customFieldLayout ?? []).map((row) => [
+        `custom:${row.fieldKey}`,
+        person.customFields?.[row.fieldKey] ?? "",
+      ]),
     ),
   };
 }
@@ -284,7 +287,9 @@ export default function OrgEmployeePage({
     }
   };
 
-  const editingKeys = editingSection ? sectionFormKeys(editingSection, { pending, form }) : [];
+  const editingKeys = editingSection
+    ? sectionFormKeys(editingSection, { pending, form, layout: person?.customFieldLayout })
+    : [];
   const dirty = editingSection !== null && sectionIsDirty(editingKeys, form, snapshot);
   const editing = editingSection === activeSection;
 
@@ -325,7 +330,7 @@ export default function OrgEmployeePage({
       return;
     }
     const restored = cancelSectionEdit(
-      sectionFormKeys(editingSection, { pending, form }),
+      sectionFormKeys(editingSection, { pending, form, layout: person?.customFieldLayout }),
       form,
       snapshot,
     );
@@ -338,7 +343,9 @@ export default function OrgEmployeePage({
   };
 
   const discardAndLeave = () => {
-    const keys = editingSection ? sectionFormKeys(editingSection, { pending, form }) : [];
+    const keys = editingSection
+      ? sectionFormKeys(editingSection, { pending, form, layout: person?.customFieldLayout })
+      : [];
     const restored = restoreSection(keys, form, snapshot);
     setForm(restored);
     setSameAsResidential(permanentMatchesResidential(snapshot));
@@ -428,10 +435,12 @@ export default function OrgEmployeePage({
             maskedFields: masked,
             revealed: revealedFields,
             expectedUpdatedAt: person.updatedAt,
+            layout: person.customFieldLayout,
           }),
         ),
       });
-      let nextPerson = body.data;
+      // PATCH responses omit the layout; keep the one loaded with the record.
+      let nextPerson: PersonRecord = { ...body.data, customFieldLayout: person.customFieldLayout };
       if (
         editingSection === "job" &&
         canAssignLegalEntity &&
