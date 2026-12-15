@@ -2,9 +2,11 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { filterLeaveTypesByBalances } from "../lib/leave-tracker";
-import type { LeaveBalance, LeaveType, PeopleDirectory, PersonSummary } from "../lib/types";
+import { isRecordLeaveTargetEligible } from "../lib/record-leave-eligibility";
+import type { LeaveBalance, LeaveType } from "../lib/types";
 import FormModal from "./FormModal";
 import Select from "./Select";
+import TrackerEmployeeSelect, { type TrackerEmployeeOption } from "./TrackerEmployeeSelect";
 
 type HalfDay = "" | "am" | "pm";
 
@@ -34,28 +36,6 @@ const HALF_DAY_OPTIONS = [
   { value: "pm", label: "Second half (PM)" },
 ];
 
-/** The directory caps a page at 100; walk the pages so large entities can pick anyone. */
-const MAX_DIRECTORY_PAGES = 20;
-
-const employeesPage = (page: number) =>
-  api<{ success: true; data: PeopleDirectory }>(
-    `/api/org/employees?roster=onboarded&perPage=100&page=${page}&sortBy=name&sortOrder=asc`,
-  );
-
-const loadEmployees = async () => {
-  const first = await employeesPage(1);
-  const totalPages = Math.min(first.data.pagination?.totalPages ?? 1, MAX_DIRECTORY_PAGES);
-  const rest = await Promise.all(
-    Array.from({ length: totalPages - 1 }, (_, index) => employeesPage(index + 2)),
-  );
-  return [first, ...rest].flatMap((body) => body.data.members);
-};
-
-const personLabel = (person: PersonSummary) => {
-  const name = [person.firstName, person.lastName].filter(Boolean).join(" ") || person.email;
-  return person.employeeNumber ? `${name} (${person.employeeNumber})` : name;
-};
-
 export default function RecordLeaveModal({
   open,
   onClose,
@@ -63,6 +43,8 @@ export default function RecordLeaveModal({
   initialMembershipId = "",
   initialEmployee,
   initialDate = "",
+  lockEmployee = false,
+  organizationContextKey = "",
 }: {
   open: boolean;
   onClose: () => void;
@@ -70,46 +52,49 @@ export default function RecordLeaveModal({
   initialMembershipId?: string;
   initialEmployee?: { membershipId: string; label: string };
   initialDate?: string;
+  lockEmployee?: boolean;
+  organizationContextKey?: string;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [form, setForm] = useState<RecordForm>(emptyForm);
   const [saving, setSaving] = useState(false);
   const [submitError, setSubmitError] = useState("");
-  const [employees, setEmployees] = useState<PersonSummary[] | null>(null);
+  const [employeeRosterContext, setEmployeeRosterContext] = useState("");
+  const [employeeValidation, setEmployeeValidation] = useState<{
+    membershipId: string;
+    employee: TrackerEmployeeOption | null;
+    loading: boolean;
+    error: boolean;
+  }>({ membershipId: "", employee: null, loading: false, error: false });
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
 
   const initialEmployeeId = initialEmployee?.membershipId ?? "";
   const initialEmployeeLabel = initialEmployee?.label ?? "";
+  const employeeContextReady = employeeRosterContext === organizationContextKey;
 
   useEffect(() => {
     if (!open) return;
     setForm({
       ...emptyForm(),
-      membershipId: initialMembershipId,
+      membershipId: initialEmployeeId || initialMembershipId,
       startDate: initialDate,
       endDate: initialDate,
     });
     setSubmitError("");
     setBalances(null);
+    setEmployeeRosterContext(organizationContextKey);
+    setEmployeeValidation({
+      membershipId: initialEmployeeId || initialMembershipId,
+      employee: null,
+      loading: false,
+      error: false,
+    });
     let cancelled = false;
     void Promise.allSettled([
-      loadEmployees(),
       api<{ success: true; data: LeaveType[] }>("/api/org/policies/leave-types"),
-    ]).then(([peopleResult, typesResult]) => {
+    ]).then(([typesResult]) => {
       if (cancelled) return;
-      if (peopleResult.status === "fulfilled") {
-        setEmployees(peopleResult.value);
-      } else {
-        setEmployees([]);
-        if (!initialEmployeeId) {
-          showError(
-            peopleResult.reason instanceof Error
-              ? peopleResult.reason.message
-              : "Could not load employees.",
-          );
-        }
-      }
       if (typesResult.status === "fulfilled") {
         setLeaveTypes(typesResult.value.data.filter((row) => row.status === "active"));
       } else {
@@ -124,7 +109,14 @@ export default function RecordLeaveModal({
     return () => {
       cancelled = true;
     };
-  }, [open, initialMembershipId, initialEmployeeId, initialDate, showError]);
+  }, [
+    open,
+    initialMembershipId,
+    initialEmployeeId,
+    initialDate,
+    organizationContextKey,
+    showError,
+  ]);
 
   useEffect(() => {
     if (!form.membershipId) {
@@ -146,16 +138,13 @@ export default function RecordLeaveModal({
     };
   }, [form.membershipId]);
 
-  const employeeOptions = useMemo(() => {
-    const base = (employees ?? []).map((person) => ({
-      value: person.membershipId ?? person.id,
-      label: personLabel(person),
-    }));
-    if (initialEmployeeId && !base.some((o) => o.value === initialEmployeeId)) {
-      return [{ value: initialEmployeeId, label: initialEmployeeLabel }, ...base];
-    }
-    return base;
-  }, [employees, initialEmployeeId, initialEmployeeLabel]);
+  const selectedValidationCurrent = employeeValidation.membershipId === form.membershipId;
+  const selectedEmployeeAuthorized = isRecordLeaveTargetEligible(
+    form.membershipId,
+    selectedValidationCurrent && employeeValidation.employee ? [employeeValidation.employee] : null,
+    !selectedValidationCurrent || employeeValidation.loading,
+    selectedValidationCurrent && employeeValidation.error,
+  );
   const allowedTypeIds = useMemo(
     () => (balances ? new Set(balances.map((row) => row.leaveTypeId)) : null),
     [balances],
@@ -187,6 +176,15 @@ export default function RecordLeaveModal({
 
   const submit = async () => {
     setSubmitError("");
+    if (!employeeContextReady || !selectedEmployeeAuthorized) {
+      const msg =
+        !employeeContextReady || employeeValidation.loading || employeeValidation.error
+          ? "Record Leave employee eligibility is not available. Retry the employee lookup."
+          : "Select an employee you are authorized to record leave for.";
+      setSubmitError(msg);
+      showError(msg);
+      return;
+    }
     if (!form.membershipId || !form.leaveTypeId || !form.startDate || !form.endDate) {
       const msg = "Employee, leave type, and dates are required.";
       setSubmitError(msg);
@@ -230,12 +228,13 @@ export default function RecordLeaveModal({
 
   return (
     <FormModal
-      open={open}
+      open={open && employeeRosterContext === organizationContextKey}
       portal
       className="record-leave-modal"
       title="Record leave"
       busy={saving}
       submitLabel="Record leave"
+      submitDisabled={!employeeContextReady || !selectedEmployeeAuthorized}
       onClose={() => !saving && onClose()}
       onSubmit={submit}
     >
@@ -246,20 +245,33 @@ export default function RecordLeaveModal({
             *
           </span>
         </span>
-        <Select
+        <TrackerEmployeeSelect
           value={form.membershipId}
+          selected={null}
+          tracker="leave"
+          contextKey={organizationContextKey}
+          endpoint="/api/org/tracker/record-leave-employees"
+          showAllEmployees={false}
+          resolveSelection
+          lookupEnabled={open && employeeContextReady}
+          initialLabel={form.membershipId === initialEmployeeId ? initialEmployeeLabel : ""}
+          locked={lockEmployee}
+          disabled={!employeeContextReady}
+          placeholder="Select employee"
           onChange={(membershipId) => update({ membershipId })}
-          options={employeeOptions}
-          placeholder={
-            employees === null && !employeeOptions.length ? "Loading employees…" : "Select employee"
-          }
-          disabled={employees === null && !employeeOptions.length}
-          searchable
-          required
-          menuClassName="record-leave-select-menu"
-          aria-label="Employee"
+          onSelectionValidation={setEmployeeValidation}
         />
       </label>
+      {selectedValidationCurrent && employeeValidation.error ? (
+        <p className="field-error" role="alert">
+          This employee is unavailable or not eligible for Record Leave in your current access
+          scope.
+        </p>
+      ) : employeeContextReady && form.membershipId && !selectedEmployeeAuthorized ? (
+        <p className="field-error" role="alert">
+          This employee is not eligible for Record Leave in your current access scope.
+        </p>
+      ) : null}
       <label>
         <span className="field-label">
           Leave type{" "}

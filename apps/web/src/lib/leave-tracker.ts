@@ -136,12 +136,13 @@ export const statusClass = (status: string) =>
 export const leaveTrackerRowAction = (input: {
   canApprove: boolean;
   status: string;
-  membershipId: string;
-  currentMembershipId: string | null;
-}): "review" | "view" =>
-  input.canApprove && input.status === "pending" && input.membershipId !== input.currentMembershipId
-    ? "review"
-    : "view";
+}): "review" | "view" => (input.canApprove && input.status === "pending" ? "review" : "view");
+
+export const canShowLeaveDecisionActions = (input: {
+  mode: "view" | "review";
+  canApprove: boolean;
+  status: string;
+}) => input.mode === "review" && input.canApprove && input.status === "pending";
 
 /** Filters active leave types by an employee's loaded leave balances (`null` = not yet loaded). */
 export const filterLeaveTypesByBalances = <T extends { id: string }>(

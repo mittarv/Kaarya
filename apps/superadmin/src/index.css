@@ -5798,6 +5798,7 @@ body.is-instance-admin {
   pointer-events: none;
 }
 
+.admin-admin-picker .admin-combobox-control input,
 .admin-combobox-control input {
   display: block;
   width: 100%;
@@ -5818,6 +5819,9 @@ body.is-instance-admin {
 .admin-modal :is(.searchable-select-control, .admin-combobox-control) input,
 .admin-modal
   :is(.searchable-select-control, .admin-combobox-control)
+  input:not([type="color"]):not([type="checkbox"]):not([type="file"]),
+.admin-admin-picker
+  .admin-combobox-control
   input:not([type="color"]):not([type="checkbox"]):not([type="file"]) {
   width: 100%;
   min-height: 0;
