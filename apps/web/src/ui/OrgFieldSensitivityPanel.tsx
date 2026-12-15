@@ -7,6 +7,7 @@ import type { EmployeeCustomFieldDefinition, FieldSensitivityPolicy } from "../l
 import ConfirmDialog from "../ui/ConfirmDialog";
 import PagedTable from "./PagedTable";
 import RowActions from "./RowActions";
+import TextInput from "./TextInput";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 
@@ -28,6 +29,26 @@ const LEVEL_OPTIONS = [
 
 const labelFor = (options: Array<{ value: string; label: string }>, value: string) =>
   options.find((opt) => opt.value === value)?.label ?? value;
+
+const FIELD_KEY_PATTERN = /^[a-z][a-z0-9_]*$/;
+
+/** passport_number from "Passport number": matches the API's key rule. */
+const keyFromLabel = (label: string) =>
+  label
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^[^a-z]+|_+$/g, "")
+    .slice(0, 64);
+
+const EMPTY_CUSTOM_FORM = {
+  fieldKey: "",
+  keyEdited: false,
+  label: "",
+  defaultSensitive: true,
+  sensitivityLevel: "sensitive",
+  maskPattern: "full",
+  maskFirstN: "2",
+};
 
 const PREVIEW_SAMPLE = "9551234567";
 
@@ -60,14 +81,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
   const [customDefinitions, setCustomDefinitions] = useState<EmployeeCustomFieldDefinition[]>([]);
   const [customModal, setCustomModal] = useState(false);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
-  const [customForm, setCustomForm] = useState({
-    fieldKey: "",
-    label: "",
-    defaultSensitive: true,
-    sensitivityLevel: "sensitive",
-    maskPattern: "full",
-    maskFirstN: "2",
-  });
+  const [customForm, setCustomForm] = useState(EMPTY_CUSTOM_FORM);
+  const [customSubmitted, setCustomSubmitted] = useState(false);
   const [pendingDeleteFieldId, setPendingDeleteFieldId] = useState<string | null>(null);
   const [deletingField, setDeletingField] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
@@ -140,8 +155,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
   };
 
   const createCustomField = async () => {
-    if (!customForm.fieldKey.trim() || !customForm.label.trim()) {
-      showError("Key and label are required.");
+    if (!customForm.label.trim() || !FIELD_KEY_PATTERN.test(customForm.fieldKey)) {
+      setCustomSubmitted(true);
       return;
     }
     setSaving(true);
@@ -163,17 +178,10 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
           }),
         },
       );
-      setIsEditing(false);
       await load();
       setCustomModal(false);
-      setCustomForm({
-        fieldKey: "",
-        label: "",
-        defaultSensitive: true,
-        sensitivityLevel: "sensitive",
-        maskPattern: "full",
-        maskFirstN: "2",
-      });
+      setCustomForm(EMPTY_CUSTOM_FORM);
+      setCustomSubmitted(false);
       showSuccess(res.message || "Custom field created.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not create custom field.");
@@ -291,18 +299,9 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                   </button>
                 </>
               ) : (
-                <>
-                  <button
-                    type="button"
-                    className="btn-secondary"
-                    onClick={() => setCustomModal(true)}
-                  >
-                    Add custom field
-                  </button>
-                  <button type="button" className="btn-primary" onClick={onStartEdit}>
-                    Edit
-                  </button>
-                </>
+                <button type="button" className="btn-primary" onClick={onStartEdit}>
+                  Edit
+                </button>
               )}
             </div>
           ) : null}
@@ -456,10 +455,23 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               Custom employee fields
             </h2>
             <p className="settings-card-desc">
-              Extra profile fields. They follow the same masking and reveal rules and appear in the
-              table above.
+              Fields your entity adds to every employee profile, under Custom fields. They also
+              appear in the table above, where you can change how they are masked.
             </p>
           </div>
+          {canManage ? (
+            <div className="settings-card-actions">
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={isEditing}
+                title={isEditing ? "Save or cancel your field changes first." : undefined}
+                onClick={() => setCustomModal(true)}
+              >
+                Add custom field
+              </button>
+            </div>
+          ) : null}
         </div>
         {customDefinitions.length ? (
           <PagedTable
@@ -545,46 +557,109 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
         title="Add custom field"
         busy={saving}
         submitLabel="Create field"
+        description="Adds a field to every employee profile. HR fills it in from the employee record."
         onClose={() => {
           if (saving) return;
           setCustomModal(false);
+          setCustomForm(EMPTY_CUSTOM_FORM);
+          setCustomSubmitted(false);
         }}
         onSubmit={() => void createCustomField()}
       >
-        <div className="grid-2">
-          <label>
-            Field key
-            <input
-              value={customForm.fieldKey}
-              onChange={(event) =>
-                setCustomForm((current) => ({ ...current, fieldKey: event.target.value }))
-              }
-              placeholder="passport_number"
-              required
-            />
-          </label>
-          <label>
-            Label
-            <input
-              value={customForm.label}
-              onChange={(event) =>
-                setCustomForm((current) => ({ ...current, label: event.target.value }))
-              }
-              placeholder="Passport number"
-              required
-            />
-          </label>
-        </div>
-        <label>
+        <label className="field">
+          Label
+          <TextInput
+            value={customForm.label}
+            onChange={(event) => {
+              const label = event.target.value;
+              setCustomForm((current) => ({
+                ...current,
+                label,
+                fieldKey: current.keyEdited ? current.fieldKey : keyFromLabel(label),
+              }));
+            }}
+            placeholder="e.g. Passport number"
+            maxLength={191}
+            required
+            aria-describedby="custom-field-label-help"
+          />
+          <span id="custom-field-label-help" className="field-help">
+            Shown on employee profiles.
+          </span>
+        </label>
+        <label className="field">
+          Field key
+          <TextInput
+            value={customForm.fieldKey}
+            onChange={(event) =>
+              setCustomForm((current) => ({
+                ...current,
+                fieldKey: event.target.value,
+                keyEdited: true,
+              }))
+            }
+            placeholder="e.g. passport_number"
+            maxLength={64}
+            required
+            invalid={customSubmitted && !FIELD_KEY_PATTERN.test(customForm.fieldKey)}
+            aria-describedby="custom-field-key-help"
+          />
+          {customSubmitted && !FIELD_KEY_PATTERN.test(customForm.fieldKey) ? (
+            <span id="custom-field-key-help" className="field-error">
+              Start with a lowercase letter, then use only lowercase letters, numbers, and
+              underscores.
+            </span>
+          ) : (
+            <span id="custom-field-key-help" className="field-help">
+              Internal ID, filled in from the label. It can&apos;t be changed after the field is
+              created.
+            </span>
+          )}
+        </label>
+        <label className="check">
           <input
             type="checkbox"
             checked={customForm.defaultSensitive}
             onChange={(event) =>
               setCustomForm((current) => ({ ...current, defaultSensitive: event.target.checked }))
             }
-          />{" "}
-          Mark as sensitive by default
+          />
+          <span>
+            Sensitive
+            <small>
+              Masked for everyone except the employee, entity admins, and platform superadmins.
+            </small>
+          </span>
         </label>
+        {customForm.defaultSensitive ? (
+          <div className="grid-2">
+            <div className="field">
+              <span>Level</span>
+              <Select
+                aria-label="Sensitivity level"
+                value={customForm.sensitivityLevel}
+                onChange={(next) =>
+                  setCustomForm((current) => ({ ...current, sensitivityLevel: next }))
+                }
+                options={LEVEL_OPTIONS}
+              />
+            </div>
+            <div className="field">
+              <span>Mask pattern</span>
+              <Select
+                aria-label="Mask pattern"
+                value={customForm.maskPattern}
+                onChange={(next) => setCustomForm((current) => ({ ...current, maskPattern: next }))}
+                options={MASK_OPTIONS}
+              />
+            </div>
+          </div>
+        ) : null}
+        {customForm.defaultSensitive ? (
+          <p className="field-help">
+            Preview: {previewMask(customForm.maskPattern, Number(customForm.maskFirstN) || 2)}
+          </p>
+        ) : null}
       </FormModal>
 
       {/* Delete Custom Field Confirmation Dialog */}

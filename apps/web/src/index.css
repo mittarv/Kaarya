@@ -718,7 +718,8 @@ legend {
 }
 
 /* Required labels use a max-content first column for the marker; help text must span. */
-label > .field-help {
+label > .field-help,
+label > .field-error {
   grid-column: 1 / -1;
 }
 
