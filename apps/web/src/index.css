@@ -81508,6 +81508,26 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
   .tracker-filter-dates {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  /* The trigger sits on the left on phones, so a right-anchored popover would open off-screen. */
+  .tracker-filter-panel {
+    position: fixed;
+    top: auto;
+    right: 0.75rem;
+    bottom: calc(0.75rem + env(safe-area-inset-bottom));
+    left: 0.75rem;
+    width: auto;
+    max-height: min(80vh, calc(100dvh - 1.5rem));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .tracker-filter-close {
+    min-width: 2.75rem;
+    min-height: 2.75rem;
+    justify-content: center;
+    align-items: center;
+  }
 }
 
 /* Average working hours: the value uses the Info accent so it stands out. */
