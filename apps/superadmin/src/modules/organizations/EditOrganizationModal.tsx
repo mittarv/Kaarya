@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
-import SearchableSelect from "../../ui/SearchableSelect";
+import Select from "@hrms/ui/select";
 import { readLogoFile } from "../../lib/org";
 import type { HrmsModule } from "../../lib/types";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
@@ -780,9 +780,7 @@ export default function EditOrganizationModal({
                     Country
                   </label>
                   <div className="entity-details-select-wrap">
-                    <SearchableSelect
-                      variant="dropdown"
-                      placement="bottom"
+                    <Select
                       id="entity-country-select"
                       value={country}
                       disabled={!isEditing}

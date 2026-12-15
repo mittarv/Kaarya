@@ -1902,7 +1902,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <>
                     {roster === "onboarding" && people?.pendingInvites.length ? (
                       <div className="people-group">
-                        <div className="data-table-wrap" data-paginated-table>
+                        <div className="data-table-wrap people-table-frame" data-paginated-table>
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
@@ -2054,8 +2054,16 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             </Button>
                           </div>
                         ) : null}
-                        <div className="data-table-wrap" data-paginated-table>
-                          <table className="data-table employee-directory-table">
+                        <div className="data-table-wrap people-table-frame" data-paginated-table>
+                          <table
+                            className={`data-table employee-directory-table${employeeDirectory ? " is-directory-view" : ""}`}
+                          >
+                            {employeeDirectory ? (
+                              <colgroup>
+                                <col className="people-directory-employee-col" />
+                                <col span={3} />
+                              </colgroup>
+                            ) : null}
                             <thead>
                               <tr>
                                 {canAssignCenters &&
