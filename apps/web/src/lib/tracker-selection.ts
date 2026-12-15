@@ -16,6 +16,22 @@ export const shouldClearTrackerEmployee = <T>(args: {
 
 export type TrackerCapability = "attendance" | "leave";
 
+export const trackerEmployeeRosterUrl = (
+  endpoint: string,
+  tracker: TrackerCapability,
+  query: { page?: number; perPage?: number; search?: string; membershipId?: string },
+) => {
+  const params = query.membershipId
+    ? new URLSearchParams({ membershipId: query.membershipId })
+    : new URLSearchParams({
+        page: String(query.page ?? 1),
+        perPage: String(query.perPage ?? 50),
+      });
+  if (endpoint === "/api/org/tracker/employees") params.set("tracker", tracker);
+  if (query.search && !query.membershipId) params.set("search", query.search);
+  return `${endpoint}?${params}`;
+};
+
 export const trackerEmployeeIsEligible = (
   employee: { canViewAttendance: boolean; canViewLeave: boolean },
   tracker: TrackerCapability,

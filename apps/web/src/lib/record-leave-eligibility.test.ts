@@ -12,6 +12,27 @@ describe("Record Leave roster eligibility", () => {
     assert.equal(isRecordLeaveTargetEligible("eligible", roster, false, false), true);
   });
 
+  it("validates a preselected employee from the single-member mutation lookup", () => {
+    assert.equal(
+      isRecordLeaveTargetEligible(
+        "eligible",
+        [{ membershipId: "eligible", canRecordLeave: true }],
+        false,
+        false,
+      ),
+      true,
+    );
+    assert.equal(
+      isRecordLeaveTargetEligible(
+        "eligible",
+        [{ membershipId: "other", canRecordLeave: true }],
+        false,
+        false,
+      ),
+      false,
+    );
+  });
+
   it("rejects unauthorized, viewing-only, and Attendance-only targets", () => {
     assert.equal(isRecordLeaveTargetEligible("view-only", roster, false, false), false);
     assert.equal(isRecordLeaveTargetEligible("attendance-only", roster, false, false), false);

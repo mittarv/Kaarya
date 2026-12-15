@@ -109,7 +109,7 @@ const serializeRecordLeaveEmployee = (row: {
 
 const loadRosterRows = async (
   req: AuthedRequest,
-  input: { page: number; perPage: number; search: string },
+  input: { page: number; perPage: number; search: string; membershipId?: string },
   allowedIds: string[] | null,
   eligibility: "tracker" | "record-leave" | "adjust-balance" = "tracker",
 ) => {
@@ -135,6 +135,9 @@ const loadRosterRows = async (
   };
   const search = membershipSearchFilter(input.search);
   if (search) where.AND = [...(Array.isArray(where.AND) ? where.AND : []), search];
+  if (input.membershipId) {
+    where.AND = [...(Array.isArray(where.AND) ? where.AND : []), { id: input.membershipId }];
+  }
   const { page, perPage, skip, take } = directoryPageBounds(input.page, input.perPage);
   const [total, rows] = await Promise.all([
     prisma.membership.count({ where }),
@@ -304,6 +307,17 @@ router.get(
       });
       return;
     }
+    if (
+      parsed.data.membershipId &&
+      ["page", "perPage", "search"].some((key) => req.query[key] !== undefined)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Membership lookup cannot be combined with search or pagination.",
+        code: "validation_error",
+      });
+      return;
+    }
     const enabled = await moduleEnabled(req.organizationId!, "leave");
     if (
       !enabled ||
@@ -325,6 +339,12 @@ router.get(
       membershipIds,
       "record-leave",
     );
+    if (parsed.data.membershipId && !rows.length) {
+      res
+        .status(404)
+        .json({ success: false, message: "Employee was not found.", code: "not_found" });
+      return;
+    }
     res.json({
       success: true,
       data: { members: rows.map(serializeRecordLeaveEmployee), pagination },
@@ -345,6 +365,17 @@ router.get(
       });
       return;
     }
+    if (
+      parsed.data.membershipId &&
+      ["page", "perPage", "search"].some((key) => req.query[key] !== undefined)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Membership lookup cannot be combined with search or pagination.",
+        code: "validation_error",
+      });
+      return;
+    }
     const enabled = await moduleEnabled(req.organizationId!, "leave");
     if (!enabled || !req.permissions?.includes("leave.adjust")) {
       res.status(403).json({
@@ -361,6 +392,12 @@ router.get(
       membershipIds,
       "adjust-balance",
     );
+    if (parsed.data.membershipId && !rows.length) {
+      res
+        .status(404)
+        .json({ success: false, message: "Employee was not found.", code: "not_found" });
+      return;
+    }
     res.json({
       success: true,
       data: {

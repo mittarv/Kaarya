@@ -3,10 +3,11 @@ import { Info, SlidersHorizontal } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { adjustAmountIssue } from "../lib/leave";
-import { loadCompleteRoster, type RosterPage } from "../lib/adjust-balance-roster";
+import { mergeAdjustBalanceRoster } from "../lib/adjust-balance-roster";
 import type { LeaveBalance, LeaveType } from "../lib/types";
 import FormModal from "./FormModal";
 import Select from "./Select";
+import TrackerEmployeeSelect, { type TrackerEmployeeOption } from "./TrackerEmployeeSelect";
 
 type AdjustForm = {
   membershipId: string;
@@ -21,26 +22,6 @@ const emptyForm = (): AdjustForm => ({
   amount: "",
   note: "",
 });
-
-type AdjustEmployee = {
-  membershipId: string;
-  firstName: string | null;
-  lastName: string | null;
-  employeeNumber: string | null;
-};
-
-const employeesPage = async (page: number): Promise<RosterPage<AdjustEmployee>> => {
-  const body = await api<{
-    success: true;
-    data: RosterPage<AdjustEmployee>;
-  }>(`/api/org/tracker/adjust-balance-employees?page=${page}&perPage=100`);
-  return body.data;
-};
-
-const personLabel = (person: AdjustEmployee) => {
-  const name = [person.firstName, person.lastName].filter(Boolean).join(" ") || "Employee";
-  return person.employeeNumber ? `${name} (${person.employeeNumber})` : name;
-};
 
 export default function AdjustLeaveBalanceModal({
   open,
@@ -58,63 +39,47 @@ export default function AdjustLeaveBalanceModal({
   const { showError, showSuccess } = useAppSnackbar();
   const [form, setForm] = useState<AdjustForm>(emptyForm);
   const [saving, setSaving] = useState(false);
-  const [employees, setEmployees] = useState<AdjustEmployee[] | null>(null);
   const [leaveTypes, setLeaveTypes] = useState<LeaveType[]>([]);
   const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
   const [balancesContextKey, setBalancesContextKey] = useState("");
   const [contextDataKey, setContextDataKey] = useState("");
-  const rosterSeq = useRef(0);
   const balanceSeq = useRef(0);
   const activeContextRef = useRef(organizationContextKey);
   activeContextRef.current = organizationContextKey;
   const initialEmployeeId = initialEmployee?.membershipId ?? "";
+  const [employeeValidation, setEmployeeValidation] = useState<{
+    membershipId: string;
+    employee: TrackerEmployeeOption | null;
+    loading: boolean;
+    error: boolean;
+  }>({ membershipId: "", employee: null, loading: false, error: false });
 
-  const currentEmployees = contextDataKey === organizationContextKey ? employees : null;
+  const currentEmployees = contextDataKey === organizationContextKey;
   const currentLeaveTypes = contextDataKey === organizationContextKey ? leaveTypes : [];
   const balanceContextKey = `${organizationContextKey}|${form.membershipId}`;
   const currentBalances = balancesContextKey === balanceContextKey ? balances : null;
 
   useEffect(() => {
-    const seq = ++rosterSeq.current;
     if (!open) {
       setContextDataKey("");
-      setEmployees(null);
       setLeaveTypes([]);
       setBalances(null);
       setBalancesContextKey("");
       setForm(emptyForm());
       return;
     }
-    let cancelled = false;
     setContextDataKey(organizationContextKey);
-    setForm(emptyForm());
-    setEmployees(null);
+    setForm({ ...emptyForm(), membershipId: initialEmployeeId });
     setLeaveTypes([]);
     setBalances(null);
     setBalancesContextKey("");
-    void loadCompleteRoster(employeesPage, () => !cancelled && seq === rosterSeq.current)
-      .then((people) => {
-        if (cancelled || seq !== rosterSeq.current) return;
-        setEmployees(people);
-        setForm((current) => ({
-          ...current,
-          membershipId:
-            initialEmployeeId && people.some((person) => person.membershipId === initialEmployeeId)
-              ? initialEmployeeId
-              : "",
-        }));
-      })
-      .catch((err) => {
-        if (!cancelled && seq === rosterSeq.current) {
-          setEmployees(null);
-          showError(err instanceof Error ? err.message : "Could not load employees.");
-        }
-      });
-    return () => {
-      cancelled = true;
-      if (seq === rosterSeq.current) rosterSeq.current += 1;
-    };
-  }, [open, organizationContextKey, showError, initialEmployeeId]);
+    setEmployeeValidation({
+      membershipId: initialEmployeeId,
+      employee: null,
+      loading: false,
+      error: false,
+    });
+  }, [open, organizationContextKey, initialEmployeeId]);
 
   useEffect(() => {
     const seq = ++balanceSeq.current;
@@ -160,14 +125,6 @@ export default function AdjustLeaveBalanceModal({
     };
   }, [open, form.membershipId, contextDataKey, organizationContextKey, balanceContextKey]);
 
-  const employeeOptions = useMemo(
-    () =>
-      (currentEmployees ?? []).map((person) => ({
-        value: person.membershipId,
-        label: personLabel(person),
-      })),
-    [currentEmployees],
-  );
   const leaveTypeOptions = useMemo(
     () => currentLeaveTypes.map((row) => ({ value: row.id, label: `${row.name} (${row.code})` })),
     [currentLeaveTypes],
@@ -179,6 +136,15 @@ export default function AdjustLeaveBalanceModal({
   const submit = async () => {
     if (!form.membershipId || !form.leaveTypeId || !form.amount.trim() || !form.note.trim()) {
       showError("Employee, leave type, amount, and note are required.");
+      return;
+    }
+    if (
+      employeeValidation.membershipId !== form.membershipId ||
+      employeeValidation.loading ||
+      employeeValidation.error ||
+      !employeeValidation.employee
+    ) {
+      showError("Confirm the selected employee is eligible before adjusting the balance.");
       return;
     }
     if (amountIssue) {
@@ -230,17 +196,32 @@ export default function AdjustLeaveBalanceModal({
     >
       <label>
         Employee
-        <Select
+        <TrackerEmployeeSelect
           value={form.membershipId}
+          selected={null}
+          tracker="leave"
+          contextKey={organizationContextKey}
+          endpoint="/api/org/tracker/adjust-balance-employees"
+          showAllEmployees={false}
+          resolveSelection
+          lookupEnabled={open && currentEmployees}
+          initialLabel={
+            initialEmployee?.membershipId === form.membershipId ? initialEmployee.label : ""
+          }
+          placeholder={currentEmployees ? "Select employee" : "Loading employees…"}
+          disabled={!currentEmployees}
           onChange={(membershipId) => setForm((current) => ({ ...current, membershipId }))}
-          options={employeeOptions}
-          placeholder={currentEmployees === null ? "Loading employees…" : "Select employee"}
-          disabled={currentEmployees === null}
-          searchable
-          required
-          aria-label="Employee"
+          onSelectionValidation={setEmployeeValidation}
+          mergePages={mergeAdjustBalanceRoster}
         />
       </label>
+      {form.membershipId &&
+      employeeValidation.membershipId === form.membershipId &&
+      employeeValidation.error ? (
+        <p className="field-error" role="alert">
+          This employee is unavailable or outside your balance-adjustment access scope.
+        </p>
+      ) : null}
       <label>
         Leave type
         <Select

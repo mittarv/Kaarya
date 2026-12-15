@@ -1,6 +1,6 @@
 export type RecordLeaveRosterMember = {
   membershipId: string;
-  canRecordLeave: boolean;
+  canRecordLeave?: boolean;
 };
 
 export const isRecordLeaveTargetEligible = (

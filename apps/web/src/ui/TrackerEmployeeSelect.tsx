@@ -12,6 +12,7 @@ import {
   moveActiveTrackerOption,
   trackerEmployeeAtOptionIndex,
   trackerEmployeeClickIsOutside,
+  trackerEmployeeRosterUrl,
   visibleTrackerEmployeeOptions,
 } from "../lib/tracker-selection";
 
@@ -22,12 +23,21 @@ export type TrackerEmployeeOption = {
   employeeNumber: string | null;
   canViewAttendance: boolean;
   canViewLeave: boolean;
+  canRecordLeave?: boolean;
+};
+
+type ApiTrackerEmployeeOption = Omit<
+  TrackerEmployeeOption,
+  "canViewAttendance" | "canViewLeave"
+> & {
+  canViewAttendance?: boolean;
+  canViewLeave?: boolean;
 };
 
 type RosterResponse = {
   success: true;
   data: {
-    members: TrackerEmployeeOption[];
+    members: ApiTrackerEmployeeOption[];
     pagination: { page: number; perPage: number; total: number; totalPages: number };
   };
 };
@@ -38,18 +48,52 @@ const labelFor = (person: TrackerEmployeeOption) => {
   return name && person.employeeNumber ? `${label} (${person.employeeNumber})` : label;
 };
 
+const normalizeEmployee = (employee: ApiTrackerEmployeeOption): TrackerEmployeeOption => ({
+  ...employee,
+  canViewAttendance: employee.canViewAttendance ?? false,
+  canViewLeave: employee.canViewLeave ?? false,
+});
+
 export default function TrackerEmployeeSelect({
   value,
   selected,
   tracker,
   contextKey,
   onChange,
+  endpoint = "/api/org/tracker/employees",
+  showAllEmployees = true,
+  resolveSelection = false,
+  lookupEnabled = true,
+  initialLabel = "",
+  locked = false,
+  placeholder = "Select employee",
+  disabled = false,
+  onSelectionValidation,
+  mergePages = mergeTrackerEmployeePages,
 }: {
   value: string;
   selected: TrackerEmployeeOption | null;
   tracker: "attendance" | "leave";
   contextKey: string;
   onChange: (membershipId: string, employee: TrackerEmployeeOption | null) => void;
+  endpoint?: string;
+  showAllEmployees?: boolean;
+  resolveSelection?: boolean;
+  lookupEnabled?: boolean;
+  initialLabel?: string;
+  locked?: boolean;
+  placeholder?: string;
+  disabled?: boolean;
+  onSelectionValidation?: (result: {
+    membershipId: string;
+    employee: TrackerEmployeeOption | null;
+    loading: boolean;
+    error: boolean;
+  }) => void;
+  mergePages?: (
+    current: TrackerEmployeeOption[],
+    incoming: TrackerEmployeeOption[],
+  ) => TrackerEmployeeOption[];
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -59,8 +103,16 @@ export default function TrackerEmployeeSelect({
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const [moreError, setMoreError] = useState(false);
+  const [resolvedSelection, setResolvedSelection] = useState<TrackerEmployeeOption | null>(null);
+  const [resolvedSelectionId, setResolvedSelectionId] = useState("");
+  const [selectionLoading, setSelectionLoading] = useState(false);
+  const [selectionError, setSelectionError] = useState(false);
+  const [selectionRetry, setSelectionRetry] = useState(0);
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
   const seq = useRef(0);
+  const selectionSeq = useRef(0);
+  const validationCallback = useRef(onSelectionValidation);
   const firstPageCache = useRef(new Map<string, RosterResponse>());
   const rootRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -68,40 +120,52 @@ export default function TrackerEmployeeSelect({
   const listboxId = useId();
 
   useEffect(() => {
+    validationCallback.current = onSelectionValidation;
+  }, [onSelectionValidation]);
+
+  useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [query]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open || locked) return;
     const requestSeq = ++seq.current;
     let cancelled = false;
     const requestedPage = 1;
-    const cacheKey = `${contextKey}|${tracker}|${debouncedQuery}`;
-    const cached = firstPageCache.current.get(cacheKey);
+    const cacheKey = `${contextKey}|${endpoint}|${tracker}|${debouncedQuery}`;
+    const cached =
+      endpoint === "/api/org/tracker/employees" ? firstPageCache.current.get(cacheKey) : undefined;
     if (cached) {
-      setRows(cached.data.members);
+      setRows(cached.data.members.map(normalizeEmployee));
       setPage(1);
       setTotalPages(cached.data.pagination.totalPages);
       setLoading(false);
       setError(false);
+      setMoreError(false);
       return () => {
         cancelled = true;
+        if (requestSeq === seq.current) seq.current += 1;
       };
     }
     setLoading(true);
     setError(false);
-    const params = new URLSearchParams({ tracker, page: "1", perPage: "50" });
-    if (debouncedQuery) params.set("search", debouncedQuery);
-    void api<RosterResponse>(`/api/org/tracker/employees?${params}`)
+    setMoreError(false);
+    if (endpoint !== "/api/org/tracker/employees") setRows([]);
+    const requestUrl = trackerEmployeeRosterUrl(endpoint, tracker, {
+      page: 1,
+      perPage: 50,
+      search: debouncedQuery,
+    });
+    void api<RosterResponse>(requestUrl)
       .then((body) => {
         if (cancelled || requestSeq !== seq.current) return;
-        firstPageCache.current.set(cacheKey, body);
+        if (endpoint === "/api/org/tracker/employees") firstPageCache.current.set(cacheKey, body);
         if (firstPageCache.current.size > 20) {
           const firstKey = firstPageCache.current.keys().next().value;
           if (firstKey) firstPageCache.current.delete(firstKey);
         }
-        setRows(body.data.members);
+        setRows(body.data.members.map(normalizeEmployee));
         setPage(requestedPage);
         setTotalPages(body.data.pagination.totalPages);
       })
@@ -113,8 +177,69 @@ export default function TrackerEmployeeSelect({
       });
     return () => {
       cancelled = true;
+      if (requestSeq === seq.current) seq.current += 1;
     };
-  }, [open, debouncedQuery, tracker, contextKey]);
+  }, [open, locked, debouncedQuery, tracker, contextKey, endpoint]);
+
+  useEffect(() => {
+    const requestSeq = ++selectionSeq.current;
+    let cancelled = false;
+    if (!resolveSelection || !lookupEnabled || !value) {
+      setResolvedSelection(null);
+      setResolvedSelectionId("");
+      setSelectionLoading(false);
+      setSelectionError(false);
+      validationCallback.current?.({
+        membershipId: value,
+        employee: null,
+        loading: false,
+        error: false,
+      });
+      return;
+    }
+    setResolvedSelection(null);
+    setResolvedSelectionId(value);
+    setSelectionLoading(true);
+    setSelectionError(false);
+    validationCallback.current?.({
+      membershipId: value,
+      employee: null,
+      loading: true,
+      error: false,
+    });
+    const requestUrl = trackerEmployeeRosterUrl(endpoint, tracker, { membershipId: value });
+    void api<RosterResponse>(requestUrl)
+      .then((body) => {
+        if (cancelled || requestSeq !== selectionSeq.current) return;
+        const employee = body.data.members[0] ? normalizeEmployee(body.data.members[0]) : null;
+        setResolvedSelection(employee);
+        setSelectionError(!employee);
+        validationCallback.current?.({
+          membershipId: value,
+          employee,
+          loading: false,
+          error: !employee,
+        });
+      })
+      .catch(() => {
+        if (cancelled || requestSeq !== selectionSeq.current) return;
+        setResolvedSelection(null);
+        setSelectionError(true);
+        validationCallback.current?.({
+          membershipId: value,
+          employee: null,
+          loading: false,
+          error: true,
+        });
+      })
+      .finally(() => {
+        if (!cancelled && requestSeq === selectionSeq.current) setSelectionLoading(false);
+      });
+    return () => {
+      cancelled = true;
+      if (requestSeq === selectionSeq.current) selectionSeq.current += 1;
+    };
+  }, [resolveSelection, lookupEnabled, value, endpoint, contextKey, selectionRetry]);
 
   useEffect(() => {
     if (!open) return;
@@ -140,39 +265,68 @@ export default function TrackerEmployeeSelect({
   useEffect(() => {
     setOpen(false);
     setActiveIndex(null);
+    seq.current += 1;
     firstPageCache.current.clear();
     setRows([]);
     setPage(1);
     setTotalPages(1);
     setQuery("");
     setDebouncedQuery("");
-  }, [contextKey, tracker]);
+    setError(false);
+    setMoreError(false);
+  }, [contextKey, tracker, endpoint]);
 
   const loadMore = async () => {
     if (loading || page >= totalPages) return;
     const nextPage = page + 1;
     const requestSeq = seq.current;
     setLoading(true);
-    setError(false);
-    const params = new URLSearchParams({ tracker, page: String(nextPage), perPage: "50" });
-    if (debouncedQuery) params.set("search", debouncedQuery);
+    setMoreError(false);
+    const requestUrl = trackerEmployeeRosterUrl(endpoint, tracker, {
+      page: nextPage,
+      perPage: 50,
+      search: debouncedQuery,
+    });
     try {
-      const body = await api<RosterResponse>(`/api/org/tracker/employees?${params}`);
+      const body = await api<RosterResponse>(requestUrl);
       if (requestSeq !== seq.current) return;
-      setRows((current) => mergeTrackerEmployeePages(current, body.data.members));
+      setRows((current) => mergePages(current, body.data.members.map(normalizeEmployee)));
       setPage(nextPage);
       setTotalPages(body.data.pagination.totalPages);
     } catch {
-      if (requestSeq === seq.current) setError(true);
+      if (requestSeq === seq.current) {
+        if (endpoint === "/api/org/tracker/employees") setError(true);
+        else setMoreError(true);
+      }
     } finally {
       if (requestSeq === seq.current) setLoading(false);
     }
   };
 
-  const options = visibleTrackerEmployeeOptions(rows, selected, Boolean(debouncedQuery));
-  const optionCount = options.length + 1;
+  const effectiveSelected = resolveSelection
+    ? resolvedSelectionId === value
+      ? resolvedSelection
+      : null
+    : selected;
+  const includeAll = showAllEmployees && !resolveSelection;
+  const options = includeAll
+    ? visibleTrackerEmployeeOptions(rows, effectiveSelected, Boolean(debouncedQuery))
+    : mergePages(
+        [],
+        [
+          ...(effectiveSelected &&
+          !rows.some((row) => row.membershipId === effectiveSelected.membershipId) &&
+          !debouncedQuery
+            ? [effectiveSelected]
+            : []),
+          ...rows,
+        ],
+      );
+  const optionOffset = includeAll ? 1 : 0;
+  const optionCount = options.length + optionOffset;
   const optionIdsKey = options.map((row) => row.membershipId).join("\u001f");
-  const activeOptionIndex = activeIndex === null ? null : Math.min(activeIndex, options.length);
+  const activeOptionIndex =
+    activeIndex === null ? null : Math.min(activeIndex, Math.max(0, optionCount - 1));
   const activeOptionId =
     activeOptionIndex === null ? undefined : `${listboxId}-option-${activeOptionIndex}`;
   useEffect(() => {
@@ -181,13 +335,16 @@ export default function TrackerEmployeeSelect({
   const closeMenu = (restoreFocus = false) => {
     setOpen(false);
     setActiveIndex(null);
+    seq.current += 1;
     if (restoreFocus) requestAnimationFrame(() => triggerRef.current?.focus());
   };
   const chooseOption = (index: number) => {
-    if (index === 0) {
+    if (includeAll && index === 0) {
       onChange("", null);
     } else {
-      const employee = trackerEmployeeAtOptionIndex(options, index);
+      const employee = includeAll
+        ? trackerEmployeeAtOptionIndex(options, index)
+        : options[index - optionOffset];
       if (!employee) return;
       onChange(employee.membershipId, employee);
     }
@@ -218,32 +375,56 @@ export default function TrackerEmployeeSelect({
     <div
       className="tracker-employee-select"
       ref={rootRef}
+      aria-busy={selectionLoading}
       onBlur={(event) => {
         if (!rootRef.current?.contains(event.relatedTarget as Node | null)) closeMenu();
       }}
     >
-      <button
-        ref={triggerRef}
-        type="button"
-        className="tracker-employee-trigger"
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        onClick={() => {
-          if (open) {
-            closeMenu();
-            return;
-          }
-          const selectedIndex = options.findIndex((row) => row.membershipId === value);
-          setActiveIndex(value && selectedIndex >= 0 ? selectedIndex + 1 : 0);
-          setOpen(true);
-        }}
-      >
-        <span>
-          {value ? (selected ? labelFor(selected) : "Checking employee access…") : "All Employees"}
-        </span>
-        <ChevronDown size={18} aria-hidden />
-      </button>
-      {open ? (
+      {locked ? (
+        <input
+          type="text"
+          className="input"
+          value={initialLabel || (effectiveSelected ? labelFor(effectiveSelected) : value)}
+          readOnly
+          disabled
+          required
+          aria-label="Employee"
+        />
+      ) : (
+        <button
+          ref={triggerRef}
+          type="button"
+          className="tracker-employee-trigger"
+          disabled={disabled}
+          aria-haspopup="listbox"
+          aria-expanded={open}
+          onClick={() => {
+            if (open) {
+              closeMenu();
+              return;
+            }
+            const selectedIndex = options.findIndex((row) => row.membershipId === value);
+            setActiveIndex(
+              value && selectedIndex >= 0 ? selectedIndex + optionOffset : includeAll ? 0 : null,
+            );
+            setOpen(true);
+          }}
+        >
+          <span>
+            {value
+              ? effectiveSelected
+                ? labelFor(effectiveSelected)
+                : selectionError
+                  ? initialLabel || "Employee unavailable"
+                  : initialLabel || "Checking employee access…"
+              : includeAll
+                ? "All Employees"
+                : placeholder}
+          </span>
+          <ChevronDown size={18} aria-hidden />
+        </button>
+      )}
+      {open && !locked ? (
         <div
           className="tracker-employee-menu"
           onKeyDown={(event) => {
@@ -260,31 +441,36 @@ export default function TrackerEmployeeSelect({
             aria-controls={listboxId}
             aria-activedescendant={activeOptionId}
             value={query}
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              seq.current += 1;
+              setQuery(event.target.value);
+            }}
             onKeyDown={onSearchKeyDown}
           />
           <div id={listboxId} role="listbox" aria-label="Employees" aria-busy={loading}>
-            <button
-              id={`${listboxId}-option-0`}
-              type="button"
-              role="option"
-              aria-selected={!value}
-              data-active={activeIndex === 0 || undefined}
-              onMouseEnter={() => setActiveIndex(0)}
-              onClick={() => chooseOption(0)}
-            >
-              All Employees
-            </button>
+            {includeAll ? (
+              <button
+                id={`${listboxId}-option-0`}
+                type="button"
+                role="option"
+                aria-selected={!value}
+                data-active={activeIndex === 0 || undefined}
+                onMouseEnter={() => setActiveIndex(0)}
+                onClick={() => chooseOption(0)}
+              >
+                All Employees
+              </button>
+            ) : null}
             {options.map((row, index) => (
               <button
                 key={row.membershipId}
-                id={`${listboxId}-option-${index + 1}`}
+                id={`${listboxId}-option-${index + optionOffset}`}
                 type="button"
                 role="option"
                 aria-selected={value === row.membershipId}
-                data-active={activeOptionIndex === index + 1 || undefined}
-                onMouseEnter={() => setActiveIndex(index + 1)}
-                onClick={() => chooseOption(index + 1)}
+                data-active={activeOptionIndex === index + optionOffset || undefined}
+                onMouseEnter={() => setActiveIndex(index + optionOffset)}
+                onClick={() => chooseOption(index + optionOffset)}
               >
                 {labelFor(row)}
               </button>
@@ -306,15 +492,34 @@ export default function TrackerEmployeeSelect({
               Could not load employees. Retry
             </button>
           ) : null}
+          {moreError ? (
+            <button type="button" disabled={loading} onClick={() => void loadMore()}>
+              Could not load more employees. Retry
+            </button>
+          ) : null}
+          {resolveSelection && value && selectionError ? (
+            <button type="button" onClick={() => setSelectionRetry((current) => current + 1)}>
+              Could not verify this employee. Retry
+            </button>
+          ) : null}
           {!loading && !error && !rows.length ? (
             <span className="muted">No employees found.</span>
           ) : null}
-          {page < totalPages ? (
+          {page < totalPages && !moreError ? (
             <button type="button" disabled={loading} onClick={() => void loadMore()}>
               Load more
             </button>
           ) : null}
         </div>
+      ) : null}
+      {locked && resolveSelection && value && selectionError ? (
+        <button
+          type="button"
+          className="field-help"
+          onClick={() => setSelectionRetry((current) => current + 1)}
+        >
+          Retry employee lookup
+        </button>
       ) : null}
     </div>
   );
