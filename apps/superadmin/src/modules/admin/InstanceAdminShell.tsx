@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { logout, readUser, refreshSession } from "../../lib/auth";
 import { applyPublicBranding } from "../../lib/branding";
@@ -9,7 +9,9 @@ import {
   IconChevronLeft,
   IconChevronRight,
   IconChevronUp,
+  IconMenu,
   IconSignOut,
+  IconX,
 } from "./icons";
 import { adminNavById, adminNavGroups, type AdminSectionId } from "./nav";
 
@@ -31,11 +33,14 @@ const initialsOf = (value: string) =>
 export default function InstanceAdminShell({ children }: Props) {
   const [user, setUser] = useState<User | null>(readUser());
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [userMenuOpen, setUserMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(
     () => localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === "1",
   );
   const location = useLocation();
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const railCollapsed = sidebarCollapsed && !mobileNavOpen;
+  const [flyout, setFlyout] = useState<{ label: string; top: number; left: number } | null>(null);
+  const hoverCloseTimer = useRef<number | undefined>(undefined);
 
   const organizationName = user?.organizationName?.trim() || "Mighty Morphin";
   const userLabel = user
@@ -79,23 +84,51 @@ export default function InstanceAdminShell({ children }: Props) {
     }
   }, [user?.colorScheme]);
 
-  useEffect(() => {
-    adminNavGroups.forEach((group) => {
-      const hasActive = group.ids.some((id) => {
-        const item = adminNavById[id];
-        if (!item) return false;
-        if (item.path === "overview") {
-          return location.pathname.endsWith("/overview") || location.pathname === "/superadmin/";
-        }
-        return location.pathname.includes(item.path);
-      });
-      if (hasActive) {
-        setExpandedGroups((prev) => ({ ...prev, [group.label]: true }));
-      }
-    });
-  }, [location.pathname]);
+  const activeGroup = adminNavGroups.find(({ ids }) =>
+    ids.some((id) => {
+      const path = "/platform/" + adminNavById[id].path;
+      return location.pathname === path || location.pathname.startsWith(path + "/");
+    }),
+  )?.label;
 
+  useEffect(() => {
+    if (activeGroup) setExpandedGroups((prev) => ({ ...prev, [activeGroup]: true }));
+    setFlyout(null);
+    setMobileNavOpen(false);
+  }, [activeGroup, location.pathname]);
+
+  useEffect(() => {
+    if (!flyout) return;
+    const dismiss = () => setFlyout(null);
+    const onPointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Element && !event.target.closest(".figma-nav-group")) dismiss();
+    };
+    window.addEventListener("resize", dismiss);
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => {
+      window.removeEventListener("resize", dismiss);
+      document.removeEventListener("pointerdown", onPointerDown);
+    };
+  }, [flyout]);
+
+  useEffect(() => () => window.clearTimeout(hoverCloseTimer.current), []);
+
+  useEffect(() => {
+    if (!mobileNavOpen) return;
+    const desktop = window.matchMedia("(min-width: 1025px)");
+    const close = () => setMobileNavOpen(false);
+    desktop.addEventListener("change", close);
+    return () => desktop.removeEventListener("change", close);
+  }, [mobileNavOpen]);
+
+  const openFlyout = (label: string, trigger: HTMLElement) => {
+    window.clearTimeout(hoverCloseTimer.current);
+    const rect = trigger.getBoundingClientRect();
+    const railRight = trigger.closest("aside")?.getBoundingClientRect().right ?? rect.right;
+    setFlyout({ label, top: rect.top, left: railRight + 6 });
+  };
   const toggleSidebar = () => {
+    setFlyout(null);
     setSidebarCollapsed((collapsed) => {
       const next = !collapsed;
       localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
@@ -104,17 +137,37 @@ export default function InstanceAdminShell({ children }: Props) {
   };
 
   return (
-    <div className={`instance-admin figma-shell${sidebarCollapsed ? " is-sidebar-collapsed" : ""}`}>
+    <div className={`instance-admin figma-shell${railCollapsed ? " is-sidebar-collapsed" : ""}`}>
       {/* Figma Periwinkle Sidebar */}
-      <aside className="instance-admin-sidebar figma-sidebar" aria-label="Main">
+      {mobileNavOpen ? (
+        <div className="figma-sidebar-backdrop" onClick={() => setMobileNavOpen(false)} />
+      ) : null}
+      <aside
+        id="superadmin-sidebar"
+        className={
+          "instance-admin-sidebar figma-sidebar" + (mobileNavOpen ? " is-mobile-open" : "")
+        }
+        aria-label="Main"
+        onKeyDown={(event) => {
+          if (mobileNavOpen && event.key === "Escape") setMobileNavOpen(false);
+        }}
+      >
+        <button
+          type="button"
+          className="figma-sidebar-close-btn"
+          aria-label="Close sidebar"
+          onClick={() => setMobileNavOpen(false)}
+        >
+          <IconX width={18} height={18} aria-hidden />
+        </button>
         <button
           type="button"
           className="figma-sidebar-collapse-btn"
-          aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
-          aria-expanded={!sidebarCollapsed}
+          aria-label={railCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+          aria-expanded={!railCollapsed}
           onClick={toggleSidebar}
         >
-          {sidebarCollapsed ? (
+          {railCollapsed ? (
             <IconChevronRight width={16} height={16} aria-hidden />
           ) : (
             <IconChevronLeft width={16} height={16} aria-hidden />
@@ -132,22 +185,73 @@ export default function InstanceAdminShell({ children }: Props) {
         </div>
 
         {/* Navigation Accordion */}
-        <nav className="instance-admin-nav figma-nav" aria-label="Settings">
+        <nav
+          className="instance-admin-nav figma-nav"
+          aria-label="Settings"
+          onScroll={() => setFlyout(null)}
+        >
           {adminNavGroups.map((group) => {
             const items = group.ids
               .map((id) => adminNavById[id])
               .filter((item) => item && allowed(item.id));
             if (!items.length) return null;
 
-            const isExpanded = Boolean(expandedGroups[group.label]);
+            const isFlyout = railCollapsed && flyout?.label === group.label;
+            const isExpanded = railCollapsed ? isFlyout : Boolean(expandedGroups[group.label]);
+            const groupId = "superadmin-nav-" + group.ids[0];
             const GroupIcon = group.Icon;
 
             return (
-              <div key={group.label} className="figma-nav-group">
+              <div
+                key={group.label}
+                className="figma-nav-group"
+                onMouseEnter={(event) => {
+                  if (
+                    !railCollapsed ||
+                    !window.matchMedia("(hover: hover) and (pointer: fine)").matches
+                  )
+                    return;
+                  const trigger = event.currentTarget.querySelector("button");
+                  if (trigger) openFlyout(group.label, trigger);
+                }}
+                onMouseLeave={(event) => {
+                  if (!isFlyout || !window.matchMedia("(hover: hover) and (pointer: fine)").matches)
+                    return;
+                  if (
+                    event.currentTarget.contains(document.activeElement) &&
+                    document.activeElement?.matches(":focus-visible")
+                  )
+                    return;
+                  window.clearTimeout(hoverCloseTimer.current);
+                  hoverCloseTimer.current = window.setTimeout(
+                    () => setFlyout((current) => (current?.label === group.label ? null : current)),
+                    180,
+                  );
+                }}
+                onBlur={(event) => {
+                  if (isFlyout && !event.currentTarget.contains(event.relatedTarget))
+                    setFlyout(null);
+                }}
+                onKeyDown={(event) => {
+                  if (!isFlyout || event.key !== "Escape") return;
+                  event.stopPropagation();
+                  event.currentTarget.querySelector("button")?.focus();
+                  setFlyout(null);
+                }}
+              >
                 <button
                   type="button"
-                  className="figma-group-trigger"
-                  onClick={() => toggleGroup(group.label)}
+                  className={
+                    group.label === activeGroup
+                      ? "figma-group-trigger is-current"
+                      : "figma-group-trigger"
+                  }
+                  onClick={(event) => {
+                    if (railCollapsed) openFlyout(group.label, event.currentTarget);
+                    else toggleGroup(group.label);
+                  }}
+                  aria-label={group.label}
+                  aria-controls={isExpanded ? groupId : undefined}
                   aria-expanded={isExpanded}
                   title={group.label}
                 >
@@ -164,7 +268,22 @@ export default function InstanceAdminShell({ children }: Props) {
 
                 {/* Submenu enclosed inside white rounded container per Figma reference */}
                 {isExpanded ? (
-                  <div className="figma-group-card-container">
+                  <div
+                    id={groupId}
+                    className={
+                      isFlyout
+                        ? "figma-group-card-container figma-nav-flyout"
+                        : "figma-group-card-container"
+                    }
+                    style={
+                      isFlyout && flyout
+                        ? {
+                            top: "clamp(8px, " + flyout.top + "px, calc(100dvh - 9.5rem))",
+                            left: flyout.left,
+                          }
+                        : undefined
+                    }
+                  >
                     {items.map(({ id, path, label, Icon }) => (
                       <NavLink
                         key={id}
@@ -174,6 +293,10 @@ export default function InstanceAdminShell({ children }: Props) {
                           `figma-card-submenu-item${isActive ? " is-active" : ""}`
                         }
                         title={label}
+                        onClick={() => {
+                          setFlyout(null);
+                          setMobileNavOpen(false);
+                        }}
                       >
                         <Icon
                           className="figma-card-submenu-icon"
@@ -196,7 +319,7 @@ export default function InstanceAdminShell({ children }: Props) {
           <button
             type="button"
             className="figma-signout-btn"
-            title="Sign out"
+            aria-label="Sign out"
             onClick={() => setConfirmSignOut(true)}
           >
             <IconSignOut width={16} height={16} aria-hidden />
@@ -209,43 +332,25 @@ export default function InstanceAdminShell({ children }: Props) {
       <div className="instance-admin-main figma-main">
         {/* Top Navbar matching Figma exact reference (media_1794210933855_88e7e986.png) */}
         <header className="figma-exact-navbar">
+          <button
+            type="button"
+            className="figma-sidebar-toggle-btn"
+            aria-label="Open sidebar"
+            aria-expanded={mobileNavOpen}
+            aria-controls="superadmin-sidebar"
+            onClick={() => setMobileNavOpen(true)}
+          >
+            <IconMenu width={20} height={20} aria-hidden />
+          </button>
           <div className="figma-navbar-right">
-            {/* User Profile Pill */}
-            <div className="figma-user-profile-wrap">
-              <button
-                type="button"
-                className="figma-user-profile-btn"
-                onClick={() => setUserMenuOpen((prev) => !prev)}
-                aria-expanded={userMenuOpen}
-              >
-                <span className="figma-user-avatar">{userInitials}</span>
-                <div className="figma-user-details">
-                  <span className="figma-user-name">{userLabel}</span>
-                  <span className="figma-user-role">Super admin</span>
-                </div>
-                <IconChevronDown width={14} height={14} className="figma-user-chevron" />
-              </button>
-
-              {userMenuOpen ? (
-                <div className="figma-user-dropdown">
-                  <div className="figma-user-dropdown-meta">
-                    <strong>{userLabel}</strong>
-                    <small>{user?.email || ""}</small>
-                  </div>
-                  <hr />
-                  <button
-                    type="button"
-                    className="figma-dropdown-signout"
-                    onClick={() => {
-                      setUserMenuOpen(false);
-                      setConfirmSignOut(true);
-                    }}
-                  >
-                    <IconSignOut width={14} height={14} />
-                    Sign out
-                  </button>
-                </div>
-              ) : null}
+            <div className="figma-user-profile" title={user?.email}>
+              <span className="figma-user-avatar" aria-hidden>
+                {userInitials}
+              </span>
+              <div className="figma-user-details">
+                <span className="figma-user-name">{userLabel}</span>
+                <span className="figma-user-role">Super admin</span>
+              </div>
             </div>
           </div>
         </header>
@@ -258,9 +363,10 @@ export default function InstanceAdminShell({ children }: Props) {
       {confirmSignOut ? (
         <ConfirmModal
           title="Sign out?"
-          description="Do you really want to sign out?"
-          confirmLabel="Yes, sign out"
-          cancelLabel="No"
+          className="figma-signout-modal"
+          subtitle="You’ll return to the sign-in page."
+          mark={<IconSignOut width={20} height={20} aria-hidden />}
+          confirmLabel="Sign out"
           onClose={() => setConfirmSignOut(false)}
           onConfirm={() => {
             logout();

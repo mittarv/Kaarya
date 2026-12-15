@@ -6,7 +6,7 @@ import { isPlaceholderOrganizationName } from "../../lib/organization-name";
 import { IconBuilding, IconChevronRight, IconCircle, IconSearch, IconUsers } from "./icons";
 import { usePlatform } from "./PlatformContext";
 import { buildEntitiesList } from "../../lib/overview-entity-analytics";
-import SearchableSelect from "../../ui/SearchableSelect";
+import Select from "@hrms/ui/select";
 
 type OverviewRange = "7d" | "30d" | "year";
 
@@ -264,10 +264,8 @@ export default function PlatformOverviewPage() {
                 <label className="figma-filter-label" htmlFor="figma-range-select">
                   Time period
                 </label>
-                <SearchableSelect
-                  variant="dropdown"
+                <Select
                   id="figma-range-select"
-                  showOptionValue={false}
                   value={range}
                   onChange={(value) => setRange(value as OverviewRange)}
                   options={RANGE_OPTIONS.map((opt) => ({ value: opt.id, label: opt.label }))}
@@ -277,11 +275,9 @@ export default function PlatformOverviewPage() {
                 <label className="figma-filter-label" htmlFor="figma-entity-select">
                   Entities
                 </label>
-                <SearchableSelect
-                  variant="dropdown"
+                <Select
                   id="figma-entity-select"
-                  minPanelWidth={240}
-                  showOptionValue={false}
+                  menuMinWidth={240}
                   value={chartEntity}
                   onChange={setChartEntity}
                   options={[

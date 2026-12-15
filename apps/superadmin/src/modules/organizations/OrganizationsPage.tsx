@@ -6,7 +6,7 @@ import EditOrganizationModal from "./EditOrganizationModal";
 import { api } from "../../lib/api";
 import { readUser } from "../../lib/auth";
 import TablePagination from "../../ui/TablePagination";
-import SearchableSelect from "../../ui/SearchableSelect";
+import Select from "@hrms/ui/select";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -690,10 +690,8 @@ export default function OrganizationsPage() {
                 <label className="orgs-filter-label" htmlFor="orgs-calendar-filter">
                   Holiday Calendars
                 </label>
-                <SearchableSelect
+                <Select
                   id="orgs-calendar-filter"
-                  searchable={false}
-                  showOptionValue={false}
                   value={calendarFilter}
                   onChange={setCalendarFilter}
                   options={[
@@ -708,10 +706,8 @@ export default function OrganizationsPage() {
                 <label className="orgs-filter-label" htmlFor="orgs-status-filter">
                   Status
                 </label>
-                <SearchableSelect
+                <Select
                   id="orgs-status-filter"
-                  searchable={false}
-                  showOptionValue={false}
                   value={statusFilter}
                   onChange={setStatusFilter}
                   options={[
