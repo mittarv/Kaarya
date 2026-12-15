@@ -7,7 +7,7 @@ import {
   type CompanyForm,
   readLogoFile,
 } from "../lib/org";
-import SearchableSelect from "./SearchableSelect";
+import Select from "@hrms/ui/select";
 
 type Props = {
   value: CompanyForm;
@@ -117,12 +117,11 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
         </label>
         <label>
           Timezone
-          <SearchableSelect
+          <Select
             value={value.timezone}
             onChange={(timezone) => set({ timezone })}
             placeholder="Select timezone"
             searchPlaceholder="Search timezones"
-            itemLabel="timezones"
             options={TIMEZONES.map((zone) => ({ value: zone, label: zone }))}
           />
         </label>
@@ -130,12 +129,11 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
       <div className="grid-2">
         <label>
           Currency
-          <SearchableSelect
+          <Select
             value={value.currency}
             onChange={(currency) => set({ currency })}
             placeholder="Select currency"
             searchPlaceholder="Search currencies"
-            itemLabel="currencies"
             options={CURRENCIES.map((code) => ({
               value: code,
               label: CURRENCY_LABELS[code] ?? code,
@@ -144,17 +142,14 @@ export default function CompanyFields({ value, onChange, onError }: Props) {
         </label>
         <label>
           Fiscal year starts
-          <select
+          <Select
             value={value.fiscalYearStartMonth}
-            onChange={(e) => set({ fiscalYearStartMonth: e.target.value })}
-          >
-            <option value="">Not set</option>
-            {MONTHS.map((month, index) => (
-              <option key={month} value={String(index + 1)}>
-                {month}
-              </option>
-            ))}
-          </select>
+            onChange={(month) => set({ fiscalYearStartMonth: month })}
+            options={[
+              { value: "", label: "Not set" },
+              ...MONTHS.map((label, index) => ({ value: String(index + 1), label })),
+            ]}
+          />
         </label>
       </div>
       <div className="grid-2">

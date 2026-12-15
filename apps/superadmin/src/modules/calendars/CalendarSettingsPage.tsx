@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import Select from "@hrms/ui/select";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../../lib/api";
 import Button from "../../ui/Button";
 import TablePagination from "../../ui/TablePagination";
@@ -160,312 +161,6 @@ function IconTrash() {
       <line x1="10" y1="11" x2="10" y2="17" />
       <line x1="14" y1="11" x2="14" y2="17" />
     </svg>
-  );
-}
-
-function IconChevronDown() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="#64748b"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <polyline points="6 9 12 15 18 9" />
-    </svg>
-  );
-}
-
-function IconSearch() {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      width="16"
-      height="16"
-      fill="none"
-      stroke="#94a3b8"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <circle cx="11" cy="11" r="8" />
-      <line x1="21" y1="21" x2="16.65" y2="16.65" />
-    </svg>
-  );
-}
-
-type CountrySelectProps = {
-  value: string;
-  onChange: (countryCode: string) => void;
-  options: CountryOption[];
-  hasError?: boolean;
-};
-
-function CountrySelect({ value, onChange, options, hasError }: CountrySelectProps) {
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState("");
-  const containerRef = useRef<HTMLDivElement>(null);
-  const searchInputRef = useRef<HTMLInputElement>(null);
-  const listboxId = useId();
-
-  const selectedCountry = useMemo(
-    () => options.find((opt) => opt.code.toUpperCase() === value.toUpperCase()),
-    [options, value],
-  );
-
-  const filteredOptions = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return options;
-    return options.filter((opt) => opt.name.toLowerCase().includes(q));
-  }, [options, search]);
-
-  useEffect(() => {
-    if (!open) return;
-    const timer = setTimeout(() => {
-      searchInputRef.current?.focus();
-    }, 50);
-    const onDocClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDocClick);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener("mousedown", onDocClick);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div
-      className={`calendar-custom-select-wrap${hasError ? " is-invalid" : ""}`}
-      ref={containerRef}
-    >
-      <button
-        type="button"
-        className={`calendar-custom-trigger${open ? " is-open" : ""}`}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listboxId}
-        onClick={() => setOpen((prev) => !prev)}
-      >
-        <span
-          className={selectedCountry ? "calendar-trigger-value" : "calendar-trigger-placeholder"}
-        >
-          {selectedCountry ? selectedCountry.name : "Select"}
-        </span>
-        <IconChevronDown />
-      </button>
-
-      {open ? (
-        <div className="calendar-dropdown-popover" id={listboxId} role="listbox">
-          <div className="calendar-dropdown-search-wrap">
-            <IconSearch />
-            <input
-              ref={searchInputRef}
-              type="text"
-              className="calendar-dropdown-search-input"
-              placeholder="Search Country"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              aria-label="Search Country"
-            />
-          </div>
-
-          <div className="calendar-dropdown-list">
-            {filteredOptions.length === 0 ? (
-              <div className="calendar-dropdown-empty">No countries match your search.</div>
-            ) : (
-              filteredOptions.map((opt) => {
-                const isSelected = opt.code.toUpperCase() === value.toUpperCase();
-                return (
-                  <button
-                    key={opt.code}
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    className={`calendar-dropdown-item${isSelected ? " is-selected" : ""}`}
-                    onClick={() => {
-                      onChange(opt.code);
-                      setOpen(false);
-                      setSearch("");
-                    }}
-                  >
-                    {opt.name}
-                  </button>
-                );
-              })
-            )}
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-type YearSelectProps = {
-  value: string;
-  onChange: (year: string) => void;
-  options: string[];
-};
-
-function YearSelect({ value, onChange, options }: YearSelectProps) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const listboxId = useId();
-
-  useEffect(() => {
-    if (!open) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDocClick);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onDocClick);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div className="calendar-custom-select-wrap" ref={containerRef}>
-      <button
-        type="button"
-        className={`calendar-custom-trigger${open ? " is-open" : ""}`}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listboxId}
-        onClick={() => setOpen((prev) => !prev)}
-      >
-        <span className="calendar-trigger-value">{value || "Select"}</span>
-        <IconChevronDown />
-      </button>
-
-      {open ? (
-        <div className="calendar-dropdown-popover" id={listboxId} role="listbox">
-          <div className="calendar-dropdown-list">
-            {options.map((year) => {
-              const isSelected = year === value;
-              return (
-                <button
-                  key={year}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  className={`calendar-dropdown-item${isSelected ? " is-selected" : ""}`}
-                  onClick={() => {
-                    onChange(year);
-                    setOpen(false);
-                  }}
-                >
-                  {year}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-type HolidayTypeSelectProps = {
-  value: string;
-  onChange: (type: HolidayType) => void;
-  options: Array<{ value: HolidayType; label: string }>;
-  hasError?: boolean;
-};
-
-function HolidayTypeSelect({ value, onChange, options, hasError }: HolidayTypeSelectProps) {
-  const [open, setOpen] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const listboxId = useId();
-
-  const selectedOption = useMemo(
-    () => options.find((opt) => opt.value === value.toLowerCase()),
-    [options, value],
-  );
-
-  useEffect(() => {
-    if (!open) return;
-    const onDocClick = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("mousedown", onDocClick);
-    window.addEventListener("keydown", onKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", onDocClick);
-      window.removeEventListener("keydown", onKeyDown);
-    };
-  }, [open]);
-
-  return (
-    <div
-      className={`calendar-custom-select-wrap${hasError ? " is-invalid" : ""}`}
-      ref={containerRef}
-    >
-      <button
-        type="button"
-        className={`calendar-custom-trigger${open ? " is-open" : ""}`}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={listboxId}
-        onClick={() => setOpen((prev) => !prev)}
-      >
-        <span
-          className={selectedOption ? "calendar-trigger-value" : "calendar-trigger-placeholder"}
-        >
-          {selectedOption ? selectedOption.label : "Select"}
-        </span>
-        <IconChevronDown />
-      </button>
-
-      {open ? (
-        <div className="calendar-dropdown-popover" id={listboxId} role="listbox">
-          <div className="calendar-dropdown-list">
-            {options.map((opt) => {
-              const isSelected = opt.value === value.toLowerCase();
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  role="option"
-                  aria-selected={isSelected}
-                  className={`calendar-dropdown-item${isSelected ? " is-selected" : ""}`}
-                  onClick={() => {
-                    onChange(opt.value);
-                    setOpen(false);
-                  }}
-                >
-                  {opt.label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      ) : null}
-    </div>
   );
 }
 
@@ -1126,9 +821,12 @@ export default function CalendarSettingsPage() {
         >
           <div className="calendar-modal-form">
             <div className="calendar-modal-field">
-              <label className="calendar-modal-label">Country</label>
-              <CountrySelect
-                value={calendarForm.country}
+              <label className="calendar-modal-label" htmlFor="calendar-country">
+                Country
+              </label>
+              <Select
+                id="calendar-country"
+                value={calendarForm.country.toUpperCase()}
                 onChange={(code) =>
                   setCalendarForm((current) => ({
                     ...current,
@@ -1136,8 +834,16 @@ export default function CalendarSettingsPage() {
                     name: `${countryLabel(code)} ${current.year}`,
                   }))
                 }
-                options={countries}
-                hasError={calendarAttempted && !calendarForm.country.trim()}
+                options={countries.map(({ code, name }) => ({
+                  value: code.toUpperCase(),
+                  label: name,
+                }))}
+                searchPlaceholder="Search countries"
+                emptyMessage="No countries match your search."
+                required
+                className={
+                  calendarAttempted && !calendarForm.country.trim() ? "is-invalid" : undefined
+                }
               />
               {calendarAttempted && !calendarForm.country.trim() ? (
                 <small className="field-error">Country is required.</small>
@@ -1145,8 +851,11 @@ export default function CalendarSettingsPage() {
             </div>
 
             <div className="calendar-modal-field">
-              <label className="calendar-modal-label">Year</label>
-              <YearSelect
+              <label className="calendar-modal-label" htmlFor="calendar-year">
+                Year
+              </label>
+              <Select
+                id="calendar-year"
                 value={calendarForm.year}
                 onChange={(year) =>
                   setCalendarForm((current) => ({
@@ -1155,7 +864,10 @@ export default function CalendarSettingsPage() {
                     name: current.country ? `${countryLabel(current.country)} ${year}` : "",
                   }))
                 }
-                options={formYearOptions(calendarForm.year)}
+                options={formYearOptions(calendarForm.year).map((year) => ({
+                  value: year,
+                  label: year,
+                }))}
               />
             </div>
 
@@ -1238,12 +950,17 @@ export default function CalendarSettingsPage() {
             </div>
 
             <div className="calendar-modal-field">
-              <label className="calendar-modal-label">Type</label>
-              <HolidayTypeSelect
+              <label className="calendar-modal-label" htmlFor="holiday-type">
+                Type
+              </label>
+              <Select
+                id="holiday-type"
                 value={holidayForm.holidayType}
-                onChange={(type) => setHolidayForm((prev) => ({ ...prev, holidayType: type }))}
+                onChange={(type) =>
+                  setHolidayForm((prev) => ({ ...prev, holidayType: type as HolidayType }))
+                }
                 options={HOLIDAY_TYPE_OPTIONS}
-                hasError={holidayAttempted && !holidayForm.holidayType}
+                required
               />
               {holidayAttempted && !holidayForm.holidayType ? (
                 <small className="field-error">Holiday type is required.</small>

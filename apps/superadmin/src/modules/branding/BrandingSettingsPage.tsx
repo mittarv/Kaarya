@@ -219,6 +219,10 @@ export default function BrandingSettingsPage() {
     /^#[0-9a-f]{6}$/i.test(colors[key] ?? "") ? colors[key] : fallback;
   const previewPrimary = previewColor("primary", "#4255cb");
   const previewSecondary = previewColor("secondary", "#e8ebfa");
+  const previewStatusText =
+    getContrastRatio("#ffffff", previewSecondary) >= getContrastRatio("#0f172a", previewSecondary)
+      ? "#ffffff"
+      : "#0f172a";
   const previewSurface = previewColor("surface", "#ffffff");
   const previewAccent = previewColor("accent", "#2e3d98");
 
@@ -424,7 +428,7 @@ export default function BrandingSettingsPage() {
                   <span>Engineering</span>
                   <span
                     className="figma-brand-preview-status"
-                    style={{ background: previewSecondary, color: previewPrimary }}
+                    style={{ background: previewSecondary, color: previewStatusText }}
                   >
                     Active
                   </span>
@@ -434,7 +438,7 @@ export default function BrandingSettingsPage() {
                   <span>Finance</span>
                   <span
                     className="figma-brand-preview-status"
-                    style={{ background: previewSecondary, color: previewPrimary }}
+                    style={{ background: previewSecondary, color: previewStatusText }}
                   >
                     Active
                   </span>

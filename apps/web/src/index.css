@@ -1,5 +1,6 @@
 @import "@hrms/config/tailwind/typing-loader.css";
 @import "@hrms/config/tailwind/typography.css";
+@import "@hrms/config/tailwind/select.css";
 
 :root {
   --cream: #f7f8fc;
@@ -18514,98 +18515,6 @@ html[data-theme="dark"] .overview-action-desc {
   }
 }
 
-.custom-select {
-  position: relative;
-  min-width: 0;
-}
-
-.custom-select-error {
-  display: block;
-  margin-top: 0.25rem;
-  color: var(--danger-text);
-  font-size: 0.8rem;
-}
-
-.custom-select-list button[role="option"]:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.custom-select-trigger {
-  position: relative;
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  min-height: var(--touch);
-  padding: 0.7rem 0.8rem 0.7rem 0.95rem;
-  border: 1px solid var(--line);
-  border-radius: 0.85rem;
-  background: #ffffff;
-  color: var(--text);
-  font: inherit;
-  font-family: var(--sans);
-  text-align: left;
-  cursor: pointer;
-  line-height: 1.45;
-}
-
-.custom-select-trigger > span:not(.custom-select-leading):not(.custom-select-chevron) {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  line-height: 1.45;
-  padding-top: 1px;
-  padding-bottom: 2px;
-}
-
-.custom-select-trigger > .custom-select-leading {
-  display: inline-flex;
-  align-items: center;
-  flex: 0 0 auto;
-}
-
-.custom-select-trigger:disabled {
-  opacity: 0.65;
-  cursor: not-allowed;
-}
-
-.custom-select-trigger .is-placeholder {
-  color: var(--muted);
-}
-
-.custom-select-trigger svg {
-  flex-shrink: 0;
-  color: var(--muted);
-}
-
-.custom-select-chevron {
-  display: grid;
-  place-items: center;
-  width: 1.4rem;
-  height: 1.4rem;
-  position: absolute;
-  top: 50%;
-  right: 0.55rem;
-  margin: 0;
-  transform: translateY(-50%);
-  color: var(--muted);
-  flex-shrink: 0;
-}
-
-.custom-select-chevron svg {
-  display: block;
-}
-
-.custom-select.is-compact .custom-select-trigger {
-  min-height: 2.4rem;
-  padding: 0.4rem 2.3rem 0.4rem 0.75rem;
-  font-size: 0.88rem;
-  line-height: 1.45;
-}
-
 .structure-page .structure-toolbar .custom-select-trigger {
   width: 100%;
   height: 2.5rem;
@@ -18615,192 +18524,6 @@ html[data-theme="dark"] .overview-action-desc {
   font-size: 0.875rem;
   font-family: var(--sans);
   line-height: 1.45;
-}
-
-.custom-select-menu {
-  position: absolute;
-  z-index: 30;
-  left: 0;
-  right: 0;
-  top: calc(100% + 0.3rem);
-  margin: 0;
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  max-height: 20rem;
-  overflow: hidden;
-  border: 1px solid var(--line);
-  border-radius: 0.9rem;
-  background: var(--surface);
-  color: var(--text);
-  box-shadow:
-    0 12px 32px color-mix(in srgb, var(--navy) 14%, transparent),
-    0 2px 8px color-mix(in srgb, var(--navy) 6%, transparent);
-  box-sizing: border-box;
-}
-
-.custom-select.is-open-above .custom-select-menu,
-.custom-select-menu.is-open-above {
-  top: auto;
-  bottom: calc(100% + 0.3rem);
-  box-shadow:
-    0 -12px 32px color-mix(in srgb, var(--navy) 14%, transparent),
-    0 -2px 8px color-mix(in srgb, var(--navy) 6%, transparent);
-}
-
-.custom-select-menu.is-portaled {
-  position: fixed;
-  z-index: var(--z-popover);
-  bottom: auto;
-}
-
-.custom-select-list {
-  --scrollbar-thumb: var(--text);
-  --scrollbar-track: var(--line);
-  --scrollbar-size: 6px;
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  margin: 0;
-  padding: 0.3rem;
-  list-style: none;
-  overflow-y: auto;
-  overflow-x: hidden;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track) !important;
-}
-
-@supports selector(::-webkit-scrollbar) {
-  .custom-select-list {
-    scrollbar-width: auto !important;
-    scrollbar-color: auto !important;
-  }
-}
-
-.custom-select-list::-webkit-scrollbar {
-  width: var(--scrollbar-size) !important;
-  height: var(--scrollbar-size) !important;
-}
-
-.custom-select-list::-webkit-scrollbar-track {
-  background: var(--scrollbar-track) !important;
-  border-radius: 9999px !important;
-}
-
-.custom-select-list::-webkit-scrollbar-thumb,
-.custom-select-list::-webkit-scrollbar-thumb:vertical {
-  background-color: var(--scrollbar-thumb) !important;
-  background-image: none !important;
-  background-size: auto !important;
-  border-radius: 9999px !important;
-}
-
-.custom-select-list::-webkit-scrollbar-thumb:hover {
-  background-color: var(--scrollbar-thumb) !important;
-}
-
-.custom-select-list::-webkit-scrollbar-button,
-.custom-select-list::-webkit-scrollbar-button:single-button,
-.custom-select-list::-webkit-scrollbar-button:vertical:decrement,
-.custom-select-list::-webkit-scrollbar-button:vertical:increment,
-.custom-select-list::-webkit-scrollbar-button:vertical:start:decrement,
-.custom-select-list::-webkit-scrollbar-button:vertical:end:increment {
-  display: none !important;
-  width: 0 !important;
-  height: 0 !important;
-}
-
-.custom-select-menu li {
-  margin: 0;
-}
-
-.custom-select-menu button {
-  width: 100%;
-  text-align: left;
-  font-family: var(--sans);
-  font-size: 0.875rem;
-  font-weight: 500;
-  border: 1px solid transparent;
-  background: transparent;
-  padding: 0.52rem 0.7rem;
-  border-radius: 0.65rem;
-  cursor: pointer;
-  color: var(--text);
-  line-height: 1.4;
-  white-space: normal;
-  overflow-wrap: break-word;
-  transition:
-    background-color 0.12s ease,
-    border-color 0.12s ease,
-    color 0.12s ease;
-}
-
-.custom-select-menu button:hover,
-.custom-select-menu button.is-highlighted {
-  background: color-mix(in srgb, var(--bg) 82%, var(--surface));
-  border-color: var(--line);
-}
-
-.custom-select-menu button:focus-visible {
-  outline: 2px solid var(--focus);
-  outline-offset: -2px;
-}
-
-.custom-select-menu button.is-on {
-  background: color-mix(in srgb, var(--primary) 12%, var(--surface));
-  border-color: color-mix(in srgb, var(--primary) 26%, var(--line));
-  color: var(--text);
-  font-weight: 600;
-}
-
-.custom-select-option-content {
-  display: flex;
-  flex-direction: column;
-  gap: 0.12rem;
-  min-width: 0;
-}
-
-.custom-select-option-label {
-  display: block;
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-
-.custom-select-option-description {
-  display: block;
-  font-size: 0.78rem;
-  font-weight: 400;
-  color: var(--muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.custom-select-empty {
-  padding: 0.75rem 0.7rem;
-  text-align: center;
-  font-size: 0.84rem;
-  color: var(--muted);
-}
-
-html[data-theme="dark"] .custom-select-trigger,
-html[data-theme="dark"] .custom-select-menu {
-  background: color-mix(in srgb, var(--surface) 88%, black);
-  color: var(--text);
-  border-color: var(--line);
-}
-
-html[data-theme="dark"] .custom-select-menu button:hover,
-html[data-theme="dark"] .custom-select-menu button.is-highlighted {
-  background: color-mix(in srgb, var(--primary) 14%, var(--surface));
-  border-color: var(--line);
-}
-
-html[data-theme="dark"] .custom-select-menu button.is-on {
-  background: color-mix(in srgb, var(--primary) 22%, var(--surface));
-  border-color: color-mix(in srgb, var(--primary) 42%, var(--line));
-  color: var(--text);
 }
 
 html[data-theme="dark"] .error {
@@ -32064,7 +31787,7 @@ html[data-theme="dark"] .access-config legend {
   width: 100%;
 }
 
-.la-filterbar-fields .la-field {
+.la-filterbar-fields .la-field:not(.att-range-field) {
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -32075,76 +31798,68 @@ html[data-theme="dark"] .access-config legend {
   font-size: 0.75rem;
 }
 
-.la-filterbar-fields .la-field input,
-.la-filterbar-fields .la-field select {
+.la-filterbar-fields .la-field:not(.att-range-field) input,
+.la-filterbar-fields .la-field:not(.att-range-field) select {
   width: 100%;
   height: 2.5rem;
   min-height: 2.5rem;
   box-sizing: border-box;
 }
 
-.la-panel .tracker-filter-toolbar > .att-range-field {
+.att-range-field {
   display: flex;
-  flex-direction: row;
   align-items: center;
-  gap: 0.4rem;
-  padding: 0 0.55rem;
-  height: 2.5rem;
-  min-height: 2.5rem;
-  flex: 1 1 12rem;
-  min-width: min(100%, 12rem);
-  border: 1px solid var(--line, #e2e8f0);
-  border-radius: 8px;
-  background: var(--surface, #fff);
-  color: var(--text-muted, #64748b);
-  font-size: 0.85rem;
+  gap: 0.55rem;
+  padding-inline: 0.75rem;
+  height: var(--filter-control-height);
+  min-height: var(--filter-control-height);
+  flex: 1 1 0;
+  min-width: min(100%, 14.5rem);
+  border: 1px solid var(--line);
+  border-radius: var(--btn-radius);
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.875rem;
   font-weight: 600;
   box-sizing: border-box;
-  overflow: hidden;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
 }
 
-.la-panel .tracker-filter-toolbar > .att-range-field:focus-within {
-  border-color: var(--primary, #2563eb);
-  box-shadow: 0 0 0 1px var(--primary, #2563eb);
+.att-range-field:focus-within {
+  border-color: var(--focus);
+  box-shadow: 0 0 0 1px var(--focus);
 }
 
-.la-panel .tracker-filter-toolbar > .att-range-field span {
-  flex: 0 0 auto;
-  line-height: 1;
+.att-range-field > span {
+  flex: 0 0 2.25rem;
 }
 
-.la-panel .tracker-filter-toolbar > .att-range-field input {
-  flex: 1 1 auto;
-  width: auto;
+.att-range-field input[type="date"] {
+  flex: 1 1 0;
+  width: 100%;
   min-width: 0;
-  height: calc(100% - 2px);
-  max-height: 2.2rem;
+  height: 100%;
   min-height: 0;
   padding: 0;
-  border: none !important;
+  border: 0 !important;
   outline: none !important;
   box-shadow: none !important;
   background: transparent !important;
-  background-color: transparent !important;
-  color: inherit;
+  color: var(--text);
   font: inherit;
 }
 
-.la-panel .tracker-filter-toolbar > .att-range-field input::-webkit-calendar-picker-indicator {
-  cursor: pointer;
+.att-range-field input[type="date"]::-webkit-calendar-picker-indicator {
+  flex-shrink: 0;
   margin: 0;
+  margin-inline-start: 0.65rem;
   padding: 0;
+  cursor: pointer;
 }
 
-.la-panel .tracker-filter-toolbar > .att-range-field input::-webkit-datetime-edit,
-.la-panel .tracker-filter-toolbar > .att-range-field input::-webkit-datetime-edit-fields-wrapper {
+.att-range-field input[type="date"]::-webkit-datetime-edit,
+.att-range-field input[type="date"]::-webkit-datetime-edit-fields-wrapper {
   padding: 0;
   background: transparent !important;
-  background-color: transparent !important;
-  line-height: normal;
 }
 
 .att-range-reset-btn {
@@ -48117,7 +47832,12 @@ html[data-theme="dark"] .people-btn-submit:hover {
   justify-content: center;
 }
 
-.reim-btn-save-threshold:hover {
+.reim-btn-save-threshold:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.reim-btn-save-threshold:hover:not(:disabled) {
   background: var(--primary);
   color: var(--on-primary, #ffffff);
   box-shadow: 0 2px 6px color-mix(in srgb, var(--primary) 25%, transparent);
@@ -53087,69 +52807,6 @@ button.lt-stat.is-selected {
   background-color: #fff;
   font-size: 0.875rem;
   box-sizing: border-box;
-}
-
-.la-comp-off-team .comp-off-range-field {
-  display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0 0.75rem;
-  height: 2.5rem;
-  min-height: 2.5rem;
-  min-width: 11rem;
-  border: 1px solid var(--line, #e2e8f0);
-  border-radius: 8px;
-  background: var(--surface, #fff);
-  color: var(--text-muted, #64748b);
-  font-size: 0.875rem;
-  font-weight: 600;
-  box-sizing: border-box;
-  overflow: hidden;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.la-comp-off-team .comp-off-range-field:focus-within {
-  border-color: var(--primary, #2563eb);
-  box-shadow: 0 0 0 1px var(--primary, #2563eb);
-}
-
-.la-comp-off-team .comp-off-range-field span {
-  flex: 0 0 auto;
-  line-height: 1;
-}
-
-.la-comp-off-team .comp-off-range-field input[type="date"] {
-  flex: 1 1 auto;
-  width: auto;
-  min-width: 0;
-  height: calc(100% - 2px);
-  max-height: 2.2rem;
-  min-height: 0;
-  padding: 0;
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
-  background: transparent !important;
-  background-color: transparent !important;
-  color: inherit;
-  font: inherit;
-}
-
-.la-comp-off-team .comp-off-range-field input[type="date"]::-webkit-calendar-picker-indicator {
-  cursor: pointer;
-  margin: 0;
-  padding: 0;
-}
-
-.la-comp-off-team .comp-off-range-field input[type="date"]::-webkit-datetime-edit,
-.la-comp-off-team .comp-off-range-field input[type="date"]::-webkit-datetime-edit-fields-wrapper {
-  padding: 0;
-  background: transparent !important;
-  background-color: transparent !important;
-  line-height: normal;
 }
 
 .lt-cal-layout {
@@ -76030,37 +75687,65 @@ body:has(.workspace)
   text-align: end;
 }
 
-.employee-offboard-choice .form-save-actions {
-  flex-wrap: wrap;
-}
-
-.employee-offboard-choice .form-save-actions > button {
-  min-height: var(--touch);
+.employee-offboard-choice .policy-form-scroll {
+  padding-block: 0.5rem 0.75rem;
 }
 
 .employee-offboard-options {
   display: grid;
   gap: 0.75rem;
-  margin: 0;
 }
 
-.employee-offboard-options div {
+.employee-offboard-option {
   display: grid;
-  gap: 0.125rem;
-  padding: 0.75rem;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  padding: 0.875rem;
   border: 1px solid var(--line);
   border-radius: var(--btn-radius);
+  background: var(--surface);
+  color: var(--primary);
+  text-align: start;
+  cursor: pointer;
 }
 
-.employee-offboard-options dt {
-  font-weight: 650;
+.employee-offboard-option.is-danger {
+  color: var(--danger-text);
 }
 
-.employee-offboard-options dd {
-  margin: 0;
+.employee-offboard-option:hover {
+  border-color: currentColor;
+}
+
+.employee-offboard-option:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.employee-offboard-option-icon {
+  display: grid;
+  width: 2.25rem;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: var(--btn-radius);
+  background: color-mix(in srgb, currentColor 10%, var(--surface));
+}
+
+.employee-offboard-option-copy {
+  display: grid;
+  gap: var(--offboarding-heading-gap);
+}
+
+.employee-offboard-option-copy > strong {
+  font-size: var(--offboarding-heading-size);
+}
+
+.employee-offboard-option-copy > span {
   color: var(--muted);
-  font-size: 0.875rem;
-  line-height: 1.4;
+  font-size: var(--offboarding-description-size);
+  line-height: var(--description-line-height);
 }
 
 .lt-table th.lt-col-department,
@@ -76644,6 +76329,55 @@ body:has(.workspace) .employee-directory-table thead th:nth-child(1),
 body:has(.workspace) .employee-directory-table thead th:nth-child(2) {
   z-index: 5;
   background-color: var(--bg);
+}
+
+/* Keep the directory outline and corner clipping on the same element. Clip preserves workspace sticky headers. */
+.workspace-content .people-group .people-table-frame[data-paginated-table] {
+  border: 1px solid color-mix(in srgb, var(--muted) 20%, var(--line));
+  border-radius: 12px;
+  overflow: clip;
+}
+
+.people-table-frame > .data-table.employee-directory-table {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.people-table-frame .employee-directory-table thead th {
+  border-block-start: 0;
+}
+
+.people-table-frame .employee-directory-table thead th:is(:first-child, :last-child) {
+  border-inline: 0;
+  border-radius: 0;
+}
+
+.people-table-frame .is-directory-view col {
+  width: 24%;
+}
+
+.people-table-frame .is-directory-view .people-directory-employee-col {
+  width: 28%;
+}
+
+.people-table-frame .employee-directory-table.is-directory-view th {
+  width: auto;
+  inset-inline-start: auto;
+}
+
+.people-table-frame .employee-directory-table.is-directory-view td {
+  position: static;
+}
+
+.people-table-frame .employee-directory-table.is-directory-view thead th {
+  font-weight: 500;
+}
+
+.people-table-frame .employee-directory-table.is-directory-view .people-col-sort,
+.people-table-frame .employee-directory-table.is-directory-view .people-col-sort > span {
+  color: inherit;
+  font: inherit;
 }
 
 .la-page-btn:focus-visible,
@@ -78430,97 +78164,6 @@ html[data-theme="dark"]
   box-sizing: border-box !important;
 }
 
-/* Clean single-box Search Container in Dropdown (removes double border box) */
-.custom-select-menu .custom-select-search-wrap,
-.profile-select-menu .custom-select-search-wrap {
-  flex: 0 0 auto !important;
-  display: flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  margin: 8px !important;
-  padding: 8px 12px !important;
-  border: 1px solid var(--line, #e2e8f0) !important;
-  border-radius: 8px !important;
-  background: var(--surface, #ffffff) !important;
-  box-shadow: none !important;
-  box-sizing: border-box !important;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease !important;
-}
-
-.custom-select-menu .custom-select-search-wrap:focus-within,
-.profile-select-menu .custom-select-search-wrap:focus-within {
-  border-color: var(--primary) !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 12%, transparent) !important;
-}
-
-.custom-select-menu .custom-select-search-icon,
-.profile-select-menu .custom-select-search-icon {
-  flex: 0 0 auto !important;
-  color: var(--muted, #94a3b8) !important;
-  width: 15px !important;
-  height: 15px !important;
-}
-
-.custom-select-menu .custom-select-search-wrap input,
-.custom-select-menu .custom-select-search-wrap input[type="search"],
-.custom-select-menu .custom-select-search-wrap .custom-select-search,
-.profile-select-menu .custom-select-search-wrap input,
-.profile-select-menu .custom-select-search-wrap input[type="search"],
-.profile-select-menu .custom-select-search-wrap .custom-select-search,
-input.custom-select-search,
-input[type="search"].custom-select-search {
-  width: 100% !important;
-  min-width: 0 !important;
-  min-height: unset !important;
-  height: 20px !important;
-  max-height: none !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
-  border-radius: 0 !important;
-  background: transparent !important;
-  color: var(--text, #0f172a) !important;
-  font-family: var(--sans) !important;
-  font-size: 14px !important;
-  font-weight: 400 !important;
-  font-style: normal !important;
-  line-height: 100% !important;
-  letter-spacing: 0 !important;
-}
-
-.custom-select-menu .custom-select-search-wrap input:focus,
-.custom-select-menu .custom-select-search-wrap input:focus-visible,
-.profile-select-menu .custom-select-search-wrap input:focus,
-.profile-select-menu .custom-select-search-wrap input:focus-visible,
-input.custom-select-search:focus,
-input.custom-select-search:focus-visible {
-  border: none !important;
-  outline: none !important;
-  box-shadow: none !important;
-}
-
-.custom-select-menu .custom-select-search-wrap input::placeholder,
-.profile-select-menu .custom-select-search-wrap input::placeholder {
-  color: var(--muted, #94a3b8) !important;
-  font-family: var(--sans) !important;
-  font-size: 14px !important;
-  font-weight: 400 !important;
-  font-style: normal !important;
-  line-height: 100% !important;
-  letter-spacing: 0 !important;
-}
-
-.custom-select-menu .custom-select-search-wrap input::-webkit-search-decoration,
-.custom-select-menu .custom-select-search-wrap input::-webkit-search-cancel-button,
-.custom-select-menu .custom-select-search-wrap input::-webkit-search-results-button,
-.custom-select-menu .custom-select-search-wrap input::-webkit-search-results-decoration {
-  -webkit-appearance: none;
-}
-
 .profile-select-menu button:hover,
 .profile-select-menu button.is-highlighted,
 .custom-select-menu.is-portaled.profile-select-menu button:hover,
@@ -78581,17 +78224,6 @@ html[data-theme="dark"] .custom-select-menu.is-portaled.profile-select-menu butt
 html[data-theme="dark"] .custom-select-menu button.is-on {
   background: color-mix(in srgb, var(--primary) 20%, var(--surface)) !important;
   color: var(--on-primary) !important;
-}
-
-html[data-theme="dark"] .custom-select-menu .custom-select-search-wrap,
-html[data-theme="dark"] .profile-select-menu .custom-select-search-wrap {
-  background: var(--surface) !important;
-  border-color: var(--line) !important;
-}
-
-html[data-theme="dark"] .custom-select-menu .custom-select-search-wrap input,
-html[data-theme="dark"] .profile-select-menu .custom-select-search-wrap input {
-  color: var(--text) !important;
 }
 
 /* Figma-matching Profile Save Confirmation Modal */

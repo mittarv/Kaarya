@@ -93,7 +93,7 @@ body
   background-color: var(--kaarya-dropdown-highlight) !important;
 }
 
-:is(.custom-select-search-wrap, .calendar-dropdown-search-wrap) {
+.calendar-dropdown-search-wrap {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -108,15 +108,15 @@ body
   color: var(--muted);
 }
 
-:is(.custom-select-search-wrap, .calendar-dropdown-search-wrap):focus-within {
+.calendar-dropdown-search-wrap:focus-within {
   border-color: var(--focus);
 }
 
-:is(.custom-select-search-wrap, .calendar-dropdown-search-wrap) > svg {
+.calendar-dropdown-search-wrap > svg {
   flex: 0 0 auto;
 }
 
-input:is(.custom-select-search, .calendar-dropdown-search-input) {
+input.calendar-dropdown-search-input {
   appearance: none;
   width: 100%;
   min-width: 0;
@@ -133,7 +133,7 @@ input:is(.custom-select-search, .calendar-dropdown-search-input) {
   outline: none;
 }
 
-input:is(.custom-select-search, .calendar-dropdown-search-input)::placeholder {
+input.calendar-dropdown-search-input::placeholder {
   color: var(--muted);
 }
 
