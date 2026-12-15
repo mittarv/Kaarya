@@ -2,11 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pencil, Users, X } from "lucide-react";
 import { ApiError, api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import {
+  isAuthoritativeTrackerEmployeeUnavailable,
+  isTrackerEmployeeValidatedForContext,
+  trackerEmployeeIsEligible,
+} from "../lib/tracker-selection";
 import { attendanceModuleEnabled, leaveModuleEnabled } from "../lib/module-access";
 import type { LeaveBalance } from "../lib/types";
 import { useModalLayer } from "../ui/modal-layer";
-import { isValidRosterPagination } from "../lib/adjust-balance-roster";
-import { shouldClearTrackerEmployee } from "../lib/tracker-selection";
 import AttendanceCalendarCard, {
   eventsForDay,
   formatDisplayDate,
@@ -16,34 +19,12 @@ import AttendanceCalendarCard, {
   type CalendarAttendanceRecord,
   type CalendarLeaveRequest,
 } from "../ui/AttendanceCalendarCard";
-import Select from "../ui/Select";
+import TrackerEmployeeSelect, { type TrackerEmployeeOption } from "../ui/TrackerEmployeeSelect";
 import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
 import type { OrgTrackerView } from "../lib/org-tracker-routing";
 import OrgAttendancePage from "./OrgAttendancePage";
 
-const ALL_EMPLOYEES_VALUE = "__ALL__";
-
-type TrackerEmployee = {
-  membershipId: string;
-  firstName: string | null;
-  lastName: string | null;
-  employeeNumber: string | null;
-  canViewAttendance: boolean;
-  canViewLeave: boolean;
-};
-
-type TrackerRosterPage = {
-  success: true;
-  data: {
-    members: TrackerEmployee[];
-    pagination: { page: number; perPage: number; total: number; totalPages: number };
-  };
-};
-
-const employeesPage = (page: number) =>
-  api<TrackerRosterPage>(`/api/org/tracker/employees?page=${page}&perPage=100`);
-
-const personLabel = (person: TrackerEmployee) => {
+const personLabel = (person: TrackerEmployeeOption) => {
   const name = [person.firstName, person.lastName].filter(Boolean).join(" ");
   const label = name || person.employeeNumber || "Employee";
   return name && person.employeeNumber ? `${label} (${person.employeeNumber})` : label;
@@ -105,12 +86,15 @@ export default function OrgUnifiedTrackerPage({
   const detailsPopupRef = useRef<HTMLDivElement | null>(null);
   const isDetailsTopLayer = useModalLayer(detailsOpen);
 
-  const [employees, setEmployees] = useState<TrackerEmployee[] | null>(null);
-  const [employeesContextKey, setEmployeesContextKey] = useState("");
-  const [rosterError, setRosterError] = useState<string | null>(null);
+  const [selectedEmployeeState, setSelectedEmployeeState] = useState<{
+    key: string;
+    validatedFor: string | null;
+    employee: TrackerEmployeeOption;
+  } | null>(null);
+  const [selectedEligibilityError, setSelectedEligibilityError] = useState(false);
+  const [selectedEligibilityRetry, setSelectedEligibilityRetry] = useState(0);
   const [selectionMode, setSelectionMode] = useState<"all" | "employee">("all");
   const [selectedMembershipId, setSelectedMembershipId] = useState<string>("");
-  const rosterSeqRef = useRef(0);
   const permissionContextKey = permissions.join(",");
   const moduleContextKey = (modules ?? [])
     .map((module) => `${module.id}:${module.enabled !== false}`)
@@ -121,9 +105,20 @@ export default function OrgUnifiedTrackerPage({
     moduleContextKey,
     currentMembershipId ?? "",
     isEmployed ? "employed" : "not-employed",
+    refreshSignal,
   ].join("|");
-  const currentEmployees = employeesContextKey === rosterContextKey ? employees : null;
-  const currentRosterError = employeesContextKey === rosterContextKey ? rosterError : null;
+  const selectedEligibilityKey = `${rosterContextKey}|${trackerView}|${selectedMembershipId}`;
+  const selectedCandidateKey = `${rosterContextKey}|${selectedMembershipId}`;
+  const selectedCandidate =
+    selectedEmployeeState?.key === selectedCandidateKey ? selectedEmployeeState.employee : null;
+  const selectedEmployee =
+    selectedCandidate &&
+    isTrackerEmployeeValidatedForContext(
+      selectedEmployeeState?.validatedFor,
+      selectedEligibilityKey,
+    )
+      ? selectedCandidate
+      : null;
   const canViewAttendancePermission =
     permissions.includes("attendance.view") && (!modules || attendanceModuleEnabled(modules));
   const canViewLeavePermission =
@@ -137,7 +132,12 @@ export default function OrgUnifiedTrackerPage({
     setDetailsOpen(false);
     setSelectionMode("all");
     setSelectedMembershipId("");
+    setSelectedEmployeeState(null);
   }, [isEmployed, currentMembershipId, organizationContextKey]);
+
+  useEffect(() => {
+    setSelectedEmployeeState(null);
+  }, [rosterContextKey]);
 
   useEffect(() => {
     if (trackerView !== "attendance") setDetailsOpen(false);
@@ -147,115 +147,62 @@ export default function OrgUnifiedTrackerPage({
     if (recordLeaveOpen) setDetailsOpen(false);
   }, [recordLeaveOpen]);
 
-  // Load the authorized tracker roster for the active entity.
   useEffect(() => {
-    const seq = ++rosterSeqRef.current;
+    if (selectionMode !== "employee" || !selectedMembershipId || selectedEmployee) return;
     let cancelled = false;
-    setEmployeesContextKey(rosterContextKey);
-    setEmployees(null);
-    setRosterError(null);
-    const loadEmployees = async () => {
-      const first = await employeesPage(1);
-      if (!isValidRosterPagination(first.data.pagination, 1)) {
-        throw new Error("Invalid tracker employee roster response.");
-      }
-      const pages = [first.data.members];
-      const totalPages = first.data.pagination.totalPages;
-      const loadPageBatch = async (start: number): Promise<void> => {
-        if (start > totalPages || cancelled || seq !== rosterSeqRef.current) return;
-        const batch = await Promise.all(
-          Array.from({ length: Math.min(8, totalPages - start + 1) }, (_, index) =>
-            employeesPage(start + index),
-          ),
-        );
-        batch.forEach((body, index) => {
-          const expectedPage = start + index;
-          if (
-            !isValidRosterPagination(body.data.pagination, expectedPage) ||
-            body.data.pagination.perPage !== first.data.pagination.perPage ||
-            body.data.pagination.total !== first.data.pagination.total ||
-            body.data.pagination.totalPages !== totalPages
-          ) {
-            throw new Error("Tracker employee roster changed while loading.");
-          }
-        });
-        pages.push(...batch.map((body) => body.data.members));
-        if (cancelled || seq !== rosterSeqRef.current) return;
-        await loadPageBatch(start + batch.length);
-      };
-      await loadPageBatch(2);
-      if (cancelled || seq !== rosterSeqRef.current) return;
-      if (pages.flat().length !== first.data.pagination.total) {
-        throw new Error("Tracker employee roster was incomplete.");
-      }
-      setEmployees(pages.flat());
-    };
-    void loadEmployees().catch((err: unknown) => {
-      if (cancelled || seq !== rosterSeqRef.current) return;
-      setEmployees([]);
-      setRosterError(
-        err instanceof ApiError && err.status === 403
-          ? "You do not have access to the tracker employee roster. All Employees remains available."
-          : "Could not load employees. All Employees remains available; try again later.",
-      );
+    setSelectedEligibilityError(false);
+    const params = new URLSearchParams({
+      membershipId: selectedMembershipId,
+      tracker: trackerView,
     });
+    void api<{ success: true; data: { members: TrackerEmployeeOption[] } }>(
+      `/api/org/tracker/employees?${params}`,
+    )
+      .then((body) => {
+        if (cancelled) return;
+        const employee = body.data.members[0];
+        if (employee && trackerEmployeeIsEligible(employee, trackerView)) {
+          setSelectedEmployeeState({
+            key: selectedCandidateKey,
+            validatedFor: selectedEligibilityKey,
+            employee,
+          });
+          return;
+        }
+        if (!employee) {
+          setSelectedEligibilityError(true);
+          showError("Could not verify this employee’s access. Retry to try again.");
+          return;
+        }
+        if (!trackerEmployeeIsEligible(employee, trackerView)) {
+          setSelectedEligibilityError(true);
+          showError("Could not verify this employee’s access. Retry to try again.");
+          return;
+        }
+      })
+      .catch((error: unknown) => {
+        if (cancelled) return;
+        if (error instanceof ApiError && isAuthoritativeTrackerEmployeeUnavailable(error)) {
+          setSelectionMode("all");
+          setSelectedMembershipId("");
+          setSelectedEmployeeState(null);
+          setDetailsOpen(false);
+          showError("The selected employee is no longer available in your tracker access scope.");
+          return;
+        }
+        setSelectedEligibilityError(true);
+      });
     return () => {
       cancelled = true;
-      if (seq === rosterSeqRef.current) rosterSeqRef.current += 1;
     };
-  }, [rosterContextKey]);
-
-  const employeeOptions = useMemo(
-    () => [
-      { value: ALL_EMPLOYEES_VALUE, label: "All Employees" },
-      ...(currentEmployees ?? [])
-        .filter((emp) => (trackerView === "attendance" ? emp.canViewAttendance : emp.canViewLeave))
-        .map((emp) => ({
-          value: emp.membershipId,
-          label: personLabel(emp),
-        })),
-    ],
-    [currentEmployees, trackerView],
-  );
-
-  const selectedEmployee = useMemo(
-    () =>
-      (currentEmployees ?? []).find(
-        (emp) =>
-          emp.membershipId === selectedMembershipId &&
-          (trackerView === "attendance" ? emp.canViewAttendance : emp.canViewLeave),
-      ) ?? null,
-    [currentEmployees, selectedMembershipId, trackerView],
-  );
-
-  useEffect(() => {
-    if (
-      currentEmployees === null ||
-      currentRosterError ||
-      selectionMode !== "employee" ||
-      !selectedMembershipId
-    ) {
-      return;
-    }
-    if (
-      currentEmployees.some(
-        (employee) =>
-          employee.membershipId === selectedMembershipId &&
-          (trackerView === "attendance" ? employee.canViewAttendance : employee.canViewLeave),
-      )
-    )
-      return;
-    setSelectionMode("all");
-    setSelectedMembershipId("");
-    setDetailsOpen(false);
-    showError("The selected employee is no longer available in your tracker access scope.");
   }, [
-    currentEmployees,
-    currentRosterError,
     selectionMode,
     selectedMembershipId,
-    showError,
+    selectedEmployee,
     trackerView,
+    selectedEligibilityKey,
+    selectedEligibilityRetry,
+    showError,
   ]);
 
   // Calendar, Leave Balances, and Holidays state
@@ -517,39 +464,51 @@ export default function OrgUnifiedTrackerPage({
         <div className="unified-tracker-header-employee">
           <label className="unified-tracker-header-label">
             <span className="field-label">Employee</span>
-            <Select
-              value={
-                selectionMode === "all" || !selectedEmployee
-                  ? ALL_EMPLOYEES_VALUE
-                  : selectedMembershipId
-              }
-              onChange={(nextId) => {
+            <TrackerEmployeeSelect
+              value={selectionMode === "all" ? "" : selectedMembershipId}
+              selected={selectedCandidate}
+              tracker={trackerView}
+              contextKey={rosterContextKey}
+              onChange={(nextId, employee) => {
                 setDetailsOpen(false);
-                if (nextId === ALL_EMPLOYEES_VALUE) {
+                if (!nextId) {
                   setSelectionMode("all");
                   setSelectedMembershipId("");
+                  setSelectedEmployeeState(null);
                   setBalances(null);
                 } else {
                   setSelectionMode("employee");
                   setSelectedMembershipId(nextId);
+                  if (employee)
+                    setSelectedEmployeeState({
+                      key: `${rosterContextKey}|${nextId}`,
+                      validatedFor: null,
+                      employee,
+                    });
                   setBalances(null);
                 }
               }}
-              options={employeeOptions}
-              placeholder={
-                currentEmployees === null ? "Loading employees…" : "Search and select employee"
-              }
-              searchable
-              aria-label="Select employee"
             />
           </label>
-          {currentRosterError ? (
-            <p className="field-error unified-tracker-roster-message" role="alert">
-              {currentRosterError}
-            </p>
-          ) : currentEmployees?.length === 0 ? (
-            <p className="muted unified-tracker-roster-message">
-              No employees are available in your tracker access scope.
+          {selectionMode === "employee" && !selectedEmployee ? (
+            <p
+              className="field-error unified-tracker-roster-message"
+              role={selectedEligibilityError ? "alert" : "status"}
+            >
+              {selectedEligibilityError ? (
+                <>
+                  Could not verify this employee’s access.{" "}
+                  <button
+                    type="button"
+                    className="text-btn"
+                    onClick={() => setSelectedEligibilityRetry((value) => value + 1)}
+                  >
+                    Retry
+                  </button>
+                </>
+              ) : (
+                "Checking employee access…"
+              )}
             </p>
           ) : null}
         </div>
@@ -576,26 +535,6 @@ export default function OrgUnifiedTrackerPage({
                   className={`la-subnav-btn${trackerView === view ? " is-active" : ""}`}
                   onClick={() => {
                     if (view === trackerView) return;
-                    if (
-                      selectionMode === "employee" &&
-                      shouldClearTrackerEmployee({
-                        roster: currentRosterError
-                          ? { status: "error" as const }
-                          : currentEmployees === null
-                            ? { status: "loading" as const }
-                            : { status: "ready" as const, employees: currentEmployees },
-                        selectedId: selectedMembershipId,
-                        getId: (employee) => employee.membershipId,
-                        destinationAllows: (employee) =>
-                          view === "attendance"
-                            ? employee.canViewAttendance
-                            : employee.canViewLeave,
-                      })
-                    ) {
-                      setSelectionMode("all");
-                      setSelectedMembershipId("");
-                      setDetailsOpen(false);
-                    }
                     onTrackerViewChange?.(view);
                   }}
                 >
@@ -626,7 +565,12 @@ export default function OrgUnifiedTrackerPage({
         </div>
       </div>
 
-      <div hidden={trackerView !== "attendance"}>
+      <div
+        hidden={
+          trackerView !== "attendance" ||
+          (selectionMode === "employee" && !selectedEmployee?.canViewAttendance)
+        }
+      >
         {trackerView === "attendance" && calendarDataCurrent && calendarErrors.length ? (
           <div className="callout" role="alert">
             {calendarErrors.map((message) => (
@@ -637,14 +581,7 @@ export default function OrgUnifiedTrackerPage({
 
         <>
           {/* Middle Section: Calendar (Left) + Leave Balances (Right) */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(min(320px, 100%), 1fr))",
-              gap: "1rem",
-              alignItems: "stretch",
-            }}
-          >
+          <div className="unified-tracker-main-grid">
             <AttendanceCalendarCard
               calMonth={calMonth}
               onChangeMonth={(next) => {
@@ -667,56 +604,19 @@ export default function OrgUnifiedTrackerPage({
               busy={calBusy || (selectionMode === "employee" && !calendarDataCurrent)}
               neutralMode={selectionMode === "all"}
             />
-            <div
-              style={{
-                position: "relative",
-                display: "flex",
-                flexDirection: "column",
-                minHeight: 0,
-              }}
-            >
-              <div
-                className="card"
-                style={{
-                  padding: "1rem",
-                  flex: 1,
-                  display: "flex",
-                  flexDirection: "column",
-                  minHeight: 0,
-                }}
-              >
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    marginBottom: "0.75rem",
-                    flexShrink: 0,
-                  }}
-                >
-                  <h2 style={{ fontSize: "1rem", margin: 0 }}>Leaves Available</h2>
+            <div className="unified-leave-balance-column">
+              <div className="card unified-leave-balance-card">
+                <div className="unified-leave-balance-heading">
+                  <h2>Leaves Available</h2>
                   {currentBalancesBusy ? (
-                    <span className="muted" style={{ fontSize: "0.8rem" }}>
-                      Loading…
-                    </span>
+                    <span className="muted unified-leave-balance-loading">Loading…</span>
                   ) : null}
                 </div>
 
                 {selectionMode === "all" ? (
-                  <div
-                    style={{
-                      flex: 1,
-                      display: "flex",
-                      flexDirection: "column",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      textAlign: "center",
-                      gap: "0.6rem",
-                      padding: "1.5rem 1rem",
-                    }}
-                  >
-                    <Users size={28} style={{ color: "#94a3b8" }} aria-hidden />
-                    <p className="muted" style={{ margin: 0 }}>
+                  <div className="unified-leave-empty">
+                    <Users size={28} className="unified-tracker-empty-icon" aria-hidden />
+                    <p className="muted">
                       Select an employee to view their available leave balances.
                     </p>
                   </div>
@@ -730,33 +630,25 @@ export default function OrgUnifiedTrackerPage({
                 ) : currentBalances.length === 0 ? (
                   <p className="muted">No leave balances assigned for this employee.</p>
                 ) : (
-                  <div
-                    className="table-scroll"
-                    style={{ flex: 1, minHeight: 0, overflowY: "auto", overflowX: "auto" }}
-                  >
-                    <table
-                      className="data-table unified-leave-table"
-                      style={{ width: "100%", minWidth: 0 }}
-                    >
+                  <div className="table-scroll unified-leave-balance-scroll">
+                    <table className="data-table unified-leave-table">
                       <thead>
                         <tr>
                           <th>Leave Type</th>
-                          <th style={{ textAlign: "right", whiteSpace: "nowrap" }}>Allocated</th>
-                          <th style={{ textAlign: "right", whiteSpace: "nowrap" }}>Used</th>
-                          <th style={{ textAlign: "right", whiteSpace: "nowrap" }}>Remaining</th>
+                          <th className="unified-leave-number-cell">Allocated</th>
+                          <th className="unified-leave-number-cell">Used</th>
+                          <th className="unified-leave-number-cell">Remaining</th>
                         </tr>
                       </thead>
                       <tbody>
                         {currentBalances.map((b) => (
                           <tr key={b.leaveTypeId}>
-                            <td style={{ overflowWrap: "break-word" }}>{b.leaveTypeName}</td>
-                            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                            <td className="unified-leave-type-cell">{b.leaveTypeName}</td>
+                            <td className="unified-leave-number-cell">
                               {b.entitlement ?? b.annualAllowance ?? "0"}
                             </td>
-                            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
-                              {b.used ?? "0"}
-                            </td>
-                            <td style={{ textAlign: "right", whiteSpace: "nowrap" }}>
+                            <td className="unified-leave-number-cell">{b.used ?? "0"}</td>
+                            <td className="unified-leave-number-cell">
                               <strong>{b.available ?? b.balance ?? "0"}</strong>
                             </td>
                           </tr>
@@ -766,17 +658,8 @@ export default function OrgUnifiedTrackerPage({
                     <div className="unified-leave-mobile-list">
                       {currentBalances.map((b) => (
                         <div key={b.leaveTypeId} className="unified-leave-mobile-item">
-                          <div style={{ fontWeight: 600, marginBottom: "0.25rem" }}>
-                            {b.leaveTypeName}
-                          </div>
-                          <div
-                            style={{
-                              display: "flex",
-                              flexWrap: "wrap",
-                              gap: "0.5rem 1rem",
-                              fontSize: "0.82rem",
-                            }}
-                          >
+                          <div className="unified-leave-mobile-title">{b.leaveTypeName}</div>
+                          <div className="unified-leave-mobile-values">
                             <span>
                               <span className="muted">Allocated: </span>
                               {b.entitlement ?? b.annualAllowance ?? "0"}
@@ -816,34 +699,13 @@ export default function OrgUnifiedTrackerPage({
                         aria-label={`Details for ${formatDisplayDate(selectedDay)}`}
                         className="card unified-date-popup"
                       >
-                        <div
-                          style={{
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-between",
-                            gap: "0.5rem",
-                            paddingBottom: "0.5rem",
-                            borderBottom: "1px solid var(--border-subtle, #e2e8f0)",
-                            marginBottom: "0.75rem",
-                          }}
-                        >
-                          <strong style={{ fontSize: "0.95rem" }}>
-                            {formatDisplayDate(selectedDay)}
-                          </strong>
-                          <div
-                            style={{ display: "inline-flex", alignItems: "center", gap: "0.4rem" }}
-                          >
+                        <div className="unified-date-popup-header">
+                          <strong>{formatDisplayDate(selectedDay)}</strong>
+                          <div className="unified-date-popup-actions">
                             {onRecordLeave && selectedEmployee?.canViewLeave ? (
                               <button
                                 type="button"
-                                className="btn-secondary"
-                                style={{
-                                  display: "inline-flex",
-                                  alignItems: "center",
-                                  gap: "0.3rem",
-                                  padding: "0.25rem 0.6rem",
-                                  fontSize: "0.8rem",
-                                }}
+                                className="btn-secondary unified-date-popup-edit"
                                 onClick={() => {
                                   setDetailsOpen(false);
                                   onRecordLeave({
@@ -861,29 +723,16 @@ export default function OrgUnifiedTrackerPage({
                               type="button"
                               aria-label="Close date details"
                               onClick={() => setDetailsOpen(false)}
-                              style={{
-                                background: "transparent",
-                                border: "none",
-                                cursor: "pointer",
-                                padding: "0.2rem",
-                                display: "inline-flex",
-                                alignItems: "center",
-                                color: "var(--text-muted, #64748b)",
-                              }}
+                              className="unified-date-popup-close"
                             >
                               <X size={16} aria-hidden />
                             </button>
                           </div>
                         </div>
 
-                        <div style={{ display: "grid", gap: "0.6rem", fontSize: "0.85rem" }}>
+                        <div className="unified-date-popup-content">
                           <div>
-                            <div
-                              className="muted"
-                              style={{ fontSize: "0.75rem", marginBottom: "0.2rem" }}
-                            >
-                              Attendance status
-                            </div>
+                            <div className="muted unified-date-popup-label">Attendance status</div>
                             <span className="badge">
                               {dayFacts.events.length > 0
                                 ? dayFacts.events.map((e) => e.value || e.label).join(" · ")
@@ -892,29 +741,17 @@ export default function OrgUnifiedTrackerPage({
                           </div>
 
                           {dayRecord ? (
-                            <div
-                              style={{
-                                display: "grid",
-                                gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
-                                gap: "0.5rem",
-                              }}
-                            >
+                            <div className="unified-date-popup-facts">
                               <div>
-                                <div className="muted" style={{ fontSize: "0.75rem" }}>
-                                  Check-in
-                                </div>
+                                <div className="muted unified-date-popup-label">Check-in</div>
                                 <div>{formatTime(checkIn)}</div>
                               </div>
                               <div>
-                                <div className="muted" style={{ fontSize: "0.75rem" }}>
-                                  Check-out
-                                </div>
+                                <div className="muted unified-date-popup-label">Check-out</div>
                                 <div>{formatTime(checkOut)}</div>
                               </div>
                               <div>
-                                <div className="muted" style={{ fontSize: "0.75rem" }}>
-                                  Total hours
-                                </div>
+                                <div className="muted unified-date-popup-label">Total hours</div>
                                 <div>{formatDuration(dayRecord.workedMinutes)}</div>
                               </div>
                             </div>
@@ -922,12 +759,7 @@ export default function OrgUnifiedTrackerPage({
 
                           {dayLeave?.reason ? (
                             <div>
-                              <div
-                                className="muted"
-                                style={{ fontSize: "0.75rem", marginBottom: "0.15rem" }}
-                              >
-                                Reason
-                              </div>
+                              <div className="muted unified-date-popup-label is-reason">Reason</div>
                               <div>{dayLeave.reason}</div>
                             </div>
                           ) : null}
@@ -965,20 +797,32 @@ export default function OrgUnifiedTrackerPage({
             selectedDate={selectionMode === "all" ? selectedDay : undefined}
             selectedDateVersion={selectionMode === "all" ? selectedDateVersion : undefined}
             refreshSignal={refreshSignal}
-            enabled={trackerView === "attendance"}
+            enabled={
+              trackerView === "attendance" &&
+              (selectionMode === "all" || Boolean(selectedEmployee?.canViewAttendance))
+            }
           />
         </>
       </div>
       {canViewLeave ? (
-        <div hidden={trackerView !== "leave"}>
+        <div
+          hidden={
+            trackerView !== "leave" ||
+            (selectionMode === "employee" && !selectedEmployee?.canViewLeave)
+          }
+        >
           <OrgLeaveTrackerPage
-            enabled={trackerView === "leave"}
+            enabled={
+              trackerView === "leave" &&
+              (selectionMode === "all" || Boolean(selectedEmployee?.canViewLeave))
+            }
             membershipId={
               selectionMode === "employee" && selectedEmployee?.canViewLeave
                 ? selectedMembershipId
                 : undefined
             }
             organizationContextKey={organizationContextKey}
+            authorizationContextKey={rosterContextKey}
             refreshSignal={refreshSignal}
             canApprove={permissions.includes("leave.approve")}
             canExport={permissions.includes("leave.export")}

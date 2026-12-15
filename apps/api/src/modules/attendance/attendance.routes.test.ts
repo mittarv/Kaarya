@@ -6,18 +6,24 @@ const {
   decideRegularization,
   getOldestMissedCheckout,
   listPendingRegularizations,
-  membershipIdsForScope,
   submitMissedCheckout,
+  listRecordsForExport,
+  orgTimeZone,
+  resolvePermissionScope,
+  directoryScopeFilter,
 } = vi.hoisted(() => ({
   db: {
     attendanceRegularizationRequest: { findFirst: vi.fn() },
-    membership: { count: vi.fn() },
+    membership: { count: vi.fn(), findMany: vi.fn() },
   },
   decideRegularization: vi.fn(),
   getOldestMissedCheckout: vi.fn(),
   listPendingRegularizations: vi.fn(),
-  membershipIdsForScope: vi.fn(),
   submitMissedCheckout: vi.fn(),
+  listRecordsForExport: vi.fn(),
+  orgTimeZone: vi.fn(),
+  resolvePermissionScope: vi.fn(),
+  directoryScopeFilter: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({ prisma: db }));
@@ -38,15 +44,21 @@ vi.mock("../../lib/employee-access.js", async () => {
       roleSlug: "org_admin",
       designationId: null,
     }),
-    resolvePermissionScope: vi.fn().mockResolvedValue("ORGANIZATION"),
-    directoryScopeFilter: vi.fn().mockResolvedValue(null),
+    resolvePermissionScope,
+    directoryScopeFilter,
   };
 });
+vi.mock("../../lib/people-directory-scope.js", () => ({
+  resolvePermissionScope,
+  directoryScopeFilter,
+}));
 vi.mock("./attendance.service.js", () => ({
   decideRegularization,
   getOldestMissedCheckout,
   listPendingRegularizations,
   submitMissedCheckout,
+  listRecordsForExport,
+  orgTimeZone,
 }));
 
 import attendanceRouter from "./attendance.routes.js";
@@ -70,12 +82,20 @@ const handlerFor = (router: Router, method: "get" | "post", path: string) => {
 const makeRes = () => ({
   statusCode: 200,
   body: null as unknown,
+  text: "",
   status(code: number) {
     this.statusCode = code;
     return this;
   },
   json(payload: unknown) {
     this.body = payload;
+    return this;
+  },
+  setHeader() {
+    return this;
+  },
+  send(payload: string) {
+    this.text = payload;
     return this;
   },
 });
@@ -106,7 +126,11 @@ const callDecide = async (reqOverrides: Record<string, unknown> = {}) => {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  membershipIdsForScope.mockResolvedValue({ membershipIds: null });
+  resolvePermissionScope.mockResolvedValue("ORGANIZATION");
+  directoryScopeFilter.mockResolvedValue(null);
+  listRecordsForExport.mockResolvedValue([]);
+  orgTimeZone.mockResolvedValue("UTC");
+  db.membership.findMany.mockResolvedValue([]);
   db.attendanceRegularizationRequest.findFirst.mockResolvedValue({
     id: "reg-1",
     organizationId: "org-1",
@@ -126,6 +150,75 @@ beforeEach(() => {
     createdAt: new Date("2026-01-15T09:00:00Z"),
     updatedAt: new Date("2026-01-15T10:00:00Z"),
     record: { workDate: new Date("2026-01-14T00:00:00Z") },
+  });
+});
+
+describe("GET /api/org/attendance/export selected membership scope", () => {
+  const callExport = async (query: Record<string, unknown> = {}) => {
+    const res = makeRes();
+    const next = vi.fn((err?: unknown) => {
+      if (err) throw err;
+    });
+    handlerFor(attendanceRouter, "get", "/export")(
+      {
+        organizationId: "org-1",
+        permissions: ["attendance.export"],
+        query,
+      } as never,
+      res as never,
+      next,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    return res;
+  };
+
+  it("keeps All Employees export on the existing authorized scope and date filters", async () => {
+    directoryScopeFilter.mockResolvedValue({ id: { in: ["member-1", "member-2"] } });
+    db.membership.findMany.mockResolvedValueOnce([{ id: "member-1" }, { id: "member-2" }]);
+    const res = await callExport({ from: "2026-12-01", to: "2026-12-31" });
+    expect(res.statusCode).toBe(200);
+    expect(listRecordsForExport).toHaveBeenCalledWith({
+      organizationId: "org-1",
+      membershipIds: ["member-1", "member-2"],
+      from: "2026-12-01",
+      to: "2026-12-31",
+    });
+  });
+
+  it("intersects an individual selection with Attendance export scope", async () => {
+    directoryScopeFilter.mockResolvedValue({ id: { in: ["member-1", "member-2"] } });
+    db.membership.findMany.mockResolvedValueOnce([{ id: "member-1" }, { id: "member-2" }]);
+    await callExport({ membershipId: "member-2" });
+    expect(listRecordsForExport).toHaveBeenCalledWith({
+      organizationId: "org-1",
+      membershipIds: ["member-2"],
+      from: undefined,
+      to: undefined,
+    });
+  });
+
+  it("returns no records for unauthorized or cross-organization membership IDs", async () => {
+    directoryScopeFilter.mockResolvedValue({ id: { in: ["member-1"] } });
+    db.membership.findMany.mockResolvedValueOnce([{ id: "member-1" }]);
+    await callExport({ membershipId: "other-org-member" });
+    expect(listRecordsForExport).toHaveBeenCalledWith({
+      organizationId: "org-1",
+      membershipIds: [],
+      from: undefined,
+      to: undefined,
+    });
+  });
+
+  it("narrows even unrestricted export scope and rejects malformed selection values", async () => {
+    directoryScopeFilter.mockResolvedValue(null);
+    await callExport({ membershipId: "member-1" });
+    expect(listRecordsForExport).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: "org-1", membershipIds: ["member-1"] }),
+    );
+    listRecordsForExport.mockClear();
+    const invalid = await callExport({ membershipId: ["member-1", "member-2"] });
+    expect(invalid.statusCode).toBe(400);
+    expect(listRecordsForExport).not.toHaveBeenCalled();
   });
 });
 

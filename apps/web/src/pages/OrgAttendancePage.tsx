@@ -3,6 +3,13 @@ import { CalendarDays, Download, Info, LogIn, Upload, UserCheck, UserX, X } from
 import { api } from "../lib/api";
 import { attendanceWorkedMinutes } from "../lib/attendance-time";
 import { fetchValidHistoryPage, pageForHistoryContext } from "../lib/attendance-history-page";
+import {
+  attendanceCardValue,
+  attendanceHistoryQueryContextKey,
+  attendanceStatusCounts,
+  attendanceSummaryPage,
+} from "../lib/attendance-status-cards";
+import { attendanceExportContextIsCurrent, attendanceExportParams } from "../lib/attendance-export";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { MAX_TABLE_PAGE_SIZE } from "../lib/table-page";
 import { localTodayIso } from "../lib/leave";
@@ -35,8 +42,6 @@ import SearchField from "../ui/SearchField";
 import CompactTableDetails from "../ui/CompactTableDetails";
 
 type Tab = "team" | "regularizations" | "biometric";
-
-type AttendanceStatKey = "present" | "half_day" | "on_leave" | "not_checked_in";
 
 type Pagination = {
   page: number;
@@ -87,11 +92,6 @@ function formatClock(value: string | null) {
   return date
     .toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
     .replace(" ", "\u00a0");
-}
-
-function matchesStat(row: AttendanceRecord, key: AttendanceStatKey) {
-  if (key === "not_checked_in") return !row.checkIn && row.status !== "on_leave";
-  return row.status === key;
 }
 
 function formatHours(row: AttendanceRecord) {
@@ -187,6 +187,10 @@ export default function OrgAttendancePage({
   const { showError, showSuccess } = useAppSnackbar();
   const [csvOpen, setCsvOpen] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
+  const [csvSnapshot, setCsvSnapshot] = useState<{
+    contextKey: string;
+    membershipId?: string;
+  } | null>(null);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const canView = permissions.includes("attendance.view");
   const canApprove = permissions.includes("attendance.approve");
@@ -201,6 +205,12 @@ export default function OrgAttendancePage({
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [summaryRows, setSummaryRows] = useState<AttendanceRecord[]>([]);
+  const [summaryRowsKey, setSummaryRowsKey] = useState("");
+  const [filteredHistoryTotal, setFilteredHistoryTotal] = useState<{
+    key: string;
+    total: number;
+  } | null>(null);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
   const teamRequestSeq = useRef(0);
   const teamRequestRef = useRef<{ key: string; promise: Promise<unknown> } | null>(null);
@@ -270,6 +280,9 @@ export default function OrgAttendancePage({
   const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
 
   const overlayContextKey = `${organizationContextKey}|${permissions.join(",")}|${(modules ?? []).map((module) => `${module.id}:${module.enabled !== false}`).join(",")}`;
+  const attendanceExportContextKey = `${overlayContextKey}|${enabled}|${selectedMembershipId ?? "all"}|${filters.from}|${filters.to}|${filters.status}|${filters.departmentId}|${filters.shiftTypeId}|${recordQuery}`;
+  const attendanceExportContextRef = useRef(attendanceExportContextKey);
+  attendanceExportContextRef.current = attendanceExportContextKey;
   const previousOverlayContext = useRef(overlayContextKey);
   useEffect(() => {
     if (enabled && previousOverlayContext.current === overlayContextKey) return;
@@ -282,6 +295,13 @@ export default function OrgAttendancePage({
     setRegModal(false);
     setSelectedRecord(null);
   }, [enabled, overlayContextKey]);
+
+  useEffect(() => {
+    if (csvSnapshot && csvSnapshot.contextKey !== attendanceExportContextKey) {
+      setCsvOpen(false);
+      setCsvSnapshot(null);
+    }
+  }, [attendanceExportContextKey, csvSnapshot]);
 
   const loadMeta = useCallback(async () => {
     const [deptBody, shiftBody] = await Promise.all([
@@ -306,7 +326,38 @@ export default function OrgAttendancePage({
     selectedMonthRange?.to ?? "",
     filterKey,
   ].join("|");
+  const currentHistoryParams = new URLSearchParams({
+    page: String(pagination.page),
+    perPage: String(pagination.perPage),
+  });
+  if (selectedMembershipId) currentHistoryParams.set("membershipId", selectedMembershipId);
+  if (filters.from) currentHistoryParams.set("from", filters.from);
+  if (filters.to) currentHistoryParams.set("to", filters.to);
+  if (filters.status) currentHistoryParams.set("status", filters.status);
+  if (filters.departmentId) currentHistoryParams.set("departmentId", filters.departmentId);
+  if (filters.shiftTypeId) currentHistoryParams.set("shiftTypeId", filters.shiftTypeId);
+  const currentFilteredQueryKey = attendanceHistoryQueryContextKey(
+    teamContextKey,
+    selectedDateVersion ?? 0,
+    refreshSignal,
+    currentHistoryParams,
+  );
   const lastHistoryDataContextRef = useRef<string | null>(null);
+  const summaryPage = attendanceSummaryPage(
+    lastHistoryDataContextRef.current !== historyDataContextKey,
+    pagination.page,
+  );
+  const currentSummaryParams = new URLSearchParams(currentHistoryParams);
+  currentSummaryParams.delete("status");
+  const currentSummaryBaseKey = attendanceHistoryQueryContextKey(
+    teamContextKey,
+    selectedDateVersion ?? 0,
+    refreshSignal,
+    currentSummaryParams,
+  );
+  const currentSummaryQueryKey = `${currentSummaryBaseKey}|page:${summaryPage}`;
+  const currentSummaryQueryString = currentSummaryParams.toString();
+  const hasStatusFilter = Boolean(filters.status);
 
   const loadTeam = useCallback(
     async (page = 1, force = false) => {
@@ -340,6 +391,18 @@ export default function OrgAttendancePage({
         setRecords(body.data);
         paginationRef.current = body.pagination;
         setPagination(body.pagination);
+        const queryKey = attendanceHistoryQueryContextKey(
+          teamContextKey,
+          selectedDateVersion ?? 0,
+          refreshSignal,
+          params,
+        );
+        if (current.status)
+          setFilteredHistoryTotal({ key: queryKey, total: body.pagination.total });
+        else {
+          setSummaryRows(body.data);
+          setSummaryRowsKey(`${queryKey}|page:${body.pagination.page}`);
+        }
       })();
       teamRequestRef.current = { key: requestKey, promise };
       try {
@@ -370,6 +433,56 @@ export default function OrgAttendancePage({
       loadPending(),
     ]);
   }, [canView, loadTeam, loadPending, historyDataContextKey]);
+
+  const summaryRequestSeq = useRef(0);
+  const summaryRequestCache = useRef(
+    new Map<string, Promise<{ success: true; data: AttendanceRecord[]; pagination: Pagination }>>(),
+  );
+  useEffect(() => {
+    if (!enabled || !canView || !hasStatusFilter || summaryRowsKey === currentSummaryQueryKey)
+      return;
+    const seq = ++summaryRequestSeq.current;
+    let request = summaryRequestCache.current.get(currentSummaryQueryKey);
+    if (!request) {
+      request = fetchValidHistoryPage((requestedPage) => {
+        const params = new URLSearchParams(currentSummaryQueryString);
+        params.set("page", String(requestedPage));
+        return api<{ success: true; data: AttendanceRecord[]; pagination: Pagination }>(
+          `/api/org/attendance?${params}`,
+        );
+      }, summaryPage);
+      summaryRequestCache.current.set(currentSummaryQueryKey, request);
+      void request.then(
+        () => summaryRequestCache.current.delete(currentSummaryQueryKey),
+        () => summaryRequestCache.current.delete(currentSummaryQueryKey),
+      );
+    }
+    void request
+      .then((body) => {
+        if (seq !== summaryRequestSeq.current) return;
+        setSummaryRows(body.data);
+        setSummaryRowsKey(`${currentSummaryBaseKey}|page:${body.pagination.page}`);
+      })
+      .catch((err: unknown) => {
+        if (seq === summaryRequestSeq.current)
+          showError(
+            err instanceof Error ? err.message : "Could not refresh attendance summary counts.",
+          );
+      });
+    return () => {
+      if (seq === summaryRequestSeq.current) summaryRequestSeq.current += 1;
+    };
+  }, [
+    enabled,
+    canView,
+    hasStatusFilter,
+    currentSummaryQueryKey,
+    currentSummaryBaseKey,
+    summaryRowsKey,
+    currentSummaryQueryString,
+    summaryPage,
+    showError,
+  ]);
   useEffect(() => {
     if (!synchronizedRange) {
       setAppliedRangeKey(synchronizedRangeKey);
@@ -520,10 +633,18 @@ export default function OrgAttendancePage({
   };
 
   const exportCsv = async (fileName: string) => {
+    const snapshot = csvSnapshot;
+    if (
+      !snapshot ||
+      !attendanceExportContextIsCurrent(
+        snapshot.contextKey,
+        attendanceExportContextRef.current,
+        enabled,
+      )
+    )
+      return;
     setCsvBusy(true);
-    const params = new URLSearchParams();
-    if (filters.from) params.set("from", filters.from);
-    if (filters.to) params.set("to", filters.to);
+    const params = attendanceExportParams(filters, snapshot.membershipId);
     const headers = new Headers();
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -533,6 +654,14 @@ export default function OrgAttendancePage({
       const response = await fetch(`/api/org/attendance/export?${params}`, { headers });
       if (!response.ok) throw new Error("Export failed.");
       const blob = await response.blob();
+      if (
+        !attendanceExportContextIsCurrent(
+          snapshot.contextKey,
+          attendanceExportContextRef.current,
+          enabled,
+        )
+      )
+        return;
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -596,21 +725,18 @@ export default function OrgAttendancePage({
     },
     { label: "Total Hours", render: formatHours },
   ];
-  const pageStatCounts = useMemo(() => {
-    const count = (key: AttendanceStatKey) =>
-      visibleRecords.filter((row) => matchesStat(row, key)).length;
-    return {
-      present: count("present"),
-      half_day: count("half_day"),
-      on_leave: count("on_leave"),
-      not_checked_in: count("not_checked_in"),
-    };
-  }, [visibleRecords]);
-  const [summaryCounts, setSummaryCounts] = useState(pageStatCounts);
-  useEffect(() => {
-    if (filters.status) return;
-    setSummaryCounts(pageStatCounts);
-  }, [filters.status, pageStatCounts]);
+  const summaryCounts = useMemo(() => {
+    if (summaryRowsKey !== currentSummaryQueryKey) return null;
+    const query = recordQuery.trim().toLowerCase();
+    const rows = query
+      ? summaryRows.filter((row) =>
+          `${row.membership?.name ?? ""} ${row.membership?.employeeNumber ?? ""}`
+            .toLowerCase()
+            .includes(query),
+        )
+      : summaryRows;
+    return attendanceStatusCounts(rows);
+  }, [summaryRows, summaryRowsKey, currentSummaryQueryKey, recordQuery]);
 
   const attendanceStats = [
     {
@@ -700,14 +826,22 @@ export default function OrgAttendancePage({
               const Icon = stat.icon;
               const filtersByStatus = stat.key !== "not_checked_in";
               const selected = filtersByStatus && filters.status === stat.key;
-              const value = summaryCounts[stat.key];
+              const value = attendanceCardValue(
+                selected,
+                stat.key,
+                summaryCounts,
+                filteredHistoryTotal
+                  ? { queryKey: filteredHistoryTotal.key, total: filteredHistoryTotal.total }
+                  : null,
+                currentFilteredQueryKey,
+              );
               const body = (
                 <>
                   <span className="la-stat-icon" aria-hidden>
                     <Icon size={18} />
                   </span>
                   <span>
-                    <strong>{value}</strong>
+                    <strong>{value ?? "—"}</strong>
                     <span>{stat.label}</span>
                   </span>
                 </>
@@ -764,11 +898,17 @@ export default function OrgAttendancePage({
                     <Upload size={15} aria-hidden /> Upload Attendance
                   </Button>
                 ) : null}
-                {canExport ? (
+                {canExport && enabled ? (
                   <Button
                     type="button"
                     variant="ghost"
-                    onClick={() => setCsvOpen(true)}
+                    onClick={() => {
+                      setCsvSnapshot({
+                        contextKey: attendanceExportContextKey,
+                        membershipId: selectedMembershipId,
+                      });
+                      setCsvOpen(true);
+                    }}
                     disabled={!visibleRecords.length}
                   >
                     <Download size={15} aria-hidden /> Export CSV
@@ -1322,7 +1462,7 @@ export default function OrgAttendancePage({
         </div>
       </FormModal>
       <CsvExportDialog
-        open={enabled && csvOpen}
+        open={enabled && csvOpen && csvSnapshot?.contextKey === attendanceExportContextKey}
         defaultName="attendance-export.csv"
         busy={csvBusy}
         onClose={() => setCsvOpen(false)}
