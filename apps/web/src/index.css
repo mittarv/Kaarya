@@ -49218,26 +49218,41 @@ html[data-theme="dark"] .people-btn-submit:hover {
   gap: 0.25rem;
 }
 
+/* The shared fields fieldset neither clips nor scrolls in Chrome, so this tall dialog
+   scrolls as a whole and keeps its actions pinned to the bottom. */
+.guide-modal.policy-form-modal.custom-field-dialog:not(.is-pinned) {
+  overflow-y: auto;
+}
+
+.guide-modal.policy-form-modal.custom-field-dialog:not(.is-pinned) .policy-form-fields {
+  flex: none;
+  overflow: visible;
+}
+
+.guide-modal.policy-form-modal.custom-field-dialog:not(.is-pinned) .form-save-actions {
+  position: sticky;
+  /* Cover the dialog's bottom padding so scrolled content never shows beneath the actions. */
+  bottom: -1.3rem;
+  margin-bottom: -1.3rem;
+  padding-bottom: 1.3rem;
+  background: var(--surface);
+}
+
 .custom-field-dialog .custom-field-group {
   display: grid;
   gap: 0.85rem;
-  margin: 0;
-  padding: 1rem 0 0;
-  border: 0;
-  border-top: 1px solid var(--line);
   min-width: 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
 }
 
-.custom-field-dialog .custom-field-group:first-of-type {
-  border-top: 0;
+.custom-field-dialog .custom-field-group:first-child {
   padding-top: 0;
+  border-top: 0;
 }
 
-.custom-field-dialog .custom-field-group legend {
-  float: left;
-  width: 100%;
-  margin-bottom: 0.1rem;
-  padding: 0;
+.custom-field-dialog .custom-field-group h3 {
+  margin: 0;
   font-family: var(--heading);
   font-size: 0.95rem;
   font-weight: 600;

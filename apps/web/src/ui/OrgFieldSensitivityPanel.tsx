@@ -710,8 +710,8 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
         onClose={closeCustomModal}
         onSubmit={() => void saveCustomField()}
       >
-        <fieldset className="custom-field-group">
-          <legend>Field details</legend>
+        <section className="custom-field-group" aria-labelledby="cf-details">
+          <h3 id="cf-details">Field details</h3>
           <div className="grid-2">
             <label className="field">
               Display label
@@ -773,10 +773,10 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
             changed after the field is created. Use lowercase letters, numbers and underscores, for
             example passport_number.
           </Callout>
-        </fieldset>
+        </section>
 
-        <fieldset className="custom-field-group">
-          <legend>Placement and input</legend>
+        <section className="custom-field-group" aria-labelledby="cf-placement">
+          <h3 id="cf-placement">Placement and input</h3>
           <div className="grid-2">
             <div className="field">
               <span>Profile section</span>
@@ -832,10 +832,10 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               </span>
             </label>
           ) : null}
-        </fieldset>
+        </section>
 
-        <fieldset className="custom-field-group">
-          <legend>Access</legend>
+        <section className="custom-field-group" aria-labelledby="cf-access">
+          <h3 id="cf-access">Access</h3>
           {customForm.section === "job" ? (
             <p className="field-help">Job details are maintained by HR only.</p>
           ) : (
@@ -910,10 +910,10 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               ) : null}
             </>
           )}
-        </fieldset>
+        </section>
 
-        <fieldset className="custom-field-group">
-          <legend>Data protection</legend>
+        <section className="custom-field-group" aria-labelledby="cf-protection">
+          <h3 id="cf-protection">Data protection</h3>
           {isEditingField ? (
             <p className="field-help">
               Change masking for this field in the Employee fields table on this page.
@@ -1002,7 +1002,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               ) : null}
             </>
           )}
-        </fieldset>
+        </section>
       </FormModal>
 
       {/* Delete Custom Field Confirmation Dialog */}
