@@ -181,8 +181,11 @@ export const parseLeaveEmailDates = (
   endDate: string;
   ranges: Array<{ startDate: string; endDate: string }>;
   usedTodayFallback: boolean;
+  /** A day span such as “17-21” or “17 to 21” had no month, and none was inherited. */
+  missingMonth: boolean;
 } => {
   const tokens = explicitDates(text);
+  let missingMonth = false;
   const today = dateInZone(receivedAt, timeZone);
   const inEmailYear = (month: number, day: number) =>
     dateKey(Number(today.slice(0, 4)), month, day);
@@ -210,9 +213,9 @@ export const parseLeaveEmailDates = (
     const value = inEmailYear(Number(match[2]), Number(match[1]));
     if (value) tokens.push({ value, index: match.index });
   }
-  // “from 18 to 23” keeps the month of the earlier date in the same email.
+  // “from 18 to 23” keeps the month of an earlier date. With no month anywhere, it is not guessed.
   for (const match of text.matchAll(
-    /\bfrom\s+(\d{1,2})\s+(?:to|through|until|till)\s+(\d{1,2})\b/gi,
+    /\bfrom\s+(\d{1,2})(?:st|nd|rd|th)?\s*(?:-|–|—|to|through|until|till)\s*(\d{1,2})(?:st|nd|rd|th)?\b/gi,
   )) {
     if (match.index === undefined) continue;
     const startDay = Number(match[1]);
@@ -221,12 +224,18 @@ export const parseLeaveEmailDates = (
     const prior = tokens
       .filter((token) => token.index < match.index!)
       .toSorted((a, b) => b.index - a.index)[0];
-    const base =
+    const trailing = text.slice(match.index + match[0].length).match(/^\s*([a-z]+)/i);
+    const trailingMonth = trailing ? MONTHS.get(trailing[1].toLowerCase()) : undefined;
+    const anchored =
       prior?.value ??
-      (inheritedMonth ? dateKey(inheritedMonth.year, inheritedMonth.month, 1) : today);
-    if (!base) continue;
-    const year = Number(base.slice(0, 4));
-    const month = Number(base.slice(5, 7));
+      (inheritedMonth ? dateKey(inheritedMonth.year, inheritedMonth.month, 1) : null);
+    if (!trailingMonth && !anchored) {
+      missingMonth = true;
+      continue;
+    }
+    const base = trailingMonth ? today : anchored!;
+    const year = trailingMonth ? Number(today.slice(0, 4)) : Number(base.slice(0, 4));
+    const month = trailingMonth ?? Number(base.slice(5, 7));
     const start = dateKey(year, month, startDay);
     let endYear = year;
     let endMonth = month;
@@ -242,20 +251,62 @@ export const parseLeaveEmailDates = (
     tokens.push({ value: start, index: match.index + match[0].search(/\d/) });
     tokens.push({ value: end, index: match.index + match[0].lastIndexOf(match[2]) });
   }
-  // A concise “from 1st to 10th” means the next occurrence of day 1 in the
-  // entity's local calendar, including a month or year rollover.
+  // “17-21” cannot be a day/month date. Without a month name or an earlier month, do not guess.
+  for (const match of text.matchAll(/\b(\d{1,2})\s*[-–—]\s*(\d{1,2})\b(?!\s*[./-]\d)/g)) {
+    if (match.index === undefined) continue;
+    if (/\bfrom\s*$/i.test(text.slice(Math.max(0, match.index - 6), match.index))) continue;
+    const startDay = Number(match[1]);
+    const endDay = Number(match[2]);
+    if (startDay < 1 || startDay > 31 || endDay < 13 || endDay > 31) continue;
+    const prior = tokens
+      .filter((token) => token.index < match.index!)
+      .toSorted((a, b) => b.index - a.index)[0];
+    const base =
+      prior?.value ??
+      (inheritedMonth ? dateKey(inheritedMonth.year, inheritedMonth.month, 1) : null);
+    if (!base) {
+      missingMonth = true;
+      continue;
+    }
+    const year = Number(base.slice(0, 4));
+    const month = Number(base.slice(5, 7));
+    const start = dateKey(year, month, startDay);
+    let endYear = year;
+    let endMonth = month;
+    if (endDay < startDay) {
+      endMonth += 1;
+      if (endMonth === 13) {
+        endMonth = 1;
+        endYear += 1;
+      }
+    }
+    const end = dateKey(endYear, endMonth, endDay);
+    if (!start || !end) continue;
+    tokens.push({ value: start, index: match.index });
+    tokens.push({ value: end, index: match.index + match[0].lastIndexOf(match[2]) });
+  }
+  // “1st to 10th” needs a month from the same email. The calendar month is not assumed.
   for (const match of text.matchAll(
     /\b(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)\s+(?:to|through|until|till)\s+(\d{1,2})(?:st|nd|rd|th)\b/gi,
   )) {
     if (match.index === undefined) continue;
+    if (!inheritedMonth) {
+      missingMonth = true;
+      continue;
+    }
     const startDay = Number(match[1]);
     const endDay = Number(match[2]);
-    const current = new Date(`${today}T00:00:00.000Z`);
-    if (startDay < current.getUTCDate()) current.setUTCMonth(current.getUTCMonth() + 1, 1);
-    const start = dateKey(current.getUTCFullYear(), current.getUTCMonth() + 1, startDay);
-    const endBase = new Date(current);
-    if (endDay < startDay) endBase.setUTCMonth(endBase.getUTCMonth() + 1, 1);
-    const end = dateKey(endBase.getUTCFullYear(), endBase.getUTCMonth() + 1, endDay);
+    const start = dateKey(inheritedMonth.year, inheritedMonth.month, startDay);
+    let endYear = inheritedMonth.year;
+    let endMonth = inheritedMonth.month;
+    if (endDay < startDay) {
+      endMonth += 1;
+      if (endMonth === 13) {
+        endMonth = 1;
+        endYear += 1;
+      }
+    }
+    const end = dateKey(endYear, endMonth, endDay);
     if (start && end) {
       tokens.push({ value: start, index: match.index + match[0].indexOf(match[1]) });
       tokens.push({ value: end, index: match.index + match[0].lastIndexOf(match[2]) });
@@ -279,8 +330,9 @@ export const parseLeaveEmailDates = (
     return {
       startDate: today,
       endDate: today,
-      ranges: [{ startDate: today, endDate: today }],
-      usedTodayFallback: true,
+      ranges: missingMonth ? [] : [{ startDate: today, endDate: today }],
+      usedTodayFallback: !missingMonth,
+      missingMonth,
     };
   }
 
@@ -298,7 +350,7 @@ export const parseLeaveEmailDates = (
     const current = ranges.at(-1);
     const connector = previousToken ? text.slice(previousToken.index, token.index) : "";
     const isNextDay = current && token.value === addDays(current.endDate, 1);
-    const explicitRange = /\b(?:to|through|thru|until|till)\b/i.test(connector);
+    const explicitRange = /\b(?:to|through|thru|until|till)\b|[-–—]/i.test(connector);
     if (current && (isNextDay || explicitRange)) current.endDate = token.value;
     else ranges.push({ startDate: token.value, endDate: token.value });
     previousToken = token;
@@ -312,6 +364,7 @@ export const parseLeaveEmailDates = (
       .at(-1)!,
     ranges,
     usedTodayFallback: false,
+    missingMonth,
   };
 };
 
@@ -336,8 +389,8 @@ export const parseLeaveEmailSegments = (
   const segments: LeaveEmailSegment[] = [];
   for (const chunk of chunks) {
     const dates = parseLeaveEmailDates(chunk, receivedAt, timeZone, inherited);
-    if (!dates.usedTodayFallback) {
-      const last = dates.ranges.at(-1)?.endDate ?? dates.endDate;
+    if (!dates.usedTodayFallback && !dates.missingMonth && dates.ranges.length) {
+      const last = dates.ranges.at(-1)!.endDate;
       inherited = { year: Number(last.slice(0, 4)), month: Number(last.slice(5, 7)) };
     }
     if (dates.usedTodayFallback && chunks.length > 1) continue;
