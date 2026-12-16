@@ -24,6 +24,7 @@ const db = vi.hoisted(() => ({
 vi.mock("../../lib/prisma.js", () => ({
   Prisma: { PrismaClientKnownRequestError: class extends Error {} },
   prisma: {
+    organizationModule: { upsert: vi.fn(async () => ({})) },
     leaveByEmailSettings: { findUnique: db.settings, upsert: db.settingsUpsert },
     leaveType: {
       findMany: db.leaveTypes,
@@ -82,7 +83,7 @@ import { LEAVE_MESSAGES } from "./leave.constants.js";
 import { holidayDatesInRange, workingDaysForMember } from "./leave.service.js";
 import { notifySafely } from "../notifications/notification.service.js";
 import {
-  msUntilNextLeaveEmailPoll,
+  LEAVE_EMAIL_POLL_INTERVAL_MS,
   processLeaveEmailMessage,
   safeLeaveByEmailSettings,
   saveLeaveByEmailSettings,
@@ -130,12 +131,8 @@ describe("leave by email message processing and setup", () => {
     db.imapClient.logout.mockResolvedValue(undefined);
   });
 
-  it("checks the mailbox at 11:00 and 23:00 IST", () => {
-    const hour = (istHour: number, day = 16) =>
-      new Date(Date.UTC(2026, 11, day, istHour, 0) - (5 * 60 + 30) * 60 * 1000);
-    expect(msUntilNextLeaveEmailPoll(hour(10))).toBe(60 * 60 * 1000);
-    expect(msUntilNextLeaveEmailPoll(hour(11))).toBe(12 * 60 * 60 * 1000);
-    expect(msUntilNextLeaveEmailPoll(hour(23))).toBe(12 * 60 * 60 * 1000);
+  it("checks the mailbox every minute", () => {
+    expect(LEAVE_EMAIL_POLL_INTERVAL_MS).toBe(60_000);
   });
 
   it("records unassigned EMAIL_LOP only after the paid balance is exhausted", async () => {

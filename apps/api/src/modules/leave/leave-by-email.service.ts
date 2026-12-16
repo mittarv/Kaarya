@@ -19,23 +19,8 @@ import { verifyLeaveEmailAuth } from "./leave-by-email.auth.js";
 const SYNC_LOCK_MS = 120_000;
 const MAX_MESSAGES_PER_SYNC = 25;
 const MAX_RANGE_DAYS = 366;
-const POLL_HOURS = [11, 23];
-const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
-
-/** Delay until the next 11:00 or 23:00 Asia/Kolkata check. */
-export const msUntilNextLeaveEmailPoll = (now = new Date()) => {
-  const ist = new Date(now.getTime() + IST_OFFSET_MS);
-  const candidates: number[] = [];
-  for (const extraDay of [0, 1]) {
-    for (const hour of POLL_HOURS) {
-      const utc =
-        Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + extraDay, hour) -
-        IST_OFFSET_MS;
-      if (utc > now.getTime() + 1_000) candidates.push(utc);
-    }
-  }
-  return Math.min(...candidates) - now.getTime();
-};
+/** New mail is read automatically, so the leave list does not wait for a manual refresh. */
+export const LEAVE_EMAIL_POLL_INTERVAL_MS = 60_000;
 const safeMailboxError = () =>
   "Could not connect to the mailbox. Check the IMAP server, username, app password, and access.";
 
@@ -270,6 +255,16 @@ export const saveLeaveByEmailSettings = async (
     (existing.imapFolder || "INBOX") === folder &&
     existing.imapUidValidity === mailbox.uidValidity,
   );
+  await prisma.organizationModule.upsert({
+    where: { organizationId_moduleId: { organizationId, moduleId: "leave_by_email" } },
+    create: {
+      organizationId,
+      moduleId: "leave_by_email",
+      enabled: true,
+      employeeAccess: false,
+    },
+    update: { enabled: true },
+  });
   return prisma.leaveByEmailSettings.upsert({
     where: { entityId: organizationId },
     create: {
@@ -301,6 +296,11 @@ export const saveLeaveByEmailSettings = async (
     },
   });
 };
+
+const movesEmailLeaveToUnpaid = (error: unknown) =>
+  error instanceof HttpError &&
+  (error.message === LEAVE_MESSAGES.insufficientBalance ||
+    error.message === "This leave type is not assigned to this employee.");
 
 const idempotencyKey = (
   messageId: string | null,
@@ -464,19 +464,6 @@ export const processLeaveEmailMessage = async (args: {
     const member = matches[0];
     // Anchor the past-date check to the same reference date used to parse relative dates
     // so emails sent before midnight and delivered after midnight are not marked as past.
-    const referenceDay = parseLeaveEmailDates(
-      "today",
-      referenceDate,
-      args.timezone || "UTC",
-    ).startDate;
-    if (dates.ranges.some((range) => range.startDate < referenceDay)) {
-      await finish(
-        "skipped",
-        "The message dates are in the past and were not recorded as new leave.",
-      );
-      return "skipped" as const;
-    }
-
     const leaveTypeResolution = resolveEmailLeaveType(content, args.leaveTypes);
     if (leaveTypeResolution.status === "ambiguous" || leaveTypeResolution.status === "inactive") {
       const detail =
@@ -551,10 +538,7 @@ export const processLeaveEmailMessage = async (args: {
           const request = await createRequest(requestArgs);
           createdIds.push(request.id);
         } catch (error) {
-          if (
-            !(error instanceof HttpError) ||
-            error.message !== LEAVE_MESSAGES.insufficientBalance
-          ) {
+          if (!movesEmailLeaveToUnpaid(error)) {
             throw error;
           }
           const [workingDays, holidays] = await Promise.all([
@@ -572,10 +556,7 @@ export const processLeaveEmailMessage = async (args: {
               const paid = await createRequest(singleDay);
               createdIds.push(paid.id);
             } catch (dayError) {
-              if (
-                !(dayError instanceof HttpError) ||
-                dayError.message !== LEAVE_MESSAGES.insufficientBalance
-              ) {
+              if (!movesEmailLeaveToUnpaid(dayError)) {
                 throw dayError;
               }
               // eslint-disable-next-line no-await-in-loop
@@ -823,12 +804,13 @@ export const pollLeaveByEmailInboxes = async () => {
 const scheduleNextLeaveEmailPoll = () => {
   pollTimer = setTimeout(() => {
     void pollLeaveByEmailInboxes().finally(scheduleNextLeaveEmailPoll);
-  }, msUntilNextLeaveEmailPoll());
+  }, LEAVE_EMAIL_POLL_INTERVAL_MS);
   pollTimer.unref?.();
 };
 
 export const startLeaveByEmailPoller = () => {
   if (pollTimer) return;
+  void pollLeaveByEmailInboxes();
   scheduleNextLeaveEmailPoll();
 };
 
