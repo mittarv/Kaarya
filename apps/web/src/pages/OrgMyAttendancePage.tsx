@@ -30,7 +30,7 @@ import {
   REGULARIZATION_WINDOW_DAYS,
   type CorrectableDay,
 } from "../lib/regularization";
-import { formatDmy } from "../lib/dates";
+import { calendarDayParam, formatDmy } from "../lib/dates";
 import type {
   AttendanceRecord,
   AttendanceRegularization,
@@ -244,11 +244,29 @@ export default function OrgMyAttendancePage({
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [punchBusy, setPunchBusy] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  // Leave emails link here with ?date=, so open that month with the day selected.
+  const linkedDay = calendarDayParam(searchParams.get("date"));
   const [calMonth, setCalMonth] = useState(() => {
+    if (linkedDay) {
+      return { year: Number(linkedDay.slice(0, 4)), month: Number(linkedDay.slice(5, 7)) - 1 };
+    }
     const n = new Date();
     return { year: n.getFullYear(), month: n.getMonth() };
   });
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(linkedDay);
+  useEffect(() => {
+    if (!searchParams.has("date")) return;
+    // Also covers following a link while this page is already open.
+    if (linkedDay) {
+      const year = Number(linkedDay.slice(0, 4));
+      const month = Number(linkedDay.slice(5, 7)) - 1;
+      setCalMonth((c) => (c.year === year && c.month === month ? c : { year, month }));
+      setSelectedDay(linkedDay);
+    }
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("date");
+    setSearchParams(nextParams, { replace: true });
+  }, [linkedDay, searchParams, setSearchParams]);
   const [calTip, setCalTip] = useState<{ text: string; left: number } | null>(null);
   const calLaneRef = useRef<HTMLDivElement>(null);
   const [filters, setFilters] = useState<{
