@@ -35,6 +35,10 @@ const audienceLink = (recipient: NotificationRecipient) => {
   return null;
 };
 
+/** The employee's own calendar, opened on the leave's first day; it marks leave days. */
+export const myLeaveLink = (request: Pick<LeaveRequestNotice, "startDate">) =>
+  `time-leave?date=${request.startDate.toISOString().slice(0, 10)}`;
+
 const loadAudience = (request: LeaveRequestNotice) =>
   resolveSubjectAudience(prisma, {
     organizationId: request.organizationId,
@@ -118,7 +122,7 @@ export const notifyLeaveSubmitted = (
           actorMembershipId: actor.membershipId,
           entityType: "leave_request",
           entityId: request.id,
-          linkPath: "time-leave?pane=requests",
+          linkPath: myLeaveLink(request),
           recipients: [employee],
           content: () => ({
             title: `${actor.name || "HR"} applied for leave on your behalf`,
@@ -165,7 +169,7 @@ export const notifyLeaveAutoApproved = (
         actorMembershipId: null,
         entityType: "leave_request",
         entityId: request.id,
-        linkPath: "time-leave?pane=requests",
+        linkPath: myLeaveLink(request),
         recipients: [employee],
         content: () => ({
           title: "Your leave was auto-approved",
@@ -198,7 +202,7 @@ export const notifyLeaveRecorded = (
         actorMembershipId: actor.membershipId,
         entityType: "leave_request",
         entityId: request.id,
-        linkPath: "time-leave?pane=requests",
+        linkPath: myLeaveLink(request),
         recipients: [employee],
         content: () => ({
           title: "Leave was recorded for you",
@@ -248,7 +252,7 @@ export const notifyLeaveDecision = (
       actorMembershipId: actor.membershipId,
       entityType: "leave_request",
       entityId: request.id,
-      linkPath: "time-leave?pane=requests",
+      linkPath: myLeaveLink(request),
       recipients: [employee],
       content: () => ({
         title: `Your leave was ${decision}`,
@@ -301,7 +305,7 @@ export const notifyLeaveCancelled = (
       actorMembershipId: actor.membershipId,
       entityType: "leave_request",
       entityId: request.id,
-      linkPath: "time-leave?pane=requests",
+      linkPath: myLeaveLink(request),
       recipients: [employee],
       content: () => ({
         title: "Your leave was cancelled",

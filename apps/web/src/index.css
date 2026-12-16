@@ -2802,6 +2802,25 @@ input.color-hex {
   border: 1px solid var(--danger-line);
 }
 
+.employee-profile-inactive-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.employee-profile-inactive-wrap .employee-profile-input {
+  padding-right: 6rem;
+}
+
+.employee-profile-inactive-wrap .employee-status-badge {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
 .employee-status-badge.is-neutral {
   background: color-mix(in srgb, var(--line) 40%, var(--surface));
   color: var(--muted);
@@ -6472,19 +6491,6 @@ body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
   border-radius: var(--radius) !important;
 }
 
-.workspace-entity-switch-menu:not(.is-open-above, .is-entity-sidebar-collapsed)::before {
-  content: "";
-  position: absolute;
-  top: -0.35rem;
-  inset-inline-end: 0.9rem;
-  width: 0.65rem;
-  height: 0.65rem;
-  border-top: 1px solid var(--line);
-  border-left: 1px solid var(--line);
-  background: var(--surface);
-  transform: rotate(45deg);
-}
-
 .custom-select-menu.workspace-entity-switch-menu .custom-select-list {
   padding: 0.3rem !important;
   border-radius: inherit;
@@ -6664,6 +6670,21 @@ body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
   white-space: normal;
   word-break: break-word;
   overflow-wrap: anywhere;
+}
+
+/* Long legal names: show the whole name, wrapped between words, at a compact size. */
+.workspace-brand-copy strong,
+.workspace-entity-switch .workspace-entity-option-text strong,
+.workspace-entity-switch-menu .workspace-entity-option-text strong {
+  overflow-wrap: break-word;
+  word-break: normal;
+  hyphens: none;
+}
+
+.workspace-entity-switch .workspace-entity-option-text strong,
+.workspace-entity-switch-menu .workspace-entity-option-text strong {
+  font-size: 0.8125rem;
+  line-height: 1.25 !important;
 }
 
 .workspace-brand-copy span {
@@ -27708,8 +27729,8 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 
 .att-glance-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 15rem));
-  justify-content: space-between;
+  /* Wrap rather than squeeze: five cards share one row only when each has room. */
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
   gap: 0.85rem;
 }
 
@@ -81003,16 +81024,30 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
 }
 
 /* Unified Leave & Attendance Tracker responsive refinements */
+.leave-attendance-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+}
+
+.unified-tracker-toggle {
+  flex-wrap: nowrap;
+  max-width: 100%;
+  margin-inline-start: auto;
+  margin-inline-end: 1rem;
+}
+
+.unified-tracker-toggle .la-segment-btn {
+  white-space: nowrap;
+}
+
 .unified-tracker-header {
   display: grid;
-  grid-template-columns: minmax(250px, 1fr) max-content minmax(180px, 0.72fr);
+  grid-template-columns: minmax(0, 16rem) minmax(0, 1fr);
   align-items: center;
   gap: 1rem 1.25rem;
   padding: 1rem;
-}
-
-.unified-tracker-header:not(.has-view-toggle) {
-  grid-template-columns: minmax(250px, 1fr) minmax(180px, 0.72fr);
 }
 
 .unified-tracker-header-employee,
@@ -81030,22 +81065,6 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
 
 .unified-tracker-header .field-label {
   margin: 0;
-}
-
-.unified-tracker-header-view-toggle {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 0.35rem;
-  align-self: center;
-}
-
-.unified-tracker-header-toggle {
-  flex-wrap: nowrap;
-}
-
-.unified-tracker-header-toggle .la-subnav-btn {
-  white-space: nowrap;
 }
 
 .tracker-employee-select {
@@ -81107,6 +81126,17 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
 .tracker-employee-menu input {
   border: 1px solid var(--line);
   margin-bottom: 0.25rem;
+}
+
+.tracker-employee-select.is-compact .tracker-employee-menu {
+  font-size: 0.88rem;
+  max-height: min(20rem, 60vh);
+}
+
+.tracker-employee-select.is-compact .tracker-employee-menu input,
+.tracker-employee-select.is-compact .tracker-employee-menu button {
+  padding: 0.4rem 0.65rem;
+  font: inherit;
 }
 
 .tracker-employee-menu [role="listbox"] button:hover,
@@ -81274,23 +81304,30 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
   gap: 0.5rem;
 }
 
-.unified-tracker-header-viewing {
+.unified-tracker-header-average {
   min-width: 0;
+  justify-self: end;
   text-align: right;
 }
 
-.unified-tracker-header-label-text {
+.average-hours-card.is-compact {
+  display: grid;
+  gap: 2px;
+  align-content: center;
+  font-size: 0.875rem;
+}
+
+.average-hours-card.is-compact h2 {
+  margin: 0;
+}
+
+.average-hours-card.is-compact .average-hours-value {
+  font-size: 1.125rem;
+}
+
+.average-hours-card.is-compact .average-hours-warning {
+  justify-content: flex-end;
   font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.unified-tracker-header-view-mode {
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
-.unified-tracker-header-month {
-  font-size: 0.82rem;
 }
 
 .unified-tracker-roster-message {
@@ -81298,37 +81335,30 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
   font-size: 0.8rem;
 }
 
-/* Three columns need about 700px; below 1100px the sidebar leaves less, so Viewing takes its own row. */
-@media (max-width: 1100px) {
-  .unified-tracker-header {
-    grid-template-columns: minmax(0, 1fr) max-content;
-  }
-
-  .unified-tracker-header-viewing {
-    grid-column: 1 / -1;
-  }
-}
-
 @media (max-width: 600px) {
-  .unified-tracker-header,
-  .unified-tracker-header.has-view-toggle,
-  .unified-tracker-header:not(.has-view-toggle) {
+  .unified-tracker-header {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .unified-tracker-header-view-toggle,
-  .unified-tracker-header-viewing {
-    grid-column: 1;
+  .unified-tracker-header-average {
     justify-self: stretch;
-  }
-
-  .unified-tracker-header-viewing {
     text-align: left;
   }
 
-  .unified-tracker-header-toggle .la-subnav-btn {
+  .average-hours-card.is-compact .average-hours-warning {
+    justify-content: flex-start;
+  }
+
+  .unified-tracker-toggle {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    margin-inline-end: 0;
+  }
+
+  .unified-tracker-toggle .la-segment-btn {
     padding-inline: 0.55rem;
     font-size: 0.8125rem;
+    white-space: normal;
   }
 }
 
@@ -81550,7 +81580,7 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
   }
 }
 
-/* Average working hours (tracker and My Attendance). */
+/* Average working hours (Unified Tracker header). */
 .average-hours-card h2 {
   margin: 0 0 0.5rem;
   font-size: 1rem;

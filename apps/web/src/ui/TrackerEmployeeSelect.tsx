@@ -68,6 +68,7 @@ export default function TrackerEmployeeSelect({
   locked = false,
   placeholder = "Select employee",
   disabled = false,
+  compact = false,
   onSelectionValidation,
   mergePages = mergeTrackerEmployeePages,
 }: {
@@ -84,6 +85,7 @@ export default function TrackerEmployeeSelect({
   locked?: boolean;
   placeholder?: string;
   disabled?: boolean;
+  compact?: boolean;
   onSelectionValidation?: (result: {
     membershipId: string;
     employee: TrackerEmployeeOption | null;
@@ -373,7 +375,9 @@ export default function TrackerEmployeeSelect({
 
   return (
     <div
-      className="tracker-employee-select"
+      className={
+        compact ? "tracker-employee-select custom-select is-compact" : "tracker-employee-select"
+      }
       ref={rootRef}
       aria-busy={selectionLoading}
       onBlur={(event) => {
@@ -394,7 +398,7 @@ export default function TrackerEmployeeSelect({
         <button
           ref={triggerRef}
           type="button"
-          className="tracker-employee-trigger"
+          className={compact ? "custom-select-trigger" : "tracker-employee-trigger"}
           disabled={disabled}
           aria-haspopup="listbox"
           aria-expanded={open}
@@ -421,7 +425,13 @@ export default function TrackerEmployeeSelect({
                 ? "All Employees"
                 : placeholder}
           </span>
-          <ChevronDown size={18} aria-hidden />
+          {compact ? (
+            <span className="custom-select-chevron" aria-hidden>
+              <ChevronDown size={16} />
+            </span>
+          ) : (
+            <ChevronDown size={18} aria-hidden />
+          )}
         </button>
       )}
       {open && !locked ? (
@@ -435,6 +445,7 @@ export default function TrackerEmployeeSelect({
             ref={searchRef}
             autoFocus
             aria-label="Search employees"
+            placeholder={compact ? "Search employees" : undefined}
             role="combobox"
             aria-autocomplete="list"
             aria-expanded={open}

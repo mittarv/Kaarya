@@ -386,6 +386,10 @@ const sensitiveOrPlain = (
   return textOrNull(value);
 };
 
+/** True when a saved id is no longer among the active options (options loaded only). */
+export const isInactiveChoice = (id: string | undefined, active?: Array<{ id: string }>) =>
+  Boolean(id && active && !active.some((row) => row.id === id));
+
 export const validateProfileSection = (
   id: ProfileSectionId,
   form: Record<string, string>,
@@ -401,8 +405,8 @@ export const validateProfileSection = (
     if (!form.employeeNumber?.trim()) return "Employee ID is required.";
     if (ctx.pending && !form.email?.trim()) return "Work email is required.";
     if (ctx.pending && form.email && !form.email.includes("@")) return "Enter a valid work email.";
-    if (ctx.pending && !ctx.isAdmin && !form.designationId) return "Job title is required.";
-    if (ctx.pending && !form.departmentId) return "Department is required.";
+    if (!ctx.isAdmin && !form.designationId) return "Job title is required.";
+    if (!form.departmentId) return "Department is required.";
     if (ctx.joiningDateRequired && !form.joinedOn?.trim()) return "Joining date is required.";
     if (!ctx.pending && !form.workType?.trim()) return "Work type is required.";
   }

@@ -14,6 +14,7 @@ import {
   PROFILE_INPUT_CLASS,
   customFieldFormKey,
   customFieldMaskedKey,
+  isInactiveChoice,
   type ProfileSectionId,
 } from "../lib/employee-profile-sections";
 import type {
@@ -45,6 +46,8 @@ export type ProfileEditor = {
   canAssignLegalEntity: boolean;
   joiningDateRequired: boolean;
   isAdmin: boolean;
+  /** The employee looking at their own profile: Level/Grade is not shown to them. */
+  selfView?: boolean;
   person: PersonRecord;
   form: Record<string, string>;
   snapshot: Record<string, string>;
@@ -190,6 +193,7 @@ function ProfileChoice({
   readOnly = false,
   placeholder = "Select",
   closedLabel,
+  inactive = false,
 }: {
   editor: ProfileEditor;
   label: string;
@@ -199,6 +203,8 @@ function ProfileChoice({
   readOnly?: boolean;
   placeholder?: string;
   closedLabel?: string;
+  /** The saved value has been deactivated: flag it so HR knows to reassign. */
+  inactive?: boolean;
 }) {
   const value = editor.form[formKey] ?? "";
   const locked = readOnly || Boolean(editor.readOnlyKeys?.includes(formKey));
@@ -206,7 +212,17 @@ function ProfileChoice({
   if (!editor.editing || locked) {
     return (
       <EmployeeProfileField label={label} required={required} changeStatus={changeStatus}>
-        <ReadOnlyProfileInput label={label} value={closedLabel || optionLabel(options, value)} />
+        {inactive ? (
+          <span className="employee-profile-inactive-wrap">
+            <ReadOnlyProfileInput
+              label={label}
+              value={closedLabel || optionLabel(options, value)}
+            />
+            <span className="employee-status-badge is-progress">Inactive</span>
+          </span>
+        ) : (
+          <ReadOnlyProfileInput label={label} value={closedLabel || optionLabel(options, value)} />
+        )}
       </EmployeeProfileField>
     );
   }
@@ -271,6 +287,14 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
           : shift.name,
     });
   }
+  const titleInactive = isInactiveChoice(
+    editor.snapshot.designationId,
+    editor.options?.designations,
+  );
+  const departmentInactive = isInactiveChoice(
+    editor.snapshot.departmentId,
+    editor.options?.departments,
+  );
   const gradeName =
     editor.options?.salaryGrades?.find((row) => row.id === editor.form.salaryGradeId)?.name ||
     editor.person.salaryGrade?.name ||
@@ -298,11 +322,12 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
         editor={editor}
         label="Job Title"
         formKey="designationId"
-        required={editor.pending && !editor.isAdmin}
-        placeholder={editor.pending ? "Select job type" : "Unassigned"}
+        required={!editor.isAdmin}
+        placeholder="Select job title"
         closedLabel={editor.person.designation?.name || editor.person.roleName || "—"}
+        inactive={titleInactive}
         options={[
-          { value: "", label: editor.pending ? "Select job type" : "Unassigned" },
+          { value: "", label: "Select job title" },
           ...titleOptions.map((row) => ({
             value: row.id,
             label: row.department?.name ? `${row.name} · ${row.department.name}` : row.name,
@@ -313,60 +338,63 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
         editor={editor}
         label="Department"
         formKey="departmentId"
-        required={editor.pending}
-        placeholder={editor.pending ? "Select department" : "Unassigned"}
+        required
+        placeholder="Select department"
         closedLabel={editor.person.department?.name || "—"}
+        inactive={departmentInactive}
         options={[
-          { value: "", label: editor.pending ? "Select department" : "Unassigned" },
+          { value: "", label: "Select department" },
           ...(editor.options?.departments ?? []).map((row) => ({ value: row.id, label: row.name })),
         ]}
       />
       {editor.pending ? null : (
         <>
-          <EmployeeProfileField
-            label="Level/Grade"
-            changeStatus={highlightFor(editor, "salaryGradeId")}
-          >
-            <SensitiveField
-              key={`salaryGrade-${editor.revealEpoch}`}
-              inset
-              fieldKey="salaryGrade"
+          {editor.selfView ? null : (
+            <EmployeeProfileField
               label="Level/Grade"
-              value={gradeName}
-              masked={fieldIsMasked(editor.masked, "salaryGrade")}
-              userId={editor.person.id}
-              canReveal={editor.canReveal}
-              revealPath={editor.revealPath}
-              disabled={!editor.editing}
-              onRevealed={(_value, extra) => {
-                editor.markRevealed("salaryGrade");
-                if (extra?.salaryGradeId) editor.set("salaryGradeId", extra.salaryGradeId);
-              }}
-              onHidden={() => editor.hideSensitive("salaryGradeId", "salaryGrade")}
+              changeStatus={highlightFor(editor, "salaryGradeId")}
             >
-              {(current, fieldEditable) =>
-                fieldEditable ? (
-                  <Select
-                    value={editor.form.salaryGradeId ?? ""}
-                    onChange={(next) => editor.set("salaryGradeId", next)}
-                    placeholder="Unassigned"
-                    aria-label="Level/Grade"
-                    className="profile-select"
-                    menuClassName="profile-select-menu"
-                    options={[
-                      { value: "", label: "Unassigned" },
-                      ...(editor.options?.salaryGrades ?? []).map((row) => ({
-                        value: row.id,
-                        label: row.code ? `${row.name} (${row.code})` : row.name,
-                      })),
-                    ]}
-                  />
-                ) : (
-                  <ReadOnlyProfileInput label="Level/Grade" value={readText(current)} />
-                )
-              }
-            </SensitiveField>
-          </EmployeeProfileField>
+              <SensitiveField
+                key={`salaryGrade-${editor.revealEpoch}`}
+                inset
+                fieldKey="salaryGrade"
+                label="Level/Grade"
+                value={gradeName}
+                masked={fieldIsMasked(editor.masked, "salaryGrade")}
+                userId={editor.person.id}
+                canReveal={editor.canReveal}
+                revealPath={editor.revealPath}
+                disabled={!editor.editing}
+                onRevealed={(_value, extra) => {
+                  editor.markRevealed("salaryGrade");
+                  if (extra?.salaryGradeId) editor.set("salaryGradeId", extra.salaryGradeId);
+                }}
+                onHidden={() => editor.hideSensitive("salaryGradeId", "salaryGrade")}
+              >
+                {(current, fieldEditable) =>
+                  fieldEditable ? (
+                    <Select
+                      value={editor.form.salaryGradeId ?? ""}
+                      onChange={(next) => editor.set("salaryGradeId", next)}
+                      placeholder="Unassigned"
+                      aria-label="Level/Grade"
+                      className="profile-select"
+                      menuClassName="profile-select-menu"
+                      options={[
+                        { value: "", label: "Unassigned" },
+                        ...(editor.options?.salaryGrades ?? []).map((row) => ({
+                          value: row.id,
+                          label: row.code ? `${row.name} (${row.code})` : row.name,
+                        })),
+                      ]}
+                    />
+                  ) : (
+                    <ReadOnlyProfileInput label="Level/Grade" value={readText(current)} />
+                  )
+                }
+              </SensitiveField>
+            </EmployeeProfileField>
+          )}
           <ProfileChoice
             editor={editor}
             label="Shift"
