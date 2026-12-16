@@ -42,55 +42,66 @@ export type AuthedRequest = Request & {
   platformEntityAccessActive?: boolean;
 };
 
+/** Tells the apps to drop the stored session and show the sign-in screen. */
+export const SESSION_EXPIRED_CODE = "session_expired";
+
+const sessionExpired = (res: Response, message = "Session expired. Sign in again.") => {
+  res.status(401).json({ success: false, code: SESSION_EXPIRED_CODE, message });
+};
+
 export const requireAuth = async (req: AuthedRequest, res: Response, next: NextFunction) => {
-  try {
-    const header = req.headers.authorization;
-    const token = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
-    if (!token) {
-      res.status(401).json({ success: false, message: "Sign in required." });
-      return;
-    }
-
-    const payload = verifyAuthToken(token);
-    const user = await prisma.user.findUnique({ where: { id: payload.sub } });
-    if (!user) {
-      res.status(401).json({ success: false, message: "Account not found." });
-      return;
-    }
-    if (payload.tokenVersion !== user.tokenVersion) {
-      res.status(401).json({ success: false, message: "Session expired. Sign in again." });
-      return;
-    }
-
-    const staff = user.isPlatformSuperadmin
-      ? await prisma.instanceStaff.findUnique({
-          where: { userId: user.id },
-          include: { panels: true },
-        })
-      : null;
-    const isInstanceOwner = Boolean(staff?.isOwner) || (user.isPlatformSuperadmin && !staff);
-    const instancePanels = staff
-      ? panelsForStaff(staff)
-      : user.isPlatformSuperadmin
-        ? [...ALL_INSTANCE_PANELS]
-        : [];
-
-    req.platformEntityAccess = payload.platformEntityAccess ?? null;
-    req.platformEntityAccessActive = false;
-    req.user = {
-      id: user.id,
-      email: user.email,
-      firstName: user.firstName,
-      lastName: user.lastName,
-      isPlatformSuperadmin: user.isPlatformSuperadmin,
-      isInstanceOwner,
-      instancePanels,
-      colorScheme: user.colorScheme,
-    };
-    next();
-  } catch {
-    res.status(401).json({ success: false, message: "Session expired. Sign in again." });
+  const header = req.headers.authorization;
+  const token = header?.startsWith("Bearer ") ? header.slice(7) : undefined;
+  if (!token) {
+    res.status(401).json({ success: false, message: "Sign in required." });
+    return;
   }
+
+  let payload: ReturnType<typeof verifyAuthToken>;
+  try {
+    payload = verifyAuthToken(token);
+  } catch {
+    sessionExpired(res);
+    return;
+  }
+  // Database errors are not an expired session: let them reach the error handler (500),
+  // so a brief outage does not sign everyone out.
+  const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+  if (!user) {
+    sessionExpired(res, "Account not found.");
+    return;
+  }
+  if (payload.tokenVersion !== user.tokenVersion) {
+    sessionExpired(res);
+    return;
+  }
+
+  const staff = user.isPlatformSuperadmin
+    ? await prisma.instanceStaff.findUnique({
+        where: { userId: user.id },
+        include: { panels: true },
+      })
+    : null;
+  const isInstanceOwner = Boolean(staff?.isOwner) || (user.isPlatformSuperadmin && !staff);
+  const instancePanels = staff
+    ? panelsForStaff(staff)
+    : user.isPlatformSuperadmin
+      ? [...ALL_INSTANCE_PANELS]
+      : [];
+
+  req.platformEntityAccess = payload.platformEntityAccess ?? null;
+  req.platformEntityAccessActive = false;
+  req.user = {
+    id: user.id,
+    email: user.email,
+    firstName: user.firstName,
+    lastName: user.lastName,
+    isPlatformSuperadmin: user.isPlatformSuperadmin,
+    isInstanceOwner,
+    instancePanels,
+    colorScheme: user.colorScheme,
+  };
+  next();
 };
 
 export const requireSuperadmin = (req: AuthedRequest, res: Response, next: NextFunction) => {

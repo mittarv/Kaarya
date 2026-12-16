@@ -825,7 +825,8 @@ export default function OrgShell({
                 description: roleLabelForMembership(row),
               }))}
               matchTrigger
-              menuMinWidth={sidebarCollapsed ? 248 : undefined}
+              // Wider than the sidebar so long legal names wrap to about two lines.
+              menuMinWidth={320}
               leadingIcon={entityMark}
               renderLabel={(option) => {
                 const selected = option.value === activeEntityId;
