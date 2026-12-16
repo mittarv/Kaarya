@@ -29,9 +29,7 @@ export const normalizeLeaveEmailPollTimes = (value: unknown) => {
   const raw = Array.isArray(value) ? value : [];
   const times = [
     ...new Set(
-      raw
-        .map((entry) => String(entry).trim())
-        .filter((entry) => POLL_TIME_PATTERN.test(entry)),
+      raw.map((entry) => String(entry).trim()).filter((entry) => POLL_TIME_PATTERN.test(entry)),
     ),
   ].sort();
   return (times.length ? times : [...DEFAULT_LEAVE_EMAIL_POLL_TIMES]).slice(0, 2);
@@ -649,82 +647,78 @@ export const processLeaveEmailMessage = async (args: {
       const uncoveredRanges: Array<{ startDate: string; endDate: string }> = [];
       segment.dates.ranges.forEach((requested, index) => {
         const existing = existingByRange[index];
-        const result = rangesWithoutExistingLeave(
-          requested.startDate,
-          requested.endDate,
-          existing,
-        );
+        const result = rangesWithoutExistingLeave(requested.startDate, requested.endDate, existing);
         coveredDays += result.coveredDays;
         uncoveredRanges.push(...result.ranges);
       });
       let segmentUnpaidDays = 0;
       for (const range of uncoveredRanges) {
-      try {
-        // Keep range requests sequential so overlap checks see earlier requests from this email.
-        // eslint-disable-next-line no-await-in-loop
-        const requestArgs = {
-          organizationId: args.organizationId,
-          actorMembershipId: member.id,
-          actorUserId: member.userId,
-          actorName: employeeName || senderEmail,
-          membershipId: member.id,
-          leaveTypeId: leaveType.id,
-          startDate: range.startDate,
-          endDate: range.endDate,
-          startHalfDay: null,
-          endHalfDay: null,
-          dayCount: "0.00",
-          reason: `Requested by email sent to ${args.aliasAddress}.`,
-          allowPastDates: true,
-          allowSubmissionDuringPayrollLock: true,
-          skipNoticeCheck: true,
-          allowUnassignedUnpaid: false,
-        };
         try {
-          const request = await createRequest(requestArgs);
-          createdIds.push(request.id);
-        } catch (error) {
-          if (!movesEmailLeaveToUnpaid(error)) {
-            throw error;
-          }
-          const [workingDays, holidays] = await Promise.all([
-            workingDaysForMember(prisma, args.organizationId, member.id),
-            holidayDatesInRange(prisma, args.organizationId, range.startDate, range.endDate),
-          ]);
-          let unpaidDays = 0;
-          for (let day = range.startDate; day <= range.endDate; day = plusDay(day)) {
-            const weekday = dateFromKey(day).getUTCDay();
-            if (!workingDays.includes(weekday) || holidays.has(day)) continue;
-            const singleDay = { ...requestArgs, startDate: day, endDate: day };
-            try {
-              // A remaining paid balance is spent before switching to unpaid leave.
-              // eslint-disable-next-line no-await-in-loop
-              const paid = await createRequest(singleDay);
-              createdIds.push(paid.id);
-            } catch (dayError) {
-              if (!movesEmailLeaveToUnpaid(dayError)) {
-                throw dayError;
+          // Keep range requests sequential so overlap checks see earlier requests from this email.
+          // eslint-disable-next-line no-await-in-loop
+          const requestArgs = {
+            organizationId: args.organizationId,
+            actorMembershipId: member.id,
+            actorUserId: member.userId,
+            actorName: employeeName || senderEmail,
+            membershipId: member.id,
+            leaveTypeId: leaveType.id,
+            startDate: range.startDate,
+            endDate: range.endDate,
+            startHalfDay: null,
+            endHalfDay: null,
+            dayCount: "0.00",
+            reason: `Requested by email sent to ${args.aliasAddress}.`,
+            allowPastDates: true,
+            allowSubmissionDuringPayrollLock: true,
+            skipNoticeCheck: true,
+            allowUnassignedUnpaid: false,
+          };
+          try {
+            const request = await createRequest(requestArgs);
+            createdIds.push(request.id);
+          } catch (error) {
+            if (!movesEmailLeaveToUnpaid(error)) {
+              throw error;
+            }
+            const [workingDays, holidays] = await Promise.all([
+              workingDaysForMember(prisma, args.organizationId, member.id),
+              holidayDatesInRange(prisma, args.organizationId, range.startDate, range.endDate),
+            ]);
+            let unpaidDays = 0;
+            for (let day = range.startDate; day <= range.endDate; day = plusDay(day)) {
+              const weekday = dateFromKey(day).getUTCDay();
+              if (!workingDays.includes(weekday) || holidays.has(day)) continue;
+              const singleDay = { ...requestArgs, startDate: day, endDate: day };
+              try {
+                // A remaining paid balance is spent before switching to unpaid leave.
+                // eslint-disable-next-line no-await-in-loop
+                const paid = await createRequest(singleDay);
+                createdIds.push(paid.id);
+              } catch (dayError) {
+                if (!movesEmailLeaveToUnpaid(dayError)) {
+                  throw dayError;
+                }
+                // eslint-disable-next-line no-await-in-loop
+                const unpaidType = await unpaidLeaveType(args.organizationId);
+                // eslint-disable-next-line no-await-in-loop
+                const unpaid = await createRequest({
+                  ...singleDay,
+                  leaveTypeId: unpaidType.id,
+                  allowUnassignedUnpaid: true,
+                });
+                createdIds.push(unpaid.id);
+                unpaidDays += 1;
+                totalUnpaidDays += 1;
+                segmentUnpaidDays += 1;
               }
-              // eslint-disable-next-line no-await-in-loop
-              const unpaidType = await unpaidLeaveType(args.organizationId);
-              // eslint-disable-next-line no-await-in-loop
-              const unpaid = await createRequest({
-                ...singleDay,
-                leaveTypeId: unpaidType.id,
-                allowUnassignedUnpaid: true,
-              });
-              createdIds.push(unpaid.id);
-              unpaidDays += 1;
-              totalUnpaidDays += 1;
-              segmentUnpaidDays += 1;
             }
           }
+        } catch (error) {
+          if (!(error instanceof HttpError) || error.status >= 500) throw error;
+          failures.push(error.message);
         }
-      } catch (error) {
-        if (!(error instanceof HttpError) || error.status >= 500) throw error;
-        failures.push(error.message);
       }
-    }
 
       if (segmentUnpaidDays > 0) {
         await alertLeaveExhausted({

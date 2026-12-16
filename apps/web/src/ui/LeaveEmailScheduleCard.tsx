@@ -72,10 +72,7 @@ export default function LeaveEmailScheduleCard({ canEdit }: { canEdit: boolean }
         `Kaarya reads the leave mailbox at ${leaveEmailCheckLabel(response.data.pollTimes)}.`,
       );
     } catch (error) {
-      showError(
-        "Could not save check times",
-        error instanceof Error ? error.message : undefined,
-      );
+      showError("Could not save check times", error instanceof Error ? error.message : undefined);
     } finally {
       setSaving(false);
     }
