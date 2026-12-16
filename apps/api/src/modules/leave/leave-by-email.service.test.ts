@@ -207,6 +207,79 @@ describe("leave by email message processing and setup", () => {
     expect(notified[1]?.map((recipient) => recipient.membershipId)).toEqual(["member-1"]);
   });
 
+  it("emails the employee and files nothing when the month or leave type is missing", async () => {
+    db.leaveTypes.mockResolvedValue([
+      { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
+    ]);
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes: [
+        { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
+      ],
+      uidValidity: 10,
+      uid: 21,
+      source: source("OOO", "i am on leave from 17-21 leave type is sick", {
+        date: "Wed, 16 Dec 2026 16:20:00 +0530",
+      }),
+      receivedAt: new Date("2026-12-16T10:50:00.000Z"),
+    });
+
+    expect(db.createRequest).not.toHaveBeenCalled();
+    expect(db.activityUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          result: "skipped",
+          detail: expect.stringContaining("month was not mentioned"),
+          leaveRequestIds: [],
+        }),
+      }),
+    );
+    expect(notifySafely).toHaveBeenCalledTimes(1);
+    expect(notifySafely).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "leave.email_incomplete",
+        recipients: [expect.objectContaining({ membershipId: "member-1" })],
+        content: expect.any(Function),
+      }),
+    );
+    const content = vi.mocked(notifySafely).mock.calls[0]?.[0].content;
+    expect(content?.({} as never).title).toBe("Your leave was not submitted");
+    expect(content?.({} as never).body).toContain("the month was not mentioned");
+
+    vi.mocked(notifySafely).mockClear();
+    db.activityUpdate.mockClear();
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes: [
+        { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
+      ],
+      uidValidity: 10,
+      uid: 22,
+      source: source("OOO", "I am on leave from 17 Dec to 21 Dec"),
+      receivedAt: new Date("2026-12-16T10:50:00.000Z"),
+    });
+    expect(db.createRequest).not.toHaveBeenCalled();
+    expect(notifySafely).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.any(Function),
+      }),
+    );
+    const typeContent = vi.mocked(notifySafely).mock.calls[0]?.[0].content;
+    expect(typeContent?.({} as never).body).toContain("the leave type was not mentioned");
+  });
+
   it("skips that employee's weekly offs on short and long ranges", async () => {
     const leaveTypes = [
       { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
@@ -381,20 +454,20 @@ describe("leave by email message processing and setup", () => {
       receivedAt: new Date("2026-12-01T00:05:00+05:30"),
     });
 
-    expect(db.createRequest).toHaveBeenCalledWith(
+    expect(db.createRequest).not.toHaveBeenCalled();
+    expect(db.activityCreate).toHaveBeenCalledWith(
       expect.objectContaining({
-        membershipId: "member-1",
-        leaveTypeId: "email-lop",
-        allowUnassignedUnpaid: true,
-        startDate: "2026-11-30",
-        endDate: "2026-11-30",
+        data: expect.objectContaining({
+          startDate: new Date("2026-11-30T00:00:00.000Z"),
+          endDate: new Date("2026-11-30T00:00:00.000Z"),
+        }),
       }),
     );
-    expect(notifySafely).toHaveBeenCalledTimes(2);
+    expect(notifySafely).toHaveBeenCalledTimes(1);
     const bodies = vi
       .mocked(notifySafely)
       .mock.calls.map((call) => call[0].content({} as never).body);
-    expect(bodies.join(" ")).toContain("did not name a leave type");
+    expect(bodies.join(" ")).toContain("the leave type was not mentioned");
   });
 
   it("detects structured fields in HTML-only emails without subject leave keywords", async () => {

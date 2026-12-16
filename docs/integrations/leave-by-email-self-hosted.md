@@ -54,4 +54,4 @@ Weekly offs for that employee are never deducted, and entity holidays are not de
 
 Name the leave type exactly (`Casual Leave`, `Sick Leave`, and so on). Kaarya deducts that type only. If the balance is not enough, the remaining working days are recorded as unpaid leave. The employee is emailed, and so are people with leave or attendance access.
 
-If the message does not name a leave type, the working days are recorded as unpaid leave, and the same people are emailed.
+If the message leaves out the month, or does not name a leave type, nothing is added to the leave record. Kaarya emails that employee and says what was missing. A later date in the same email can still use a month named earlier, such as “16 Dec to 17 Dec and from 18 to 23”.

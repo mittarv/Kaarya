@@ -199,6 +199,46 @@ const alertLeaveExhausted = async (args: {
   }
 };
 
+const missingLeaveEmailReason = (missing: Set<"month" | "leave type">) => {
+  const month = missing.has("month");
+  const leaveType = missing.has("leave type");
+  if (month && leaveType) return "the month and the leave type were not mentioned";
+  if (month) return "the month was not mentioned";
+  return "the leave type was not mentioned";
+};
+
+/** Tells the sender the leave was not filed, and what to include when they resend it. */
+const alertLeaveIncomplete = async (args: {
+  organizationId: string;
+  membershipId: string;
+  messageIdHash: string;
+  missing: Set<"month" | "leave type">;
+}) => {
+  const employee = await loadMemberRecipient(
+    prisma,
+    args.organizationId,
+    args.membershipId,
+    "employee",
+  );
+  if (!employee || !args.missing.size) return;
+  const reason = missingLeaveEmailReason(args.missing);
+  await notifySafely({
+    organizationId: args.organizationId,
+    type: "leave.email_incomplete",
+    eventKey: `leave.email_incomplete:${args.messageIdHash}`,
+    actorMembershipId: null,
+    entityType: "leave_request",
+    linkPath: "leave",
+    recipients: [employee],
+    email: () => true,
+    content: () => ({
+      title: "Your leave was not submitted",
+      body: `We received your leave email, but it was not submitted because ${reason}. Nothing was added to your leave. Please send it again with the dates, the month, and the leave type. For example: "I am on leave from 17 Dec to 21 Dec. Leave type: Sick Leave."`,
+      ctaLabel: "View leave",
+    }),
+  });
+};
+
 export type LeaveByEmailCredentials = LeaveMailboxConfig & {
   aliasAddress: string;
   pollTimes?: string[];
@@ -483,7 +523,9 @@ export const processLeaveEmailMessage = async (args: {
   }
   const html = typeof parsed.html === "string" ? cleanHtml(parsed.html) : "";
   const body = [parsed.text ?? "", html].join("\n");
-  const content = [parsed.subject ?? "", body].join("\n");
+  const content = [parsed.subject ?? "", body]
+    .join("\n")
+    .replace(/\bYou received this message because you are subscribed to[\s\S]*$/i, "");
   const referenceDate =
     parsed.date &&
     Number.isFinite(parsed.date.getTime()) &&
@@ -572,6 +614,7 @@ export const processLeaveEmailMessage = async (args: {
     let coveredDays = 0;
     let totalUnpaidDays = 0;
     let usedTodayFallback = false;
+    const missingParts = new Set<"month" | "leave type">();
 
     for (const segment of segments) {
       if (segment.resolution.status === "ambiguous" || segment.resolution.status === "inactive") {
@@ -582,11 +625,11 @@ export const processLeaveEmailMessage = async (args: {
         );
         continue;
       }
-      const unnamedUnpaid = segment.resolution.status === "unpaid";
-      const leaveType = unnamedUnpaid
-        ? await unpaidLeaveType(args.organizationId)
-        : segment.resolution.leaveType;
-      usedTypeNames.push(unnamedUnpaid ? "unpaid" : leaveType.name);
+      if (segment.dates.missingMonth) missingParts.add("month");
+      if (segment.resolution.status === "unpaid") missingParts.add("leave type");
+      if (segment.dates.missingMonth || segment.resolution.status === "unpaid") continue;
+      const leaveType = segment.resolution.leaveType;
+      usedTypeNames.push(leaveType.name);
       if (segment.dates.usedTodayFallback) usedTodayFallback = true;
 
       const existingByRange = await Promise.all(
@@ -614,7 +657,6 @@ export const processLeaveEmailMessage = async (args: {
         coveredDays += result.coveredDays;
         uncoveredRanges.push(...result.ranges);
       });
-      const createdBefore = createdIds.length;
       let segmentUnpaidDays = 0;
       for (const range of uncoveredRanges) {
       try {
@@ -636,7 +678,7 @@ export const processLeaveEmailMessage = async (args: {
           allowPastDates: true,
           allowSubmissionDuringPayrollLock: true,
           skipNoticeCheck: true,
-          allowUnassignedUnpaid: unnamedUnpaid,
+          allowUnassignedUnpaid: false,
         };
         try {
           const request = await createRequest(requestArgs);
@@ -684,7 +726,7 @@ export const processLeaveEmailMessage = async (args: {
       }
     }
 
-      if ((unnamedUnpaid && createdIds.length > createdBefore) || segmentUnpaidDays > 0) {
+      if (segmentUnpaidDays > 0) {
         await alertLeaveExhausted({
           organizationId: args.organizationId,
           membershipId: member.id,
@@ -693,9 +735,18 @@ export const processLeaveEmailMessage = async (args: {
           requestedType: leaveType.name,
           startDate: segment.dates.startDate,
           endDate: segment.dates.endDate,
-          reason: unnamedUnpaid ? "unnamed" : "balance",
+          reason: "balance",
         });
       }
+    }
+
+    if (missingParts.size) {
+      await alertLeaveIncomplete({
+        organizationId: args.organizationId,
+        membershipId: member.id,
+        messageIdHash,
+        missing: missingParts,
+      });
     }
 
     const namedTypes = [...new Set(usedTypeNames.filter((name) => name !== "unpaid"))];
@@ -704,11 +755,23 @@ export const processLeaveEmailMessage = async (args: {
       notes.push(`No date was found; used today (${dates.startDate}).`);
     }
     if (coveredDays > 0) notes.push(`${coveredDays} date(s) were already covered by leave.`);
-    notes.push(
-      namedTypes.length
-        ? `Used ${namedTypes.join(" and ")}. Weekly offs and holidays were not deducted.`
-        : "No leave type was named, so working days were recorded as unpaid leave. Weekly offs were not deducted.",
-    );
+    if (missingParts.has("month")) {
+      notes.push(
+        "The month was not mentioned, so that leave was not submitted. The employee was emailed.",
+      );
+    }
+    if (missingParts.has("leave type")) {
+      notes.push(
+        "The leave type was not mentioned, so that leave was not submitted. The employee was emailed.",
+      );
+    }
+    if (createdIds.length) {
+      notes.push(
+        namedTypes.length
+          ? `Used ${namedTypes.join(" and ")}. Weekly offs and holidays were not deducted.`
+          : "Working days were recorded as unpaid leave. Weekly offs were not deducted.",
+      );
+    }
     if (totalUnpaidDays)
       notes.push(
         `${totalUnpaidDays} working day(s) recorded as unpaid leave; administrators alerted.`,
