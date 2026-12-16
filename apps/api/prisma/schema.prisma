@@ -2284,6 +2284,8 @@ model LeaveByEmailSettings {
   lastSyncAt         DateTime? @map("last_sync_at")
   lastSyncStatus     String    @default("never") @map("last_sync_status") @db.VarChar(16)
   lastSyncError      String?   @map("last_sync_error") @db.VarChar(500)
+  /// One or two "HH:mm" checks in the entity timezone. Null uses 11:00 and 23:00.
+  pollTimes          Json?     @map("poll_times")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 

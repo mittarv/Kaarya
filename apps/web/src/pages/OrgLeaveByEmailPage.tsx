@@ -3,6 +3,7 @@ import { CheckCircle2, CircleAlert, Mail, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import Button from "../ui/Button";
+import { leaveEmailCheckLabel } from "../ui/LeaveEmailScheduleCard";
 
 type ActivityItem = {
   id: string;
@@ -21,6 +22,7 @@ type SettingsResponse = {
   lastSyncStatus?: "never" | "success" | "error";
   lastSyncError?: string | null;
   activity: ActivityItem[];
+  pollTimes?: string[];
 };
 
 const activityResult = (result: ActivityItem["result"]) => {
@@ -77,7 +79,9 @@ export default function OrgLeaveByEmailPage() {
             <h2>Leave by email</h2>
             <p>
               Employees email your group or mailbox; Kaarya turns matching messages into leave
-              requests.
+              requests. The mailbox is checked at{" "}
+              {leaveEmailCheckLabel(data?.pollTimes?.length ? data.pollTimes : ["11:00", "23:00"])}.
+              Change the times under Configuration.
             </p>
           </div>
         </div>
