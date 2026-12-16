@@ -168,8 +168,9 @@ export default function LeaveByEmailSetupModal({
                 <span>
                   Click <strong>Check mailbox and save</strong>, then ask a{" "}
                   <strong>different</strong> active employee to send a test email (Google Groups
-                  does not deliver your own sent email back to your inbox). Check{" "}
-                  <strong>Leave &amp; Attendance → Leave by email</strong> after ~60 seconds.
+                  does not deliver your own sent email back to your inbox). Kaarya reads the mailbox
+                  when you save, then again every day at 11:00 and 23:00 IST. Check{" "}
+                  <strong>Leave &amp; Attendance → Leave by email</strong> after that.
                 </span>
               </li>
             </ol>
@@ -184,7 +185,10 @@ export default function LeaveByEmailSetupModal({
               placeholder="leaves@company.com"
               autoComplete="off"
             />
-            <small>Enter the company leave address, alias, or Google Group employees email.</small>
+            <small>
+              The address employees write to. For one mailbox this is the same as the login email
+              below. For a group, this is the group address.
+            </small>
           </label>
           <label className="admin-field is-required">
             <span>IMAP server</span>
@@ -205,8 +209,8 @@ export default function LeaveByEmailSetupModal({
               autoComplete="username"
             />
             <small>
-              The real mailbox where those emails arrive (must have IMAP enabled and an app
-              password).
+              Same as the address above when employees email that mailbox directly. For a group, use
+              one member who receives the group mail, and that member&apos;s app password.
             </small>
           </label>
           <label className="admin-field">
