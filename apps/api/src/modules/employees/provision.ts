@@ -145,11 +145,18 @@ export const provisionMembership = async (
     },
   });
 
-  const structure = await resolveOrgStructureIds(db, input.organizationId, {
-    departmentId: draft.departmentId,
-    designationId: draft.designationId,
-    salaryGradeId: draft.salaryGradeId,
-  });
+  // The draft was checked when HR saved it. If its department or title was deactivated
+  // since, the invitee must still be able to join; the profile then tags it for HR.
+  const structure = await resolveOrgStructureIds(
+    db,
+    input.organizationId,
+    {
+      departmentId: draft.departmentId,
+      designationId: draft.designationId,
+      salaryGradeId: draft.salaryGradeId,
+    },
+    { departmentId: draft.departmentId, designationId: draft.designationId },
+  );
   if (!structure.ok) {
     throw badRequest(structure.message);
   }
