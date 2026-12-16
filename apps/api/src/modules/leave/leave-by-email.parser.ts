@@ -22,12 +22,12 @@ const mentionsPhrase = (text: string, phrase: string) => {
 };
 
 export type EmailLeaveTypeResolution =
-  | { status: "selected"; leaveType: EmailLeaveType; usedFallback: boolean }
+  | { status: "selected"; leaveType: EmailLeaveType }
+  | { status: "unpaid" }
   | { status: "ambiguous" }
-  | { status: "inactive"; leaveTypeName: string }
-  | { status: "missing-fallback" };
+  | { status: "inactive"; leaveTypeName: string };
 
-/** Match a named active type; use Sick Leave only when no type is named. */
+/** Match a named active type. No named type is recorded as unpaid leave. */
 export const resolveEmailLeaveType = (
   text: string,
   leaveTypes: EmailLeaveType[],
@@ -69,20 +69,13 @@ export const resolveEmailLeaveType = (
     if (requestableTypes.length > 1) return { status: "ambiguous" };
     const requestableType = requestableTypes[0];
     if (requestableType) {
-      return { status: "selected", leaveType: requestableType, usedFallback: false };
+      return { status: "selected", leaveType: requestableType };
     }
     return { status: "inactive", leaveTypeName: firstMatch.name };
   }
 
   if (named.length) return { status: "inactive", leaveTypeName: named[0] };
-  const fallback = availableTypes.find(
-    (leaveType) =>
-      normalizeWords(leaveType.name) === "sick leave" ||
-      normalizeWords(leaveType.code ?? "") === "sick",
-  );
-  return fallback
-    ? { status: "selected", leaveType: fallback, usedFallback: true }
-    : { status: "missing-fallback" };
+  return { status: "unpaid" };
 };
 
 const MONTHS = new Map([
@@ -190,6 +183,36 @@ export const parseLeaveEmailDates = (
 } => {
   const tokens = explicitDates(text);
   const today = dateInZone(receivedAt, timeZone);
+  const onOrAfterToday = (month: number, day: number) => {
+    const year = Number(today.slice(0, 4));
+    const thisYear = dateKey(year, month, day);
+    if (thisYear && thisYear >= today) return thisYear;
+    return dateKey(year + 1, month, day);
+  };
+  // Month name or day/month without a year uses this year when that day is still ahead.
+  for (const match of text.matchAll(
+    /\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\.?(?!\s*,?\s*20\d{2}\b)/gi,
+  )) {
+    const month = MONTHS.get(match[2].toLowerCase());
+    if (!month || match.index === undefined) continue;
+    const value = onOrAfterToday(month, Number(match[1]));
+    if (value) tokens.push({ value, index: match.index });
+  }
+  for (const match of text.matchAll(
+    /\b([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?!\d)(?!\s*,?\s*20\d{2}\b)/gi,
+  )) {
+    const month = MONTHS.get(match[1].toLowerCase());
+    if (!month || match.index === undefined) continue;
+    const value = onOrAfterToday(month, Number(match[2]));
+    if (value) tokens.push({ value, index: match.index });
+  }
+  for (const match of text.matchAll(
+    /(?<!\d)(?<!\d[./-])(\d{1,2})[./-](\d{1,2})(?!\d)(?![./-]\d)/g,
+  )) {
+    if (match.index === undefined) continue;
+    const value = onOrAfterToday(Number(match[2]), Number(match[1]));
+    if (value) tokens.push({ value, index: match.index });
+  }
   // A concise “from 1st to 10th” means the next occurrence of day 1 in the
   // entity's local calendar, including a month or year rollover.
   for (const match of text.matchAll(

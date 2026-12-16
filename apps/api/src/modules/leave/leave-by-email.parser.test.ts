@@ -98,9 +98,23 @@ describe("structured leave emails", () => {
         "Asia/Kolkata",
       ).ranges,
     ).toEqual([{ startDate: "2026-12-21", endDate: "2026-12-23" }]);
+    expect(
+      parseLeaveEmailDates(
+        "Dates: 21st December to 23rd December",
+        new Date("2026-12-01T12:00:00.000Z"),
+        "Asia/Kolkata",
+      ).ranges,
+    ).toEqual([{ startDate: "2026-12-21", endDate: "2026-12-23" }]);
+    expect(
+      parseLeaveEmailDates(
+        "Dates: 21/12 to 23/12",
+        new Date("2026-12-01T12:00:00.000Z"),
+        "Asia/Kolkata",
+      ).ranges,
+    ).toEqual([{ startDate: "2026-12-21", endDate: "2026-12-23" }]);
   });
 
-  it("selects the named type and defaults only to Sick Leave", () => {
+  it("selects the named type and records an unnamed request as unpaid", () => {
     expect(resolveEmailLeaveType("Leave type: Casual Leave", types)).toMatchObject({
       status: "selected",
       leaveType: { id: "casual" },
@@ -109,15 +123,10 @@ describe("structured leave emails", () => {
       status: "selected",
       leaveType: { id: "optional" },
     });
-    expect(resolveEmailLeaveType("Dates: tomorrow", types)).toMatchObject({
+    expect(resolveEmailLeaveType("Dates: tomorrow", types)).toMatchObject({ status: "unpaid" });
+    expect(resolveEmailLeaveType("Leave type: Sick Leave", types)).toMatchObject({
       status: "selected",
       leaveType: { id: "sick" },
     });
-    expect(
-      resolveEmailLeaveType(
-        "Dates: tomorrow",
-        types.filter((type) => type.id !== "sick"),
-      ),
-    ).toMatchObject({ status: "missing-fallback" });
   });
 });
