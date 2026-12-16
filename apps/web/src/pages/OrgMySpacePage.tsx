@@ -46,7 +46,6 @@ type SelfProfileLite = {
   avatarUrl?: string | null;
   employeeNumber?: string | null;
   joinedOn?: string | null;
-  salaryGrade?: { name: string } | null;
   reportsTo?: { name: string } | null;
   designation?: { name: string } | null;
 };
@@ -864,10 +863,6 @@ function EmployeeDashboard({
                     <Mail size={14} aria-hidden />
                     <span>{profile?.email || user?.email || "—"}</span>
                   </dd>
-                </div>
-                <div>
-                  <dt>Level</dt>
-                  <dd>{profile?.salaryGrade?.name || "—"}</dd>
                 </div>
                 <div>
                   <dt>Reporting Manager</dt>
