@@ -193,7 +193,7 @@ export const parseLeaveEmailDates = (
   // A concise “from 1st to 10th” means the next occurrence of day 1 in the
   // entity's local calendar, including a month or year rollover.
   for (const match of text.matchAll(
-    /\bfrom\s+(\d{1,2})(?:st|nd|rd|th)?\s+(?:to|through|until)\s+(\d{1,2})(?:st|nd|rd|th)?\b/gi,
+    /\b(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)\s+(?:to|through|until|till)\s+(\d{1,2})(?:st|nd|rd|th)\b/gi,
   )) {
     if (match.index === undefined) continue;
     const startDay = Number(match[1]);

@@ -128,10 +128,11 @@ export default function OrgLeaveByEmailPage() {
               <strong>Mention a leave type, if you want a specific one</strong>
               <span>
                 Use a subject such as “Leave request” or “OOO”. In the body, write “Leave type:
-                Casual Leave” and “Dates: 01/12/2026 to 10/12/2026”. Today and tomorrow also work.
-                If no type is named, Kaarya uses Sick Leave. Nonworking days follow your assigned
-                shift. If a balance runs out, remaining working days become unpaid leave and admins
-                are alerted.
+                Casual Leave” and “Dates: 21/12/2026 to 23/12/2026”. Today, tomorrow, and “21st to
+                23rd” also work. A span of 7 days or less is marked on every calendar day. A longer
+                span, such as 21st to 29th, skips your weekly offs and holidays. If no type is
+                named, Kaarya uses Sick Leave. If that type runs out, the remaining days become
+                unpaid leave, and you and your leave admins are emailed.
               </span>
             </li>
             <li>

@@ -6,7 +6,7 @@ import { logger } from "../../lib/logger.js";
 import { HttpError } from "../../lib/http.js";
 import { createRequest, holidayDatesInRange, workingDaysForMember } from "./leave.service.js";
 import { LEAVE_MESSAGES } from "./leave.constants.js";
-import { resolveSubjectAudience } from "../../lib/notification-recipients.js";
+import { loadMemberRecipient, resolveSubjectAudience } from "../../lib/notification-recipients.js";
 import { notifySafely } from "../notifications/notification.service.js";
 import {
   parseLeaveEmailDates,
@@ -16,10 +16,28 @@ import {
 import { createLeaveImapClient, type LeaveMailboxConfig } from "./leave-by-email.imap.js";
 import { verifyLeaveEmailAuth } from "./leave-by-email.auth.js";
 
-const POLL_INTERVAL_MS = 60_000;
 const SYNC_LOCK_MS = 120_000;
 const MAX_MESSAGES_PER_SYNC = 25;
 const MAX_RANGE_DAYS = 366;
+/** Inclusive spans of this many days or fewer are applied on every calendar day. */
+const CALENDAR_SPAN_DAYS = 7;
+const POLL_HOURS = [11, 23];
+const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
+
+/** Delay until the next 11:00 or 23:00 Asia/Kolkata check. */
+export const msUntilNextLeaveEmailPoll = (now = new Date()) => {
+  const ist = new Date(now.getTime() + IST_OFFSET_MS);
+  const candidates: number[] = [];
+  for (const extraDay of [0, 1]) {
+    for (const hour of POLL_HOURS) {
+      const utc =
+        Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + extraDay, hour) -
+        IST_OFFSET_MS;
+      if (utc > now.getTime() + 1_000) candidates.push(utc);
+    }
+  }
+  return Math.min(...candidates) - now.getTime();
+};
 const safeMailboxError = () =>
   "Could not connect to the mailbox. Check the IMAP server, username, app password, and access.";
 
@@ -59,35 +77,58 @@ const alertLeaveExhausted = async (args: {
   startDate: string;
   endDate: string;
 }) => {
-  const recipients = await resolveSubjectAudience(prisma, {
-    organizationId: args.organizationId,
-    subjectMembershipId: args.membershipId,
-    permissions: [
-      "leave.view",
-      "leave.approve",
-      "leave.edit",
-      "attendance.view",
-      "attendance.approve",
-      "attendance.edit",
-    ],
-    includeManager: false,
-    includeDepartmentHead: false,
-  });
-  await notifySafely({
-    organizationId: args.organizationId,
-    type: "leave.email_balance_exhausted",
-    eventKey: `leave.email_balance_exhausted:${args.messageIdHash}:${args.startDate}`,
-    actorMembershipId: args.membershipId,
-    entityType: "leave_request",
-    linkPath: "leave?tab=team-leave",
-    recipients,
-    email: () => true,
-    content: () => ({
-      title: `Action needed: ${args.employeeName} has exhausted ${args.requestedType}`,
-      body: `${args.employeeName} reported leave from ${args.startDate} to ${args.endDate}. Their ${args.requestedType} balance is insufficient, so the uncovered period was recorded as unpaid leave. Please review the leave record and take any required payroll or attendance action.`,
-      ctaLabel: "Review leave",
+  const [managers, employee] = await Promise.all([
+    resolveSubjectAudience(prisma, {
+      organizationId: args.organizationId,
+      subjectMembershipId: args.membershipId,
+      permissions: [
+        "leave.view",
+        "leave.approve",
+        "leave.edit",
+        "attendance.view",
+        "attendance.approve",
+        "attendance.edit",
+      ],
+      includeManager: false,
+      includeDepartmentHead: false,
     }),
-  });
+    loadMemberRecipient(prisma, args.organizationId, args.membershipId, "employee"),
+  ]);
+  const managersOnly = managers.filter((recipient) => recipient.membershipId !== args.membershipId);
+  if (managersOnly.length) {
+    await notifySafely({
+      organizationId: args.organizationId,
+      type: "leave.email_balance_exhausted",
+      eventKey: `leave.email_balance_exhausted:${args.messageIdHash}:${args.startDate}`,
+      actorMembershipId: args.membershipId,
+      entityType: "leave_request",
+      linkPath: "leave?tab=team-leave",
+      recipients: managersOnly,
+      email: () => true,
+      content: () => ({
+        title: `Action needed: ${args.employeeName} has exhausted ${args.requestedType}`,
+        body: `${args.employeeName} reported leave from ${args.startDate} to ${args.endDate}. Their ${args.requestedType} balance is insufficient, so the uncovered period was recorded as unpaid leave. Please review the leave record and take any required payroll or attendance action.`,
+        ctaLabel: "Review leave",
+      }),
+    });
+  }
+  if (employee) {
+    await notifySafely({
+      organizationId: args.organizationId,
+      type: "leave.email_balance_exhausted",
+      eventKey: `leave.email_balance_exhausted:employee:${args.messageIdHash}:${args.startDate}`,
+      actorMembershipId: null,
+      entityType: "leave_request",
+      linkPath: "leave",
+      recipients: [employee],
+      email: () => true,
+      content: () => ({
+        title: `Your ${args.requestedType} balance was not enough`,
+        body: `Leave from ${args.startDate} to ${args.endDate} could not be fully covered by ${args.requestedType}. The remaining days were recorded as unpaid leave.`,
+        ctaLabel: "View leave",
+      }),
+    });
+  }
 };
 
 export type LeaveByEmailCredentials = LeaveMailboxConfig & { aliasAddress: string };
@@ -105,6 +146,10 @@ const messageRangeDays = (startDate: string, endDate: string) =>
   Math.floor(
     (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86_400_000,
   ) + 1;
+
+/** A week or less is taken as written. Longer spans skip that employee's weekly offs. */
+const usesCalendarDays = (startDate: string, endDate: string) =>
+  messageRangeDays(startDate, endDate) <= CALENDAR_SPAN_DAYS;
 
 const rangesWithoutExistingLeave = (
   startDate: string,
@@ -474,6 +519,7 @@ export const processLeaveEmailMessage = async (args: {
       try {
         // Keep range requests sequential so overlap checks see earlier requests from this email.
         // eslint-disable-next-line no-await-in-loop
+        const countCalendarDays = usesCalendarDays(range.startDate, range.endDate);
         const requestArgs = {
           organizationId: args.organizationId,
           actorMembershipId: member.id,
@@ -490,6 +536,7 @@ export const processLeaveEmailMessage = async (args: {
           allowPastDates: true,
           allowSubmissionDuringPayrollLock: true,
           skipNoticeCheck: true,
+          countCalendarDays,
         };
         try {
           const request = await createRequest(requestArgs);
@@ -508,8 +555,14 @@ export const processLeaveEmailMessage = async (args: {
           let unpaidDays = 0;
           for (let day = range.startDate; day <= range.endDate; day = plusDay(day)) {
             const weekday = dateFromKey(day).getUTCDay();
-            if (!workingDays.includes(weekday) || holidays.has(day)) continue;
-            const singleDay = { ...requestArgs, startDate: day, endDate: day };
+            if (!countCalendarDays && (!workingDays.includes(weekday) || holidays.has(day)))
+              continue;
+            const singleDay = {
+              ...requestArgs,
+              startDate: day,
+              endDate: day,
+              countCalendarDays: true,
+            };
             try {
               // A remaining paid balance is spent before switching to unpaid leave.
               // eslint-disable-next-line no-await-in-loop
@@ -729,7 +782,7 @@ const pollMailbox = async (settings: {
   }
 };
 
-let pollTimer: ReturnType<typeof setInterval> | null = null;
+let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let pollRunning = false;
 
 export const pollLeaveByEmailInboxes = async () => {
@@ -761,15 +814,20 @@ export const pollLeaveByEmailInboxes = async () => {
   }
 };
 
+const scheduleNextLeaveEmailPoll = () => {
+  pollTimer = setTimeout(() => {
+    void pollLeaveByEmailInboxes().finally(scheduleNextLeaveEmailPoll);
+  }, msUntilNextLeaveEmailPoll());
+  pollTimer.unref?.();
+};
+
 export const startLeaveByEmailPoller = () => {
   if (pollTimer) return;
-  pollTimer = setInterval(() => void pollLeaveByEmailInboxes(), POLL_INTERVAL_MS);
-  pollTimer.unref?.();
-  void pollLeaveByEmailInboxes();
+  scheduleNextLeaveEmailPoll();
 };
 
 export const stopLeaveByEmailPoller = () => {
   if (!pollTimer) return;
-  clearInterval(pollTimer);
+  clearTimeout(pollTimer);
   pollTimer = null;
 };

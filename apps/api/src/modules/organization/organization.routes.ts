@@ -48,6 +48,7 @@ import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-
 import { saveOrgLogoBuffer, saveOrgLogoFromDataUrl } from "../../lib/uploads.js";
 import { logger } from "../../lib/logger.js";
 import {
+  pollLeaveByEmailInboxes,
   saveLeaveByEmailSettings,
   safeLeaveByEmailSettings,
 } from "../leave/leave-by-email.service.js";
@@ -626,6 +627,7 @@ organizationRouter.put(
       return;
     }
     const settings = await saveLeaveByEmailSettings(organizationId, parsed.data);
+    void pollLeaveByEmailInboxes();
     res.json({ success: true, data: safeLeaveByEmailSettings(settings) });
   }),
 );
