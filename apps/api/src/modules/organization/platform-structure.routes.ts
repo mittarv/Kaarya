@@ -141,6 +141,25 @@ router.patch(
         return;
       }
     }
+    if (
+      existing.status === "active" &&
+      req.body?.status !== undefined &&
+      statusOf(req.body.status) === "inactive"
+    ) {
+      const holders = await prisma.membership.count({
+        where: {
+          designation: { instanceJobTitleId: existing.id, deletedAt: null },
+          employmentStatus: { not: "exited" },
+        },
+      });
+      if (holders > 0) {
+        res.status(409).json({
+          success: false,
+          message: `${holders} employee${holders === 1 ? " holds" : "s hold"} this job title. Reassign them before marking it inactive.`,
+        });
+        return;
+      }
+    }
     const nameKey = catalogNameKey(name);
     if (instanceDepartmentId !== existing.instanceDepartmentId) {
       const holderCount = await prisma.membership.count({

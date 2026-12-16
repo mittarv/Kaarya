@@ -21,6 +21,9 @@ export const resolveOrgStructureIds = async (
     designationId?: string | null;
     salaryGradeId?: string | null;
   },
+  /** Values the record already holds: these may stay even if since deactivated, so an
+   * unrelated save is not blocked. Only a newly picked title or department must be active. */
+  current: { departmentId?: string | null; designationId?: string | null } = {},
 ) => {
   const departmentId = normalizeOptionalId(ids.departmentId);
   const designationId = normalizeOptionalId(ids.designationId);
@@ -40,7 +43,7 @@ export const resolveOrgStructureIds = async (
   if (designationId && !designation) {
     return { ok: false as const, message: "That job title is not in this entity." };
   }
-  if (designation && !designation.isActive) {
+  if (designation && !designation.isActive && designation.id !== current.designationId) {
     return {
       ok: false as const,
       message: "That job title is inactive, so it cannot be assigned.",
@@ -50,6 +53,21 @@ export const resolveOrgStructureIds = async (
     return {
       ok: false as const,
       message: "That job title does not belong to the selected department.",
+    };
+  }
+  const resolvedDepartmentId = departmentId ?? designation?.departmentId ?? null;
+  const resolvedDepartment =
+    resolvedDepartmentId && resolvedDepartmentId !== departmentId
+      ? await db.department.findFirst({ where: { id: resolvedDepartmentId, organizationId } })
+      : department;
+  if (
+    resolvedDepartment &&
+    resolvedDepartment.status !== "active" &&
+    resolvedDepartment.id !== current.departmentId
+  ) {
+    return {
+      ok: false as const,
+      message: "That department is inactive, so it cannot be assigned.",
     };
   }
   if (salaryGradeId && !salaryGrade) {
@@ -63,7 +81,7 @@ export const resolveOrgStructureIds = async (
   }
   return {
     ok: true as const,
-    departmentId: departmentId ?? designation?.departmentId ?? null,
+    departmentId: resolvedDepartmentId,
     designationId,
     salaryGradeId,
   };

@@ -1249,6 +1249,7 @@ export default function OrgProfilePage({
     canAssignLegalEntity: false,
     joiningDateRequired: false,
     isAdmin: false,
+    selfView: true,
     person: meta,
     form,
     snapshot,
