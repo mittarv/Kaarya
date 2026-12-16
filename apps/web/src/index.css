@@ -6491,19 +6491,6 @@ body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
   border-radius: var(--radius) !important;
 }
 
-.workspace-entity-switch-menu:not(.is-open-above, .is-entity-sidebar-collapsed)::before {
-  content: "";
-  position: absolute;
-  top: -0.35rem;
-  inset-inline-end: 0.9rem;
-  width: 0.65rem;
-  height: 0.65rem;
-  border-top: 1px solid var(--line);
-  border-left: 1px solid var(--line);
-  background: var(--surface);
-  transform: rotate(45deg);
-}
-
 .custom-select-menu.workspace-entity-switch-menu .custom-select-list {
   padding: 0.3rem !important;
   border-radius: inherit;
@@ -6685,22 +6672,19 @@ body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
   overflow-wrap: anywhere;
 }
 
-/* Long legal names: at most two lines, whole words, full name on hover and to screen readers. */
+/* Long legal names: show the whole name, wrapped between words, at a compact size. */
 .workspace-brand-copy strong,
 .workspace-entity-switch .workspace-entity-option-text strong,
 .workspace-entity-switch-menu .workspace-entity-option-text strong {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
   overflow-wrap: break-word;
   word-break: normal;
+  hyphens: none;
 }
 
-.workspace-entity-switch .workspace-entity-option-text strong {
-  font-size: 0.875rem;
-  line-height: 1.3;
+.workspace-entity-switch .workspace-entity-option-text strong,
+.workspace-entity-switch-menu .workspace-entity-option-text strong {
+  font-size: 0.8125rem;
+  line-height: 1.25 !important;
 }
 
 .workspace-brand-copy span {
