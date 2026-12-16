@@ -884,7 +884,12 @@ const employeeDepartments = (organizationId: string) =>
 
 const employeeJobTitles = (organizationId: string) =>
   prisma.designation.findMany({
-    where: { organizationId, deletedAt: null, isActive: true },
+    where: {
+      organizationId,
+      deletedAt: null,
+      isActive: true,
+      department: { status: "active" },
+    },
     select: {
       id: true,
       name: true,
@@ -1081,7 +1086,7 @@ employeesRouter.post(
     }
 
     const department = await prisma.department.findFirst({
-      where: { id: departmentId, organizationId: req.organizationId },
+      where: { id: departmentId, organizationId: req.organizationId, status: "active" },
     });
     if (!department) {
       res.status(400).json({ success: false, message: "Select a valid department." });
@@ -1434,7 +1439,10 @@ employeesRouter.patch(
       salaryGradeId:
         parsed.data.salaryGradeId === undefined ? current.salaryGradeId : parsed.data.salaryGradeId,
     };
-    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, structureInput);
+    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, structureInput, {
+      departmentId: current.departmentId,
+      designationId: current.designationId,
+    });
     if (!structure.ok) {
       res.status(400).json({ success: false, message: structure.message });
       return;
@@ -2353,7 +2361,10 @@ employeesRouter.patch(
           ? membership.salaryGradeId
           : parsed.data.salaryGradeId,
     };
-    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, structureInput);
+    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, structureInput, {
+      departmentId: membership.departmentId,
+      designationId: membership.designationId,
+    });
     if (!structure.ok) {
       res.status(400).json({ success: false, message: structure.message });
       return;
@@ -2364,6 +2375,11 @@ employeesRouter.patch(
         success: false,
         message: "Select a job role so access can be applied.",
       });
+      return;
+    }
+    // Only the job section sends departmentId; other sections must not be blocked by it.
+    if (parsed.data.departmentId !== undefined && !structure.departmentId) {
+      res.status(400).json({ success: false, message: "Select a department." });
       return;
     }
 

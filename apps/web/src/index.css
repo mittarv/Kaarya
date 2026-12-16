@@ -2802,6 +2802,25 @@ input.color-hex {
   border: 1px solid var(--danger-line);
 }
 
+.employee-profile-inactive-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+  min-width: 0;
+}
+
+.employee-profile-inactive-wrap .employee-profile-input {
+  padding-right: 6rem;
+}
+
+.employee-profile-inactive-wrap .employee-status-badge {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
 .employee-status-badge.is-neutral {
   background: color-mix(in srgb, var(--line) 40%, var(--surface));
   color: var(--muted);
