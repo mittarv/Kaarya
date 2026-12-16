@@ -14,9 +14,11 @@ const pad2 = (value: number) => String(value).padStart(2, "0");
 const formatWorkedMinutes = (minutes: number) =>
   `${Math.floor(minutes / 60)}h ${pad2(minutes % 60)}m`;
 
-/** Average hours per worked day for one employee in one calendar month. */
+/** Average hours per completed working day in the selected month. */
 export default function AverageWorkingHoursCard({
   membershipId,
+  scope,
+  compact = false,
   year,
   month,
   showShiftWarning,
@@ -24,6 +26,8 @@ export default function AverageWorkingHoursCard({
 }: {
   /** Omit for the signed-in employee. */
   membershipId?: string;
+  scope?: "team";
+  compact?: boolean;
   year: number;
   /** 0-based, like Date#getMonth. */
   month: number;
@@ -39,11 +43,10 @@ export default function AverageWorkingHoursCard({
     const to = `${year}-${pad2(month + 1)}-${pad2(new Date(year, month + 1, 0).getDate())}`;
     setData(null);
     setFailed(false);
-    api<{ success: true; data: AverageHours }>(
-      `/api/org/attendance/average-hours?from=${from}&to=${to}${
-        membershipId ? `&membershipId=${encodeURIComponent(membershipId)}` : ""
-      }`,
-    )
+    const params = new URLSearchParams({ from, to });
+    if (membershipId) params.set("membershipId", membershipId);
+    if (scope) params.set("scope", scope);
+    api<{ success: true; data: AverageHours }>(`/api/org/attendance/average-hours?${params}`)
       .then((body) => {
         if (active) setData(body.data);
       })
@@ -53,10 +56,10 @@ export default function AverageWorkingHoursCard({
     return () => {
       active = false;
     };
-  }, [membershipId, year, month, refreshKey]);
+  }, [membershipId, scope, year, month, refreshKey]);
 
   return (
-    <div className="card average-hours-card">
+    <div className={compact ? "average-hours-card is-compact" : "card average-hours-card"}>
       <h2>Average Working Hours</h2>
       {failed ? (
         <p className="muted">Unable to load working hours.</p>
@@ -70,10 +73,16 @@ export default function AverageWorkingHoursCard({
             {formatWorkedMinutes(data.averageMinutes)}
             <span className="muted"> / day</span>
           </p>
-          <p className="muted">
-            Across {data.daysCounted} worked {data.daysCounted === 1 ? "day" : "days"}. Leave,
-            absences and days without a check-out are not included.
-          </p>
+          {compact ? (
+            <p className="muted">
+              {new Date(year, month, 1).toLocaleString("en-US", { month: "long", year: "numeric" })}
+            </p>
+          ) : (
+            <p className="muted">
+              Across {data.daysCounted} worked {data.daysCounted === 1 ? "day" : "days"}. Leave,
+              absences and days without a check-out are not included.
+            </p>
+          )}
           {showShiftWarning && data.belowShift && data.shiftMinutes !== null ? (
             <p className="average-hours-warning" role="status">
               <TriangleAlert size={16} aria-hidden />
