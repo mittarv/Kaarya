@@ -35,3 +35,9 @@ export const employeeRequestAttachmentObjectKey = (
   requestId: string,
   storageKey: string,
 ) => path.posix.join("orgs", organizationId, "employee-requests", requestId, storageKey);
+
+export const announcementImageObjectKey = (
+  organizationId: string,
+  announcementId: string,
+  storageKey: string,
+) => path.posix.join("orgs", organizationId, "announcements", announcementId, storageKey);

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeAnnouncementExpiry,
   isEmployeeVisibleVersion,
   isLivePolicy,
+  isPredefinedExpiryDuration,
   nextVersionLabel,
   resolveScheduledStatus,
   scheduledDue,
@@ -84,5 +86,37 @@ describe("isEmployeeVisibleVersion", () => {
     ];
     const visible = versions.filter((v) => isEmployeeVisibleVersion(v.status));
     expect(visible.map((v) => v.id)).toEqual(["v2", "v1"]);
+  });
+});
+
+describe("announcement expiry duration calculation", () => {
+  it("recognizes predefined durations and excludes custom or null", () => {
+    expect(isPredefinedExpiryDuration("1d")).toBe(true);
+    expect(isPredefinedExpiryDuration("3d")).toBe(true);
+    expect(isPredefinedExpiryDuration("7d")).toBe(true);
+    expect(isPredefinedExpiryDuration("15d")).toBe(true);
+    expect(isPredefinedExpiryDuration("30d")).toBe(true);
+    expect(isPredefinedExpiryDuration("custom")).toBe(false);
+    expect(isPredefinedExpiryDuration(null)).toBe(false);
+    expect(isPredefinedExpiryDuration(undefined)).toBe(false);
+  });
+
+  it("computes expiry timestamps from the actual publication timestamp", () => {
+    const publishedAt = new Date("2026-12-14T10:00:00.000Z");
+    expect(computeAnnouncementExpiry("1d", publishedAt).toISOString()).toBe(
+      "2026-12-15T10:00:00.000Z",
+    );
+    expect(computeAnnouncementExpiry("3d", publishedAt).toISOString()).toBe(
+      "2026-12-17T10:00:00.000Z",
+    );
+    expect(computeAnnouncementExpiry("7d", publishedAt).toISOString()).toBe(
+      "2026-12-21T10:00:00.000Z",
+    );
+    expect(computeAnnouncementExpiry("15d", publishedAt).toISOString()).toBe(
+      "2026-12-29T10:00:00.000Z",
+    );
+    expect(computeAnnouncementExpiry("30d", publishedAt).toISOString()).toBe(
+      "2027-01-13T10:00:00.000Z",
+    );
   });
 });

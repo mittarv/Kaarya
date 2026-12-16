@@ -8,6 +8,10 @@ import {
   stopNotificationDispatcher,
 } from "./modules/notifications/dispatcher.js";
 import {
+  startAnnouncementScheduler,
+  stopAnnouncementScheduler,
+} from "./modules/knowledge/knowledge.service.js";
+import {
   startLeaveByEmailPoller,
   stopLeaveByEmailPoller,
 } from "./modules/leave/leave-by-email.service.js";
@@ -19,12 +23,14 @@ const server = app.listen(env.port, () => {
     logger.warn({ err: error }, "Inline logo migration failed");
   });
   startNotificationDispatcher();
+  startAnnouncementScheduler();
   startLeaveByEmailPoller();
 });
 
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, "Shutting down");
   stopNotificationDispatcher();
+  stopAnnouncementScheduler();
   stopLeaveByEmailPoller();
   server.close();
   await prisma.$disconnect();
