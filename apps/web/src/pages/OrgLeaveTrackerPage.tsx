@@ -270,6 +270,40 @@ export default function OrgLeaveTrackerPage({
   }, [rangeFrom, rangeTo, rangeValid, status, leaveTypeId, reloadKey, showError, rememberTypes]);
 
   useEffect(() => {
+    if (!rangeValid) return;
+    const timer = window.setInterval(() => {
+      const params = new URLSearchParams({ limit: String(LIST_LIMIT) });
+      if (rangeFrom) params.set("from", rangeFrom);
+      if (rangeTo) params.set("to", rangeTo);
+      if (status !== "all") params.set("status", status);
+      if (leaveTypeId) params.set("leaveTypeId", leaveTypeId);
+      void api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${params}`)
+        .then((body) => {
+          setRows(body.data);
+          rememberTypes(body.data);
+        })
+        .catch(() => undefined);
+      const current = monthRange(thisMonth);
+      const soon = addDays(today, 7);
+      const to = current.to > soon ? current.to : soon;
+      void Promise.all([
+        api<{ success: true; data: LeaveRequest[] }>(
+          `/api/org/leave/requests?status=approved&from=${current.from}&to=${to}&limit=${LIST_LIMIT}`,
+        ),
+        api<{ success: true; data: LeaveRequest[] }>(
+          `/api/org/leave/requests?status=pending&limit=${LIST_LIMIT}`,
+        ),
+      ])
+        .then(([approved, pending]) => {
+          setSummary({ approved: approved.data, pending: pending.data });
+          rememberTypes([...approved.data, ...pending.data]);
+        })
+        .catch(() => undefined);
+    }, 20_000);
+    return () => window.clearInterval(timer);
+  }, [rangeFrom, rangeTo, rangeValid, status, leaveTypeId, thisMonth, today, rememberTypes]);
+
+  useEffect(() => {
     setPage(1);
   }, [rangeFrom, rangeTo, status, leaveTypeId, departmentId, query]);
 

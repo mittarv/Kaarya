@@ -4,6 +4,7 @@ import { applyColorScheme, type ColorScheme } from "./colors";
 import { applyPublicBranding } from "./branding";
 import {
   enableTabScopedSession,
+  isTabScopedSession,
   readSessionItem,
   removeSessionItem,
   SESSION_USER_KEY,
@@ -96,7 +97,10 @@ export const saveSession = (token: string, user: User) => {
 const reconcileStoredOrganization = (user: User) => {
   const all = user.memberships ?? [];
   const realMemberships = all.filter((m) => m.accessMode !== "organization_superadmin");
-  const memberships = realMemberships.length > 0 ? realMemberships : all;
+  // A tab opened from the platform panel is allowed to stay on that entity,
+  // even when the superadmin also has a normal membership somewhere else.
+  const memberships =
+    isTabScopedSession() || realMemberships.length === 0 ? all : realMemberships;
   const storedOrg = readStoredOrganizationId();
   const stillValid = memberships.some((membership) => membership.organization.id === storedOrg);
   if (stillValid) {
