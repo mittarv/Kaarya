@@ -1001,7 +1001,12 @@ function LeaveSection({
         />
       ) : null}
       {tab === "configuration" && canConfigure ? (
-        <OrgPoliciesPage permissions={effectivePermissions} view="configuration" embedded />
+        <OrgPoliciesPage
+          permissions={effectivePermissions}
+          view="configuration"
+          embedded
+          leaveByEmailEnabled={canConfigureLeaveByEmail}
+        />
       ) : null}
       {tab === "leave-by-email" && canConfigureLeaveByEmail ? <OrgLeaveByEmailPage /> : null}
     </div>

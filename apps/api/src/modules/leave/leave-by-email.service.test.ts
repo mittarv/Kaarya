@@ -83,7 +83,7 @@ import { LEAVE_MESSAGES } from "./leave.constants.js";
 import { holidayDatesInRange, workingDaysForMember } from "./leave.service.js";
 import { notifySafely } from "../notifications/notification.service.js";
 import {
-  LEAVE_EMAIL_POLL_INTERVAL_MS,
+  isLeaveEmailPollDue,
   processLeaveEmailMessage,
   safeLeaveByEmailSettings,
   saveLeaveByEmailSettings,
@@ -131,8 +131,31 @@ describe("leave by email message processing and setup", () => {
     db.imapClient.logout.mockResolvedValue(undefined);
   });
 
-  it("checks the mailbox every minute", () => {
-    expect(LEAVE_EMAIL_POLL_INTERVAL_MS).toBe(60_000);
+  it("checks the mailbox at the configured times, defaulting to 11:00 and 23:00", () => {
+    const at = (iso: string) => new Date(iso);
+    expect(isLeaveEmailPollDue(null, "Asia/Kolkata", at("2026-12-16T05:30:00.000Z"), null)).toBe(
+      true,
+    );
+    expect(isLeaveEmailPollDue(null, "Asia/Kolkata", at("2026-12-16T17:30:00.000Z"), null)).toBe(
+      true,
+    );
+    expect(isLeaveEmailPollDue(null, "Asia/Kolkata", at("2026-12-16T05:29:00.000Z"), null)).toBe(
+      false,
+    );
+    expect(
+      isLeaveEmailPollDue(
+        null,
+        "Asia/Kolkata",
+        at("2026-12-16T05:30:20.000Z"),
+        at("2026-12-16T05:30:05.000Z"),
+      ),
+    ).toBe(false);
+    expect(
+      isLeaveEmailPollDue(["09:15"], "Asia/Kolkata", at("2026-12-16T03:45:00.000Z"), null),
+    ).toBe(true);
+    expect(
+      isLeaveEmailPollDue(["09:15"], "Asia/Kolkata", at("2026-12-16T05:30:00.000Z"), null),
+    ).toBe(false);
   });
 
   it("records unassigned EMAIL_LOP only after the paid balance is exhausted", async () => {

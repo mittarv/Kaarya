@@ -15,6 +15,7 @@ type SetupResponse = {
   lastSyncAt?: string | null;
   lastSyncStatus?: string;
   lastSyncError?: string | null;
+  pollTimes?: string[];
 };
 
 type Props = {
@@ -37,6 +38,7 @@ export default function LeaveByEmailSetupModal({
   const [username, setUsername] = useState("");
   const [folder, setFolder] = useState("INBOX");
   const [password, setPassword] = useState("");
+  const [checkTimes, setCheckTimes] = useState<string[]>(["11:00", "23:00"]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -53,6 +55,8 @@ export default function LeaveByEmailSetupModal({
         setHost(data.imapHost ?? "");
         setUsername(data.imapUsername ?? "");
         setFolder(data.imapFolder || "INBOX");
+        const savedTimes = (data.pollTimes ?? []).filter(Boolean).slice(0, 2);
+        setCheckTimes(savedTimes.length ? savedTimes : ["11:00", "23:00"]);
       })
       .catch((cause: unknown) => {
         if (active) setError(cause instanceof Error ? cause.message : "Could not load setup.");
@@ -79,6 +83,15 @@ export default function LeaveByEmailSetupModal({
       setError("Enter the mailbox app password.");
       return;
     }
+    const times = checkTimes.filter(Boolean);
+    if (!times.length || times.length > 2) {
+      setError("Choose one or two check times.");
+      return;
+    }
+    if (times.length === 2 && times[0] === times[1]) {
+      setError("Choose two different check times.");
+      return;
+    }
     setSaving(true);
     try {
       await api<{ success: true; data: SetupResponse }>(
@@ -92,6 +105,7 @@ export default function LeaveByEmailSetupModal({
             username: username.trim(),
             folder: folder.trim() || "INBOX",
             password,
+            pollTimes: times,
           }),
         },
       );
@@ -169,7 +183,7 @@ export default function LeaveByEmailSetupModal({
                   Click <strong>Check mailbox and save</strong>, then ask a{" "}
                   <strong>different</strong> active employee to send a test email (Google Groups
                   does not deliver your own sent email back to your inbox). Kaarya reads the mailbox
-                  when you save, then about once a minute. Check{" "}
+                  when you save, then at the check times below. Check{" "}
                   <strong>Leave &amp; Attendance → Leave by email</strong> after that.
                 </span>
               </li>
@@ -226,6 +240,56 @@ export default function LeaveByEmailSetupModal({
               <code>Leave</code>) when sharing an existing inbox.
             </small>
           </label>
+          <div className="admin-field is-required">
+            <span>When to check the mailbox</span>
+            <div className="leave-email-time-row">
+              <label>
+                <span>First check</span>
+                <input
+                  type="time"
+                  value={checkTimes[0] ?? "11:00"}
+                  onChange={(event) =>
+                    setCheckTimes((current) => [event.target.value, ...current.slice(1)].slice(0, 2))
+                  }
+                />
+              </label>
+              {checkTimes.length > 1 ? (
+                <label>
+                  <span>Second check</span>
+                  <input
+                    type="time"
+                    value={checkTimes[1] ?? "23:00"}
+                    onChange={(event) =>
+                      setCheckTimes((current) => [current[0] || "11:00", event.target.value])
+                    }
+                  />
+                </label>
+              ) : null}
+            </div>
+            <div className="leave-email-time-actions">
+              {checkTimes.length > 1 ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setCheckTimes((current) => [current[0] || "11:00"])}
+                >
+                  Use one time
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => setCheckTimes((current) => [current[0] || "11:00", "23:00"])}
+                >
+                  Add a second time
+                </Button>
+              )}
+            </div>
+            <small>
+              Up to two times, in the entity timezone. Leave both as they are for 11:00 AM and 11:00
+              PM. The same times can be changed later under Leave &amp; Attendance → Configuration.
+            </small>
+          </div>
           <label className={`admin-field${setup?.isPasswordConfigured ? "" : " is-required"}`}>
             <span>
               Mailbox app password{" "}

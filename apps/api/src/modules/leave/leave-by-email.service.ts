@@ -19,8 +19,78 @@ import { verifyLeaveEmailAuth } from "./leave-by-email.auth.js";
 const SYNC_LOCK_MS = 120_000;
 const MAX_MESSAGES_PER_SYNC = 25;
 const MAX_RANGE_DAYS = 366;
-/** New mail is read automatically, so the leave list does not wait for a manual refresh. */
-export const LEAVE_EMAIL_POLL_INTERVAL_MS = 60_000;
+/** How often the process looks at the clock. Mail is read only at the configured times. */
+export const LEAVE_EMAIL_POLL_TICK_MS = 30_000;
+export const DEFAULT_LEAVE_EMAIL_POLL_TIMES = ["11:00", "23:00"] as const;
+
+const POLL_TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export const normalizeLeaveEmailPollTimes = (value: unknown) => {
+  const raw = Array.isArray(value) ? value : [];
+  const times = [
+    ...new Set(
+      raw
+        .map((entry) => String(entry).trim())
+        .filter((entry) => POLL_TIME_PATTERN.test(entry)),
+    ),
+  ].sort();
+  return (times.length ? times : [...DEFAULT_LEAVE_EMAIL_POLL_TIMES]).slice(0, 2);
+};
+
+export const parseLeaveEmailPollTimes = (value: unknown) => {
+  const raw = Array.isArray(value) ? value.map((entry) => String(entry).trim()) : [];
+  if (raw.some((entry) => !POLL_TIME_PATTERN.test(entry))) {
+    throw new HttpError(400, "Choose a valid check time.");
+  }
+  const times = [...new Set(raw)].sort();
+  if (!times.length || times.length > 2) {
+    throw new HttpError(400, "Choose one or two check times.");
+  }
+  if (times.length !== raw.length) {
+    throw new HttpError(400, "Choose two different check times.");
+  }
+  return times;
+};
+
+const clockInZone = (value: Date, timeZone: string) => {
+  const format = (zone: string) =>
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: zone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    }).formatToParts(value);
+  let parts: Intl.DateTimeFormatPart[];
+  try {
+    parts = format(timeZone || "Asia/Kolkata");
+  } catch {
+    parts = format("UTC");
+  }
+  const read = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  const hour = read("hour") === "24" ? "00" : read("hour");
+  return {
+    day: `${read("year")}-${read("month")}-${read("day")}`,
+    time: `${hour}:${read("minute")}`,
+  };
+};
+
+/** True when the entity's local clock is on a configured minute and that minute was not already checked. */
+export const isLeaveEmailPollDue = (
+  pollTimes: unknown,
+  timeZone: string | null | undefined,
+  now: Date,
+  lastSyncAt: Date | null,
+) => {
+  const times = normalizeLeaveEmailPollTimes(pollTimes);
+  const current = clockInZone(now, timeZone || "Asia/Kolkata");
+  if (!times.includes(current.time)) return false;
+  if (!lastSyncAt) return true;
+  const previous = clockInZone(lastSyncAt, timeZone || "Asia/Kolkata");
+  return previous.day !== current.day || previous.time !== current.time;
+};
 const safeMailboxError = () =>
   "Could not connect to the mailbox. Check the IMAP server, username, app password, and access.";
 
@@ -129,7 +199,10 @@ const alertLeaveExhausted = async (args: {
   }
 };
 
-export type LeaveByEmailCredentials = LeaveMailboxConfig & { aliasAddress: string };
+export type LeaveByEmailCredentials = LeaveMailboxConfig & {
+  aliasAddress: string;
+  pollTimes?: string[];
+};
 
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
 const dateToKey = (value: Date) => value.toISOString().slice(0, 10);
@@ -199,6 +272,7 @@ export const safeLeaveByEmailSettings = (row: {
   lastSyncAt: Date | null;
   lastSyncStatus: string;
   lastSyncError: string | null;
+  pollTimes?: unknown;
 }) => ({
   configured: Boolean(
     row.aliasAddress && row.imapHost && row.imapUsername && row.imapPasswordCipher,
@@ -212,6 +286,7 @@ export const safeLeaveByEmailSettings = (row: {
   lastSyncAt: row.lastSyncAt,
   lastSyncStatus: row.lastSyncStatus,
   lastSyncError: row.lastSyncError,
+  pollTimes: normalizeLeaveEmailPollTimes(row.pollTimes),
 });
 
 export const saveLeaveByEmailSettings = async (
@@ -277,6 +352,7 @@ export const saveLeaveByEmailSettings = async (
       imapPasswordCipher: encryptSecret(password),
       imapUidValidity: mailbox.uidValidity,
       imapLastUid: mailbox.lastUid,
+      pollTimes: parseLeaveEmailPollTimes(input.pollTimes ?? [...DEFAULT_LEAVE_EMAIL_POLL_TIMES]),
       lastSyncStatus: "success",
       lastSyncAt: new Date(),
       lastSyncError: null,
@@ -290,11 +366,30 @@ export const saveLeaveByEmailSettings = async (
       imapPasswordCipher: encryptSecret(password),
       imapUidValidity: sameMailbox ? existing!.imapUidValidity : mailbox.uidValidity,
       imapLastUid: sameMailbox ? existing!.imapLastUid : mailbox.lastUid,
+      pollTimes: input.pollTimes
+        ? parseLeaveEmailPollTimes(input.pollTimes)
+        : normalizeLeaveEmailPollTimes(existing?.pollTimes),
       lastSyncStatus: "success",
       lastSyncAt: new Date(),
       lastSyncError: null,
     },
   });
+};
+
+export const updateLeaveEmailPollTimes = async (organizationId: string, pollTimes: unknown) => {
+  const times = parseLeaveEmailPollTimes(pollTimes);
+  const existing = await prisma.leaveByEmailSettings.findUnique({
+    where: { entityId: organizationId },
+    select: { entityId: true },
+  });
+  if (!existing) {
+    throw new HttpError(400, "Connect the leave mailbox before choosing check times.");
+  }
+  await prisma.leaveByEmailSettings.update({
+    where: { entityId: organizationId },
+    data: { pollTimes: times },
+  });
+  return times;
 };
 
 const movesEmailLeaveToUnpaid = (error: unknown) =>
@@ -772,7 +867,7 @@ const pollMailbox = async (settings: {
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let pollRunning = false;
 
-export const pollLeaveByEmailInboxes = async () => {
+export const pollLeaveByEmailInboxes = async (options?: { force?: boolean }) => {
   if (pollRunning) return;
   pollRunning = true;
   try {
@@ -793,7 +888,16 @@ export const pollLeaveByEmailInboxes = async () => {
       take: 100,
       orderBy: { updatedAt: "asc" },
     });
-    for (const setting of settings) await pollMailbox(setting);
+    const now = new Date();
+    for (const setting of settings) {
+      if (
+        !options?.force &&
+        !isLeaveEmailPollDue(setting.pollTimes, setting.entity.timezone, now, setting.lastSyncAt)
+      ) {
+        continue;
+      }
+      await pollMailbox(setting);
+    }
   } catch {
     logger.warn("Leave by email poller could not load mailbox settings");
   } finally {
@@ -804,7 +908,7 @@ export const pollLeaveByEmailInboxes = async () => {
 const scheduleNextLeaveEmailPoll = () => {
   pollTimer = setTimeout(() => {
     void pollLeaveByEmailInboxes().finally(scheduleNextLeaveEmailPoll);
-  }, LEAVE_EMAIL_POLL_INTERVAL_MS);
+  }, LEAVE_EMAIL_POLL_TICK_MS);
   pollTimer.unref?.();
 };
 

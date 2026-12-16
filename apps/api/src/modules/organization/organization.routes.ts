@@ -143,6 +143,7 @@ const leaveByEmailSettingsSchema = z.object({
     .optional()
     .default("INBOX"),
   password: z.string().max(4096).optional().default(""),
+  pollTimes: z.array(z.string().trim()).min(1).max(2).optional(),
 });
 
 const orgAttachmentInclude = {
@@ -627,7 +628,7 @@ organizationRouter.put(
       return;
     }
     const settings = await saveLeaveByEmailSettings(organizationId, parsed.data);
-    void pollLeaveByEmailInboxes();
+    void pollLeaveByEmailInboxes({ force: true });
     res.json({ success: true, data: safeLeaveByEmailSettings(settings) });
   }),
 );
