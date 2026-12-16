@@ -1,5 +1,5 @@
 import Select from "../ui/Select";
-import AverageWorkingHoursCard from "../ui/AverageWorkingHoursCard";
+import { formatWorkedMinutes, useAverageHours } from "../ui/AverageWorkingHoursCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Hourglass,
   LogIn,
   LogOut,
   RotateCcw,
@@ -267,6 +268,11 @@ export default function OrgMyAttendancePage({
     nextParams.delete("date");
     setSearchParams(nextParams, { replace: true });
   }, [linkedDay, searchParams, setSearchParams]);
+  const averageHours = useAverageHours({
+    year: calMonth.year,
+    month: calMonth.month,
+    refreshKey: todayRecord?.checkOut ? 1 : 0,
+  });
   const [calTip, setCalTip] = useState<{ text: string; left: number } | null>(null);
   const calLaneRef = useRef<HTMLDivElement>(null);
   const [filters, setFilters] = useState<{
@@ -780,6 +786,30 @@ export default function OrgMyAttendancePage({
               </article>
 
               <article className="att-glance-card">
+                <div className="att-glance-icon-box is-teal">
+                  <Hourglass size={18} />
+                </div>
+                <div className="att-glance-copy">
+                  <span className="att-glance-label">
+                    Avg. hours ·{" "}
+                    {new Date(calMonth.year, calMonth.month, 1).toLocaleString("en-US", {
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </span>
+                  <strong className="att-glance-value">
+                    {averageHours.failed
+                      ? "Unavailable"
+                      : !averageHours.data
+                        ? "…"
+                        : averageHours.data.averageMinutes === null
+                          ? "—"
+                          : `${formatWorkedMinutes(averageHours.data.averageMinutes)} / day`}
+                  </strong>
+                </div>
+              </article>
+
+              <article className="att-glance-card">
                 <div className="att-glance-icon-box is-amber">
                   <CalendarOff size={18} />
                 </div>
@@ -792,13 +822,6 @@ export default function OrgMyAttendancePage({
               </article>
             </div>
           </section>
-
-          <AverageWorkingHoursCard
-            year={calMonth.year}
-            month={calMonth.month}
-            showShiftWarning={false}
-            refreshKey={todayRecord?.checkOut ? 1 : 0}
-          />
 
           {/* Today intervals if recorded */}
           {todayRecord && todayRecord.segments && todayRecord.segments.length > 1 ? (
