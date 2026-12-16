@@ -825,7 +825,8 @@ export default function OrgShell({
                 description: roleLabelForMembership(row),
               }))}
               matchTrigger
-              menuMinWidth={sidebarCollapsed ? 248 : undefined}
+              // Wider than the sidebar so long legal names wrap to about two lines.
+              menuMinWidth={sidebarCollapsed ? 248 : 320}
               leadingIcon={entityMark}
               renderLabel={(option) => {
                 const selected = option.value === activeEntityId;
@@ -836,7 +837,7 @@ export default function OrgShell({
                   <>
                     <EntityOptionLogo logoUrl={optionLogo} />
                     <span className="workspace-entity-option-text">
-                      <strong title={option.label}>{option.label}</strong>
+                      <strong>{option.label}</strong>
                       <small className="workspace-entity-product">Kaarya</small>
                       <small className="workspace-entity-role">{option.description}</small>
                     </span>
