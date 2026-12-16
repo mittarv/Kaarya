@@ -18,7 +18,7 @@ import {
   ATTENDANCE_MESSAGES,
   ATTENDANCE_SOURCE_MISSED_CHECKOUT,
   ATTENDANCE_SOURCE_PUNCH,
-  ATTENDANCE_STATUSES,
+  type AttendanceStatusValue,
   BIOMETRIC_CHECKOUT_REQUIRED,
   COMP_OFF_SOURCE,
   DEFAULT_REGULARIZATION_WINDOW_DAYS,
@@ -484,17 +484,22 @@ const replaceSegmentsFromPair = async (
   });
 };
 
-export const listRecords = async (args: {
+type AttendanceListInput = {
   organizationId: string;
   membershipIds?: string[] | null;
   departmentId?: string;
   from?: string;
   to?: string;
-  status?: string;
+  status?: AttendanceStatusValue | "absent";
   shiftTypeId?: string;
+  search?: string;
+  includeStatusCounts?: boolean;
+  sortBy?: "first_check_in";
   skip: number;
   take: number;
-}) => {
+};
+
+export const listRecords = async (args: AttendanceListInput) => {
   const membershipFilter =
     args.membershipIds === null
       ? {}
@@ -502,10 +507,10 @@ export const listRecords = async (args: {
         ? { membershipId: { in: args.membershipIds } }
         : { membershipId: { in: [] as string[] } };
 
-  const where: Prisma.AttendanceRecordWhereInput = {
+  const searchTerms = args.search?.trim().split(/\s+/).filter(Boolean).slice(0, 6) ?? [];
+  const scope: Prisma.AttendanceRecordWhereInput = {
     organizationId: args.organizationId,
     ...membershipFilter,
-    ...(args.status ? { status: args.status as (typeof ATTENDANCE_STATUSES)[number] } : {}),
     ...(args.shiftTypeId ? { shiftTypeId: args.shiftTypeId } : {}),
     ...(args.from || args.to
       ? {
@@ -515,23 +520,118 @@ export const listRecords = async (args: {
           },
         }
       : {}),
-    ...(args.departmentId
-      ? { membership: { departmentId: args.departmentId, organizationId: args.organizationId } }
+    ...(args.departmentId || searchTerms.length
+      ? {
+          membership: {
+            organizationId: args.organizationId,
+            departmentId: args.departmentId,
+            AND: searchTerms.map((contains) => ({
+              OR: [
+                { employeeNumber: { contains } },
+                { user: { firstName: { contains } } },
+                { user: { lastName: { contains } } },
+                { user: { email: { contains } } },
+              ],
+            })),
+          },
+        }
       : {}),
   };
+  const where = args.status ? { ...scope, status: args.status } : scope;
 
-  const [total, rows] = await Promise.all([
+  const [total, rows, statusCounts] = await Promise.all([
     prisma.attendanceRecord.count({ where }),
-    prisma.attendanceRecord.findMany({
-      where,
-      include: recordInclude,
-      orderBy: [{ workDate: "desc" }, { membershipId: "asc" }],
-      skip: args.skip,
-      take: args.take,
-    }),
+    args.sortBy === "first_check_in"
+      ? listFirstCheckInPage(args, searchTerms, where)
+      : prisma.attendanceRecord.findMany({
+          where,
+          include: recordInclude,
+          orderBy: [{ workDate: "desc" }, { membershipId: "asc" }],
+          skip: args.skip,
+          take: args.take,
+        }),
+    args.includeStatusCounts ? summarizeAttendanceStatuses(scope) : undefined,
   ]);
 
-  return { total, rows };
+  return { total, rows, statusCounts };
+};
+
+const listFirstCheckInPage = async (
+  input: AttendanceListInput,
+  searchTerms: string[],
+  where: Prisma.AttendanceRecordWhereInput,
+) => {
+  if (input.membershipIds !== null && !input.membershipIds?.length) return [];
+
+  const filters = [Prisma.sql`a.organizationId = ${input.organizationId}`];
+  if (input.membershipIds) {
+    filters.push(Prisma.sql`a.membershipId IN (${Prisma.join(input.membershipIds)})`);
+  }
+  if (input.from) filters.push(Prisma.sql`a.workDate >= ${input.from}`);
+  if (input.to) filters.push(Prisma.sql`a.workDate <= ${input.to}`);
+  if (input.status) filters.push(Prisma.sql`a.status = ${input.status}`);
+  if (input.shiftTypeId) filters.push(Prisma.sql`a.shiftTypeId = ${input.shiftTypeId}`);
+  if (input.departmentId) filters.push(Prisma.sql`m.departmentId = ${input.departmentId}`);
+  for (const searchTerm of searchTerms) {
+    const term = `%${searchTerm}%`;
+    filters.push(Prisma.sql`(
+      m.employeeNumber LIKE ${term} OR u.firstName LIKE ${term}
+      OR u.lastName LIKE ${term} OR u.email LIKE ${term}
+    )`);
+  }
+
+  const joinMembership =
+    input.departmentId || searchTerms.length
+      ? Prisma.sql`JOIN hrms_ce_memberships m
+          ON m.id = a.membershipId AND m.organizationId = a.organizationId`
+      : Prisma.empty;
+  const joinUser = searchTerms.length
+    ? Prisma.sql`JOIN hrms_ce_users u ON u.id = m.userId`
+    : Prisma.empty;
+  const limit = Prisma.raw(String(input.take));
+  const offset = Prisma.raw(String(input.skip));
+
+  // Use the work date only as a sort key when the record has no check-in.
+  const page = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+    SELECT a.id
+    FROM hrms_ce_attendance_records a
+    ${joinMembership}
+    ${joinUser}
+    WHERE ${Prisma.join(filters, " AND ")}
+    ORDER BY COALESCE(a.checkIn, a.workDate) ASC, a.workDate ASC, a.membershipId ASC, a.id ASC
+    LIMIT ${limit} OFFSET ${offset}
+  `);
+  const ids = page.map((record) => record.id);
+  if (!ids.length) return [];
+  const records = await prisma.attendanceRecord.findMany({
+    where: { ...where, id: { in: ids } },
+    include: recordInclude,
+  });
+  const recordsById = new Map(records.map((record) => [record.id, record]));
+  return ids.flatMap((id) => {
+    const record = recordsById.get(id);
+    return record ? [record] : [];
+  });
+};
+
+const summarizeAttendanceStatuses = async (scope: Prisma.AttendanceRecordWhereInput) => {
+  const [groups, notCheckedIn] = await Promise.all([
+    prisma.attendanceRecord.groupBy({
+      by: ["status"],
+      where: { ...scope, status: { in: ["present", "half_day", "on_leave"] } },
+      _count: { _all: true },
+    }),
+    prisma.attendanceRecord.count({
+      where: { ...scope, checkIn: null, status: { not: "on_leave" } },
+    }),
+  ]);
+  const counts = new Map(groups.map((group) => [group.status, group._count._all]));
+  return {
+    present: counts.get("present") ?? 0,
+    half_day: counts.get("half_day") ?? 0,
+    on_leave: counts.get("on_leave") ?? 0,
+    not_checked_in: notCheckedIn,
+  };
 };
 
 export const listRecordsForExport = (args: {

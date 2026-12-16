@@ -23,6 +23,7 @@ import {
   runDocumentUploadQueue,
   sectionFieldLabels,
   sectionFormKeys,
+  isInactiveChoice,
   validateProfileSection,
   type NamedUploadQueueItem,
 } from "./employee-profile-sections.ts";
@@ -231,7 +232,13 @@ describe("employee profile sections", () => {
     assert.equal(
       validateProfileSection(
         "job",
-        { firstName: "Ada", employeeNumber: "1", joinedOn: "" },
+        {
+          firstName: "Ada",
+          employeeNumber: "1",
+          designationId: "t1",
+          departmentId: "d1",
+          joinedOn: "",
+        },
         {},
         { pending: false, isAdmin: false, joiningDateRequired: true },
       ),
@@ -240,7 +247,14 @@ describe("employee profile sections", () => {
     assert.equal(
       validateProfileSection(
         "job",
-        { firstName: "Ada", employeeNumber: "1", joinedOn: "2026-01-01", workType: "" },
+        {
+          firstName: "Ada",
+          employeeNumber: "1",
+          designationId: "t1",
+          departmentId: "d1",
+          joinedOn: "2026-01-01",
+          workType: "",
+        },
         {},
         { pending: false, isAdmin: false, joiningDateRequired: true },
       ),
@@ -887,6 +901,32 @@ describe("employee profile sections", () => {
       withPendingDocument.map((b) => b.label),
       ["Awaiting Admin Approval"],
     );
+  });
+
+  it("requires job title (except org admin) and department for every employee", () => {
+    const ctx = { pending: false, isAdmin: false, joiningDateRequired: false };
+    const job = { employeeNumber: "1", designationId: "t1", departmentId: "d1", workType: "wfo" };
+    assert.equal(validateProfileSection("job", job, {}, ctx), null);
+    assert.equal(
+      validateProfileSection("job", { ...job, designationId: "" }, {}, ctx),
+      "Job title is required.",
+    );
+    assert.equal(
+      validateProfileSection("job", { ...job, designationId: "" }, {}, { ...ctx, isAdmin: true }),
+      null,
+    );
+    assert.equal(
+      validateProfileSection("job", { ...job, departmentId: "" }, {}, ctx),
+      "Department is required.",
+    );
+  });
+
+  it("flags a saved title or department that is no longer active", () => {
+    const active = [{ id: "a" }];
+    assert.equal(isInactiveChoice("gone", active), true);
+    assert.equal(isInactiveChoice("a", active), false);
+    assert.equal(isInactiveChoice("", active), false);
+    assert.equal(isInactiveChoice("gone", undefined), false);
   });
 });
 

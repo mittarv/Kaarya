@@ -30,6 +30,7 @@ import {
   adminEmployeeNavGroups,
   buildSectionPatch,
   fieldChangeHighlightStatus,
+  isInactiveChoice,
   isSectionEditable,
   mergePendingDocumentBadges,
   pendingOnlyProfileStatuses,
@@ -595,6 +596,18 @@ export default function OrgEmployeePage({
 
   const startEdit = () => {
     if (!canEdit || !isSectionEditable(activeSection)) return;
+    if (activeSection === "job" && options) {
+      // A deactivated title or department cannot be kept: blank it so a live one must be picked.
+      setForm((prev) => ({
+        ...prev,
+        designationId: isInactiveChoice(prev.designationId, options.designations)
+          ? ""
+          : prev.designationId,
+        departmentId: isInactiveChoice(prev.departmentId, options.departments)
+          ? ""
+          : prev.departmentId,
+      }));
+    }
     setEditingSection(activeSection);
   };
 
