@@ -14,12 +14,14 @@ export const csvDownloadName = (raw: string, fallback: string) => {
 export default function CsvExportDialog({
   open,
   defaultName,
+  description,
   busy = false,
   onClose,
   onDownload,
 }: {
   open: boolean;
   defaultName: string;
+  description?: string;
   busy?: boolean;
   onClose: () => void;
   onDownload: (fileName: string) => void;
@@ -48,6 +50,7 @@ export default function CsvExportDialog({
         }}
       >
         <h2 id="csv-export-title">Download CSV</h2>
+        {description ? <p className="muted">{description}</p> : null}
         {/* <p>Choose the file name, then download.</p> */}
         <label>
           <FieldLabel required>File name</FieldLabel>

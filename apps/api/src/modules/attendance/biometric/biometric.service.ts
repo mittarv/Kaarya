@@ -8,7 +8,8 @@ import {
 } from "../../../lib/date-only.js";
 import { assertPayrollUnlockedForDates } from "../../../lib/payroll-lock.js";
 import { recomputeAttendanceRange } from "../attendance-day-engine.js";
-import { parentClocksFromSegments, type SegmentClock } from "../attendance-segments.js";
+import { parentClocksFromSegments } from "../attendance-segments.js";
+import { lockAttendanceMembership } from "../attendance-punch-lock.js";
 import {
   buildUpdateUserInfoCommand,
   formatAdmsCommandPollResponse,
@@ -35,105 +36,65 @@ export type DeviceSummary = {
   updatedAt: Date;
 };
 
-export type DailyPunchEvent = {
-  punchedAt: Date;
-  direction: "in" | "out" | "unknown";
-  source: string;
-};
-
-export type UnifiedSegment = {
+type BiometricSegment = {
+  id?: string;
   checkIn: Date;
   checkOut: Date | null;
   source: string;
 };
 
-/**
- * Pairs raw chronological events (from web and/or biometric) into sessions.
- */
-export function pairDailyEventsIntoSegments(
-  events: DailyPunchEvent[],
-  pairingMode: "device" | "toggle" = "toggle",
-): UnifiedSegment[] {
-  if (!events.length) return [];
+const BIOMETRIC_WRONG_METHOD = "This check-in must be closed in Kaarya.";
+const PUNCH_OUTSIDE_OPEN_SEGMENT = "Punch conflicts with an existing attendance segment.";
+const DEVICE_IN_MODES = new Set([0, 3, 4]);
+const DEVICE_OUT_MODES = new Set([1, 2, 5]);
 
-  const sorted = [...events].sort((a, b) => a.punchedAt.getTime() - b.punchedAt.getTime());
-  const segments: UnifiedSegment[] = [];
+/** Apply new device events without replaying or replacing recorded attendance. */
+export function applyBiometricPunches(
+  punches: ReadonlyArray<{ id: string; punchedAt: Date; inOutMode: number }>,
+  recordedSegments: readonly BiometricSegment[],
+  pairingMode: "device" | "toggle",
+) {
+  const segments = recordedSegments.map((segment) => ({ ...segment }));
+  const added: BiometricSegment[] = [];
+  const closed: Array<{ id: string; checkOut: Date }> = [];
+  const ignored = new Map<string, string>();
+  let latest = segments.at(-1);
+  let open = segments.findLast((segment) => segment.checkOut === null);
 
-  if (pairingMode === "device") {
-    let currentIn: { punchedAt: Date; source: string } | null = null;
-
-    for (const ev of sorted) {
-      if (ev.direction === "in") {
-        if (currentIn) {
-          // Consecutive IN without OUT -> store previous IN as open session
-          segments.push({
-            checkIn: currentIn.punchedAt,
-            checkOut: null,
-            source: currentIn.source,
-          });
-        }
-        currentIn = { punchedAt: ev.punchedAt, source: ev.source };
-      } else if (ev.direction === "out") {
-        if (currentIn) {
-          const segSource = currentIn.source === ev.source ? currentIn.source : "mixed";
-          segments.push({
-            checkIn: currentIn.punchedAt,
-            checkOut: ev.punchedAt,
-            source: segSource,
-          });
-          currentIn = null;
-        } else {
-          // OUT without prior IN (common when machines always send status=1):
-          // open a check-in session instead of fake same-timestamp check-out.
-          currentIn = { punchedAt: ev.punchedAt, source: ev.source };
-        }
-      } else {
-        // Unknown direction
-        if (!currentIn) {
-          currentIn = { punchedAt: ev.punchedAt, source: ev.source };
-        } else {
-          const segSource = currentIn.source === ev.source ? currentIn.source : "mixed";
-          segments.push({
-            checkIn: currentIn.punchedAt,
-            checkOut: ev.punchedAt,
-            source: segSource,
-          });
-          currentIn = null;
-        }
-      }
+  for (const punch of punches) {
+    const { id, punchedAt, inOutMode } = punch;
+    if (open && open.source !== "biometric") {
+      ignored.set(id, BIOMETRIC_WRONG_METHOD);
+      continue;
+    }
+    if (latest && punchedAt <= (latest.checkOut ?? latest.checkIn)) {
+      ignored.set(id, PUNCH_OUTSIDE_OPEN_SEGMENT);
+      continue;
     }
 
-    if (currentIn) {
-      segments.push({
-        checkIn: currentIn.punchedAt,
-        checkOut: null,
-        source: currentIn.source,
-      });
-    }
-  } else {
-    // Toggle mode: alternate In, Out, In, Out
-    for (let i = 0; i < sorted.length; i += 2) {
-      const inEv = sorted[i]!;
-      const outEv = sorted[i + 1] ?? null;
-      const segSource = !outEv || inEv.source === outEv.source ? inEv.source : "mixed";
-      segments.push({
-        checkIn: inEv.punchedAt,
-        checkOut: outEv ? outEv.punchedAt : null,
-        source: segSource,
-      });
+    const isIn = pairingMode === "toggle" ? !open : DEVICE_IN_MODES.has(inOutMode);
+    const isOut = pairingMode === "toggle" ? Boolean(open) : DEVICE_OUT_MODES.has(inOutMode);
+    if (isIn && !open) {
+      latest = open = { checkIn: punchedAt, checkOut: null, source: "biometric" };
+      segments.push(open);
+      added.push(open);
+    } else if (isOut && open) {
+      open.checkOut = punchedAt;
+      if (open.id) closed.push({ id: open.id, checkOut: punchedAt });
+      open = undefined;
+    } else {
+      ignored.set(id, open ? "Employee is already checked in." : "No open biometric check-in.");
     }
   }
 
-  return segments;
+  return { segments, added, closed, ignored };
 }
 
-/**
- * Finds a biometric device by serial number, along with its organization.
- */
 export async function getDeviceBySerialNumber(serialNumber: string) {
   const cleanSn = serialNumber.trim();
-  return prisma.biometricDevice.findUnique({
+  const devices = await prisma.biometricDevice.findMany({
     where: { serialNumber: cleanSn },
+    orderBy: { createdAt: "asc" },
     include: {
       organization: {
         select: {
@@ -147,6 +108,23 @@ export async function getDeviceBySerialNumber(serialNumber: string) {
         },
       },
     },
+  });
+  return (
+    devices.find((device) => device.status !== "disabled" && device.organization.modules.length) ??
+    devices[0] ??
+    null
+  );
+}
+
+/** All enabled organization registrations that should receive this machine's punches. */
+export async function getActiveDevicesBySerialNumber(serialNumber: string) {
+  return prisma.biometricDevice.findMany({
+    where: {
+      serialNumber: serialNumber.trim(),
+      status: { not: "disabled" },
+      organization: { modules: { some: { moduleId: "biometric_essl", enabled: true } } },
+    },
+    orderBy: { createdAt: "asc" },
   });
 }
 
@@ -181,59 +159,64 @@ export async function recordDeviceHeartbeat(
  * Guarantees all-or-nothing durable persistence before stamp is advanced.
  */
 export async function recordRawPunches(
-  device: { id: string; organizationId: string; timezone: string },
+  device:
+    | { id: string; organizationId: string; timezone: string }
+    | Array<{ id: string; organizationId: string; timezone: string }>,
   punches: ParsedAdmsPunch[],
   incomingStamp?: string | null,
 ) {
   if (!punches.length) return { insertedCount: 0, totalReceived: 0 };
+  const devices = Array.isArray(device) ? device : [device];
 
   return prisma.$transaction(async (tx) => {
     let insertedCount = 0;
     let lastPunchAt: Date | null = null;
 
-    for (const punch of punches) {
-      const dedupeKey = `${device.id}:${punch.deviceUserId}:${punch.deviceLocalTime}`;
-      await tx.biometricPunch.upsert({
-        where: { dedupeKey },
-        create: {
-          organizationId: device.organizationId,
-          deviceId: device.id,
-          deviceUserId: punch.deviceUserId,
-          punchedAt: punch.punchedAt,
-          deviceLocalTime: punch.deviceLocalTime,
-          inOutMode: punch.inOutMode,
-          verifyMode: punch.verifyMode,
-          workCode: punch.workCode,
-          status: "pending",
-          rawLine: punch.rawLine,
-          dedupeKey,
-        },
-        update: {}, // Ignore if already stored
-      });
-      insertedCount++;
-      if (!lastPunchAt || punch.punchedAt > lastPunchAt) {
-        lastPunchAt = punch.punchedAt;
+    for (const registeredDevice of devices) {
+      for (const punch of punches) {
+        const dedupeKey = `${registeredDevice.id}:${punch.deviceUserId}:${punch.deviceLocalTime}`;
+        await tx.biometricPunch.upsert({
+          where: { dedupeKey },
+          create: {
+            organizationId: registeredDevice.organizationId,
+            deviceId: registeredDevice.id,
+            deviceUserId: punch.deviceUserId,
+            punchedAt: punch.punchedAt,
+            deviceLocalTime: punch.deviceLocalTime,
+            inOutMode: punch.inOutMode,
+            verifyMode: punch.verifyMode,
+            workCode: punch.workCode,
+            status: "pending",
+            rawLine: punch.rawLine,
+            dedupeKey,
+          },
+          update: {}, // Ignore if already stored
+        });
+        insertedCount++;
+        if (!lastPunchAt || punch.punchedAt > lastPunchAt) {
+          lastPunchAt = punch.punchedAt;
+        }
       }
+
+      const nextStamp =
+        incomingStamp && incomingStamp.trim()
+          ? incomingStamp.trim()
+          : lastPunchAt
+            ? String(lastPunchAt.getTime())
+            : null;
+
+      await tx.biometricDevice.update({
+        where: { id: registeredDevice.id },
+        data: {
+          ...(lastPunchAt ? { lastPunchAt } : {}),
+          lastSeenAt: new Date(),
+          status: "online",
+          ...(nextStamp ? { attlogStamp: nextStamp } : {}),
+        },
+      });
     }
 
-    const nextStamp =
-      incomingStamp && incomingStamp.trim()
-        ? incomingStamp.trim()
-        : lastPunchAt
-          ? String(lastPunchAt.getTime())
-          : null;
-
-    await tx.biometricDevice.update({
-      where: { id: device.id },
-      data: {
-        ...(lastPunchAt ? { lastPunchAt } : {}),
-        lastSeenAt: new Date(),
-        status: "online",
-        ...(nextStamp ? { attlogStamp: nextStamp } : {}),
-      },
-    });
-
-    return { insertedCount, totalReceived: punches.length };
+    return { insertedCount, totalReceived: punches.length * devices.length };
   });
 }
 
@@ -383,14 +366,17 @@ export async function processPendingPunches(organizationId: string, options?: { 
       organizationId,
       status: "pending",
     },
-    include: {
-      device: { select: { timezone: true } },
-    },
     orderBy: { punchedAt: "asc" },
     take: limit,
   });
 
   if (!pendingPunches.length) return { processed: 0, unmatched: 0, locked: 0, ignored: 0 };
+
+  const organization = await prisma.organization.findFirst({
+    where: { id: organizationId },
+    select: { timezone: true },
+  });
+  const timeZone = organization?.timezone?.trim() || "Asia/Kolkata";
 
   // Pre-load mappings
   const userMappings = await prisma.biometricUserMapping.findMany({
@@ -414,13 +400,7 @@ export async function processPendingPunches(organizationId: string, options?: { 
   type PunchGroup = {
     membershipId: string;
     workDate: string; // YYYY-MM-DD
-    timeZone: string;
     punchIds: string[];
-    punches: Array<{
-      id: string;
-      punchedAt: Date;
-      inOutMode: number;
-    }>;
   };
   const groups = new Map<string, PunchGroup>();
 
@@ -461,7 +441,6 @@ export async function processPendingPunches(organizationId: string, options?: { 
       continue;
     }
 
-    const timeZone = punch.device?.timezone || "Asia/Kolkata";
     const workDate = todayInTimeZone(timeZone, punch.punchedAt);
     const groupKey = `${membershipId}:${workDate}`;
 
@@ -469,19 +448,12 @@ export async function processPendingPunches(organizationId: string, options?: { 
       groups.set(groupKey, {
         membershipId,
         workDate,
-        timeZone,
         punchIds: [],
-        punches: [],
       });
     }
 
     const group = groups.get(groupKey)!;
     group.punchIds.push(punch.id);
-    group.punches.push({
-      id: punch.id,
-      punchedAt: punch.punchedAt,
-      inOutMode: punch.inOutMode,
-    });
   }
 
   // Process each day group
@@ -489,7 +461,8 @@ export async function processPendingPunches(organizationId: string, options?: { 
     const { membershipId, workDate, punchIds } = group;
 
     try {
-      await prisma.$transaction(async (tx) => {
+      const result = await prisma.$transaction(async (tx) => {
+        await lockAttendanceMembership(tx, organizationId, membershipId);
         // 1. Check existing record
         const workDateObj = new Date(`${workDate}T00:00:00.000Z`);
         const existingRecord = await tx.attendanceRecord.findUnique({
@@ -505,6 +478,10 @@ export async function processPendingPunches(organizationId: string, options?: { 
           },
         });
 
+        if (existingRecord && existingRecord.organizationId !== organizationId) {
+          throw new HttpError(404, "Attendance record not found.");
+        }
+
         // 2. Check payroll locks
         try {
           await assertPayrollUnlockedForDates(tx, organizationId, workDate, workDate, {
@@ -512,28 +489,27 @@ export async function processPendingPunches(organizationId: string, options?: { 
           });
         } catch (err) {
           if (err instanceof HttpError && err.status === 409) {
-            await tx.biometricPunch.updateMany({
-              where: { id: { in: punchIds } },
+            const locked = await tx.biometricPunch.updateMany({
+              where: { organizationId, id: { in: punchIds }, status: "pending" },
               data: { status: "locked", failureReason: "Payroll period is locked" },
             });
-            lockedCount += punchIds.length;
-            return;
+            return { changed: false, locked: locked.count };
           }
           throw err;
         }
 
         if (existingRecord?.locked) {
-          await tx.biometricPunch.updateMany({
-            where: { id: { in: punchIds } },
+          const locked = await tx.biometricPunch.updateMany({
+            where: { organizationId, id: { in: punchIds }, status: "pending" },
             data: { status: "locked", failureReason: "Payroll period is locked" },
           });
-          lockedCount += punchIds.length;
-          return;
+          return { changed: false, locked: locked.count };
         }
 
         // 3. Check approved leave (record link or approved request)
         const approvedLeave = await tx.leaveRequest.findFirst({
           where: {
+            organizationId,
             membershipId,
             status: "approved",
             startDate: { lte: workDateObj },
@@ -543,47 +519,28 @@ export async function processPendingPunches(organizationId: string, options?: { 
         });
 
         if (existingRecord?.leaveRequestId || approvedLeave) {
-          await tx.biometricPunch.updateMany({
-            where: { id: { in: punchIds } },
+          const ignored = await tx.biometricPunch.updateMany({
+            where: { organizationId, id: { in: punchIds }, status: "pending" },
             data: { status: "ignored", failureReason: "Employee on approved leave" },
           });
-          ignoredCount += punchIds.length;
-          return;
+          return { changed: false, ignored: ignored.count };
         }
 
         // 4. Check approved regularizations
         if (existingRecord?.regularizations && existingRecord.regularizations.length > 0) {
-          await tx.biometricPunch.updateMany({
-            where: { id: { in: punchIds } },
+          const ignored = await tx.biometricPunch.updateMany({
+            where: { organizationId, id: { in: punchIds }, status: "pending" },
             data: { status: "ignored", failureReason: "Day has approved regularization" },
           });
-          ignoredCount += punchIds.length;
-          return;
+          return { changed: false, ignored: ignored.count };
         }
-
-        // 5. Ensure attendance record exists
-        const record =
-          existingRecord ??
-          (await tx.attendanceRecord.create({
-            data: {
-              organizationId,
-              membershipId,
-              workDate: workDateObj,
-              status: "present",
-              statusSource: "biometric",
-            },
-            include: {
-              segments: true,
-              regularizations: true,
-            },
-          }));
 
         // Stamp membership on this batch before the day-wide read. New punches are
         // inserted with membershipId=null; without this the query below misses them,
         // we write an empty attendance row, mark punches processed, and
         // recomputeAttendanceRange deletes the empty row — check-in never appears.
         await tx.biometricPunch.updateMany({
-          where: { id: { in: punchIds } },
+          where: { organizationId, id: { in: punchIds }, status: "pending" },
           data: { membershipId },
         });
 
@@ -593,16 +550,31 @@ export async function processPendingPunches(organizationId: string, options?: { 
             organizationId,
             status: { in: ["pending", "processed"] },
             punchedAt: {
-              gte: startOfDayInTimeZone(workDate, group.timeZone),
-              lte: endOfDayInTimeZone(workDate, group.timeZone),
+              gte: startOfDayInTimeZone(workDate, timeZone),
+              lte: endOfDayInTimeZone(workDate, timeZone),
             },
             OR: [{ membershipId }, { id: { in: punchIds } }],
           },
           orderBy: { punchedAt: "asc" },
         });
 
-        const dayPunchIdSet = new Set(allDayBiometricPunches.map((p) => p.id));
-        if (!punchIds.every((id) => dayPunchIdSet.has(id))) {
+        const batch = new Set(punchIds);
+        const pending = new Set(
+          allDayBiometricPunches
+            .filter((punch) => batch.has(punch.id) && punch.status !== "processed")
+            .map((punch) => punch.id),
+        );
+        const foundIds = new Set(allDayBiometricPunches.map((punch) => punch.id));
+        const missing = punchIds.filter((id) => !foundIds.has(id));
+        if (
+          missing.length &&
+          (
+            await tx.biometricPunch.findMany({
+              where: { organizationId, id: { in: missing }, status: "pending" },
+              select: { id: true },
+            })
+          ).length
+        ) {
           throw new Error(
             `Biometric day read missed ${punchIds.length} pending punch(es) for ${membershipId} on ${workDate}`,
           );
@@ -615,6 +587,7 @@ export async function processPendingPunches(organizationId: string, options?: { 
         // re-check-in ~1 minute later still opens a new session. Device mode keeps the
         // configured duplicateWindowMinutes (and allows different inOutMode through).
         const dedupedBiometricPunches: typeof allDayBiometricPunches = [];
+        const duplicates = new Set<string>();
         // Toggle ignores the admin minute setting (UI disables it) and always uses ~15s.
         const windowMs = pairingMode === "toggle" ? 15_000 : duplicateWindowMinutes * 60 * 1000;
 
@@ -630,110 +603,120 @@ export async function processPendingPunches(organizationId: string, options?: { 
                 : diff >= windowMs || p.inOutMode !== prev.inOutMode;
             if (keep) {
               dedupedBiometricPunches.push(p);
+            } else if (pending.has(p.id)) {
+              duplicates.add(p.id);
             }
           }
         }
 
-        // 8. Build unified event list merging web and biometric punches chronologically
-        const events: DailyPunchEvent[] = [];
-
-        // Include non-biometric segments (e.g. web punches)
-        if (record.segments && record.segments.length > 0) {
-          for (const seg of record.segments) {
-            if (seg.source !== "biometric") {
-              events.push({
-                punchedAt: seg.checkIn,
-                direction: "in",
-                source: seg.source || "web",
-              });
-              if (seg.checkOut) {
-                events.push({
-                  punchedAt: seg.checkOut,
-                  direction: "out",
-                  source: seg.source || "web",
-                });
+        const legacySegment =
+          existingRecord?.checkIn && existingRecord.segments.length === 0
+            ? {
+                checkIn: existingRecord.checkIn,
+                checkOut: existingRecord.checkOut,
+                source: existingRecord.statusSource === "biometric" ? "biometric" : "web",
               }
-            }
-          }
+            : null;
+        const recordedSegments = legacySegment ? [legacySegment] : (existingRecord?.segments ?? []);
+        const plan = applyBiometricPunches(
+          dedupedBiometricPunches.filter((punch) => pending.has(punch.id)),
+          recordedSegments,
+          pairingMode,
+        );
+        for (const id of duplicates) {
+          plan.ignored.set(id, "Duplicate device punch.");
         }
 
-        // Include deduped biometric punches
-        for (const p of dedupedBiometricPunches) {
-          const dir =
-            pairingMode === "toggle"
-              ? "unknown"
-              : p.inOutMode === 0
-                ? "in"
-                : p.inOutMode === 1
-                  ? "out"
-                  : "unknown";
-
-          events.push({
-            punchedAt: p.punchedAt,
-            direction: dir,
-            source: "biometric",
+        // Use the existing audit log status to retain mismatches without changing attendance.
+        let ignoredCount = 0;
+        for (const reason of new Set(plan.ignored.values())) {
+          const ids = [...plan.ignored]
+            .filter(([, message]) => message === reason)
+            .map(([id]) => id);
+          const ignored = await tx.biometricPunch.updateMany({
+            where: { organizationId, id: { in: ids }, status: "pending" },
+            data: {
+              status: "ignored",
+              failureReason: reason,
+              processedAt: new Date(),
+              membershipId,
+            },
           });
+          ignoredCount += ignored.count;
         }
 
-        // 9. Pair unified chronological events into sessions
-        const unifiedSegments = pairDailyEventsIntoSegments(events, pairingMode);
-        if (punchIds.length > 0 && unifiedSegments.length === 0) {
-          throw new Error(
-            `Biometric pairing produced no segments for ${membershipId} on ${workDate}`,
-          );
+        const processedIds = [...pending].filter((id) => !plan.ignored.has(id));
+        let processedCount = 0;
+        if (processedIds.length) {
+          const processed = await tx.biometricPunch.updateMany({
+            where: { organizationId, id: { in: processedIds }, status: "pending" },
+            data: { status: "processed", processedAt: new Date(), membershipId },
+          });
+          processedCount = processed.count;
         }
 
-        // 10. Replace segments for this record
-        await tx.attendanceSegment.deleteMany({
-          where: { attendanceRecordId: record.id },
-        });
+        // Ignored punches and retries leave effective attendance untouched.
+        const closedLegacy = legacySegment && plan.segments[0]?.checkOut !== legacySegment.checkOut;
+        if (!plan.added.length && !plan.closed.length && !closedLegacy) {
+          return { changed: false, processed: processedCount, ignored: ignoredCount };
+        }
 
-        if (unifiedSegments.length > 0) {
+        const record =
+          existingRecord ??
+          (await tx.attendanceRecord.create({
+            data: {
+              organizationId,
+              membershipId,
+              workDate: workDateObj,
+              status: "present",
+              statusSource: "biometric",
+            },
+          }));
+
+        for (const { id, checkOut } of plan.closed) {
+          const updated = await tx.attendanceSegment.updateMany({
+            where: { id, organizationId, attendanceRecordId: record.id, checkOut: null },
+            data: { checkOut },
+          });
+          if (!updated.count)
+            throw new HttpError(409, "Attendance changed while applying the punch.");
+        }
+        const added = legacySegment ? [plan.segments[0]!, ...plan.added] : plan.added;
+        if (added.length) {
           await tx.attendanceSegment.createMany({
-            data: unifiedSegments.map((s) => ({
+            data: added.map(({ checkIn, checkOut, source }) => ({
               organizationId,
               attendanceRecordId: record.id,
-              checkIn: s.checkIn,
-              checkOut: s.checkOut,
-              source: s.source,
+              checkIn,
+              checkOut,
+              source,
             })),
           });
         }
 
-        // 11. Compute parent clocks
-        const clocks = parentClocksFromSegments(unifiedSegments as SegmentClock[]);
-        const allWeb = unifiedSegments.every((s) => s.source === "web");
-        const allBio = unifiedSegments.every((s) => s.source === "biometric");
-        const statusSource = allWeb ? "web" : allBio ? "biometric" : "mixed";
-
         await tx.attendanceRecord.update({
           where: { id: record.id },
           data: {
-            ...clocks,
-            statusSource,
+            ...parentClocksFromSegments(plan.segments),
+            statusSource: plan.segments.every((segment) => segment.source === "biometric")
+              ? "biometric"
+              : "mixed",
           },
         });
+        return { changed: true, processed: processedCount, ignored: ignoredCount };
+      });
 
-        // 12. Mark punches as processed
-        await tx.biometricPunch.updateMany({
-          where: { id: { in: punchIds } },
-          data: {
-            status: "processed",
-            processedAt: new Date(),
-            membershipId,
-          },
+      processedCount += result.processed ?? 0;
+      ignoredCount += result.ignored ?? 0;
+      lockedCount += result.locked ?? 0;
+      if (result.changed) {
+        await recomputeAttendanceRange(prisma, {
+          organizationId,
+          membershipId,
+          startDate: workDate,
+          endDate: workDate,
         });
-
-        processedCount += punchIds.length;
-      });
-
-      // Recalculate attendance stats (working hours, present, late, etc.)
-      await recomputeAttendanceRange(prisma, {
-        organizationId,
-        membershipId,
-        startDate: workDate,
-        endDate: workDate,
-      });
+      }
     } catch (err) {
       logger.error({ membershipId, workDate, err }, "Failed to process punch group");
     }
@@ -927,24 +910,19 @@ export async function takePendingDeviceCommands(serialNumber: string): Promise<s
   const sn = serialNumber.trim();
   if (!sn) return "OK\n";
 
-  const device = await prisma.biometricDevice.findFirst({
-    where: { serialNumber: sn },
-    select: { id: true, organizationId: true, status: true },
-  });
-  if (!device || device.status === "disabled") {
-    return "OK\n";
-  }
+  const devices = await getActiveDevicesBySerialNumber(sn);
+  if (!devices.length) return "OK\n";
+  const deviceIds = devices.map((device) => device.id);
 
   const now = new Date();
   // Serialize polls for one device and give an unacked command a short retry
   // window. This prevents overlapping polls from returning the same command.
   const retryBefore = new Date(now.getTime() - 30_000);
   const pending = await prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT id FROM hrms_ce_biometric_devices WHERE id = ${device.id} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM hrms_ce_biometric_devices WHERE serialNumber = ${sn} ORDER BY id FOR UPDATE`;
     const commands = await tx.biometricDeviceCommand.findMany({
       where: {
-        organizationId: device.organizationId,
-        deviceId: device.id,
+        deviceId: { in: deviceIds },
         OR: [{ status: "pending" }, { status: "sent", sentAt: { lt: retryBefore } }],
       },
       orderBy: { cmdSeq: "asc" },
@@ -955,7 +933,7 @@ export async function takePendingDeviceCommands(serialNumber: string): Promise<s
     if (commands.length > 0) {
       await tx.biometricDeviceCommand.updateMany({
         where: {
-          organizationId: device.organizationId,
+          deviceId: { in: deviceIds },
           id: { in: commands.map((command) => command.id) },
           status: { in: ["pending", "sent"] },
         },
@@ -980,19 +958,12 @@ export async function acknowledgeDeviceCommands(
   const sn = serialNumber.trim();
   if (!sn) return;
 
-  const device = await prisma.biometricDevice.findFirst({
-    where: { serialNumber: sn },
-    select: { id: true, organizationId: true },
-  });
-  if (!device) return;
-
   const now = new Date();
   for (const ack of acks) {
     const status = ack.returnCode === 0 ? "acked" : "failed";
     await prisma.biometricDeviceCommand.updateMany({
       where: {
-        organizationId: device.organizationId,
-        deviceId: device.id,
+        device: { serialNumber: sn },
         cmdSeq: ack.cmdSeq,
         status: { in: ["pending", "sent"] },
       },

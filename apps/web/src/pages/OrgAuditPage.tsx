@@ -3,7 +3,7 @@ import { Download, X } from "lucide-react";
 import { api, ApiError, getToken } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import { readUser } from "../lib/auth";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import CsvExportDialog from "../ui/CsvExportDialog";
 import { shortDisplayName } from "../lib/display-name";
@@ -14,8 +14,8 @@ import Select from "../ui/Select";
 import Button from "../ui/Button";
 import TablePagination from "../ui/TablePagination";
 import {
-  formatAuditChange,
   formatAuditTimestamp,
+  formatAuditValue,
   labelAuditAction,
   labelAuditEntity,
   labelAuditFeature,
@@ -152,6 +152,15 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
     void load().catch((err) => showError(mapError(err, "Could not load audit trail.")));
   }, [canView, page, module, feature, action, showError]);
 
+  useEffect(() => {
+    if (!selected) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelected(null);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [selected]);
+
   if (!canView) {
     return <p className="error">You don't have permission to view the audit trail.</p>;
   }
@@ -169,7 +178,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
     setCsvBusy(true);
     try {
       const token = getToken();
-      const org = readStoredOrganizationId();
+      const org = readRequestOrganizationId();
       const response = await fetch(`/api/org/audit-logs/export?${query()}`, {
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -210,6 +219,13 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
       showError(mapError(err, "Could not update retention."));
     }
   };
+
+  // Reveal and read events list field names only; they never carry values.
+  const hasChangeValues = Boolean(
+    selected?.changedFields.some(
+      (field) => field in selected.previousValues || field in selected.updatedValues,
+    ),
+  );
 
   const totalPages = list ? Math.ceil(list.total / list.pageSize) : 1;
   useEffect(() => {
@@ -321,7 +337,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         ) : null}
 
         {list?.items.length ? (
-          <div className={`audit-table-wrap${loading ? " is-loading" : ""}`}>
+          <div className={`audit-table-wrap${loading ? " is-loading" : ""}`} data-paginated-table>
             <table className="audit-table">
               <thead>
                 <tr>
@@ -382,7 +398,7 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
 
         {list && list.total > 0 ? (
           <TablePagination
-            page={page}
+            page={list.page}
             pageSize={list.pageSize}
             totalItems={list.total}
             totalPages={totalPages}
@@ -407,10 +423,14 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
             role="dialog"
             aria-modal="true"
             aria-labelledby="audit-event-title"
+            aria-describedby="audit-event-summary"
             onClick={(event) => event.stopPropagation()}
           >
             <div className="guide-modal-head">
-              <h2 id="audit-event-title">Activity details</h2>
+              <h2 id="audit-event-title">
+                {labelAuditAction(selected.action)}{" "}
+                {labelAuditEntity(selected.entityType).toLowerCase()}
+              </h2>
               <button
                 type="button"
                 className="guide-modal-close"
@@ -420,6 +440,9 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                 <X size={16} />
               </button>
             </div>
+            <p id="audit-event-summary" className="audit-event-summary">
+              {selected.description}
+            </p>
             <dl className="audit-event-meta">
               <div>
                 <dt>When</dt>
@@ -435,41 +458,50 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
                 </dd>
               </div>
               <div>
-                <dt>Area</dt>
-                <dd>
-                  <span>{labelAuditModule(selected.module)}</span>
-                  <small>{labelAuditFeature(selected.feature)}</small>
-                </dd>
+                <dt>Module</dt>
+                <dd>{labelAuditModule(selected.module)}</dd>
               </div>
               <div>
-                <dt>Action</dt>
-                <dd>{labelAuditAction(selected.action)}</dd>
-              </div>
-              <div>
-                <dt>Record</dt>
-                <dd>
-                  <span>{labelAuditEntity(selected.entityType)}</span>
-                </dd>
+                <dt>Feature</dt>
+                <dd>{labelAuditFeature(selected.feature)}</dd>
               </div>
             </dl>
-            {selected.description ? (
-              <p className="audit-event-copy">{selected.description}</p>
-            ) : null}
-            {selected.changedFields.length ? (
-              <ul className="audit-event-changes">
-                {selected.changedFields.map((field) => (
-                  <li key={field}>
-                    <strong>{labelAuditField(field)}</strong>
-                    <span>
-                      {formatAuditChange(
-                        selected.previousValues[field],
-                        selected.updatedValues[field],
-                      )}
-                    </span>
-                  </li>
-                ))}
-              </ul>
-            ) : null}
+            <section className="audit-event-changes-section" aria-labelledby="audit-changes-title">
+              <h3 id="audit-changes-title" className="audit-event-changes-title">
+                {hasChangeValues ? "Changes" : "Fields"}
+              </h3>
+              {!selected.changedFields.length ? (
+                <p className="audit-event-empty">No fields were recorded for this activity.</p>
+              ) : !hasChangeValues ? (
+                <ul className="audit-event-fields">
+                  {selected.changedFields.map((field) => (
+                    <li key={field}>{labelAuditField(field)}</li>
+                  ))}
+                </ul>
+              ) : (
+                <div className="audit-change-table-wrap">
+                  <table className="audit-change-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Field</th>
+                        <th scope="col">Before</th>
+                        <th scope="col">After</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selected.changedFields.map((field) => (
+                        <tr key={field}>
+                          <th scope="row">{labelAuditField(field)}</th>
+                          <td>{formatAuditValue(selected.previousValues[field])}</td>
+                          <td>{formatAuditValue(selected.updatedValues[field])}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              <p className="audit-event-note">Sensitive values stay masked in the activity log.</p>
+            </section>
           </div>
         </div>
       ) : null}

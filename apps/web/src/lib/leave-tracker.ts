@@ -120,10 +120,45 @@ export const halfNote = (
   return parts.length ? parts.join(", ").replace(/^./, (c) => c.toUpperCase()) : null;
 };
 
+export const LEAVE_TRACKER_STATUSES = ["approved", "pending", "rejected"] as const;
+export type LeaveTrackerStatus = (typeof LEAVE_TRACKER_STATUSES)[number];
+
+/** Leave Tracker only displays approved, pending, and rejected requests (excluding cancelled rows). */
+export const isLeaveTrackerVisibleStatus = (status: string): status is LeaveTrackerStatus =>
+  status === "approved" || status === "pending" || status === "rejected";
+
 export const statusLabel = (status: string) => status.charAt(0).toUpperCase() + status.slice(1);
 
 export const statusClass = (status: string) =>
   status === "cancelled" ? "is-muted" : `is-${status}`;
+
+/** Returns `"review"` only for pending team requests an approver can act on, else `"view"`. */
+export const leaveTrackerRowAction = (input: {
+  canApprove: boolean;
+  status: string;
+}): "review" | "view" => (input.canApprove && input.status === "pending" ? "review" : "view");
+
+export const canShowLeaveDecisionActions = (input: {
+  mode: "view" | "review";
+  canApprove: boolean;
+  status: string;
+}) => input.mode === "review" && input.canApprove && input.status === "pending";
+
+/** Filters active leave types by an employee's loaded leave balances (`null` = not yet loaded). */
+export const filterLeaveTypesByBalances = <T extends { id: string }>(
+  leaveTypes: readonly T[],
+  balances: ReadonlyArray<{ leaveTypeId: string }> | null,
+): T[] => {
+  if (!balances) return [...leaveTypes];
+  const allowed = new Set(balances.map((row) => row.leaveTypeId));
+  return leaveTypes.filter((row) => allowed.has(row.id));
+};
+
+/** Record leave stays available in Leave Request modals across review, approved, and rejected views. */
+export const canRecordLeaveInRequestModal = (
+  canRecord: boolean,
+  status: string | null | undefined,
+): boolean => Boolean(canRecord && status !== "cancelled");
 
 export const personName = (row: LeaveRequest) => row.membership?.name || "Employee";
 

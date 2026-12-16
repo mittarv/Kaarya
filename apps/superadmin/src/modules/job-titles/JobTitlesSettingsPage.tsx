@@ -2,6 +2,8 @@ import { useAppSnackbar } from "@hrms/snackbar";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, ApiError } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
+import StructureActionPopover from "../../ui/StructureActionPopover";
+import Select from "@hrms/ui/select";
 import {
   IconArrowUpDown,
   IconDepartments,
@@ -553,13 +555,7 @@ export default function JobTitlesSettingsPage({
 
                       {/* Dropdown Action Menu */}
                       {isMenuOpen ? (
-                        <div
-                          className="dept-action-popover"
-                          role="menu"
-                          aria-label={`Actions for ${row.name}`}
-                          onClick={(e) => e.stopPropagation()}
-                          onMouseDown={(e) => e.stopPropagation()}
-                        >
+                        <StructureActionPopover label={`Actions for ${row.name}`}>
                           <button
                             type="button"
                             className="dept-popover-item"
@@ -593,7 +589,7 @@ export default function JobTitlesSettingsPage({
                             <IconFigmaTrash width={16} height={16} />
                             <span>Delete</span>
                           </button>
-                        </div>
+                        </StructureActionPopover>
                       ) : null}
                     </td>
                   </tr>
@@ -670,19 +666,13 @@ export default function JobTitlesSettingsPage({
               {/* 2. Department Selector */}
               <label className="figma-modal-field">
                 <span>Department</span>
-                <select
-                  required
+                <Select
                   value={addDepartmentId}
-                  onChange={(e) => setAddDepartmentId(e.target.value)}
+                  onChange={setAddDepartmentId}
+                  placeholder="Select a department"
+                  options={departments.map((dept) => ({ value: dept.id, label: dept.name }))}
                   disabled={savingAdd}
-                >
-                  <option value="">Select a department</option>
-                  {departments.map((dept) => (
-                    <option key={dept.id} value={dept.id}>
-                      {dept.name}
-                    </option>
-                  ))}
-                </select>
+                />
               </label>
 
               {/* 3. Description */}
@@ -700,14 +690,15 @@ export default function JobTitlesSettingsPage({
               {/* 4. Status */}
               <label className="figma-modal-field">
                 <span>Status</span>
-                <select
+                <Select
                   value={addStatus}
-                  onChange={(e) => setAddStatus(e.target.value as "active" | "inactive")}
+                  onChange={(value) => setAddStatus(value as "active" | "inactive")}
+                  options={[
+                    { value: "active", label: "Active" },
+                    { value: "inactive", label: "Inactive" },
+                  ]}
                   disabled={savingAdd}
-                >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
+                />
               </label>
 
               <div className="figma-modal-footer">
@@ -786,19 +777,13 @@ export default function JobTitlesSettingsPage({
               {/* 2. Department Selector */}
               <label className="figma-modal-field">
                 <span>Department</span>
-                <select
-                  required
+                <Select
                   value={editDepartmentId}
-                  onChange={(e) => setEditDepartmentId(e.target.value)}
+                  onChange={setEditDepartmentId}
+                  placeholder="Select a department"
+                  options={departments.map((dept) => ({ value: dept.id, label: dept.name }))}
                   disabled={savingEdit}
-                >
-                  <option value="">Select a department</option>
-                  {departments.map((dept) => (
-                    <option key={dept.id} value={dept.id}>
-                      {dept.name}
-                    </option>
-                  ))}
-                </select>
+                />
               </label>
 
               {/* 3. Description */}
@@ -816,14 +801,15 @@ export default function JobTitlesSettingsPage({
               {/* 4. Status */}
               <label className="figma-modal-field">
                 <span>Status</span>
-                <select
+                <Select
                   value={editStatus}
-                  onChange={(e) => setEditStatus(e.target.value as "active" | "inactive")}
+                  onChange={(value) => setEditStatus(value as "active" | "inactive")}
+                  options={[
+                    { value: "active", label: "Active" },
+                    { value: "inactive", label: "Inactive" },
+                  ]}
                   disabled={savingEdit}
-                >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
-                </select>
+                />
               </label>
 
               <div className="figma-modal-footer">

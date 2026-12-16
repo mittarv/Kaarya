@@ -58,6 +58,7 @@ import revenueCenterRouter from "./modules/centers/revenue-center.routes.js";
 import legalEntityRouter from "./modules/statutory/legal-entity.routes.js";
 import schemeRouter from "./modules/statutory/scheme.routes.js";
 import filingRouter from "./modules/statutory/filing.routes.js";
+import trackerRouter from "./modules/tracker/tracker.routes.js";
 
 export function createApp(): Express {
   const app = express();
@@ -144,6 +145,7 @@ export function createApp(): Express {
   app.use("/api/platform/holiday-calendars", holidayCalendarRouter);
   app.use("/api/platform/handbook-policies", handbookPolicyRouter);
   app.use("/api/org/employees", employeesRouter);
+  app.use("/api/org/tracker", trackerRouter);
   app.use("/api/org/companies", companyRouter);
   app.use("/api/org/departments", departmentRouter);
   app.use("/api/org/cost-centers", costCenterRouter);

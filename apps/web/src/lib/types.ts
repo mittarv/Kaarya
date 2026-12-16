@@ -398,12 +398,15 @@ export type PersonRecord = {
     phone?: string | null;
   };
   customFields?: Record<string, string>;
+  customFieldLayout?: CustomFieldLayoutItem[];
   tools: PersonTool[];
   profileComplete?: boolean;
   maskedFields?: string[];
   updatedAt?: string | null;
   canRevealSensitive?: boolean;
   canEdit?: boolean;
+  pendingProfileChanges?: Array<{ id: string; section: string; createdAt: string }>;
+  profileChangeStatuses?: ProfileSectionChangeStatus[];
   lastWorkingDay?: string | null;
   offboardNote?: string | null;
 };
@@ -442,6 +445,21 @@ export type PendingDocumentVerification = EmployeeDocument & {
   };
   /** Profile details to compare with the document, masked per field privacy. */
   relatedFields?: Array<{ key: string; label: string; value: string | null }>;
+};
+
+/** Latest approval/rejection state and modified-field summary per profile tab section. */
+export type ProfileTabSectionId = "job" | "personal" | "identity" | "bank";
+
+export type ProfileSectionChangeStatus = {
+  id: string;
+  section: string;
+  tabSection: ProfileTabSectionId;
+  status: "pending" | "approved" | "rejected";
+  modifiedFields: string[];
+  acknowledged: boolean;
+  decisionReason: string | null;
+  createdAt: string;
+  decidedAt: string | null;
 };
 
 /** An employee profile data change request waiting in Approvals → Profile Changes. */
@@ -539,6 +557,10 @@ export type LeaveRequest = {
   cancelledAt?: string | null;
   cancelledByName?: string | null;
   cancelReason?: string | null;
+  /** Read-list annotation preserving the pre-union client CSV membership scope. */
+  clientExportable?: boolean;
+  /** Backend-derived pending approval permission for this request's employee scope. */
+  canApprove?: boolean;
   /** Only on GET /api/org/leave/requests/:id. */
   days?: LeaveDayBreakdown[];
 };
@@ -667,13 +689,20 @@ export type AttendanceRecord = {
   statusNote: string | null;
   statusSource?: string | null;
   locked: boolean;
-  shiftType?: { id: string; name: string; code: string };
+  shiftType?: { id: string; name: string; code: string; startTime?: string; endTime?: string };
   membership?: {
     id: string;
     employeeNumber: string | null;
     departmentId?: string | null;
     name: string | null;
   };
+};
+
+export type MissedCheckoutPrompt = {
+  record: AttendanceRecord;
+  openCheckIn: string;
+  remainingCount: number;
+  timeZone: string;
 };
 
 export type AttendanceRegularization = {
@@ -715,6 +744,34 @@ export type EmployeeCustomFieldDefinition = {
   sensitivityLevel: string;
   maskPattern: string;
   maskFirstN: number | null;
+  section: CustomFieldSection | null;
+  fieldType: CustomFieldType;
+  options: string[] | null;
+  employeeEditable: boolean;
+  requiresApproval: boolean;
+};
+
+export type CustomFieldSection =
+  | "personal_basic"
+  | "personal_address"
+  | "personal_permanent"
+  | "personal_emergency"
+  | "identity"
+  | "bank_account"
+  | "statutory"
+  | "job";
+
+export type CustomFieldType = "text" | "number" | "date" | "dropdown" | "yes_no";
+
+/** A placed custom field as profile pages receive it (no values). */
+export type CustomFieldLayoutItem = {
+  fieldKey: string;
+  label: string;
+  section: CustomFieldSection;
+  fieldType: CustomFieldType;
+  options: string[];
+  employeeEditable: boolean;
+  requiresApproval: boolean;
 };
 
 export type EmployeeType = {
@@ -1150,6 +1207,7 @@ export type ExitCase = {
   membershipId: string;
   exitType: ExitType;
   status: ExitCaseStatus;
+  bypassedStages?: ExitCaseStatus[];
   lastWorkingDay: string | null;
   noticeStartsOn?: string | null;
   noticeApplicable: boolean;
@@ -1263,6 +1321,11 @@ export type UnifiedMyRequestItem = {
   updatedAt: string;
   assignedTo?: string | null;
   details?: string | null;
+  leaveDetails?: {
+    typeName: string | null;
+    startDate: string;
+    endDate: string;
+  };
   decisionReason?: string | null;
   canWithdraw: boolean;
   canReupload?: boolean;

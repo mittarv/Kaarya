@@ -27,6 +27,7 @@ COPY apps/superadmin/package.json ./apps/superadmin/
 COPY packages/types/package.json ./packages/types/
 COPY packages/services/package.json ./packages/services/
 COPY packages/snackbar/package.json ./packages/snackbar/
+COPY packages/ui/package.json ./packages/ui/
 COPY packages/config ./packages/config
 RUN pnpm install --frozen-lockfile
 
@@ -36,6 +37,7 @@ RUN pnpm --filter @hrms/api build \
   && pnpm --filter=@hrms/api deploy --prod --legacy /out \
   && cp -R apps/api/dist /out/dist \
   && cp -R apps/api/src/generated/. /out/dist/generated/ \
+  && cp -R apps/api/assets /out/ \
   && cp -R apps/api/prisma /out/prisma \
   && cp apps/api/prisma.config.ts /out/prisma.config.ts
 

@@ -1,12 +1,15 @@
-import { ArrowLeft, X } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowLeft } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
+import { subscribeProfileLiveUpdates } from "../lib/profile-live-sync";
 import { copyResidentialToPermanent, permanentMatchesResidential } from "../lib/same-address";
 import { orgSlugFromUser, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import { personDisplayName } from "../lib/display-name";
+import { splitIdentityDocumentType } from "../lib/profile-display";
+import { useCountryCatalog } from "../lib/useCountryCatalog";
 import type {
   EmployeeDocument,
   FieldSensitivityPolicy,
@@ -17,7 +20,7 @@ import Button from "../ui/Button";
 import { isAbortError } from "../ui/DocumentLoadError";
 import LoadingMark from "../ui/LoadingMark";
 import OrgIdentityDocuments, { type IdentityDocument } from "../ui/OrgIdentityDocuments";
-import OrgNamedDocuments from "../ui/OrgNamedDocuments";
+import OrgNamedDocuments, { type OrgNamedDocumentsHandle } from "../ui/OrgNamedDocuments";
 import OrgEmployeeCenterCard from "../ui/OrgEmployeeCenterCard";
 import OrgEmployeePayslips from "../ui/OrgEmployeePayslips";
 import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
@@ -26,7 +29,11 @@ import { employeeCompletionSections } from "../lib/employee-profile-completion";
 import {
   adminEmployeeNavGroups,
   buildSectionPatch,
+  fieldChangeHighlightStatus,
+  isInactiveChoice,
   isSectionEditable,
+  mergePendingDocumentBadges,
+  pendingOnlyProfileStatuses,
   sectionFormKeys,
   toDateOnly,
   validateProfileSection,
@@ -116,7 +123,7 @@ function formFrom(person: PersonRecord): Record<string, string> {
     permanentState: blank(person.profile.permanentState),
     permanentPostalCode: blank(person.profile.permanentPostalCode),
     permanentCountry: blank(person.profile.permanentCountry),
-    identityDocumentType: blank(person.profile.identityDocumentType),
+    ...splitIdentityDocumentType(person.profile.identityDocumentType),
     identityIssuingCountry: blank(person.profile.identityIssuingCountry),
     identityExpiresOn: dateInputValue(person.profile.identityExpiresOn),
     identityVerificationStatus: blank(person.profile.identityVerificationStatus),
@@ -133,10 +140,23 @@ function formFrom(person: PersonRecord): Record<string, string> {
     pfNumber: blank(person.profile.pfNumber),
     esicNumber: blank(person.profile.esicNumber),
     ...Object.fromEntries(
-      Object.entries(person.customFields ?? {}).map(([key, value]) => [`custom:${key}`, value]),
+      (person.customFieldLayout ?? []).map((row) => [
+        `custom:${row.fieldKey}`,
+        person.customFields?.[row.fieldKey] ?? "",
+      ]),
     ),
   };
 }
+
+const sameEmployeeForm = (a: Record<string, string>, b: Record<string, string>) => {
+  const keysA = Object.keys(a);
+  const keysB = Object.keys(b);
+  if (keysA.length !== keysB.length) return false;
+  for (const key of keysA) {
+    if (a[key] !== b[key]) return false;
+  }
+  return true;
+};
 
 export default function OrgEmployeePage({
   personId,
@@ -146,6 +166,7 @@ export default function OrgEmployeePage({
   onClose,
 }: Props) {
   const { showError, showSuccess, clear } = useAppSnackbar();
+  const countries = useCountryCatalog();
   const { orgSlug } = useParams<{ orgSlug: string }>();
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
@@ -160,6 +181,8 @@ export default function OrgEmployeePage({
   const [sensitivityPolicies, setSensitivityPolicies] = useState<FieldSensitivityPolicy[]>([]);
   const [identityDocuments, setIdentityDocuments] = useState<IdentityDocument[] | null>(null);
   const [personDocuments, setPersonDocuments] = useState<EmployeeDocument[] | null>(null);
+  const [hasPendingUploadFiles, setHasPendingUploadFiles] = useState(false);
+  const namedDocsRef = useRef<OrgNamedDocumentsHandle>(null);
   const [saving, setSaving] = useState(false);
   const [showSaveConfirmModal, setShowSaveConfirmModal] = useState(false);
   const [form, setForm] = useState<Record<string, string>>({});
@@ -175,40 +198,155 @@ export default function OrgEmployeePage({
   const revealedOriginals = useRef<Record<string, string>>({});
   const formRef = useRef(form);
   formRef.current = form;
+  const snapshotRef = useRef(snapshot);
+  snapshotRef.current = snapshot;
+  const sectionRef = useRef(section);
+  sectionRef.current = section;
+  const editingSectionRef = useRef(editingSection);
+  editingSectionRef.current = editingSection;
+  const savingRef = useRef(saving);
+  savingRef.current = saving;
+  const refreshInFlightRef = useRef(false);
+  const queuedForceRefreshRef = useRef(false);
+  const lastFocusRefreshRef = useRef(0);
   const path = personPath(inviteId, personId);
   const pending = Boolean(inviteId || person?.pending);
   const joiningDateRequired = !pending && person?.isEmployed !== false;
 
-  const load = async (signal?: AbortSignal) => {
-    const [personBody, optionsBody] = await Promise.all([
-      api<{ success: true; data: PersonRecord }>(path, { signal }),
-      api<{ success: true; data: PeopleOptions }>("/api/org/employees/options", { signal }),
-    ]);
-    if (signal?.aborted) return;
-    setPerson(personBody.data);
-    const next = formFrom(personBody.data);
-    setForm(next);
-    setSnapshot(next);
-    setSameAsResidential(permanentMatchesResidential(next));
-    setEditingSection(null);
-    setRevealedFields(new Set());
-    setRevealEpoch((current) => current + 1);
-    revealedOriginals.current = {};
-    setOptions(optionsBody.data);
-  };
+  const applyPerson = useCallback(
+    (nextPerson: PersonRecord, options?: { background?: boolean }) => {
+      setPerson(nextPerson);
+      const next = formFrom(nextPerson);
+      const formChanged = !sameEmployeeForm(snapshotRef.current, next);
+      if (!options?.background) {
+        snapshotRef.current = next;
+        setForm(next);
+        setSnapshot(next);
+        setSameAsResidential(permanentMatchesResidential(next));
+        setEditingSection(null);
+        setRevealedFields(new Set());
+        setRevealEpoch((current) => current + 1);
+        revealedOriginals.current = {};
+        return;
+      }
+      if (!editingSectionRef.current && formChanged) {
+        snapshotRef.current = next;
+        setForm(next);
+        setSnapshot(next);
+        setSameAsResidential(permanentMatchesResidential(next));
+        setRevealedFields(new Set());
+        setRevealEpoch((current) => current + 1);
+        revealedOriginals.current = {};
+      }
+    },
+    [],
+  );
+
+  const load = useCallback(
+    async (signal?: AbortSignal) => {
+      const [personBody, optionsBody] = await Promise.all([
+        api<{ success: true; data: PersonRecord }>(path, { signal }),
+        api<{ success: true; data: PeopleOptions }>("/api/org/employees/options", { signal }),
+      ]);
+      if (signal?.aborted) return;
+      applyPerson(personBody.data);
+      setOptions(optionsBody.data);
+    },
+    [applyPerson, path],
+  );
+
+  const refreshDocumentsAndStatuses = useCallback(async () => {
+    if (!personId || pending) return;
+    try {
+      const personBody = await api<{ success: true; data: PersonRecord }>(path);
+      setPerson(personBody.data);
+      if (!editingSectionRef.current) {
+        applyPerson(personBody.data, { background: true });
+      }
+    } catch {
+      // Best-effort status sync
+    }
+  }, [applyPerson, path, pending, personId]);
+
+  const refreshLatestPerson = useCallback(
+    async (options?: { targetSection?: ProfileSectionId; force?: boolean }) => {
+      if (pending || !personId || savingRef.current) {
+        return;
+      }
+      if (!options?.force && (document.visibilityState === "hidden" || editingSectionRef.current)) {
+        return;
+      }
+      if (refreshInFlightRef.current) {
+        if (options?.force) {
+          queuedForceRefreshRef.current = true;
+        }
+        return;
+      }
+      const currentTab = options?.targetSection ?? sectionRef.current;
+      refreshInFlightRef.current = true;
+      try {
+        if (currentTab === "identity") {
+          const [personBody, idBody] = await Promise.all([
+            api<{ success: true; data: PersonRecord }>(path),
+            api<{ success: true; data: IdentityDocument[] }>(
+              `/api/org/employees/${personId}/identity-documents`,
+            ),
+          ]);
+          applyPerson(personBody.data, { background: true });
+          setIdentityDocuments(idBody.data || []);
+          setPersonDocuments(null);
+        } else if (currentTab === "bank" && permissions.includes("documents.read")) {
+          const [personBody, docsBody] = await Promise.all([
+            api<{ success: true; data: PersonRecord }>(path),
+            api<{ success: true; data: EmployeeDocument[] }>(
+              `/api/org/employees/${personId}/documents`,
+            ),
+          ]);
+          applyPerson(personBody.data, { background: true });
+          setPersonDocuments(docsBody.data || []);
+          setIdentityDocuments(null);
+        } else {
+          const personBody = await api<{ success: true; data: PersonRecord }>(path);
+          applyPerson(personBody.data, { background: true });
+          setIdentityDocuments(null);
+          setPersonDocuments(null);
+        }
+      } catch {
+        // Ignore transient background refresh failures
+      } finally {
+        refreshInFlightRef.current = false;
+        if (queuedForceRefreshRef.current) {
+          queuedForceRefreshRef.current = false;
+          void refreshLatestPerson({ force: true });
+        }
+      }
+    },
+    [applyPerson, path, pending, permissions, personId],
+  );
 
   const refreshIdentitySection = async () => {
     const personBody = await api<{ success: true; data: PersonRecord }>(path);
     setPerson(personBody.data);
-    const identityFields = {
-      identityDocumentType: blank(personBody.data.profile.identityDocumentType),
+    const identityFields: Record<string, string> = {
+      ...splitIdentityDocumentType(personBody.data.profile.identityDocumentType),
       identityIssuingCountry: blank(personBody.data.profile.identityIssuingCountry),
       identityExpiresOn: dateInputValue(personBody.data.profile.identityExpiresOn),
       identityVerificationStatus: blank(personBody.data.profile.identityVerificationStatus),
       governmentId: blank(personBody.data.profile.governmentId),
     };
-    setForm((current) => ({ ...current, ...identityFields }));
-    setSnapshot((current) => ({ ...current, ...identityFields }));
+    const prevSnapshot = snapshotRef.current;
+    const nextSnapshot = { ...prevSnapshot, ...identityFields };
+    snapshotRef.current = nextSnapshot;
+    setSnapshot(nextSnapshot);
+    setForm((current) => {
+      const updated = { ...current };
+      for (const [key, value] of Object.entries(identityFields)) {
+        if ((current[key] ?? "") === (prevSnapshot[key] ?? "")) {
+          updated[key] = value;
+        }
+      }
+      return updated;
+    });
   };
 
   useEffect(() => {
@@ -220,7 +358,70 @@ export default function OrgEmployeePage({
       showError(err instanceof Error ? err.message : "Could not load this person.");
     });
     return () => controller.abort();
-  }, [personId, inviteId, showError]);
+  }, [load, showError]);
+
+  const hasPendingPersonChanges = Boolean(
+    pendingOnlyProfileStatuses(person?.profileChangeStatuses).length ||
+    person?.pendingProfileChanges?.length ||
+    personDocuments?.some((doc) => doc.verificationStatus === "pending") ||
+    identityDocuments?.some(
+      (doc) => (doc.verificationStatus ?? doc.file?.verificationStatus) === "pending",
+    ) ||
+    person?.profile?.identityVerificationStatus === "pending",
+  );
+
+  useEffect(() => {
+    if (pending || !personId) return;
+    const refreshOnFocus = () => {
+      if (document.visibilityState === "hidden" || editingSection || saving) return;
+      const now = Date.now();
+      if (now - lastFocusRefreshRef.current < 300) return;
+      lastFocusRefreshRef.current = now;
+      void refreshLatestPerson({ force: true });
+    };
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnFocus);
+    const streamController = new AbortController();
+    const unsubscribeLive = subscribeProfileLiveUpdates({
+      eventsPath: `/api/org/employees/${personId}/events`,
+      userId: personId,
+      membershipId: person?.membershipId,
+      onUpdate: () => {
+        lastFocusRefreshRef.current = Date.now();
+        void refreshLatestPerson({ force: true });
+      },
+      signal: streamController.signal,
+    });
+    if (editingSection || saving) {
+      return () => {
+        window.removeEventListener("focus", refreshOnFocus);
+        document.removeEventListener("visibilitychange", refreshOnFocus);
+        streamController.abort();
+        unsubscribeLive();
+      };
+    }
+    const intervalMs = hasPendingPersonChanges ? 2000 : 8000;
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState !== "visible") return;
+      lastFocusRefreshRef.current = Date.now();
+      void refreshLatestPerson();
+    }, intervalMs);
+    return () => {
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
+      window.clearInterval(intervalId);
+      streamController.abort();
+      unsubscribeLive();
+    };
+  }, [
+    personId,
+    person?.membershipId,
+    pending,
+    editingSection,
+    saving,
+    hasPendingPersonChanges,
+    refreshLatestPerson,
+  ]);
 
   useEffect(() => {
     if (pending || !personId) {
@@ -283,8 +484,13 @@ export default function OrgEmployeePage({
     }
   };
 
-  const editingKeys = editingSection ? sectionFormKeys(editingSection, { pending, form }) : [];
-  const dirty = editingSection !== null && sectionIsDirty(editingKeys, form, snapshot);
+  const editingKeys = editingSection
+    ? sectionFormKeys(editingSection, { pending, form, layout: person?.customFieldLayout })
+    : [];
+  const dirty =
+    editingSection !== null &&
+    (sectionIsDirty(editingKeys, form, snapshot) ||
+      (editingSection === "bank" && hasPendingUploadFiles));
   const editing = editingSection === activeSection;
 
   useEffect(() => {
@@ -324,7 +530,7 @@ export default function OrgEmployeePage({
       return;
     }
     const restored = cancelSectionEdit(
-      sectionFormKeys(editingSection, { pending, form }),
+      sectionFormKeys(editingSection, { pending, form, layout: person?.customFieldLayout }),
       form,
       snapshot,
     );
@@ -337,7 +543,9 @@ export default function OrgEmployeePage({
   };
 
   const discardAndLeave = () => {
-    const keys = editingSection ? sectionFormKeys(editingSection, { pending, form }) : [];
+    const keys = editingSection
+      ? sectionFormKeys(editingSection, { pending, form, layout: person?.customFieldLayout })
+      : [];
     const restored = restoreSection(keys, form, snapshot);
     setForm(restored);
     setSameAsResidential(permanentMatchesResidential(snapshot));
@@ -348,7 +556,11 @@ export default function OrgEmployeePage({
     const target = confirmTarget;
     setConfirmTarget(null);
     if (target === "close") onClose?.();
-    else if (target) setSection(target);
+    else if (target) {
+      setSection(target);
+      lastFocusRefreshRef.current = 0;
+      void refreshLatestPerson({ targetSection: target, force: true });
+    }
   };
 
   const requestClose = () => {
@@ -372,15 +584,30 @@ export default function OrgEmployeePage({
       setConfirmTarget(id as ProfileSectionId);
       return;
     }
+    const nextSection = id as ProfileSectionId;
     clear();
-    setSection(id as ProfileSectionId);
+    setSection(nextSection);
     setEditingSection(null);
     resetReveal();
     setShowSaveConfirmModal(false);
+    lastFocusRefreshRef.current = 0;
+    void refreshLatestPerson({ targetSection: nextSection, force: true });
   };
 
   const startEdit = () => {
     if (!canEdit || !isSectionEditable(activeSection)) return;
+    if (activeSection === "job" && options) {
+      // A deactivated title or department cannot be kept: blank it so a live one must be picked.
+      setForm((prev) => ({
+        ...prev,
+        designationId: isInactiveChoice(prev.designationId, options.designations)
+          ? ""
+          : prev.designationId,
+        departmentId: isInactiveChoice(prev.departmentId, options.departments)
+          ? ""
+          : prev.departmentId,
+      }));
+    }
     setEditingSection(activeSection);
   };
 
@@ -391,10 +618,20 @@ export default function OrgEmployeePage({
       pending,
       isAdmin: person.roleSlug === "org_admin",
       joiningDateRequired,
+      maskedFields: masked,
+      revealed: revealedFields,
+      countries,
     });
     if (problem) {
       showError(problem);
       return;
+    }
+    if (editingSection === "bank") {
+      const docsProblem = namedDocsRef.current?.validateRequired();
+      if (docsProblem) {
+        showError(docsProblem);
+        return;
+      }
     }
     setShowSaveConfirmModal(true);
   };
@@ -403,6 +640,13 @@ export default function OrgEmployeePage({
     if (!person || !editingSection || editingSection === "documents") return;
     setSaving(true);
     try {
+      if (editingSection === "bank" && namedDocsRef.current?.hasPendingFiles()) {
+        const uploaded = await namedDocsRef.current.uploadPending();
+        if (!uploaded) {
+          setShowSaveConfirmModal(false);
+          return;
+        }
+      }
       const body = await api<{ success: true; message: string; data: PersonRecord }>(path, {
         method: "PATCH",
         body: JSON.stringify(
@@ -413,10 +657,12 @@ export default function OrgEmployeePage({
             maskedFields: masked,
             revealed: revealedFields,
             expectedUpdatedAt: person.updatedAt,
+            layout: person.customFieldLayout,
           }),
         ),
       });
-      let nextPerson = body.data;
+      // PATCH responses omit the layout; keep the one loaded with the record.
+      let nextPerson: PersonRecord = { ...body.data, customFieldLayout: person.customFieldLayout };
       if (
         editingSection === "job" &&
         canAssignLegalEntity &&
@@ -464,15 +710,19 @@ export default function OrgEmployeePage({
       person.email,
     ) || person.email;
   const completionSections = employeeCompletionSections(person);
-  const completedSectionCount = completionSections.filter((row) => row.complete).length;
-  const completionPercent = completionSections.length
-    ? Math.round((completedSectionCount / completionSections.length) * 100)
-    : 0;
-  const remainingCount = completionSections.length - completedSectionCount;
   const sectionMeta = groups
     .flatMap((group) => group.items)
     .find((item) => item.id === activeSection);
   const sectionTitle = sectionMeta?.label || "Job Details";
+  const adminPendingStatuses = pendingOnlyProfileStatuses(person.profileChangeStatuses);
+  const sectionPendingBadges = pending
+    ? []
+    : mergePendingDocumentBadges(adminPendingStatuses, activeSection, {
+        documents: personDocuments,
+        identityDocuments,
+        identityVerificationStatus: person.profile.identityVerificationStatus,
+        fallbackPendingChanges: person.pendingProfileChanges,
+      });
   const showSectionEdit = canEdit && isSectionEditable(activeSection);
   const editor: ProfileEditor = {
     editing,
@@ -498,6 +748,10 @@ export default function OrgEmployeePage({
     revealSensitive,
     markRevealed,
     hideSensitive,
+    highlightedFieldStatus: (formKey) =>
+      pending
+        ? null
+        : fieldChangeHighlightStatus(adminPendingStatuses, activeSection, formKey, form),
   };
 
   const onResendInvite = async () => {
@@ -552,38 +806,26 @@ export default function OrgEmployeePage({
             <ArrowLeft size={16} strokeWidth={2.2} aria-hidden />
           </Link>
         )}
-        <div className="employee-hero-actions">
-          {pending && canManageInvite ? (
-            <>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={inviteBusy || !form.email}
-                onClick={() => void onResendInvite()}
-              >
-                {inviteBusy ? "Sending…" : "Resend invitation"}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={inviteBusy}
-                onClick={() => setConfirmCancelInvite(true)}
-              >
-                Cancel invitation
-              </Button>
-            </>
-          ) : null}
-          {onClose ? (
-            <button
+        {pending && canManageInvite ? (
+          <div className="employee-hero-actions">
+            <Button
               type="button"
-              className="workspace-icon-btn profile-modal-close"
-              aria-label="Close"
-              onClick={requestClose}
+              variant="ghost"
+              disabled={inviteBusy || !form.email}
+              onClick={() => void onResendInvite()}
             >
-              <X size={18} strokeWidth={2.2} aria-hidden />
-            </button>
-          ) : null}
-        </div>
+              {inviteBusy ? "Sending…" : "Resend invitation"}
+            </Button>
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={inviteBusy}
+              onClick={() => setConfirmCancelInvite(true)}
+            >
+              Cancel invitation
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {pending ? (
@@ -613,9 +855,6 @@ export default function OrgEmployeePage({
         employmentType={person.employmentType}
         reportsToName={person.reportsTo?.name}
         completionSections={completionSections}
-        completedSectionCount={completedSectionCount}
-        remainingCount={remainingCount}
-        completionPercent={completionPercent}
       />
 
       <div className="profile-tabs-card">
@@ -628,7 +867,10 @@ export default function OrgEmployeePage({
       </div>
 
       <div className="employee-profile-layout is-horizontal">
-        <section className="employee-profile-panel" aria-label={sectionTitle}>
+        <section
+          className={`employee-profile-panel${activeSection === "bank" ? " is-bank-layout" : ""}`}
+          aria-label={sectionTitle}
+        >
           {activeSection === "payslips" && !pending && person.membershipId ? (
             <>
               <ProfilePanelHead
@@ -664,16 +906,35 @@ export default function OrgEmployeePage({
                 handleSaveSubmit(event);
               }}
             >
-              <ProfilePanelHead
-                activeSection={activeSection}
-                canEdit={showSectionEdit}
-                editing={editing}
-                saving={saving}
-                onStartEdit={startEdit}
-                onCancel={onCancel}
-              />
+              {activeSection !== "bank" ? (
+                <ProfilePanelHead
+                  activeSection={activeSection}
+                  canEdit={showSectionEdit}
+                  editing={editing}
+                  saving={saving}
+                  pendingBadges={sectionPendingBadges}
+                  onStartEdit={startEdit}
+                  onCancel={onCancel}
+                />
+              ) : null}
               <div className="employee-profile-scroll">
-                <EmployeeProfileFields section={activeSection} editor={editor} />
+                <EmployeeProfileFields
+                  section={activeSection}
+                  editor={editor}
+                  panelHead={
+                    activeSection === "bank" ? (
+                      <ProfilePanelHead
+                        activeSection={activeSection}
+                        canEdit={showSectionEdit}
+                        editing={editing}
+                        saving={saving}
+                        pendingBadges={sectionPendingBadges}
+                        onStartEdit={startEdit}
+                        onCancel={onCancel}
+                      />
+                    ) : undefined
+                  }
+                />
                 {activeSection === "identity" && !pending && personId ? (
                   <OrgIdentityDocuments
                     endpoint={`/api/org/employees/${person.id}/identity-documents`}
@@ -683,18 +944,22 @@ export default function OrgEmployeePage({
                     onLoaded={setIdentityDocuments}
                     profileValues={{
                       documentType: form.identityDocumentType,
+                      otherDocumentType: form.identityDocumentOtherType,
                       documentNumber: form.governmentId,
                       issuingCountry: form.identityIssuingCountry,
                       expiresOn: form.identityExpiresOn,
                     }}
                     onChanged={() => void refreshIdentitySection()}
+                    showRejectedHighlight={false}
                   />
                 ) : null}
                 {activeSection === "bank" && !pending && personId ? (
-                  <div className="employee-profile-documents">
+                  <div className="employee-profile-documents employee-profile-subcard">
                     <OrgNamedDocuments
+                      ref={namedDocsRef}
                       endpoint={`/api/org/employees/${personId}/documents`}
                       canEdit={canEdit && !pending}
+                      editing={editing}
                       canView={permissions.includes("documents.read")}
                       canUpload={canEdit && !pending && permissions.includes("documents.upload")}
                       canDelete={canEdit && !pending && permissions.includes("documents.delete")}
@@ -702,8 +967,14 @@ export default function OrgEmployeePage({
                       includeTypes={["bank_statutory", "tax_form"]}
                       initialDocuments={personDocuments}
                       onLoaded={setPersonDocuments}
+                      onChanged={() => void refreshDocumentsAndStatuses()}
+                      onPendingChange={setHasPendingUploadFiles}
                       title="Related Documents"
-                      hint="Add bank or social security documents with a name and a file."
+                      showRejectedHighlight={false}
+                      quickDocuments={[
+                        { title: "Aadhaar", required: true },
+                        { title: "PAN", required: true },
+                      ]}
                     />
                   </div>
                 ) : null}

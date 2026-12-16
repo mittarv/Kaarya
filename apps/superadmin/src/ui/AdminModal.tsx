@@ -8,6 +8,7 @@ type Props = {
   badge?: ReactNode;
   mark?: ReactNode;
   footer?: ReactNode;
+  className?: string;
   size?: "md" | "lg" | "xl";
   children: ReactNode;
 };
@@ -19,6 +20,7 @@ export default function AdminModal({
   badge,
   mark,
   footer,
+  className,
   size = "md",
   children,
 }: Props) {
@@ -35,7 +37,7 @@ export default function AdminModal({
   return createPortal(
     <div className="guide-overlay admin-modal-overlay" role="presentation" onClick={onClose}>
       <div
-        className={`admin-modal admin-modal-${size}`}
+        className={`admin-modal admin-modal-${size}${className ? " " + className : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="admin-modal-title"
@@ -65,7 +67,7 @@ export default function AdminModal({
           </button>
         </header>
 
-        <div className="admin-modal-body">{children}</div>
+        {children ? <div className="admin-modal-body">{children}</div> : null}
 
         {footer ? <footer className="admin-modal-footer">{footer}</footer> : null}
       </div>

@@ -1,27 +1,26 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { Ban, Check, ChevronLeft, ChevronRight, Pencil, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { api } from "../lib/api";
-import PagedTable from "./PagedTable";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { attendanceStatusLabel } from "../lib/regularization";
 import {
   addDays,
+  canShowLeaveDecisionActions,
   formatDay,
   formatDays,
-  formatNumber,
-  formatWeekday,
-  halfNote,
   fromIso,
+  halfNote,
   monthRange,
   personName,
   personSub,
   shiftMonth,
   statusClass,
   statusLabel,
+  toIso,
 } from "../lib/leave-tracker";
-import type { AttendanceRecord, LeaveBalance, LeaveRequest } from "../lib/types";
+import type { LeaveRequest } from "../lib/types";
 import Button from "./Button";
+import { useModalLayer } from "./modal-layer";
 import { PersonAvatar } from "./PersonAvatar";
 import RecordLeaveModal from "./RecordLeaveModal";
 
@@ -52,19 +51,117 @@ const keepFocusInside = (event: KeyboardEvent, container: HTMLElement | null) =>
   }
 };
 
+type LeaveDecisionDialogProps = {
+  open: boolean;
+  title: string;
+  confirmLabel: string;
+  confirmTone?: "primary" | "danger";
+  busy?: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  children: ReactNode;
+};
+
+/** Compact confirmation/decision dialog shared by leave Approve and Reject flows. */
+export function LeaveDecisionDialog({
+  open,
+  title,
+  confirmLabel,
+  confirmTone = "primary",
+  busy = false,
+  onClose,
+  onConfirm,
+  children,
+}: LeaveDecisionDialogProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  const busyRef = useRef(busy);
+  onCloseRef.current = onClose;
+  busyRef.current = busy;
+  const isTopLayer = useModalLayer(open);
+
+  useEffect(() => {
+    if (!open) return;
+    const dialog = dialogRef.current;
+    const focusTarget =
+      dialog?.querySelector<HTMLElement>(
+        "textarea:not([disabled]), input:not([disabled]), button:not([disabled]):not(.lt-decision-close)",
+      ) ?? dialog;
+    focusTarget?.focus();
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (!isTopLayer()) return;
+      if (event.key === "Escape" && !busyRef.current) {
+        onCloseRef.current();
+      } else if (event.key === "Tab") {
+        keepFocusInside(event, dialogRef.current);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, isTopLayer]);
+
+  if (!open) return null;
+
+  return createPortal(
+    <div
+      className="guide-overlay confirm-dialog-overlay lt-decision-overlay"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !busy) onClose();
+      }}
+    >
+      <div
+        ref={dialogRef}
+        className={`guide-modal lt-decision-dialog${confirmTone === "danger" ? " is-reject" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="lt-decision-title"
+        tabIndex={-1}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="lt-decision-head">
+          <h2 id="lt-decision-title">{title}</h2>
+          <button
+            type="button"
+            className="lt-decision-close"
+            aria-label="Close"
+            disabled={busy}
+            onClick={onClose}
+          >
+            <X size={16} aria-hidden />
+          </button>
+        </div>
+        <div className="lt-decision-body">{children}</div>
+        <div className="lt-decision-actions">
+          <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            type="button"
+            className={confirmTone === "danger" ? "btn-danger" : undefined}
+            disabled={busy}
+            onClick={onConfirm}
+          >
+            {confirmLabel}
+          </Button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
 type Props = {
   request: LeaveRequest;
+  mode: "view" | "review";
   today: string;
   canApprove: boolean;
-  canEdit?: boolean;
-  canCancel?: boolean;
   canRecord?: boolean;
-  focusReject?: boolean;
+  confirmingApproval?: boolean;
   colorFor: (leaveTypeId: string) => string;
+  onApprove: () => void;
   onDecided: () => void;
   onClose: () => void;
-  onEdit?: (row: LeaveRequest) => void;
-  onCancel?: (row: LeaveRequest) => void;
 };
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -76,7 +173,6 @@ function EmployeeLeaveCalendar({
   today,
   month,
   picked,
-  colorFor,
   onMonth,
   onPick,
 }: {
@@ -85,7 +181,6 @@ function EmployeeLeaveCalendar({
   today: string;
   month: string;
   picked: string | null;
-  colorFor: (leaveTypeId: string) => string;
   onMonth: (month: string) => void;
   onPick: (day: string) => void;
 }) {
@@ -184,7 +279,6 @@ function EmployeeLeaveCalendar({
               type="button"
               role="gridcell"
               className={classes}
-              style={top ? { ["--lt-type" as string]: colorFor(top.leaveTypeId) } : undefined}
               aria-pressed={day === picked}
               aria-label={`${formatDay(day)}${top ? `, ${top.leaveType?.name ?? "leave"} ${top.status}` : ""}`}
               onClick={() => onPick(day)}
@@ -210,50 +304,28 @@ function EmployeeLeaveCalendar({
   );
 }
 
-const balanceTotal = (balance: LeaveBalance) => {
-  const entitlement = Number.parseFloat(balance.entitlement ?? "");
-  if (!Number.isNaN(entitlement)) return entitlement;
-  const used = Number.parseFloat(balance.used ?? "0");
-  const left = Number.parseFloat(balance.balance ?? balance.available ?? "0");
-  if (!Number.isNaN(left)) return (Number.isNaN(used) ? 0 : used) + left;
-  if (typeof balance.annualAllowance === "number" && !balance.compOff)
-    return balance.annualAllowance;
-  return 0;
-};
-
-const balanceAmount = (value: string | undefined, fallback?: string) => {
-  const num = Number.parseFloat(value ?? fallback ?? "");
-  return Number.isNaN(num) ? null : num;
-};
-
 export default function LeaveRequestModal({
   request,
+  mode,
   today,
   canApprove,
-  canEdit = false,
-  canCancel = false,
   canRecord = false,
-  focusReject = false,
-  colorFor,
+  confirmingApproval = false,
+  onApprove,
   onDecided,
   onClose,
-  onEdit,
-  onCancel,
 }: Props) {
   const { showError, showSuccess } = useAppSnackbar();
   const [detail, setDetail] = useState<LeaveRequest | null>(null);
   const [history, setHistory] = useState<LeaveRequest[] | null>(null);
-  const [balances, setBalances] = useState<LeaveBalance[] | null>(null);
   const [month, setMonth] = useState(request.startDate.slice(0, 7));
   const [picked, setPicked] = useState<string | null>(request.startDate);
-  const [attendance, setAttendance] = useState<AttendanceRecord[] | null>(null);
-  const [attendanceError, setAttendanceError] = useState(false);
   const [recordOpen, setRecordOpen] = useState(false);
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
-  const [deciding, setDeciding] = useState<"approve" | "reject" | null>(null);
+  const [deciding, setDeciding] = useState<"reject" | null>(null);
+  const [rejectModalOpen, setRejectModalOpen] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
-  const noteRef = useRef<HTMLTextAreaElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -277,7 +349,8 @@ export default function LeaveRequestModal({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !deciding && !recordOpen) onClose();
+      if (rejectModalOpen || confirmingApproval || recordOpen) return;
+      if (event.key === "Escape" && !deciding) onClose();
       if (event.key === "Tab") keepFocusInside(event, dialogRef.current);
     };
     const previous = document.body.style.overflow;
@@ -287,11 +360,12 @@ export default function LeaveRequestModal({
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
     };
-  }, [onClose, deciding, recordOpen]);
+  }, [onClose, deciding, recordOpen, rejectModalOpen, confirmingApproval]);
 
   useEffect(() => {
     setNote("");
     setNoteError("");
+    setRejectModalOpen(false);
     bodyRef.current?.scrollTo({ top: 0 });
     let cancelled = false;
     void api<{ success: true; data: LeaveRequest }>(`/api/org/leave/requests/${request.id}`)
@@ -309,105 +383,61 @@ export default function LeaveRequestModal({
   useEffect(() => {
     let cancelled = false;
     const id = encodeURIComponent(membershipId);
-    void Promise.all([
-      api<{ success: true; data: LeaveRequest[] }>(
-        `/api/org/leave/requests?membershipId=${id}&limit=${HISTORY_LIMIT}`,
-      ),
-      api<{ success: true; data: LeaveBalance[] }>(`/api/org/leave/balances?membershipId=${id}`),
-    ])
-      .then(([historyBody, balanceBody]) => {
-        if (cancelled) return;
-        setHistory(historyBody.data);
-        setBalances(balanceBody.data);
+    void api<{ success: true; data: LeaveRequest[] }>(
+      `/api/org/leave/requests?membershipId=${id}&limit=${HISTORY_LIMIT}`,
+    )
+      .then((historyBody) => {
+        if (!cancelled) setHistory(historyBody.data);
       })
       .catch(() => {
-        if (cancelled) return;
-        setHistory((current) => current ?? []);
-        setBalances((current) => current ?? []);
+        if (!cancelled) setHistory((current) => current ?? []);
       });
     return () => {
       cancelled = true;
     };
   }, [membershipId, reloadKey]);
 
-  useEffect(() => {
-    let cancelled = false;
-    const { from, to } = monthRange(month);
-    const params = new URLSearchParams({
-      membershipId,
-      from,
-      to,
-      perPage: "100",
-    });
-    setAttendance(null);
-    setAttendanceError(false);
-    void api<{ success: true; data: AttendanceRecord[] }>(`/api/org/attendance?${params}`)
-      .then((body) => {
-        if (!cancelled) setAttendance(body.data);
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAttendance([]);
-          setAttendanceError(true);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [membershipId, month, reloadKey]);
+  const canDecide = canShowLeaveDecisionActions({ mode, canApprove, status: row.status });
 
-  useEffect(() => {
-    if (focusReject && row.status === "pending") noteRef.current?.focus();
-  }, [focusReject, row.status, request.id]);
-
-  const dayLeaves = useMemo(() => {
-    if (!picked) return [];
-    const covers = (item: LeaveRequest) => item.startDate <= picked && item.endDate >= picked;
-    const fromHistory = (history ?? []).filter(covers);
-    if (covers(row) && !fromHistory.some((item) => item.id === row.id)) {
-      return [row, ...fromHistory];
-    }
-    return fromHistory;
-  }, [history, picked, row]);
-
-  const decide = async (action: "approve" | "reject") => {
+  const decideReject = async () => {
     const trimmed = note.trim();
-    if (action === "reject" && !trimmed) {
-      setNoteError("Add a reason so the employee knows why it was rejected.");
-      noteRef.current?.focus();
+    if (!trimmed) {
+      setNoteError("Reason for rejection is required.");
       return;
     }
-    setDeciding(action);
+    setDeciding("reject");
     setNoteError("");
     try {
-      await api(`/api/org/leave/requests/${row.id}/${action}`, {
+      await api(`/api/org/leave/requests/${row.id}/reject`, {
         method: "POST",
-        body: JSON.stringify(trimmed ? { decisionNote: trimmed } : {}),
+        body: JSON.stringify({ decisionNote: trimmed }),
       });
-      showSuccess(action === "approve" ? "Leave approved." : "Leave rejected.");
+      showSuccess("Leave rejected.");
       setNote("");
-      setReloadKey((k) => k + 1);
+      setRejectModalOpen(false);
       onDecided();
+      onClose();
     } catch (err) {
-      showError(err instanceof Error ? err.message : `Could not ${action} this request.`);
+      showError(err instanceof Error ? err.message : "Could not reject this request.");
     } finally {
       setDeciding(null);
     }
   };
 
-  const pendingForMe = canApprove && row.status === "pending";
-  const firstName = row.membership?.firstName || personName(row);
   const department = row.membership?.departmentName;
-  const pickedRecord = picked
-    ? (attendance?.find((item) => item.workDate === picked) ?? null)
-    : null;
+  const submittedOn = formatDay(toIso(new Date(row.createdAt)));
+  const dateRangeText =
+    row.startDate === row.endDate
+      ? formatDay(row.startDate)
+      : `${formatDay(row.startDate)} – ${formatDay(row.endDate)}`;
 
   return createPortal(
     <div
       className="guide-overlay is-pinned lt-modal-overlay"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !deciding) onClose();
+        if (event.target === event.currentTarget && !deciding && !rejectModalOpen && !recordOpen)
+          onClose();
       }}
     >
       <div
@@ -431,279 +461,162 @@ export default function LeaveRequestModal({
           <button
             ref={closeRef}
             type="button"
-            className="guide-modal-close"
+            className="guide-modal-close lt-modal-close-box"
             aria-label="Close"
             onClick={onClose}
           >
-            <X size={16} />
+            <X size={18} aria-hidden />
           </button>
         </header>
 
         <div className="lt-modal-body" ref={bodyRef}>
-          <div className="lt-col">
-            <section className="lt-card lt-summary">
-              <div className="lt-summary-head">
-                <span
-                  className="lt-summary-type"
-                  style={{ ["--lt-type" as string]: colorFor(row.leaveTypeId) }}
-                >
-                  {row.leaveType?.name ?? "Leave"}
-                </span>
-                <span className={`la-status ${statusClass(row.status)}`}>
-                  {statusLabel(row.status)}
-                </span>
+          <section className="lt-card lt-summary">
+            <p className="lt-summary-range">{dateRangeText}</p>
+            {halfNote(row) ? <p className="lt-summary-half">{halfNote(row)}</p> : null}
+            <dl className="lt-facts">
+              <div>
+                <dt>Duration</dt>
+                <dd>{formatDays(row.dayCount)}</dd>
               </div>
-              <p className="lt-summary-range">
-                {row.startDate === row.endDate
-                  ? formatDay(row.startDate)
-                  : `${formatDay(row.startDate)} – ${formatDay(row.endDate)}`}
-              </p>
-              {halfNote(row) ? <p className="lt-summary-half">{halfNote(row)}</p> : null}
-              <dl className="lt-facts">
-                <div>
-                  <dt>Duration</dt>
-                  <dd>{formatDays(row.dayCount)}</dd>
-                </div>
-                <div>
-                  <dt>Balance at submit</dt>
-                  <dd>{formatDays(row.balanceAtSubmit)}</dd>
-                </div>
-                <div>
-                  <dt>Reason</dt>
-                  <dd>{row.reason?.trim() || "No reason given"}</dd>
-                </div>
-                {row.decisionNote ? (
-                  <div>
-                    <dt>Decision note</dt>
-                    <dd>{row.decisionNote}</dd>
-                  </div>
-                ) : null}
-              </dl>
-            </section>
-
-            <section className="lt-card lt-balance-card">
-              <h3 className="lt-card-title">Leave balance</h3>
-              {!balances ? (
-                <p className="muted">Loading…</p>
-              ) : balances.length ? (
-                <PagedTable
-                  items={balances}
-                  resetKey={balances.length}
-                  itemLabel="leave types"
-                  className="data-table-wrap"
-                >
-                  {(rows) => (
-                    <table className="data-table lt-balance-table">
-                      <thead>
-                        <tr>
-                          <th>Leave type</th>
-                          <th>Total leaves</th>
-                          <th>Leaves taken</th>
-                          <th>Leaves left</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rows.map((balance) => {
-                          const unpaid = balance.paid === false && !balance.compOff;
-                          const taken = balanceAmount(balance.used);
-                          const left = balanceAmount(balance.balance, balance.available);
-                          const pending = balanceAmount(balance.pending);
-                          return (
-                            <tr
-                              key={balance.leaveTypeId}
-                              className={
-                                balance.leaveTypeId === row.leaveTypeId ? "is-current" : ""
-                              }
-                            >
-                              <td>{balance.leaveTypeName}</td>
-                              <td>{unpaid ? "—" : formatNumber(balanceTotal(balance))}</td>
-                              <td>{unpaid || taken === null ? "—" : formatNumber(taken)}</td>
-                              <td>
-                                {unpaid || left === null ? (
-                                  "—"
-                                ) : (
-                                  <span
-                                    title={
-                                      pending && pending > 0
-                                        ? `${formatNumber(left - pending)} available after ${formatNumber(pending)} pending`
-                                        : undefined
-                                    }
-                                  >
-                                    {formatNumber(left)}
-                                  </span>
-                                )}
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  )}
-                </PagedTable>
-              ) : (
-                <p className="muted">No leave balances set up for this employee.</p>
-              )}
-            </section>
-          </div>
-
-          <div className="lt-cal-stack">
-            <section className="lt-card lt-calendar-card">
-              <h3 className="lt-card-title is-large">Leave Calendar</h3>
-              {!history ? (
-                <p className="muted">Loading…</p>
-              ) : (
-                <EmployeeLeaveCalendar
-                  requests={history}
-                  current={row}
-                  today={today}
-                  month={month}
-                  picked={picked}
-                  colorFor={colorFor}
-                  onMonth={setMonth}
-                  onPick={setPicked}
-                />
-              )}
-              {history && history.length >= HISTORY_LIMIT ? (
-                <p className="muted lt-note">Showing the latest {HISTORY_LIMIT} requests.</p>
-              ) : null}
-            </section>
-            <section className="lt-card lt-day-detail">
-              <div className="lt-day-head">
-                <h3 className="lt-card-title">
-                  {picked ? formatWeekday(picked, true) : "Selected day"}
-                </h3>
-                {canRecord ? (
-                  <Button type="button" disabled={!picked} onClick={() => setRecordOpen(true)}>
-                    Record leave
-                  </Button>
-                ) : null}
+              <div>
+                <dt>Balance at submit</dt>
+                <dd>{formatDays(row.balanceAtSubmit)}</dd>
               </div>
-              {!picked ? (
-                <p className="muted">Select a date to see attendance and leave for that day.</p>
-              ) : !history ? (
-                <p className="muted">Loading…</p>
-              ) : (
-                <dl>
-                  <div>
-                    <dt>Attendance</dt>
-                    <dd>
-                      {attendance === null
-                        ? "Loading…"
-                        : attendanceError
-                          ? "Attendance is not available"
-                          : pickedRecord
-                            ? attendanceStatusLabel(pickedRecord.status)
-                            : "No attendance recorded"}
-                    </dd>
-                  </div>
-                  {dayLeaves.length ? (
-                    dayLeaves.map((item) => (
-                      <div key={item.id}>
-                        <dt>Leave</dt>
-                        <dd>
-                          <span className={`la-status ${statusClass(item.status)}`}>
-                            {statusLabel(item.status)}
-                          </span>{" "}
-                          {item.leaveType?.name ?? "Leave"}
-                          <small>{item.reason?.trim() || "No remark"}</small>
-                        </dd>
-                      </div>
-                    ))
-                  ) : (
-                    <div>
-                      <dt>Leave</dt>
-                      <dd>Not on leave</dd>
-                    </div>
-                  )}
-                </dl>
-              )}
-            </section>
-          </div>
+              <div className="lt-fact-full lt-reason-box">
+                <dt>Reason</dt>
+                <dd>{row.reason?.trim() || "No reason given"}</dd>
+              </div>
+            </dl>
+            <dl className="lt-meta-list">
+              <div>
+                <dt>Leave type</dt>
+                <span className="lt-meta-sep" aria-hidden>
+                  -
+                </span>
+                <dd>{row.leaveType?.name ?? "Leave"}</dd>
+              </div>
+              <div>
+                <dt>Submitted on</dt>
+                <span className="lt-meta-sep" aria-hidden>
+                  -
+                </span>
+                <dd>{submittedOn}</dd>
+              </div>
+              <div>
+                <dt>Status</dt>
+                <span className="lt-meta-sep" aria-hidden>
+                  -
+                </span>
+                <dd>
+                  <span className={`la-status ${statusClass(row.status)}`}>
+                    {statusLabel(row.status)}
+                  </span>
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <section className="lt-card lt-calendar-card">
+            <h3 className="lt-card-title is-large">Leave Calendar</h3>
+            {!history ? (
+              <p className="muted">Loading…</p>
+            ) : (
+              <EmployeeLeaveCalendar
+                requests={history}
+                current={row}
+                today={today}
+                month={month}
+                picked={picked}
+                onMonth={setMonth}
+                onPick={setPicked}
+              />
+            )}
+            {history && history.length >= HISTORY_LIMIT ? (
+              <p className="muted lt-note">Showing the latest {HISTORY_LIMIT} requests.</p>
+            ) : null}
+            {canRecord ? (
+              <div className="lt-calendar-actions">
+                <Button type="button" onClick={() => setRecordOpen(true)}>
+                  Record leave
+                </Button>
+              </div>
+            ) : null}
+          </section>
         </div>
 
-        {pendingForMe ||
-        (canEdit && row.status === "pending") ||
-        (canCancel && (row.status === "pending" || row.status === "approved")) ? (
+        {canDecide ? (
           <footer className="lt-modal-foot">
             <div className="lt-modal-foot-content">
-              {pendingForMe ? (
-                <div className="lt-decide">
-                  <label className="lt-decide-note">
-                    <span>
-                      Note for {firstName} <small>(required to reject)</small>
-                    </span>
-                    <textarea
-                      ref={noteRef}
-                      rows={2}
-                      maxLength={500}
-                      value={note}
-                      placeholder="Optional when approving"
-                      aria-invalid={noteError ? true : undefined}
-                      onChange={(event) => {
-                        setNote(event.target.value);
-                        if (noteError) setNoteError("");
-                      }}
-                    />
-                    {noteError ? <span className="field-error">{noteError}</span> : null}
-                  </label>
-                  <div className="lt-decide-actions">
-                    <button
-                      type="button"
-                      className="btn-danger-outline"
-                      disabled={Boolean(deciding)}
-                      onClick={() => void decide("reject")}
-                    >
-                      <X size={15} aria-hidden />
-                      {deciding === "reject" ? "Rejecting…" : "Reject"}
-                    </button>
-                    <Button
-                      type="button"
-                      disabled={Boolean(deciding)}
-                      onClick={() => void decide("approve")}
-                    >
-                      <Check size={15} aria-hidden />
-                      {deciding === "approve" ? "Approving…" : "Approve"}
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-              {(canEdit && row.status === "pending") ||
-              (canCancel && (row.status === "pending" || row.status === "approved")) ? (
-                <div className="lt-modal-secondary-actions">
-                  {canEdit && row.status === "pending" ? (
-                    <Button
-                      type="button"
-                      onClick={() => {
-                        onClose();
-                        onEdit?.(row);
-                      }}
-                    >
-                      <Pencil size={15} aria-hidden />
-                      Edit request
-                    </Button>
-                  ) : null}
-                  {canCancel && (row.status === "pending" || row.status === "approved") ? (
-                    <button
-                      type="button"
-                      className="btn-danger-outline"
-                      onClick={() => {
-                        onClose();
-                        onCancel?.(row);
-                      }}
-                    >
-                      <Ban size={15} aria-hidden />
-                      Cancel leave
-                    </button>
-                  ) : null}
-                </div>
-              ) : null}
+              <div className="lt-decide-actions">
+                <button
+                  type="button"
+                  className="lt-review-btn is-reject"
+                  disabled={Boolean(deciding)}
+                  onClick={() => {
+                    setNote("");
+                    setNoteError("");
+                    setRejectModalOpen(true);
+                  }}
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  className="lt-review-btn is-approve"
+                  disabled={Boolean(deciding)}
+                  onClick={onApprove}
+                >
+                  Approve
+                </button>
+              </div>
             </div>
           </footer>
         ) : null}
       </div>
+
+      <LeaveDecisionDialog
+        open={rejectModalOpen}
+        title="Reject Leave Request"
+        confirmLabel={deciding === "reject" ? "Rejecting…" : "Reject"}
+        confirmTone="danger"
+        busy={deciding === "reject"}
+        onClose={() => !deciding && setRejectModalOpen(false)}
+        onConfirm={() => void decideReject()}
+      >
+        <p className="lt-reject-confirm-copy">
+          Are you sure you want to reject this Leave Request?
+        </p>
+        <label className="lt-reject-reason-field">
+          <span>
+            Reason for rejection{" "}
+            <span className="req" aria-hidden="true">
+              *
+            </span>
+          </span>
+          <textarea
+            rows={5}
+            maxLength={500}
+            value={note}
+            placeholder="Enter the reason for rejecting this request..."
+            aria-invalid={noteError ? true : undefined}
+            onChange={(event) => {
+              setNote(event.target.value);
+              if (noteError) setNoteError("");
+            }}
+          />
+          {noteError ? <span className="field-error">{noteError}</span> : null}
+        </label>
+      </LeaveDecisionDialog>
+
       <RecordLeaveModal
         open={recordOpen}
         initialMembershipId={membershipId}
+        initialEmployee={{
+          membershipId,
+          label: row.membership?.employeeNumber
+            ? `${personName(row)} (${row.membership.employeeNumber})`
+            : personName(row),
+        }}
         initialDate={picked ?? undefined}
         onClose={() => setRecordOpen(false)}
         onRecorded={() => {

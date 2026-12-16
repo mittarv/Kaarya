@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
   AlertCircle,
@@ -27,10 +27,11 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
-import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
-import { executeWithdrawRequest, markMyRequestSeen } from "../lib/my-requests";
+import { formatRange } from "../lib/leave-tracker";
+import { CATEGORY_LABELS, executeWithdrawRequest, markMyRequestSeen } from "../lib/my-requests";
 import { downloadFromApi } from "../lib/payroll";
 import type {
   EmployeeRequestDetail,
@@ -44,26 +45,11 @@ import SearchField from "../ui/SearchField";
 
 const authHeaders = () => {
   const token = getToken();
-  const orgId = readSessionItem(SESSION_ORG_KEY);
+  const orgId = readRequestOrganizationId();
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
   if (orgId) headers["x-organization-id"] = orgId;
   return headers;
-};
-
-const CATEGORY_NAMES: Record<string, string> = {
-  all: "All Categories",
-  hr_admin: "HR Administration",
-  finance: "Finance",
-  forms: "Forms",
-  document_review: "Document Review",
-  leave: "Leave",
-  comp_off: "Comp Off",
-  regularization: "Attendance Regularization",
-  reimbursement: "Reimbursement",
-  profile_change: "Profile Change",
-  resignation: "Resignation",
-  other: "Other",
 };
 
 const FY_OPTIONS = ["2025-26", "2024-25", "2023-24", "2022-23"];
@@ -89,6 +75,7 @@ export default function OrgMyRequestsPage({
   const [dateTo, setDateTo] = useState("");
   const [page, setPage] = useState(1);
   const limit = 10;
+  const listRequestId = useRef(0);
 
   // Data
   const [loading, setLoading] = useState(true);
@@ -192,6 +179,7 @@ export default function OrgMyRequestsPage({
 
   // Fetch unified requests list
   const fetchRequests = useCallback(async () => {
+    const requestId = ++listRequestId.current;
     setLoading(true);
     try {
       const q = new URLSearchParams();
@@ -219,14 +207,17 @@ export default function OrgMyRequestsPage({
         };
       }>(`/api/org/my-requests?${q.toString()}`);
 
+      if (requestId !== listRequestId.current) return;
       setItems(res.data.items);
       setTotalCount(res.data.total || 0);
       setTotalPages(res.data.totalPages || 1);
       setCounts(res.data.counts);
     } catch (err: unknown) {
-      showError(err instanceof Error ? err.message : "Failed to load requests.");
+      if (requestId === listRequestId.current) {
+        showError(err instanceof Error ? err.message : "Failed to load requests.");
+      }
     } finally {
-      setLoading(false);
+      if (requestId === listRequestId.current) setLoading(false);
     }
   }, [statusTab, categoryFilter, searchQuery, dateFrom, dateTo, page, showError]);
 
@@ -435,7 +426,7 @@ export default function OrgMyRequestsPage({
 
     const statusLabel = statusTab !== "all" ? (STATUS_EMPTY_LABELS[statusTab] ?? statusTab) : null;
     const categoryLabel =
-      categoryFilter !== "all" ? (CATEGORY_NAMES[categoryFilter] ?? categoryFilter) : null;
+      categoryFilter !== "all" ? (CATEGORY_LABELS[categoryFilter] ?? categoryFilter) : null;
     const trimmedSearch = searchQuery.trim();
     const hasDateFilter = Boolean(dateFrom || dateTo);
     const hasSecondaryFilter = Boolean(categoryLabel || trimmedSearch || hasDateFilter);
@@ -602,7 +593,7 @@ export default function OrgMyRequestsPage({
           sourceId: data.data.id,
           reference: data.data.reference,
           category: selectedType.category,
-          categoryLabel: CATEGORY_NAMES[selectedType.category] || "Other",
+          categoryLabel: CATEGORY_LABELS[selectedType.category] || "Other",
           requestTypeLabel: selectedType.name,
           commonStatus: "pending",
           nativeStatus: "pending",
@@ -807,7 +798,7 @@ export default function OrgMyRequestsPage({
               { value: "regularization", label: "Attendance Regularization" },
               { value: "reimbursement", label: "Reimbursement" },
               { value: "profile_change", label: "Profile Change" },
-              { value: "resignation", label: "Resignation" },
+              { value: "resignation", label: CATEGORY_LABELS.resignation },
               { value: "other", label: "Other" },
             ]}
           />
@@ -869,7 +860,7 @@ export default function OrgMyRequestsPage({
           <LoadingMark label="Loading your requests..." />
         ) : items.length ? (
           <div className="mr-table-container">
-            <div className="data-table-wrap">
+            <div className="data-table-wrap" data-paginated-table>
               <table className="data-table mr-table">
                 <thead>
                   <tr>
@@ -1079,7 +1070,9 @@ export default function OrgMyRequestsPage({
                     <div className="mr-field-grid">
                       <div className="mr-field">
                         <label>Category</label>
-                        <span>{CATEGORY_NAMES[requestDetail.requestType.category] || "Other"}</span>
+                        <span>
+                          {CATEGORY_LABELS[requestDetail.requestType.category] || "Other"}
+                        </span>
                       </div>
                       <div className="mr-field">
                         <label>Submitted On</label>
@@ -1340,6 +1333,25 @@ export default function OrgMyRequestsPage({
 
             <div className="mr-summary-body">
               <div className="mr-summary-meta-grid">
+                {selectedSummaryItem.leaveDetails ? (
+                  <>
+                    <div>
+                      <span className="mr-summary-meta-label">Leave type</span>
+                      <strong className="mr-summary-meta-value">
+                        {selectedSummaryItem.leaveDetails.typeName ?? "—"}
+                      </strong>
+                    </div>
+                    <div>
+                      <span className="mr-summary-meta-label">Requested dates</span>
+                      <strong className="mr-summary-meta-value">
+                        {formatRange(
+                          selectedSummaryItem.leaveDetails.startDate,
+                          selectedSummaryItem.leaveDetails.endDate,
+                        )}
+                      </strong>
+                    </div>
+                  </>
+                ) : null}
                 <div>
                   <span className="mr-summary-meta-label">Status</span>
                   <span
@@ -1483,7 +1495,7 @@ export default function OrgMyRequestsPage({
                       className={`mr-cat-btn${newCategory === cat ? " is-active" : ""}`}
                       onClick={() => handleCategoryChange(cat)}
                     >
-                      {CATEGORY_NAMES[cat]}
+                      {CATEGORY_LABELS[cat]}
                     </button>
                   ))}
                 </div>
@@ -1525,7 +1537,7 @@ export default function OrgMyRequestsPage({
                           sourceId: duplicateOpenError.existingId,
                           reference: duplicateOpenError.existingReference,
                           category: selectedType?.category || "other",
-                          categoryLabel: CATEGORY_NAMES[selectedType?.category || "other"],
+                          categoryLabel: CATEGORY_LABELS[selectedType?.category || "other"],
                           requestTypeLabel: selectedType?.name || "Service Request",
                           commonStatus: "pending",
                           nativeStatus: "pending",

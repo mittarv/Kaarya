@@ -1,7 +1,7 @@
+import { readRequestOrganizationId } from "./org-routes";
 import {
   readSessionItem,
   removeSessionItem,
-  SESSION_ORG_KEY,
   SESSION_TOKEN_KEY,
   writeSessionItem,
 } from "./session-store";
@@ -14,6 +14,19 @@ export const clearToken = () => removeSessionItem(SESSION_TOKEN_KEY);
 
 /** Fired when the API reports the signed-in member was offboarded from the entity. */
 export const MEMBERSHIP_ENDED_EVENT = "hrms-membership-ended";
+
+/** Fired when the API rejects the stored session (expired, revoked, or account gone). */
+export const SESSION_EXPIRED_EVENT = "hrms-session-expired";
+
+/** True only for the API's expired-session reply to the session still stored, so a late
+ * reply from an older session cannot sign out a newer one. */
+export const isCurrentSessionExpired = (
+  status: number,
+  code: string | undefined,
+  sentToken: string | null,
+  currentToken: string | null,
+) =>
+  status === 401 && code === "session_expired" && Boolean(sentToken) && sentToken === currentToken;
 
 type ApiErrorBody = {
   success?: false;
@@ -80,7 +93,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (token) {
     headers.set("Authorization", `Bearer ${token}`);
   }
-  const organizationId = readSessionItem(SESSION_ORG_KEY);
+  const organizationId = readRequestOrganizationId();
   if (organizationId) {
     headers.set("x-organization-id", organizationId);
   }
@@ -129,8 +142,11 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
         : response.status >= 500
           ? nested?.message || errorBody.message || "Something went wrong. Please try again."
           : errorBody.message || nested?.message || "Request failed.";
-    if (errorBody.code === "membership_ended") {
+    if (errorBody.code === "membership_ended" && organizationId === readRequestOrganizationId()) {
       window.dispatchEvent(new CustomEvent(MEMBERSHIP_ENDED_EVENT, { detail: message }));
+    }
+    if (isCurrentSessionExpired(response.status, errorBody.code, token, getToken())) {
+      window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT, { detail: message }));
     }
     throw new ApiError(
       message,

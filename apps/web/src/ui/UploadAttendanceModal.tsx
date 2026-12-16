@@ -1,5 +1,6 @@
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { shouldReportAttendanceUploadResult } from "../lib/org-tracker-lifecycle";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   ArrowRight,
@@ -15,7 +16,7 @@ import {
   X,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
-import { readSessionItem, SESSION_ORG_KEY } from "../lib/session-store";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import Button from "./Button";
 import PagedTable from "./PagedTable";
 
@@ -90,13 +91,14 @@ type HistoricalBatch = {
 type Props = {
   open: boolean;
   permissions?: string[];
+  organizationContextKey?: string;
   onClose: () => void;
   onSuccess: () => void;
 };
 
 const downloadFile = async (url: string, filename: string) => {
   const token = getToken();
-  const org = readSessionItem(SESSION_ORG_KEY);
+  const org = readRequestOrganizationId();
   const response = await fetch(url, {
     headers: {
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
@@ -120,6 +122,7 @@ const downloadFile = async (url: string, filename: string) => {
 export default function UploadAttendanceModal({
   open,
   permissions = [],
+  organizationContextKey = "",
   onClose,
   onSuccess,
 }: Props) {
@@ -141,6 +144,15 @@ export default function UploadAttendanceModal({
   const [downloading, setDownloading] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const currentSessionKey = `${organizationContextKey}|${open}`;
+  const sessionRef = useRef({ key: currentSessionKey, id: 0 });
+  const activeOrganizationRef = useRef(organizationContextKey);
+  useLayoutEffect(() => {
+    if (sessionRef.current.key !== currentSessionKey) {
+      sessionRef.current = { key: currentSessionKey, id: sessionRef.current.id + 1 };
+    }
+    activeOrganizationRef.current = organizationContextKey;
+  }, [currentSessionKey, organizationContextKey]);
 
   const canCorrect = permissions.includes("attendance.correct");
   const canPayrollException = permissions.includes("attendance.payroll_exception");
@@ -169,21 +181,25 @@ export default function UploadAttendanceModal({
   }, [open, activeTab]);
 
   const loadHistory = async () => {
+    const sessionId = sessionRef.current.id;
     setHistoryLoading(true);
     setError(null);
     try {
       const res = await api<{ success: true; data: HistoricalBatch[] }>(
         "/api/org/attendance/upload/history",
       );
-      setHistoryList(res.data);
+      if (sessionRef.current.id === sessionId) setHistoryList(res.data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load upload history.");
+      if (sessionRef.current.id === sessionId) {
+        setError(err instanceof Error ? err.message : "Failed to load upload history.");
+      }
     } finally {
-      setHistoryLoading(false);
+      if (sessionRef.current.id === sessionId) setHistoryLoading(false);
     }
   };
 
   const handleDownloadTemplate = async (fileType: "xlsx" | "csv") => {
+    const sessionId = sessionRef.current.id;
     setDownloading(`template-${fileType}`);
     try {
       await downloadFile(
@@ -191,9 +207,10 @@ export default function UploadAttendanceModal({
         `attendance_${format}_template.${fileType}`,
       );
     } catch {
-      showError("Failed to download template", "Please try again.");
+      if (sessionRef.current.id === sessionId)
+        showError("Failed to download template", "Please try again.");
     } finally {
-      setDownloading(null);
+      if (sessionRef.current.id === sessionId) setDownloading(null);
     }
   };
 
@@ -225,13 +242,14 @@ export default function UploadAttendanceModal({
 
   const handleValidate = async () => {
     if (!selectedFile) return;
+    const sessionId = sessionRef.current.id;
     setValidating(true);
     setError(null);
     try {
       const formData = new FormData();
       formData.append("file", selectedFile);
       const token = getToken();
-      const org = readSessionItem(SESSION_ORG_KEY);
+      const org = readRequestOrganizationId();
 
       const res = await fetch(`/api/org/attendance/upload/validate?format=${format}`, {
         method: "POST",
@@ -246,16 +264,20 @@ export default function UploadAttendanceModal({
       if (!res.ok || !json.success) {
         throw new Error(json.message || "File validation failed.");
       }
-      setValidationResult(json.data);
+      if (sessionRef.current.id === sessionId) setValidationResult(json.data);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Validation failed. Please check the file.");
+      if (sessionRef.current.id === sessionId) {
+        setError(err instanceof Error ? err.message : "Validation failed. Please check the file.");
+      }
     } finally {
-      setValidating(false);
+      if (sessionRef.current.id === sessionId) setValidating(false);
     }
   };
 
   const handleExecuteImport = async () => {
     if (!validationResult?.batchId) return;
+    const sessionId = sessionRef.current.id;
+    const submittedOrganization = organizationContextKey;
 
     if (conflictMode === "replace") {
       if (!canCorrect) {
@@ -283,16 +305,25 @@ export default function UploadAttendanceModal({
           }),
         },
       );
-      setImportResult(res.data);
-      onSuccess();
+      if (sessionRef.current.id === sessionId) setImportResult(res.data);
+      if (
+        shouldReportAttendanceUploadResult(submittedOrganization, activeOrganizationRef.current)
+      ) {
+        onSuccess();
+      }
     } catch (err) {
-      showError("Attendance import failed", err instanceof Error ? err.message : undefined);
+      if (
+        shouldReportAttendanceUploadResult(submittedOrganization, activeOrganizationRef.current)
+      ) {
+        showError("Attendance import failed", err instanceof Error ? err.message : undefined);
+      }
     } finally {
-      setImporting(false);
+      if (sessionRef.current.id === sessionId) setImporting(false);
     }
   };
 
   const handleDownloadErrors = async (batchId: string, fileType: "csv" | "xlsx" = "csv") => {
+    const sessionId = sessionRef.current.id;
     setDownloading(`errors-${batchId}`);
     try {
       await downloadFile(
@@ -300,9 +331,9 @@ export default function UploadAttendanceModal({
         `attendance_errors_${batchId}.${fileType}`,
       );
     } catch {
-      showError("Failed to download error report");
+      if (sessionRef.current.id === sessionId) showError("Failed to download error report");
     } finally {
-      setDownloading(null);
+      if (sessionRef.current.id === sessionId) setDownloading(null);
     }
   };
 

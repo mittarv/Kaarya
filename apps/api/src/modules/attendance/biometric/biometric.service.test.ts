@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../../../lib/prisma.js", () => ({
   prisma: {
+    organization: { findFirst: vi.fn().mockResolvedValue({ timezone: "Asia/Kolkata" }) },
     biometricDevice: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),
@@ -49,6 +50,7 @@ vi.mock("../../../lib/prisma.js", () => ({
     },
     $transaction: vi.fn(async (cb: (tx: any) => Promise<any>) => {
       const tx = {
+        $queryRaw: vi.fn(),
         biometricPunch: {
           findMany: vi.fn().mockResolvedValue([]),
           updateMany: vi.fn().mockResolvedValue({ count: 1 }),
@@ -97,14 +99,13 @@ import {
   autoMatchUnmappedUsers,
   getDeviceBySerialNumber,
   mapUnmatchedUser,
-  pairDailyEventsIntoSegments,
+  applyBiometricPunches,
   processPendingPunches,
   queueDeviceUserNameSync,
   recordDeviceHeartbeat,
   recordRawPunches,
   resolveAutoMatchMembership,
   takePendingDeviceCommands,
-  type DailyPunchEvent,
 } from "./biometric.service.js";
 
 describe("biometric.service", () => {
@@ -112,165 +113,121 @@ describe("biometric.service", () => {
     vi.clearAllMocks();
   });
 
-  describe("pairDailyEventsIntoSegments (Chronological Worker Engine)", () => {
-    it("handles Case 1: Web-only day (preserves web segments)", () => {
-      const events: DailyPunchEvent[] = [
-        { punchedAt: new Date("2026-11-02T09:00:00Z"), direction: "in", source: "web" },
-        { punchedAt: new Date("2026-11-02T18:00:00Z"), direction: "out", source: "web" },
-      ];
-      const segments = pairDailyEventsIntoSegments(events, "device");
-      expect(segments).toHaveLength(1);
-      expect(segments[0]).toMatchObject({
-        checkIn: new Date("2026-11-02T09:00:00Z"),
-        checkOut: new Date("2026-11-02T18:00:00Z"),
-        source: "web",
-      });
+  describe("applyBiometricPunches", () => {
+    const at = (clock: string) => new Date("2026-11-02T" + clock + ":00Z");
+    const scan = (id: string, clock: string, inOutMode: number) => ({
+      id,
+      punchedAt: at(clock),
+      inOutMode,
     });
 
-    it("handles Case 2: Bio-only day", () => {
-      const events: DailyPunchEvent[] = [
-        { punchedAt: new Date("2026-11-02T09:15:00Z"), direction: "in", source: "biometric" },
-        { punchedAt: new Date("2026-11-02T17:45:00Z"), direction: "out", source: "biometric" },
+    it.each(["device", "toggle"] as const)(
+      "pairs same-method check-in and checkout in %s mode",
+      (mode) => {
+        const result = applyBiometricPunches(
+          [scan("in", "03:30", 0), scan("out", "14:30", 1)],
+          [],
+          mode,
+        );
+        expect(result.added).toEqual([
+          { checkIn: at("03:30"), checkOut: at("14:30"), source: "biometric" },
+        ]);
+        expect(result.ignored.size).toBe(0);
+      },
+    );
+
+    it.each(["device", "toggle"] as const)(
+      "rejects a device checkout while a Kaarya segment is open in %s mode",
+      (mode) => {
+        const logged = { id: "web", checkIn: at("03:30"), checkOut: null, source: "web" };
+        const result = applyBiometricPunches([scan("out", "14:30", 1)], [logged], mode);
+        expect(result.segments).toEqual([logged]);
+        expect(result.closed).toEqual([]);
+        expect(result.ignored.get("out")).toBe("This check-in must be closed in Kaarya.");
+      },
+    );
+
+    it("preserves a historic mixed segment and can record a biometric segment after a closed Kaarya segment", () => {
+      const fixed = [
+        { id: "historic", checkIn: at("02:00"), checkOut: at("03:00"), source: "mixed" },
+        { id: "web", checkIn: at("03:30"), checkOut: at("06:30"), source: "web" },
       ];
-      const segments = pairDailyEventsIntoSegments(events, "device");
-      expect(segments).toHaveLength(1);
-      expect(segments[0]).toMatchObject({
-        checkIn: new Date("2026-11-02T09:15:00Z"),
-        checkOut: new Date("2026-11-02T17:45:00Z"),
-        source: "biometric",
-      });
+      const result = applyBiometricPunches(
+        [scan("in", "07:00", 0), scan("out", "14:30", 1)],
+        fixed,
+        "device",
+      );
+      expect(result.segments).toEqual([
+        ...fixed,
+        { checkIn: at("07:00"), checkOut: at("14:30"), source: "biometric" },
+      ]);
     });
 
-    it("handles Case 3: Mixed day (Web In, Bio Out)", () => {
-      const events: DailyPunchEvent[] = [
-        { punchedAt: new Date("2026-11-02T09:00:00Z"), direction: "in", source: "web" },
-        { punchedAt: new Date("2026-11-02T18:00:00Z"), direction: "out", source: "biometric" },
-      ];
-      const segments = pairDailyEventsIntoSegments(events, "device");
-      expect(segments).toHaveLength(1);
-      expect(segments[0]).toMatchObject({
-        checkIn: new Date("2026-11-02T09:00:00Z"),
-        checkOut: new Date("2026-11-02T18:00:00Z"),
-        source: "mixed",
-      });
+    it("leaves the session open on repeated check-in and skips a delayed punch that overlaps existing attendance", () => {
+      const prior = { id: "bio", checkIn: at("05:00"), checkOut: null, source: "biometric" };
+      const result = applyBiometricPunches(
+        [scan("late", "04:00", 1), scan("repeat", "06:00", 0)],
+        [prior],
+        "device",
+      );
+      expect(result.segments).toEqual([prior]);
+      expect(result.ignored.size).toBe(2);
     });
 
-    it("handles Case 4: Mixed day (Bio In, Web Out)", () => {
-      const events: DailyPunchEvent[] = [
-        { punchedAt: new Date("2026-11-02T09:00:00Z"), direction: "in", source: "biometric" },
-        { punchedAt: new Date("2026-11-02T18:00:00Z"), direction: "out", source: "web" },
-      ];
-      const segments = pairDailyEventsIntoSegments(events, "device");
-      expect(segments).toHaveLength(1);
-      expect(segments[0]).toMatchObject({
-        checkIn: new Date("2026-11-02T09:00:00Z"),
-        checkOut: new Date("2026-11-02T18:00:00Z"),
-        source: "mixed",
-      });
+    it("logs an explicit orphan checkout without opening a new session", () => {
+      const result = applyBiometricPunches([scan("out", "14:30", 1)], [], "device");
+      expect(result.segments).toEqual([]);
+      expect(result.ignored.get("out")).toBe("No open biometric check-in.");
     });
 
-    it("handles Case 5: Multiple sessions (Web In/Out, then Bio In/Out)", () => {
-      const events: DailyPunchEvent[] = [
-        { punchedAt: new Date("2026-11-02T09:00:00Z"), direction: "in", source: "web" },
-        { punchedAt: new Date("2026-11-02T13:00:00Z"), direction: "out", source: "web" },
-        { punchedAt: new Date("2026-11-02T14:00:00Z"), direction: "in", source: "biometric" },
-        { punchedAt: new Date("2026-11-02T18:00:00Z"), direction: "out", source: "biometric" },
-      ];
-      const segments = pairDailyEventsIntoSegments(events, "device");
-      expect(segments).toHaveLength(2);
-      expect(segments[0]).toMatchObject({
-        checkIn: new Date("2026-11-02T09:00:00Z"),
-        checkOut: new Date("2026-11-02T13:00:00Z"),
-        source: "web",
-      });
-      expect(segments[1]).toMatchObject({
-        checkIn: new Date("2026-11-02T14:00:00Z"),
-        checkOut: new Date("2026-11-02T18:00:00Z"),
-        source: "biometric",
-      });
-    });
-
-    it("handles Case 6: Odd open punch (leaves session active)", () => {
-      const events: DailyPunchEvent[] = [
-        { punchedAt: new Date("2026-11-02T09:00:00Z"), direction: "in", source: "biometric" },
-      ];
-      const segments = pairDailyEventsIntoSegments(events, "device");
-      expect(segments).toHaveLength(1);
-      expect(segments[0]).toMatchObject({
-        checkIn: new Date("2026-11-02T09:00:00Z"),
-        checkOut: null,
-        source: "biometric",
-      });
-    });
-
-    it("handles Case 7: Toggle pairing mode", () => {
-      const events: DailyPunchEvent[] = [
-        { punchedAt: new Date("2026-11-02T09:00:00Z"), direction: "unknown", source: "biometric" },
-        { punchedAt: new Date("2026-11-02T13:00:00Z"), direction: "unknown", source: "biometric" },
-        { punchedAt: new Date("2026-11-02T14:00:00Z"), direction: "unknown", source: "biometric" },
-        { punchedAt: new Date("2026-11-02T18:00:00Z"), direction: "unknown", source: "biometric" },
-      ];
-      const segments = pairDailyEventsIntoSegments(events, "toggle");
-      expect(segments).toHaveLength(2);
-      expect(segments[0].checkOut).toEqual(new Date("2026-11-02T13:00:00Z"));
-      expect(segments[1].checkOut).toEqual(new Date("2026-11-02T18:00:00Z"));
-    });
-
-    it("handles Case 7b: third toggle punch re-opens check-in after checkout", () => {
-      const events: DailyPunchEvent[] = [
-        { punchedAt: new Date("2026-11-20T04:29:37Z"), direction: "unknown", source: "biometric" },
-        { punchedAt: new Date("2026-11-20T05:52:08Z"), direction: "unknown", source: "biometric" },
-        { punchedAt: new Date("2026-11-20T05:58:49Z"), direction: "unknown", source: "biometric" },
-      ];
-      const segments = pairDailyEventsIntoSegments(events, "toggle");
-      expect(segments).toHaveLength(2);
-      expect(segments[0]).toMatchObject({
-        checkIn: new Date("2026-11-20T04:29:37Z"),
-        checkOut: new Date("2026-11-20T05:52:08Z"),
-      });
-      expect(segments[1]).toMatchObject({
-        checkIn: new Date("2026-11-20T05:58:49Z"),
-        checkOut: null,
-      });
-    });
-
-    it("opens a session for orphan OUT instead of fake same-time check-out", () => {
-      const events: DailyPunchEvent[] = [
-        { punchedAt: new Date("2026-11-20T04:29:37Z"), direction: "out", source: "biometric" },
-      ];
-      const segments = pairDailyEventsIntoSegments(events, "device");
-      expect(segments).toHaveLength(1);
-      expect(segments[0]).toMatchObject({
-        checkIn: new Date("2026-11-20T04:29:37Z"),
-        checkOut: null,
-        source: "biometric",
-      });
-    });
-
-    it("defaults to toggle pairing when mode is omitted", () => {
-      const events: DailyPunchEvent[] = [
-        { punchedAt: new Date("2026-11-20T04:29:37Z"), direction: "unknown", source: "biometric" },
-      ];
-      const segments = pairDailyEventsIntoSegments(events);
-      expect(segments).toHaveLength(1);
-      expect(segments[0]?.checkOut).toBeNull();
+    it("handles device modes for break and overtime sessions", () => {
+      const result = applyBiometricPunches(
+        [
+          scan("in", "03:30", 0),
+          scan("break", "06:30", 2),
+          scan("back", "07:00", 3),
+          scan("out", "12:30", 1),
+          scan("ot", "12:45", 4),
+          scan("end", "14:30", 5),
+        ],
+        [],
+        "device",
+      );
+      expect(result.added.map(({ checkOut }) => checkOut)).toEqual([
+        at("06:30"),
+        at("12:30"),
+        at("14:30"),
+      ]);
     });
   });
 
   describe("getDeviceBySerialNumber", () => {
     it("looks up device with trimmed serial number", async () => {
-      (prisma.biometricDevice.findUnique as any).mockResolvedValue({
-        id: "dev-1",
-        serialNumber: "CQZ7232860416",
-        timezone: "Asia/Kolkata",
-      });
+      (prisma.biometricDevice.findMany as any).mockResolvedValue([
+        {
+          id: "dev-1",
+          serialNumber: "CQZ7232860416",
+          timezone: "Asia/Kolkata",
+          status: "online",
+          organization: { modules: [{ enabled: true }] },
+        },
+      ]);
 
       const device = await getDeviceBySerialNumber("  CQZ7232860416  ");
-      expect(prisma.biometricDevice.findUnique).toHaveBeenCalledWith({
+      expect(prisma.biometricDevice.findMany).toHaveBeenCalledWith({
         where: { serialNumber: "CQZ7232860416" },
+        orderBy: { createdAt: "asc" },
         include: expect.any(Object),
       });
       expect(device?.id).toBe("dev-1");
+    });
+
+    it("uses an enabled organization when another registration is disabled", async () => {
+      (prisma.biometricDevice.findMany as any).mockResolvedValue([
+        { id: "dev-1", status: "disabled", organization: { modules: [{ enabled: true }] } },
+        { id: "dev-2", status: "online", organization: { modules: [{ enabled: true }] } },
+      ]);
+      expect((await getDeviceBySerialNumber("SN-1"))?.id).toBe("dev-2");
     });
   });
 
@@ -323,6 +280,40 @@ describe("biometric.service", () => {
       const result = await recordRawPunches(device, punches, "1794567890");
       expect(result.insertedCount).toBe(1);
       expect(prisma.$transaction).toHaveBeenCalled();
+    });
+
+    it("stores one upload under each organization registration before committing", async () => {
+      const upsert = vi.fn().mockResolvedValue({ id: "punch-1" });
+      const update = vi.fn().mockResolvedValue({});
+      (prisma.$transaction as any).mockImplementation((callback: (tx: any) => Promise<any>) =>
+        callback({ biometricPunch: { upsert }, biometricDevice: { update } }),
+      );
+      const devices = [
+        { id: "dev-1", organizationId: "org-1", timezone: "Asia/Kolkata" },
+        { id: "dev-2", organizationId: "org-2", timezone: "Asia/Kolkata" },
+      ];
+      const punches = [
+        {
+          deviceUserId: "101",
+          deviceLocalTime: "2026-11-02 09:00:00",
+          punchedAt: new Date("2026-11-02T03:30:00Z"),
+          inOutMode: 0,
+          verifyMode: 1,
+          workCode: "0",
+          rawLine: "101\t2026-11-02 09:00:00\t0\t1\t0",
+        },
+      ];
+
+      await expect(recordRawPunches(devices, punches, "stamp-1")).resolves.toEqual({
+        insertedCount: 2,
+        totalReceived: 2,
+      });
+      expect(upsert.mock.calls.map(([arg]) => arg.create.organizationId)).toEqual([
+        "org-1",
+        "org-2",
+      ]);
+      expect(upsert.mock.calls.map(([arg]) => arg.create.deviceId)).toEqual(["dev-1", "dev-2"]);
+      expect(update).toHaveBeenCalledTimes(2);
     });
   });
 
@@ -452,6 +443,64 @@ describe("biometric.service", () => {
   });
 
   describe("processPendingPunches Protection Rules", () => {
+    it("logs a wrong-method punch at 8 PM and preserves a Kaarya check-in", async () => {
+      const punch = {
+        id: "wrong-method",
+        deviceUserId: "101",
+        membershipId: "mem-101",
+        status: "pending",
+        punchedAt: new Date("2026-11-20T14:30:00Z"),
+        inOutMode: 1,
+      };
+      (prisma.biometricSettings.findUnique as any).mockResolvedValue({
+        pairingMode: "device",
+        autoMatchOnEmployeeNumber: false,
+      });
+      (prisma.biometricPunch.findMany as any).mockResolvedValueOnce([punch]);
+      (prisma.biometricUserMapping.findMany as any).mockResolvedValue([]);
+      (prisma.membership.findMany as any).mockResolvedValue([]);
+      const tx = {
+        $queryRaw: vi.fn(),
+        attendanceRecord: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: "rec-1",
+            organizationId: "org-1",
+            locked: false,
+            segments: [
+              {
+                id: "web",
+                checkIn: new Date("2026-11-20T03:30:00Z"),
+                checkOut: null,
+                source: "web",
+              },
+            ],
+          }),
+          update: vi.fn(),
+        },
+        biometricPunch: {
+          findMany: vi.fn().mockResolvedValue([punch]),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        },
+        leaveRequest: { findFirst: vi.fn().mockResolvedValue(null) },
+      };
+      (prisma.$transaction as any).mockImplementationOnce((cb: any) => cb(tx));
+      await expect(processPendingPunches("org-1")).resolves.toEqual({
+        processed: 0,
+        ignored: 1,
+        locked: 0,
+        unmatched: 0,
+      });
+      expect(tx.biometricPunch.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: "ignored",
+            failureReason: "This check-in must be closed in Kaarya.",
+          }),
+        }),
+      );
+      expect(tx.attendanceRecord.update).not.toHaveBeenCalled();
+    });
+
     it("stamps membershipId before day-wide punch read so checkout punches are included", async () => {
       (prisma.biometricSettings.findUnique as any).mockResolvedValue({ pairingMode: "toggle" });
       (prisma.biometricPunch.findMany as any)
@@ -479,18 +528,21 @@ describe("biometric.service", () => {
       const dayRead = vi.fn();
       const updateRecord = vi.fn().mockResolvedValue({});
       const createMany = vi.fn().mockResolvedValue({ count: 1 });
-      const deleteMany = vi.fn().mockResolvedValue({ count: 1 });
+      const updateMany = vi.fn().mockResolvedValue({ count: 1 });
       const markProcessed = vi.fn().mockResolvedValue({ count: 1 });
 
       (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
         const tx = {
+          $queryRaw: vi.fn(),
           attendanceRecord: {
             findUnique: vi.fn().mockResolvedValue({
               id: "rec-1",
+              organizationId: "org-1",
               locked: false,
               leaveRequestId: null,
               segments: [
                 {
+                  id: "seg-1",
                   checkIn: new Date("2026-11-20T04:29:37Z"),
                   checkOut: null,
                   source: "biometric",
@@ -501,7 +553,7 @@ describe("biometric.service", () => {
             update: updateRecord,
           },
           attendanceSegment: {
-            deleteMany,
+            updateMany,
             createMany,
           },
           biometricPunch: {
@@ -536,22 +588,21 @@ describe("biometric.service", () => {
       expect(res.processed).toBe(1);
       expect(stamp).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: { id: { in: ["punch-out"] } },
+          where: expect.objectContaining({ id: { in: ["punch-out"] } }),
           data: { membershipId: "mem-183" },
         }),
       );
       expect(dayRead).toHaveBeenCalled();
-      expect(createMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: [
-            expect.objectContaining({
-              checkIn: new Date("2026-11-20T04:29:37Z"),
-              checkOut: new Date("2026-11-20T05:52:08Z"),
-              source: "biometric",
-            }),
-          ],
-        }),
-      );
+      expect(createMany).not.toHaveBeenCalled();
+      expect(updateMany).toHaveBeenCalledWith({
+        where: {
+          id: "seg-1",
+          organizationId: "org-1",
+          attendanceRecordId: "rec-1",
+          checkOut: null,
+        },
+        data: { checkOut: new Date("2026-11-20T05:52:08Z") },
+      });
       expect(updateRecord).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
@@ -584,6 +635,7 @@ describe("biometric.service", () => {
       const markProcessed = vi.fn().mockResolvedValue({ count: 1 });
       (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
         const tx = {
+          $queryRaw: vi.fn(),
           attendanceRecord: {
             findUnique: vi.fn().mockResolvedValue(null),
             create: vi.fn().mockResolvedValue({ id: "rec-1", segments: [], regularizations: [] }),
@@ -635,13 +687,16 @@ describe("biometric.service", () => {
 
       (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
         const tx = {
+          $queryRaw: vi.fn(),
           attendanceRecord: {
             findUnique: vi.fn().mockResolvedValue({
               id: "rec-1",
+              organizationId: "org-1",
               locked: false,
               leaveRequestId: null,
               segments: [
                 {
+                  id: "seg-1",
                   checkIn: new Date("2026-11-20T04:29:37Z"),
                   checkOut: new Date("2026-11-20T05:52:08Z"),
                   source: "biometric",
@@ -689,10 +744,6 @@ describe("biometric.service", () => {
         expect.objectContaining({
           data: [
             expect.objectContaining({
-              checkIn: new Date("2026-11-20T04:29:37Z"),
-              checkOut: new Date("2026-11-20T05:52:08Z"),
-            }),
-            expect.objectContaining({
               checkIn: new Date("2026-11-20T05:58:49Z"),
               checkOut: null,
             }),
@@ -736,13 +787,16 @@ describe("biometric.service", () => {
 
       (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
         const tx = {
+          $queryRaw: vi.fn(),
           attendanceRecord: {
             findUnique: vi.fn().mockResolvedValue({
               id: "rec-1",
+              organizationId: "org-1",
               locked: false,
               leaveRequestId: null,
               segments: [
                 {
+                  id: "seg-1",
                   checkIn: new Date("2026-11-23T04:36:12Z"),
                   checkOut: new Date("2026-11-23T07:16:34Z"),
                   source: "biometric",
@@ -790,10 +844,6 @@ describe("biometric.service", () => {
         expect.objectContaining({
           data: [
             expect.objectContaining({
-              checkIn: new Date("2026-11-23T04:36:12Z"),
-              checkOut: new Date("2026-11-23T07:16:34Z"),
-            }),
-            expect.objectContaining({
               checkIn: new Date("2026-11-23T07:17:35Z"),
               checkOut: null,
             }),
@@ -837,13 +887,16 @@ describe("biometric.service", () => {
 
       (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
         const tx = {
+          $queryRaw: vi.fn(),
           attendanceRecord: {
             findUnique: vi.fn().mockResolvedValue({
               id: "rec-1",
+              organizationId: "org-1",
               locked: false,
               leaveRequestId: null,
               segments: [
                 {
+                  id: "seg-1",
                   checkIn: new Date("2026-11-23T04:36:12Z"),
                   checkOut: null,
                   source: "biometric",
@@ -880,25 +933,10 @@ describe("biometric.service", () => {
       });
 
       const res = await processPendingPunches("org-1");
-      expect(res.processed).toBe(1);
-      expect(createMany).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: [
-            expect.objectContaining({
-              checkIn: new Date("2026-11-23T04:36:12Z"),
-              checkOut: null,
-            }),
-          ],
-        }),
-      );
-      expect(updateRecord).toHaveBeenCalledWith(
-        expect.objectContaining({
-          data: expect.objectContaining({
-            checkIn: new Date("2026-11-23T04:36:12Z"),
-            checkOut: null,
-          }),
-        }),
-      );
+      expect(res.processed).toBe(0);
+      expect(res.ignored).toBe(1);
+      expect(createMany).not.toHaveBeenCalled();
+      expect(updateRecord).not.toHaveBeenCalled();
     });
 
     it("freezes payroll-locked records and marks punches locked", async () => {
@@ -922,9 +960,11 @@ describe("biometric.service", () => {
 
       (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
         const tx = {
+          $queryRaw: vi.fn(),
           attendanceRecord: {
             findUnique: vi.fn().mockResolvedValue({
               id: "rec-locked",
+              organizationId: "org-1",
               locked: true,
               segments: [],
             }),
@@ -964,9 +1004,11 @@ describe("biometric.service", () => {
 
       (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
         const tx = {
+          $queryRaw: vi.fn(),
           attendanceRecord: {
             findUnique: vi.fn().mockResolvedValue({
               id: "rec-leave",
+              organizationId: "org-1",
               leaveRequestId: "leave-1",
               segments: [],
             }),
@@ -1006,9 +1048,11 @@ describe("biometric.service", () => {
 
       (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
         const tx = {
+          $queryRaw: vi.fn(),
           attendanceRecord: {
             findUnique: vi.fn().mockResolvedValue({
               id: "rec-reg",
+              organizationId: "org-1",
               regularizations: [{ id: "reg-1", status: "approved" }],
               segments: [],
             }),
@@ -1053,6 +1097,7 @@ describe("biometric.service", () => {
       let recordCreated = false;
       (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
         const tx = {
+          $queryRaw: vi.fn(),
           attendanceRecord: {
             findUnique: vi.fn().mockResolvedValue(null),
             create: vi.fn().mockImplementation(() => {
@@ -1103,6 +1148,7 @@ describe("biometric.service", () => {
       let capturedWhere: any = null;
       (prisma.$transaction as any).mockImplementationOnce(async (cb: any) => {
         const tx = {
+          $queryRaw: vi.fn(),
           attendanceRecord: {
             findUnique: vi.fn().mockResolvedValue(null),
             create: vi.fn().mockResolvedValue({ id: "rec-1", segments: [] }),
@@ -1219,6 +1265,9 @@ describe("biometric.service", () => {
 
   describe("takePendingDeviceCommands", () => {
     beforeEach(() => {
+      (prisma.biometricDevice.findMany as any).mockResolvedValue([
+        { id: "dev-1", organizationId: "org-1", status: "online" },
+      ]);
       (prisma.$transaction as any).mockImplementation((callback: (tx: any) => Promise<any>) =>
         callback({
           $queryRaw: vi.fn().mockResolvedValue([]),
@@ -1228,21 +1277,11 @@ describe("biometric.service", () => {
     });
 
     it("returns OK when there is nothing pending", async () => {
-      (prisma.biometricDevice.findFirst as any).mockResolvedValue({
-        id: "dev-1",
-        organizationId: "org-1",
-        status: "online",
-      });
       (prisma.biometricDeviceCommand.findMany as any).mockResolvedValue([]);
       await expect(takePendingDeviceCommands("SN-1")).resolves.toBe("OK\n");
     });
 
     it("marks pending commands sent and returns wire format", async () => {
-      (prisma.biometricDevice.findFirst as any).mockResolvedValue({
-        id: "dev-1",
-        organizationId: "org-1",
-        status: "online",
-      });
       (prisma.biometricDeviceCommand.findMany as any).mockResolvedValue([
         {
           id: "cmd-1",
@@ -1270,11 +1309,6 @@ describe("biometric.service", () => {
     });
 
     it("re-delivers unacked sent commands so dropped polls are retried", async () => {
-      (prisma.biometricDevice.findFirst as any).mockResolvedValue({
-        id: "dev-1",
-        organizationId: "org-1",
-        status: "online",
-      });
       (prisma.biometricDeviceCommand.findMany as any).mockResolvedValue([
         {
           id: "cmd-2",
@@ -1286,6 +1320,20 @@ describe("biometric.service", () => {
 
       const body = await takePendingDeviceCommands("SN-1");
       expect(body).toBe("C:8:DATA UPDATE USERINFO PIN=245FSP\tName=Ada\tPri=0\n");
+    });
+
+    it("polls pending commands for every organization using the serial", async () => {
+      (prisma.biometricDevice.findMany as any).mockResolvedValue([
+        { id: "dev-1", organizationId: "org-1" },
+        { id: "dev-2", organizationId: "org-2" },
+      ]);
+      (prisma.biometricDeviceCommand.findMany as any).mockResolvedValue([]);
+      await takePendingDeviceCommands("SN-1");
+      expect(prisma.biometricDeviceCommand.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ deviceId: { in: ["dev-1", "dev-2"] } }),
+        }),
+      );
     });
   });
 });

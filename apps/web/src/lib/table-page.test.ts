@@ -1,5 +1,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import TablePagination from "../ui/TablePagination.tsx";
 import { capTablePageSize, clampTablePage, sliceTablePage, tablePageCount } from "./table-page";
 
 describe("table page size cap", () => {
@@ -34,5 +37,31 @@ describe("table page size cap", () => {
     assert.equal(sliceTablePage(items, 1, 10).length, 10);
     assert.equal(sliceTablePage(items, 2, 10).length, 10);
     assert.deepEqual(sliceTablePage(items, 3, 10), [21, 22]);
+  });
+
+  it("renders single-page pagination footer only when showSinglePage is enabled", () => {
+    const hidden = renderToStaticMarkup(
+      createElement(TablePagination, {
+        page: 1,
+        pageSize: 10,
+        totalItems: 7,
+        itemLabel: "leave types",
+        onPageChange: () => {},
+      }),
+    );
+    assert.equal(hidden, "");
+
+    const visible = renderToStaticMarkup(
+      createElement(TablePagination, {
+        page: 1,
+        pageSize: 10,
+        totalItems: 7,
+        itemLabel: "leave types",
+        showSinglePage: true,
+        onPageChange: () => {},
+      }),
+    );
+    assert.match(visible, /Showing 1–7 of 7 leave types/);
+    assert.match(visible, /class="la-pager"/);
   });
 });

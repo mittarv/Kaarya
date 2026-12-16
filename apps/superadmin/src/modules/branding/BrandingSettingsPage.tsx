@@ -128,47 +128,18 @@ export default function BrandingSettingsPage() {
 
   const initialBranding = useMemo(() => getInitialBranding(), []);
   const [savedScheme, setSavedScheme] = useState<ColorScheme | null>(initialBranding.scheme);
-  const savedSchemeRef = useRef<ColorScheme | null>(initialBranding.scheme);
   const [savedName, setSavedName] = useState(initialBranding.name);
   const [organizationName, setOrganizationName] = useState(initialBranding.name);
   const [colors, setColors] = useState<Record<string, string>>(initialBranding.colors);
   const [_loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
-  const isLoaded = useRef(false);
-
-  useEffect(() => {
-    savedSchemeRef.current = savedScheme;
-  }, [savedScheme]);
 
   const baseline = useMemo(
     () => JSON.stringify({ name: savedName, colors: schemeToPicked(savedScheme) }),
     [savedName, savedScheme],
   );
   const dirty = JSON.stringify({ name: organizationName.trim(), colors }) !== baseline;
-
-  // Apply colors live ONLY when the user actively modifies colors
-  useEffect(() => {
-    if (!isLoaded.current && !dirty) return;
-    if (!dirty) return;
-    if (!colors.primary) return;
-    const tokens = Object.entries(colors).map(([key, value]) => ({
-      key,
-      label: key.charAt(0).toUpperCase() + key.slice(1),
-      value,
-      source: "picked" as const,
-    }));
-    applyColorScheme({ tokens });
-  }, [colors, dirty]);
-
-  // Revert preview if navigating away with unsaved changes
-  useEffect(() => {
-    return () => {
-      if (savedSchemeRef.current) {
-        applyColorScheme(savedSchemeRef.current);
-      }
-    };
-  }, []);
 
   useEffect(() => {
     void api<{ success: true; data: BrandingPayload }>("/api/platform/branding")
@@ -177,7 +148,6 @@ export default function BrandingSettingsPage() {
         setSavedName(name);
         setOrganizationName(name);
         setSavedScheme(body.data.colorScheme);
-        savedSchemeRef.current = body.data.colorScheme;
         const incomingColors = body.data.colors ?? schemeToPicked(body.data.colorScheme);
         if (incomingColors.primary) {
           setColors(incomingColors);
@@ -189,7 +159,6 @@ export default function BrandingSettingsPage() {
       })
       .finally(() => {
         setLoading(false);
-        isLoaded.current = true;
       });
   }, [setError]);
 
@@ -214,7 +183,6 @@ export default function BrandingSettingsPage() {
       setSavedName(name);
       setOrganizationName(name);
       setSavedScheme(body.data.colorScheme);
-      savedSchemeRef.current = body.data.colorScheme;
       setColors(body.data.colors ?? schemeToPicked(body.data.colorScheme));
       applyColorScheme(body.data.colorScheme);
       await refreshSession();
@@ -232,16 +200,8 @@ export default function BrandingSettingsPage() {
     const restored = schemeToPicked(savedScheme);
     if (restored.primary) {
       setColors(restored);
-      applyColorScheme(savedScheme);
     } else {
       setColors(FIGMA_PRESETS[0].values);
-      const tokens = Object.entries(FIGMA_PRESETS[0].values).map(([key, value]) => ({
-        key,
-        label: key.charAt(0).toUpperCase() + key.slice(1),
-        value,
-        source: "picked" as const,
-      }));
-      applyColorScheme({ tokens });
     }
   };
 
@@ -255,6 +215,16 @@ export default function BrandingSettingsPage() {
   }, [colors.primary]);
 
   const primaryLuminancePass = primaryContrast >= 4.5;
+  const previewColor = (key: string, fallback: string) =>
+    /^#[0-9a-f]{6}$/i.test(colors[key] ?? "") ? colors[key] : fallback;
+  const previewPrimary = previewColor("primary", "#4255cb");
+  const previewSecondary = previewColor("secondary", "#e8ebfa");
+  const previewStatusText =
+    getContrastRatio("#ffffff", previewSecondary) >= getContrastRatio("#0f172a", previewSecondary)
+      ? "#ffffff"
+      : "#0f172a";
+  const previewSurface = previewColor("surface", "#ffffff");
+  const previewAccent = previewColor("accent", "#2e3d98");
 
   const colorInputRefs = {
     primary: useRef<HTMLInputElement>(null),
@@ -308,7 +278,7 @@ export default function BrandingSettingsPage() {
               onChange={(e) => setOrganizationName(e.target.value)}
               placeholder="e.g. Acme Corp"
               autoComplete="off"
-              readOnly={!editing}
+              disabled={!editing}
             />
           </div>
 
@@ -375,7 +345,7 @@ export default function BrandingSettingsPage() {
                   <div key={key} className="figma-color-field">
                     <label className="figma-color-label">{label}</label>
                     <div
-                      className="figma-color-box"
+                      className={`figma-color-box${editing ? "" : " is-readonly"}`}
                       onClick={() => {
                         if (!editing) return;
                         colorInputRefs[key]?.current?.click();
@@ -384,7 +354,7 @@ export default function BrandingSettingsPage() {
                       <span
                         className="figma-color-swatch"
                         style={{ background: val }}
-                        title="Click to open color picker"
+                        title={editing ? "Click to open color picker" : undefined}
                       />
                       <input
                         type="color"
@@ -399,7 +369,7 @@ export default function BrandingSettingsPage() {
                         className="figma-color-hex-input"
                         value={val}
                         onChange={(e) => handleColorChange(key, e.target.value)}
-                        readOnly={!editing}
+                        disabled={!editing}
                         spellCheck={false}
                         autoComplete="off"
                         onClick={(e) => e.stopPropagation()}
@@ -412,97 +382,112 @@ export default function BrandingSettingsPage() {
           </div>
         </div>
 
-        {/* Right Column: Brand Preview Card (348px) */}
+        {/* Draft colors are scoped to this preview until Save succeeds. */}
         <div className="figma-branding-preview">
-          <h2 className="figma-preview-title">Preview</h2>
-
-          {/* White preview container */}
-          <div className="figma-preview-inner-card">
-            {/* Top entity row */}
-            <div className="figma-preview-top-row">
-              <span
-                className="figma-preview-avatar"
-                style={{ background: colors.primary || "#35658A" }}
-              >
-                {(organizationName.trim() || "Organization").charAt(0).toUpperCase()}
-              </span>
-              <span className="figma-preview-org-name">
-                {organizationName.trim() || "Organization name"}
-              </span>
-            </div>
-
-            {/* Bottom button and status row */}
-            <div className="figma-preview-bottom-row">
-              <button
-                type="button"
-                className="figma-preview-btn-primary"
-                style={{
-                  background: colors.primary || "#35658A",
-                  color: "#ffffff",
-                }}
-              >
-                Primary action
-              </button>
-              <span
-                className="figma-preview-badge-status"
-                style={{
-                  background: colors.secondary || "#E6EEF6",
-                  color: colors.primary || "#35658A",
-                }}
-              >
-                Status
-              </span>
+          <div className="figma-brand-preview-heading">
+            <h2 className="figma-preview-title">Live preview</h2>
+            <span>Preview only · not applied</span>
+          </div>
+          <div className="figma-brand-preview-app" style={{ background: previewSurface }}>
+            <aside className="figma-brand-preview-nav" style={{ background: previewPrimary }}>
+              <strong>{organizationName.trim() || "Organization name"}</strong>
+              <small>Kaarya</small>
+              <span className="is-current">Dashboard</span>
+              <span>My Requests</span>
+              <span>Time &amp; Attendance</span>
+              <span>People &amp; Policies</span>
+              <span>Pay &amp; benefits</span>
+            </aside>
+            <div className="figma-brand-preview-content">
+              <div className="figma-brand-preview-toolbar">Super admin</div>
+              <h3>Dashboard</h3>
+              <p>Welcome back to Kaarya</p>
+              <div className="figma-brand-preview-stats">
+                <div>
+                  <small>Employees</small>
+                  <strong>—</strong>
+                </div>
+                <div>
+                  <small>Today's attendance</small>
+                  <strong>—</strong>
+                </div>
+              </div>
+              <div className="figma-brand-preview-filters">
+                <span>Search employees</span>
+                <span>All departments ⌄</span>
+                <b style={{ background: previewAccent }}>+ Add employee</b>
+              </div>
+              <div className="figma-brand-preview-table">
+                <div>
+                  <span>Employee</span>
+                  <span>Department</span>
+                  <span>Status</span>
+                </div>
+                <div>
+                  <span>Employee profile</span>
+                  <span>Engineering</span>
+                  <span
+                    className="figma-brand-preview-status"
+                    style={{ background: previewSecondary, color: previewStatusText }}
+                  >
+                    Active
+                  </span>
+                </div>
+                <div>
+                  <span>Employee profile</span>
+                  <span>Finance</span>
+                  <span
+                    className="figma-brand-preview-status"
+                    style={{ background: previewSecondary, color: previewStatusText }}
+                  >
+                    Active
+                  </span>
+                </div>
+              </div>
             </div>
           </div>
-
-          {/* Subtitle contrast note */}
           <p className="figma-preview-contrast-note">
-            Text on primary meets contrast guidelines: {primaryLuminancePass ? "pass" : "caution"} (
-            {primaryContrast.toFixed(1)}:1)
+            Palette changes stay in this preview until you save. Text contrast:{" "}
+            {primaryLuminancePass ? "pass" : "caution"} ({primaryContrast.toFixed(1)}:1).
           </p>
         </div>
       </div>
 
-      {/* Footer Action Bar */}
-      <div className="figma-branding-footer">
-        <div className="figma-branding-footer-left">
-          {editing && dirty ? (
-            <>
-              <span className="figma-unsaved-dot" />
-              <span className="figma-unsaved-text">You have unsaved changes</span>
-            </>
-          ) : (
-            <span className="figma-saved-text">
-              {editing ? "No unsaved changes" : "Viewing saved branding"}
-            </span>
-          )}
+      {editing ? (
+        <div className="figma-branding-footer">
+          <div className="figma-branding-footer-left">
+            {dirty ? (
+              <>
+                <span className="figma-unsaved-dot" />
+                <span className="figma-unsaved-text">You have unsaved changes</span>
+              </>
+            ) : (
+              <span className="figma-saved-text">No unsaved changes</span>
+            )}
+          </div>
+          <div className="figma-branding-footer-actions">
+            <button
+              type="button"
+              className="figma-branding-btn-reset"
+              onClick={() => {
+                onReset();
+                setEditing(false);
+              }}
+              disabled={saving}
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              className={`figma-branding-btn-save ${dirty && !saving ? "is-active" : ""}`}
+              onClick={() => void onSave()}
+              disabled={!dirty || saving}
+            >
+              {saving ? "Saving…" : "Save changes"}
+            </button>
+          </div>
         </div>
-        <div className="figma-branding-footer-actions">
-          {editing ? (
-            <>
-              <button
-                type="button"
-                className="figma-branding-btn-reset"
-                onClick={() => {
-                  onReset();
-                  setEditing(false);
-                }}
-                disabled={saving}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className={`figma-branding-btn-save ${dirty && !saving ? "is-active" : ""}`}
-                onClick={() => void onSave()}
-                disabled={!dirty || saving}
-              >
-                {saving ? "Saving…" : "Save changes"}
-              </button>
-            </>
-          ) : null}
-        </div>
-      </div>
+      ) : null}
     </div>
   );
 }

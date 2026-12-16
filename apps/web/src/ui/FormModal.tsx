@@ -10,6 +10,8 @@ type Props = {
   description?: string;
   busy?: boolean;
   submitLabel?: string;
+  submitDanger?: boolean;
+  submitDisabled?: boolean;
   className?: string;
   /** Badge shown to the left of the title. */
   icon?: React.ReactNode;
@@ -20,6 +22,10 @@ type Props = {
   /** Hide secondary or header close controls when the primary action is the only close control. */
   hideCancel?: boolean;
   hideCloseButton?: boolean;
+  /** Hide the footer submit button when the form supplies its own action. */
+  hideSubmit?: boolean;
+  /** Extra action buttons rendered beside the submit action. */
+  extraActions?: React.ReactNode;
   /** Stay fixed in the viewport with no inner scrollbar. */
   pinned?: boolean;
   /** Render outside a scrolling page so a tall dialog can use the viewport. */
@@ -35,12 +41,16 @@ export default function FormModal({
   description,
   busy = false,
   submitLabel = "Save",
+  submitDanger = false,
+  submitDisabled = false,
   className,
   icon,
   titleAside,
   drawer = false,
   hideCancel = false,
   hideCloseButton = false,
+  hideSubmit = false,
+  extraActions,
   pinned = false,
   portal = false,
   onClose,
@@ -120,7 +130,8 @@ export default function FormModal({
         }}
         onSubmit={(event) => {
           event.preventDefault();
-          if (submitLock.current || busy) return;
+          event.stopPropagation();
+          if (submitLock.current || busy || submitDisabled) return;
           submitLock.current = true;
           void Promise.resolve(onSubmit()).finally(() => {
             submitLock.current = false;
@@ -150,18 +161,35 @@ export default function FormModal({
             </button>
           )}
         </div>
-        <fieldset className="policy-form-fields" disabled={busy}>
-          {children}
-        </fieldset>
+        <div className="policy-form-scroll">
+          <fieldset className="policy-form-fields" disabled={busy}>
+            {children}
+          </fieldset>
+        </div>
         <div className="form-save-actions">
-          {hideCancel ? null : (
+          {hideCancel ? null : submitDanger ? (
+            <button type="button" className="btn-secondary" onClick={onClose} disabled={busy}>
+              Cancel
+            </button>
+          ) : (
             <Button type="button" variant="ghost" onClick={onClose} disabled={busy}>
               Cancel
             </Button>
           )}
-          <Button type="submit" disabled={busy}>
-            {busy ? "Saving…" : submitLabel}
-          </Button>
+          {extraActions}
+          {hideSubmit ? null : submitDanger ? (
+            <button
+              type="submit"
+              className={`btn-secondary is-danger${busy ? " is-busy" : ""}`}
+              disabled={busy || submitDisabled}
+            >
+              {submitLabel}
+            </button>
+          ) : (
+            <Button type="submit" disabled={busy || submitDisabled}>
+              {busy ? "Saving…" : submitLabel}
+            </Button>
+          )}
         </div>
       </form>
     </div>

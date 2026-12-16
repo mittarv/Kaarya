@@ -29,14 +29,48 @@ export function buildTreeMaps<T extends OrgChartNodeLike>(nodes: T[] = []) {
   return { nodesMap, childrenMap, rootNodes };
 }
 
+function normalizeLocationLabel(workLocation: string | null) {
+  const label = workLocation?.normalize().replace(/\s+/g, " ").trim() ?? "";
+  switch (label.toLowerCase()) {
+    // Profile entries also use this spelling for the same office.
+    case "benguluru office":
+    case "bengaluru office":
+      return "Bengaluru Office";
+    default:
+      return label;
+  }
+}
+
+export function buildLocationFilterOptions(nodes: readonly OrgChartNodeLike[]) {
+  const labels = new Set(nodes.map((node) => normalizeLocationLabel(node.workLocation)));
+  const locations = new Map<string, string>();
+  for (const label of [...labels].toSorted()) {
+    const key = label.toLowerCase();
+    if (key && !locations.has(key)) locations.set(key, label);
+  }
+  if (locations.size === 0) return [];
+
+  let allLocationsLabel = "All Locations";
+  while (locations.has(allLocationsLabel.toLowerCase())) {
+    allLocationsLabel += " (Clear filter)";
+  }
+  return [
+    { value: "", label: allLocationsLabel },
+    ...Array.from(locations, ([value, label]) => ({ value, label })).toSorted((a, b) =>
+      a.label.localeCompare(b.label, undefined, { numeric: true }),
+    ),
+  ];
+}
+
 export function filterTreeNodes<T extends OrgChartNodeLike>(
   nodes: T[] = [],
   nodesMap: Map<string, T>,
   filters: { dept?: string; location?: string; type?: string },
 ) {
   const safeNodes = Array.isArray(nodes) ? nodes : [];
-  const { dept = "all", location = "all", type = "all" } = filters;
-  const hasActiveFilters = dept !== "all" || location !== "all" || type !== "all";
+  const { dept = "all", location = "", type = "all" } = filters;
+  const locationKey = normalizeLocationLabel(location).toLowerCase();
+  const hasActiveFilters = dept !== "all" || locationKey !== "" || type !== "all";
 
   if (!hasActiveFilters) {
     return {
@@ -51,7 +85,8 @@ export function filterTreeNodes<T extends OrgChartNodeLike>(
 
   for (const node of safeNodes) {
     const matchDept = dept === "all" || node.departmentId === dept;
-    const matchLoc = location === "all" || node.workLocation === location;
+    const matchLoc =
+      locationKey === "" || normalizeLocationLabel(node.workLocation).toLowerCase() === locationKey;
     const matchType = type === "all" || node.employmentType === type;
 
     if (matchDept && matchLoc && matchType) {

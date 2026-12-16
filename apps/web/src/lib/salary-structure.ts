@@ -1,3 +1,4 @@
+import { formatFinanceMoney, roundFinanceAmount } from "./finance-money";
 import { isReferenceOnlyBase, type PreviewLineInput } from "./salary-structure-preview";
 import { formatDmy } from "./dates";
 
@@ -52,6 +53,7 @@ export type TemplateLine = {
 export type SalaryTemplate = {
   id: string;
   name: string;
+  documentTitle: string | null;
   description: string | null;
   status: string;
   currency: string;
@@ -96,9 +98,13 @@ export type EmployeeOption = {
   email: string;
   avatarUrl: string | null;
   employeeNumber: string | null;
-  designation: string | null;
   department: string | null;
 };
+
+export const formatCtcEmployeeDetails = (
+  department: string | null | undefined,
+  employeeNumber: string | null | undefined,
+) => [department, employeeNumber ? `#${employeeNumber}` : null].filter(Boolean).join(" · ");
 
 /** How the fixed-amount input is entered in the template builder. Stored amounts stay annual. */
 export type AmountBasis = "year" | "month";
@@ -258,27 +264,7 @@ const toNumber = (value: string | number | null | undefined): number | null => {
  * Currency amount for display. Values the API masked (non-numeric strings) are
  * shown as they came.
  */
-export const formatAmount = (
-  value: string | number | null | undefined,
-  currency: string,
-  { whole = false }: { whole?: boolean } = {},
-): string => {
-  if (value === null || value === undefined || value === "") return "—";
-  const n = toNumber(value);
-  if (n === null) return String(value);
-  const fractionDigits = whole || Number.isInteger(n) ? 0 : 2;
-  try {
-    return new Intl.NumberFormat(localeFor(currency), {
-      style: "currency",
-      currency: currency.toUpperCase() || "INR",
-      currencyDisplay: "narrowSymbol",
-      minimumFractionDigits: fractionDigits,
-      maximumFractionDigits: fractionDigits,
-    }).format(whole ? Math.round(n) : n);
-  } catch {
-    return `${currency} ${n.toLocaleString(undefined, { maximumFractionDigits: fractionDigits })}`;
-  }
-};
+export const formatAmount = formatFinanceMoney;
 
 /** What one payout comes to, e.g. "₹20,000 a month" or "₹1,00,000 a year". */
 export const formatPayout = (
@@ -289,13 +275,13 @@ export const formatPayout = (
   const n = toNumber(annual);
   if (n === null) return annual === null || annual === undefined ? "—" : String(annual);
   const info = PAY_FREQUENCY_INFO[asPayFrequency(frequency)];
-  return `${formatAmount(n / info.perYear, currency, { whole: true })} ${info.per}`;
+  return `${formatAmount(n / info.perYear, currency)} ${info.per}`;
 };
 
 export const formatMonthly = (annual: string | number | null | undefined, currency: string) => {
   const n = toNumber(annual);
   if (n === null) return annual === null || annual === undefined ? "—" : String(annual);
-  return formatAmount(n / 12, currency, { whole: true });
+  return formatAmount(n / 12, currency);
 };
 
 /** Plain number with local digit grouping (8,00,000 for INR). */
@@ -318,32 +304,30 @@ export const currencySymbol = (currency: string) => {
   }
 };
 
-const trimDecimals = (value: number) => String(Number(value.toFixed(2)));
-
-/** "8 lakh", "1.2 crore", "75 thousand" — helps people check they typed the right number of zeros. */
+/** Express the rounded amount with whole groups, e.g. "1 lakh 25 thousand". */
 export const amountInWords = (value: number, currency: string): string => {
-  if (!Number.isFinite(value) || value < 1000) return "";
-  if (currency.toUpperCase() === "INR") {
-    if (value >= 10_000_000) return `${trimDecimals(value / 10_000_000)} crore`;
-    if (value >= 100_000) return `${trimDecimals(value / 100_000)} lakh`;
-    return `${trimDecimals(value / 1000)} thousand`;
+  let remainder = roundFinanceAmount(value);
+  if (!Number.isFinite(remainder) || remainder < 1000) return "";
+  const groups =
+    currency.toUpperCase() === "INR"
+      ? ([
+          [10_000_000, "crore"],
+          [100_000, "lakh"],
+          [1_000, "thousand"],
+        ] as const)
+      : ([
+          [1_000_000, "million"],
+          [1_000, "thousand"],
+        ] as const);
+  const words: string[] = [];
+  for (const [unit, label] of groups) {
+    const count = Math.floor(remainder / unit);
+    if (!count) continue;
+    words.push(`${count} ${label}`);
+    remainder %= unit;
   }
-  if (value >= 1_000_000) return `${trimDecimals(value / 1_000_000)} million`;
-  return `${trimDecimals(value / 1000)} thousand`;
-};
-
-export const compactAmount = (value: number, currency: string) => {
-  try {
-    return new Intl.NumberFormat(localeFor(currency), {
-      style: "currency",
-      currency: currency.toUpperCase() || "INR",
-      currencyDisplay: "narrowSymbol",
-      notation: "compact",
-      maximumFractionDigits: 1,
-    }).format(value);
-  } catch {
-    return formatAmount(value, currency);
-  }
+  if (remainder) words.push(String(remainder));
+  return words.join(" ");
 };
 
 /** Quick sample CTC values offered as one-click chips. */
@@ -467,7 +451,13 @@ export type BreakupTotals = {
   ctc: number;
   takeHome: number;
   /** Paid every month: the yearly amounts of monthly components divided by 12. */
-  monthly: { earnings: number; employer: number; deductions: number; takeHome: number };
+  monthly: {
+    earnings: number;
+    employer: number;
+    deductions: number;
+    ctc: number;
+    takeHome: number;
+  };
   /** Components paid less often than monthly, such as a yearly bonus. */
   periodic: PeriodicPayout[];
 };
@@ -484,10 +474,8 @@ export const breakupTotals = (
     payFrequency?: string | null;
   }>,
 ): BreakupTotals | null => {
-  let earnings = 0;
-  let employer = 0;
-  let deductions = 0;
-  const monthly = { earnings: 0, employer: 0, deductions: 0, takeHome: 0 };
+  const annualCents = { earnings: 0, employer: 0, deductions: 0 };
+  const monthlyComponentCents = { earnings: 0, employer: 0, deductions: 0 };
   const periodic: PeriodicPayout[] = [];
   const withIds = lines.filter((line) => Boolean(line.componentId));
   const skipIds = new Set(
@@ -524,10 +512,9 @@ export const breakupTotals = (
         : line.componentType === "employer_contribution"
           ? "employer"
           : "deductions";
-    if (key === "earnings") earnings += amount;
-    else if (key === "employer") employer += amount;
-    else deductions += amount;
-    if (frequency === "monthly") monthly[key] += amount / 12;
+    const amountCents = Math.round(amount * 100);
+    annualCents[key] += amountCents;
+    if (frequency === "monthly") monthlyComponentCents[key] += amountCents;
     else if (amount > 0) {
       periodic.push({
         componentName: line.componentName ?? "Component",
@@ -537,14 +524,19 @@ export const breakupTotals = (
       });
     }
   }
-  monthly.takeHome = monthly.earnings - monthly.deductions;
   return {
-    earnings,
-    employer,
-    deductions,
-    ctc: earnings + employer,
-    takeHome: earnings - deductions,
-    monthly,
+    earnings: annualCents.earnings / 100,
+    employer: annualCents.employer / 100,
+    deductions: annualCents.deductions / 100,
+    ctc: (annualCents.earnings + annualCents.employer) / 100,
+    takeHome: (annualCents.earnings - annualCents.deductions) / 100,
+    monthly: {
+      earnings: monthlyComponentCents.earnings / 1200,
+      employer: monthlyComponentCents.employer / 1200,
+      deductions: monthlyComponentCents.deductions / 1200,
+      ctc: (monthlyComponentCents.earnings + monthlyComponentCents.employer) / 1200,
+      takeHome: (monthlyComponentCents.earnings - monthlyComponentCents.deductions) / 1200,
+    },
     periodic,
   };
 };

@@ -3,7 +3,8 @@ import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
-import { IconChevronDown, IconEye, IconEyeOff, IconInfo, IconSend } from "../admin/icons";
+import Select from "@hrms/ui/select";
+import { IconEye, IconEyeOff, IconInfo, IconSend } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import type { SmtpForm } from "../admin/utils";
 
@@ -18,7 +19,6 @@ export default function EmailSettingsPage() {
   }));
   const [showPassword, setShowPassword] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [editing, setEditing] = useState(false);
   const passwordInputRef = useRef<HTMLInputElement>(null);
 
   // Test email state
@@ -36,7 +36,7 @@ export default function EmailSettingsPage() {
   }, [smtp]);
 
   const canEdit = smtp.isEditable;
-  const fieldsLocked = !canEdit || !editing;
+  const fieldsLocked = !canEdit;
   const dirty = useMemo(() => {
     if (!canEdit) return false;
     return (
@@ -63,7 +63,7 @@ export default function EmailSettingsPage() {
   };
 
   const onSave = submitHandler(async () => {
-    if (!canEdit || !editing || !dirty) return;
+    if (!canEdit || !dirty) return;
     setSaving(true);
     try {
       const body = await api<{ success: true; message: string }>("/api/platform/smtp", {
@@ -81,7 +81,6 @@ export default function EmailSettingsPage() {
       setNotice(body.message || "Email server settings saved successfully.");
       await reloadSmtp();
       setShowPassword(false);
-      setEditing(false);
     } finally {
       setSaving(false);
     }
@@ -134,16 +133,6 @@ export default function EmailSettingsPage() {
             Set up the email server and configure outgoing message delivery.
           </p>
         </div>
-        {canEdit ? (
-          <button
-            type="button"
-            className={`email-save-button${editing ? "" : " is-active"}`}
-            disabled={editing}
-            onClick={() => setEditing(true)}
-          >
-            Edit
-          </button>
-        ) : null}
       </div>
 
       {/* Email Server (SMTP) Form Card */}
@@ -222,17 +211,16 @@ export default function EmailSettingsPage() {
                 Encryption <span className="email-star">*</span>
               </label>
               <div className="email-select-wrap">
-                <select
-                  className="email-input-field email-select-field"
+                <Select
                   value={draft.encryption}
-                  onChange={(e) => setField({ encryption: e.target.value })}
+                  onChange={(value) => setField({ encryption: value })}
+                  options={[
+                    { value: "STARTTLS", label: "STARTTLS" },
+                    { value: "TLS", label: "TLS" },
+                    { value: "None", label: "None" },
+                  ]}
                   disabled={fieldsLocked}
-                >
-                  <option value="STARTTLS">STARTTLS</option>
-                  <option value="TLS">TLS</option>
-                  <option value="None">None</option>
-                </select>
-                <IconChevronDown width={15} height={15} className="email-select-chevron" />
+                />
               </div>
             </div>
             <div className="email-form-col">
@@ -286,7 +274,7 @@ export default function EmailSettingsPage() {
                   )}
                 </button>
               </div>
-              {canEdit && editing ? (
+              {canEdit ? (
                 <button
                   type="button"
                   className="email-replace-button"
@@ -350,7 +338,7 @@ export default function EmailSettingsPage() {
               <IconSend width={15} height={15} />
               <span>Send test email</span>
             </button>
-            {canEdit && editing && dirty ? (
+            {canEdit && dirty ? (
               <>
                 <span className="email-footer-v-divider" />
                 <span className="email-unsaved-text">You have unsaved changes.</span>
@@ -358,16 +346,13 @@ export default function EmailSettingsPage() {
             ) : null}
           </div>
 
-          {canEdit && editing ? (
+          {canEdit ? (
             <div className="email-footer-right-group">
               <button
                 type="button"
                 className="email-discard-button"
-                onClick={() => {
-                  onDiscard();
-                  setEditing(false);
-                }}
-                disabled={saving}
+                onClick={onDiscard}
+                disabled={!dirty || saving}
               >
                 Cancel
               </button>

@@ -18,6 +18,9 @@ export const parseListQuery = (query: Record<string, unknown>) => {
     // Legacy absent records remain filterable, but cannot be proposed in writes.
     status: statusSchema.or(z.literal("absent")).optional(),
     shiftTypeId: z.string().trim().min(1).optional(),
+    search: z.string().trim().max(100).optional(),
+    includeStatusCounts: z.enum(["true", "false"]).optional(),
+    sortBy: z.literal("first_check_in").optional(),
     page: z.coerce.number().int().min(1).default(1),
     perPage: z.coerce.number().int().min(1).max(100).default(20),
   });
@@ -98,6 +101,7 @@ export const parseRegularizationDecision = (body: unknown) => {
 export const parseBulkCorrect = (body: unknown) => {
   const correctionSchema = z.object({
     recordId: z.string().trim().min(1),
+    segmentId: z.string().trim().min(1).optional(),
     status: statusSchema.optional(),
     checkIn: dateTimeSchema.optional().nullable(),
     checkOut: dateTimeSchema.optional().nullable(),
@@ -130,6 +134,31 @@ export const parsePunch = (body: unknown) => {
   const parsed = schema.safeParse(body ?? {});
   if (!parsed.success) {
     return { ok: false as const, message: ATTENDANCE_MESSAGES.fieldsInvalid };
+  }
+  return { ok: true as const, values: parsed.data };
+};
+
+export const parseSubmitMissedCheckout = (body: unknown) => {
+  const schema = z.object({
+    attendanceRecordId: z.string().trim().min(1, "Attendance record is required."),
+    checkOut: dateTimeSchema,
+    reason: z
+      .string()
+      .trim()
+      .max(500)
+      .optional()
+      .nullable()
+      .transform((value) => (value && value.length > 0 ? value : null)),
+  });
+  const parsed = schema.safeParse(body);
+  if (!parsed.success) {
+    return {
+      ok: false as const,
+      message: parsed.error.issues[0]?.message ?? ATTENDANCE_MESSAGES.fieldsInvalid,
+    };
+  }
+  if (Number.isNaN(Date.parse(parsed.data.checkOut))) {
+    return { ok: false as const, message: "Enter a valid check-out date and time." };
   }
   return { ok: true as const, values: parsed.data };
 };

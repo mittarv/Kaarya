@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CalendarDays, Download, Info, LogIn, Upload, UserCheck, UserX, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { CalendarDays, Download, Info, LogIn, Upload, UserCheck, UserX } from "lucide-react";
 import { api } from "../lib/api";
 import { attendanceWorkedMinutes } from "../lib/attendance-time";
+import { fetchValidHistoryPage, pageForHistoryContext } from "../lib/attendance-history-page";
+import {
+  attendanceSummaryQueryKey,
+  type AttendanceStatusCounts,
+} from "../lib/attendance-status-cards";
+import { attendanceExportContextIsCurrent, attendanceExportParams } from "../lib/attendance-export";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { MAX_TABLE_PAGE_SIZE } from "../lib/table-page";
 import { localTodayIso } from "../lib/leave";
+import TrackerFilterDrawer, { TrackerFilterField } from "../ui/TrackerFilterDrawer";
 import Select from "../ui/Select";
 import type {
   AttendanceRecord,
@@ -13,7 +20,7 @@ import type {
   ShiftType,
 } from "../lib/types";
 import { getToken } from "../lib/api";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import {
   attendanceStatusLabel,
   describeAttendance,
@@ -31,10 +38,9 @@ import BiometricAttendancePanel from "../ui/BiometricAttendancePanel";
 import TablePagination from "../ui/TablePagination";
 import { biometricModuleEnabled, type ModuleLike } from "../lib/module-access";
 import SearchField from "../ui/SearchField";
+import CompactTableDetails from "../ui/CompactTableDetails";
 
 type Tab = "team" | "regularizations" | "biometric";
-
-type AttendanceStatKey = "present" | "half_day" | "on_leave" | "not_checked_in";
 
 type Pagination = {
   page: number;
@@ -85,11 +91,6 @@ function formatClock(value: string | null) {
   return date
     .toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
     .replace(" ", "\u00a0");
-}
-
-function matchesStat(row: AttendanceRecord, key: AttendanceStatKey) {
-  if (key === "not_checked_in") return !row.checkIn && row.status !== "on_leave";
-  return row.status === key;
 }
 
 function formatHours(row: AttendanceRecord) {
@@ -158,6 +159,13 @@ export default function OrgAttendancePage({
   onOpenLeave,
   hideSectionTabs = false,
   modules,
+  selectedMembershipId,
+  selectedMonth,
+  selectedDate,
+  selectedDateVersion,
+  organizationContextKey = "",
+  refreshSignal = 0,
+  enabled = true,
 }: {
   permissions: string[];
   isEmployed?: boolean;
@@ -167,10 +175,21 @@ export default function OrgAttendancePage({
   opsOnly?: boolean;
   hideSectionTabs?: boolean;
   modules?: ReadonlyArray<ModuleLike>;
+  selectedMembershipId?: string;
+  selectedMonth?: { year: number; month: number };
+  selectedDate?: string;
+  selectedDateVersion?: number;
+  organizationContextKey?: string;
+  refreshSignal?: number;
+  enabled?: boolean;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [csvOpen, setCsvOpen] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
+  const [csvSnapshot, setCsvSnapshot] = useState<{
+    contextKey: string;
+    membershipId?: string;
+  } | null>(null);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const canView = permissions.includes("attendance.view");
   const canApprove = permissions.includes("attendance.approve");
@@ -185,25 +204,59 @@ export default function OrgAttendancePage({
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [loading, setLoading] = useState(true);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [statusSummary, setStatusSummary] = useState<{
+    key: string;
+    counts: AttendanceStatusCounts;
+  } | null>(null);
   const [pendingRegs, setPendingRegs] = useState<AttendanceRegularization[]>([]);
   const teamRequestSeq = useRef(0);
+  const teamRequestRef = useRef<{ key: string; promise: Promise<unknown> } | null>(null);
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
     perPage: MAX_TABLE_PAGE_SIZE,
     total: 0,
     totalPages: 1,
   });
+  const paginationRef = useRef(pagination);
+  paginationRef.current = pagination;
   const [departments, setDepartments] = useState<Department[]>([]);
   const [shifts, setShifts] = useState<ShiftType[]>([]);
-  const [period, setPeriod] = useState<AttendancePeriod | null>("today");
-  const [dateRange, setDateRange] = useState(() => rangeForPeriod("today"));
+  const selectedMonthRange = useMemo(
+    () =>
+      selectedMonth
+        ? {
+            from: `${selectedMonth.year}-${String(selectedMonth.month + 1).padStart(2, "0")}-01`,
+            to: `${selectedMonth.year}-${String(selectedMonth.month + 1).padStart(2, "0")}-${String(new Date(selectedMonth.year, selectedMonth.month + 1, 0).getDate()).padStart(2, "0")}`,
+          }
+        : null,
+    [selectedMonth?.year, selectedMonth?.month],
+  );
+  const synchronizedRange = useMemo(
+    () =>
+      selectedMembershipId && selectedMonthRange
+        ? selectedMonthRange
+        : !selectedMembershipId && selectedDateVersion && selectedDate
+          ? { from: selectedDate, to: selectedDate }
+          : null,
+    [selectedMembershipId, selectedMonthRange, selectedDateVersion, selectedDate],
+  );
+  const synchronizedRangeKey = synchronizedRange
+    ? `${selectedMembershipId ? `employee:${selectedMembershipId}` : `date:${selectedDateVersion}`}|${synchronizedRange.from}|${synchronizedRange.to}`
+    : "none";
+  const initialRange = synchronizedRange ? synchronizedRange : rangeForPeriod("today");
+  const [period, setPeriod] = useState<AttendancePeriod | null>(() =>
+    selectedMembershipId || (selectedDateVersion && selectedDate) ? null : "today",
+  );
+  const [dateRange, setDateRange] = useState(() => initialRange);
   const [filters, setFilters] = useState(() => ({
-    ...rangeForPeriod("today"),
+    ...initialRange,
     status: "",
     departmentId: "",
     shiftTypeId: "",
   }));
+  const [appliedRangeKey, setAppliedRangeKey] = useState(synchronizedRangeKey);
   const [recordQuery, setRecordQuery] = useState("");
+  const [recordSearch, setRecordSearch] = useState("");
 
   const [decision, setDecision] = useState<{
     reg: AttendanceRegularization;
@@ -224,6 +277,30 @@ export default function OrgAttendancePage({
   const [regSaving, setRegSaving] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
 
+  const overlayContextKey = `${organizationContextKey}|${permissions.join(",")}|${(modules ?? []).map((module) => `${module.id}:${module.enabled !== false}`).join(",")}`;
+  const attendanceExportContextKey = `${overlayContextKey}|${enabled}|${selectedMembershipId ?? "all"}|${filters.from}|${filters.to}|${filters.status}|${filters.departmentId}|${filters.shiftTypeId}|${recordQuery}`;
+  const attendanceExportContextRef = useRef(attendanceExportContextKey);
+  attendanceExportContextRef.current = attendanceExportContextKey;
+  const previousOverlayContext = useRef(overlayContextKey);
+  useEffect(() => {
+    if (enabled && previousOverlayContext.current === overlayContextKey) return;
+    previousOverlayContext.current = overlayContextKey;
+    setCsvOpen(false);
+    setUploadModalOpen(false);
+    setDecision(null);
+    setDecisionNote("");
+    setGuide(null);
+    setRegModal(false);
+    setSelectedRecord(null);
+  }, [enabled, overlayContextKey]);
+
+  useEffect(() => {
+    if (csvSnapshot && csvSnapshot.contextKey !== attendanceExportContextKey) {
+      setCsvOpen(false);
+      setCsvSnapshot(null);
+    }
+  }, [attendanceExportContextKey, csvSnapshot]);
+
   const loadMeta = useCallback(async () => {
     const [deptBody, shiftBody] = await Promise.all([
       api<{ success: true; data: Department[] }>("/api/org/departments"),
@@ -233,30 +310,89 @@ export default function OrgAttendancePage({
     setShifts(shiftBody.data.filter((row) => row.status === "active"));
   }, []);
 
+  const loadedOnceRef = useRef(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setRecordSearch(recordQuery.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [recordQuery]);
+
   const filtersRef = useRef(filters);
   filtersRef.current = filters;
+  const teamContextKey = `${organizationContextKey}|${permissions.join(",")}|${(modules ?? [])
+    .map((module) => `${module.id}:${module.enabled !== false}`)
+    .join(",")}`;
+  const filterKey = `${filters.from}|${filters.to}|${filters.status}|${filters.departmentId}|${filters.shiftTypeId}`;
+  const historyDataContextKey = [
+    teamContextKey,
+    selectedMembershipId ?? "all",
+    selectedDateVersion ?? 0,
+    selectedMonthRange?.from ?? "",
+    selectedMonthRange?.to ?? "",
+    filterKey,
+    recordSearch,
+  ].join("|");
+  const currentSummaryQueryKey = attendanceSummaryQueryKey(
+    teamContextKey,
+    selectedDateVersion ?? 0,
+    refreshSignal,
+    { ...filters, membershipId: selectedMembershipId, search: recordSearch },
+  );
+  const lastHistoryDataContextRef = useRef<string | null>(null);
 
-  const loadTeam = useCallback(async (page = 1) => {
-    const current = filtersRef.current;
-    const seq = ++teamRequestSeq.current;
-    const params = new URLSearchParams({
-      page: String(page),
-      perPage: String(MAX_TABLE_PAGE_SIZE),
-    });
-    if (current.from) params.set("from", current.from);
-    if (current.to) params.set("to", current.to);
-    if (current.status) params.set("status", current.status);
-    if (current.departmentId) params.set("departmentId", current.departmentId);
-    if (current.shiftTypeId) params.set("shiftTypeId", current.shiftTypeId);
-    const body = await api<{
-      success: true;
-      data: AttendanceRecord[];
-      pagination: Pagination;
-    }>(`/api/org/attendance?${params}`);
-    if (seq !== teamRequestSeq.current) return;
-    setRecords(body.data);
-    setPagination(body.pagination);
-  }, []);
+  const loadTeam = useCallback(
+    async (page = 1, force = false) => {
+      const current = filtersRef.current;
+      const params = new URLSearchParams({
+        page: String(page),
+        perPage: String(MAX_TABLE_PAGE_SIZE),
+        includeStatusCounts: "true",
+        sortBy: "first_check_in",
+      });
+      if (selectedMembershipId) params.set("membershipId", selectedMembershipId);
+      if (current.from) params.set("from", current.from);
+      if (current.to) params.set("to", current.to);
+      if (current.status) params.set("status", current.status);
+      if (current.departmentId) params.set("departmentId", current.departmentId);
+      if (current.shiftTypeId) params.set("shiftTypeId", current.shiftTypeId);
+      if (recordSearch) params.set("search", recordSearch);
+      const requestKey = `${teamContextKey}|${selectedDateVersion ?? 0}|${refreshSignal}|${params}`;
+      const inFlight = teamRequestRef.current;
+      if (!force && inFlight?.key === requestKey) return inFlight.promise;
+      const seq = ++teamRequestSeq.current;
+      const fetchPage = (requestedPage: number) => {
+        const pageParams = new URLSearchParams(params);
+        pageParams.set("page", String(requestedPage));
+        return api<{
+          success: true;
+          data: AttendanceRecord[];
+          pagination: Pagination;
+          statusCounts: AttendanceStatusCounts;
+        }>(`/api/org/attendance?${pageParams}`);
+      };
+      const promise = (async () => {
+        const body = await fetchValidHistoryPage(fetchPage, page);
+        if (seq !== teamRequestSeq.current) return;
+        setRecords(body.data);
+        paginationRef.current = body.pagination;
+        setPagination(body.pagination);
+        setStatusSummary({
+          key: attendanceSummaryQueryKey(teamContextKey, selectedDateVersion ?? 0, refreshSignal, {
+            ...current,
+            membershipId: selectedMembershipId,
+            search: recordSearch,
+          }),
+          counts: body.statusCounts,
+        });
+      })();
+      teamRequestRef.current = { key: requestKey, promise };
+      try {
+        await promise;
+      } finally {
+        if (teamRequestRef.current?.promise === promise) teamRequestRef.current = null;
+      }
+    },
+    [selectedMembershipId, selectedDateVersion, refreshSignal, teamContextKey, recordSearch],
+  );
 
   const loadPending = useCallback(async () => {
     if (!canApprove) {
@@ -269,15 +405,73 @@ export default function OrgAttendancePage({
     setPendingRegs(body.data);
   }, [canApprove]);
 
+  const pageForCurrentContext = () =>
+    lastHistoryDataContextRef.current === historyDataContextKey ? paginationRef.current.page : 1;
   const load = useCallback(async () => {
-    await Promise.all([canView ? loadTeam(1) : Promise.resolve(), loadPending()]);
-  }, [canView, loadTeam, loadPending]);
+    await Promise.all([
+      canView ? loadTeam(pageForCurrentContext(), true) : Promise.resolve(),
+      loadPending(),
+    ]);
+  }, [canView, loadTeam, loadPending, historyDataContextKey]);
 
   useEffect(() => {
+    if (!synchronizedRange) {
+      setAppliedRangeKey(synchronizedRangeKey);
+      return;
+    }
+    if (
+      filtersRef.current.from === synchronizedRange.from &&
+      filtersRef.current.to === synchronizedRange.to
+    ) {
+      setAppliedRangeKey(synchronizedRangeKey);
+      return;
+    }
+    setPeriod(null);
+    setDateRange(synchronizedRange);
+    setFilters((current) => {
+      const next = { ...current, ...synchronizedRange };
+      filtersRef.current = next;
+      return next;
+    });
+    setAppliedRangeKey(synchronizedRangeKey);
+  }, [synchronizedRangeKey, synchronizedRange]);
+
+  useEffect(() => {
+    if (!enabled) return;
+    let cancelled = false;
+    void Promise.all([loadMeta(), loadPending()]).catch((err) => {
+      if (!cancelled) {
+        showError(err instanceof Error ? err.message : "Could not load attendance options.");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [enabled, loadMeta, loadPending, showError]);
+
+  useEffect(() => {
+    if (!enabled) {
+      teamRequestSeq.current += 1;
+      setLoading(false);
+      return;
+    }
+    if (appliedRangeKey !== synchronizedRangeKey) {
+      teamRequestSeq.current += 1;
+      setLoading(true);
+      return;
+    }
+    if (!canView) {
+      teamRequestSeq.current += 1;
+      setRecords([]);
+      setLoading(false);
+      return;
+    }
+    const contextChanged = lastHistoryDataContextRef.current !== historyDataContextKey;
+    lastHistoryDataContextRef.current = historyDataContextKey;
+    const page = pageForHistoryContext(contextChanged, paginationRef.current.page);
     let cancelled = false;
     setLoading(true);
-    void loadMeta()
-      .then(() => load())
+    void loadTeam(page)
       .catch((err) => {
         if (!cancelled) {
           showError(err instanceof Error ? err.message : "Could not load attendance.");
@@ -289,26 +483,21 @@ export default function OrgAttendancePage({
     return () => {
       cancelled = true;
     };
-  }, [load, loadMeta, showError]);
-
-  const filterKey = `${filters.from}|${filters.to}|${filters.status}|${filters.departmentId}|${filters.shiftTypeId}`;
-  const filtersReady = useRef(false);
-  useEffect(() => {
-    if (!filtersReady.current) {
-      filtersReady.current = true;
-      return;
-    }
-    if (!canView) return;
-    let cancelled = false;
-    void loadTeam(1).catch((err) => {
-      if (!cancelled) {
-        showError(err instanceof Error ? err.message : "Could not load attendance.");
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [filterKey, canView, loadTeam, showError]);
+  }, [
+    filterKey,
+    canView,
+    loadTeam,
+    showError,
+    selectedDateVersion,
+    selectedMembershipId,
+    selectedMonthRange?.from,
+    selectedMonthRange?.to,
+    appliedRangeKey,
+    synchronizedRangeKey,
+    refreshSignal,
+    historyDataContextKey,
+    enabled,
+  ]);
 
   const openDecision = (reg: AttendanceRegularization, action: "approve" | "reject") => {
     setDecisionNote("");
@@ -375,19 +564,35 @@ export default function OrgAttendancePage({
   };
 
   const exportCsv = async (fileName: string) => {
+    const snapshot = csvSnapshot;
+    if (
+      !snapshot ||
+      !attendanceExportContextIsCurrent(
+        snapshot.contextKey,
+        attendanceExportContextRef.current,
+        enabled,
+      )
+    )
+      return;
     setCsvBusy(true);
-    const params = new URLSearchParams();
-    if (filters.from) params.set("from", filters.from);
-    if (filters.to) params.set("to", filters.to);
+    const params = attendanceExportParams(filters, snapshot.membershipId);
     const headers = new Headers();
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    const organizationId = readStoredOrganizationId();
+    const organizationId = readRequestOrganizationId();
     if (organizationId) headers.set("x-organization-id", organizationId);
     try {
       const response = await fetch(`/api/org/attendance/export?${params}`, { headers });
       if (!response.ok) throw new Error("Export failed.");
       const blob = await response.blob();
+      if (
+        !attendanceExportContextIsCurrent(
+          snapshot.contextKey,
+          attendanceExportContextRef.current,
+          enabled,
+        )
+      )
+        return;
       const url = URL.createObjectURL(blob);
       const anchor = document.createElement("a");
       anchor.href = url;
@@ -402,32 +607,46 @@ export default function OrgAttendancePage({
     }
   };
 
-  const visibleRecords = useMemo(() => {
-    const query = recordQuery.trim().toLowerCase();
-    if (!query) return records;
-    return records.filter((row) => {
-      const name = row.membership?.name ?? "";
-      const number = row.membership?.employeeNumber ?? "";
-      return `${name} ${number}`.toLowerCase().includes(query);
-    });
-  }, [recordQuery, records]);
-
-  const pageStatCounts = useMemo(() => {
-    const count = (key: AttendanceStatKey) =>
-      visibleRecords.filter((row) => matchesStat(row, key)).length;
-    return {
-      present: count("present"),
-      half_day: count("half_day"),
-      on_leave: count("on_leave"),
-      not_checked_in: count("not_checked_in"),
-    };
-  }, [visibleRecords]);
-  const [summaryCounts, setSummaryCounts] = useState(pageStatCounts);
-  useEffect(() => {
-    if (filters.status) return;
-    setSummaryCounts(pageStatCounts);
-  }, [filters.status, pageStatCounts]);
-
+  const attendanceDetails: { label: string; render: (row: AttendanceRecord) => ReactNode }[] = [
+    { label: "Employee ID", render: (row) => row.membership?.employeeNumber ?? "—" },
+    ...(filters.from && filters.from === filters.to
+      ? []
+      : [
+          {
+            label: "Date",
+            render: (row: AttendanceRecord) => (
+              <span className="att-work-date">{formatWorkDate(row.workDate)}</span>
+            ),
+          },
+        ]),
+    {
+      label: "Check In",
+      render: (row) => <span className="att-clock">{formatClock(row.checkIn)}</span>,
+    },
+    {
+      label: "Check Out",
+      render: (row) => <span className="att-clock">{formatClock(row.checkOut)}</span>,
+    },
+    {
+      label: "Clock-ins",
+      render: (row) => {
+        const segments = row.segments?.length ?? 0;
+        if (segments < 2 && !row.checkIn) return <span className="muted">—</span>;
+        return (
+          <button
+            type="button"
+            className="text-btn"
+            style={segments > 1 ? { fontWeight: 600 } : undefined}
+            onClick={() => setSelectedRecord(row)}
+          >
+            {segments > 1 ? `${segments} clock-ins (View)` : "1 clock-in (View)"}
+          </button>
+        );
+      },
+    },
+    { label: "Total Hours", render: formatHours },
+  ];
+  const summaryCounts = statusSummary?.key === currentSummaryQueryKey ? statusSummary.counts : null;
   const attendanceStats = [
     {
       key: "present" as const,
@@ -462,7 +681,9 @@ export default function OrgAttendancePage({
     return tabs;
   }, [canView, showBiometric]);
 
-  if (loading) {
+  // Only the first load replaces the page; later reloads keep the filter drawer and table mounted.
+  if (!loading) loadedOnceRef.current = true;
+  if (loading && !loadedOnceRef.current) {
     return <LoadingMark label="Loading attendance" />;
   }
 
@@ -516,14 +737,13 @@ export default function OrgAttendancePage({
               const Icon = stat.icon;
               const filtersByStatus = stat.key !== "not_checked_in";
               const selected = filtersByStatus && filters.status === stat.key;
-              const value = selected ? pagination.total : summaryCounts[stat.key];
               const body = (
                 <>
                   <span className="la-stat-icon" aria-hidden>
                     <Icon size={18} />
                   </span>
                   <span>
-                    <strong>{value}</strong>
+                    <strong>{summaryCounts?.[stat.key] ?? "—"}</strong>
                     <span>{stat.label}</span>
                   </span>
                 </>
@@ -580,181 +800,173 @@ export default function OrgAttendancePage({
                     <Upload size={15} aria-hidden /> Upload Attendance
                   </Button>
                 ) : null}
-                {canExport ? (
+                {canExport && enabled ? (
                   <Button
                     type="button"
                     variant="ghost"
-                    onClick={() => setCsvOpen(true)}
-                    disabled={!visibleRecords.length}
+                    onClick={() => {
+                      setCsvSnapshot({
+                        contextKey: attendanceExportContextKey,
+                        membershipId: selectedMembershipId,
+                      });
+                      setCsvOpen(true);
+                    }}
+                    disabled={!records.length}
                   >
                     <Download size={15} aria-hidden /> Export CSV
                   </Button>
                 ) : null}
               </div>
             </div>
-            <div className="la-filterbar la-filterbar-fields tracker-filter-toolbar att-history-filters">
+            <div className="la-filterbar tracker-filter-toolbar att-history-filters">
               <SearchField
                 containerClassName="la-search"
 
+                maxLength={100}
                 value={recordQuery}
                 placeholder="Search employees..."
                 onChange={(event) => setRecordQuery(event.target.value)}
 
                 aria-label="Search employees"
               />
-              <label className="la-field att-range-field">
-                <span>From</span>
-                <input
-                  type="date"
-                  aria-label="From"
-                  value={dateRange.from}
-                  onChange={(event) => {
-                    const next = { ...dateRange, from: event.target.value };
-                    setDateRange(next);
-                    if (!next.from || !next.to || next.from <= next.to) {
-                      setFilters((current) => ({ ...current, from: next.from, to: next.to }));
-                      setPeriod(periodForRange(next.from, next.to));
-                    }
-                  }}
-                />
-              </label>
-              <label className="la-field att-range-field">
-                <span>To</span>
-                <input
-                  type="date"
-                  aria-label="To"
-                  value={dateRange.to}
-                  onChange={(event) => {
-                    const next = { ...dateRange, to: event.target.value };
-                    setDateRange(next);
-                    if (!next.from || !next.to || next.from <= next.to) {
-                      setFilters((current) => ({ ...current, from: next.from, to: next.to }));
-                      setPeriod(periodForRange(next.from, next.to));
-                    }
-                  }}
-                />
-              </label>
-              <div className="tracker-select-field">
-                <Select
-                  compact
-                  aria-label="Status"
-                  value={filters.status}
-                  onChange={(next) => setFilters((c) => ({ ...c, status: next }))}
-                  options={[
-                    { value: "", label: "All statuses" },
-                    ...ATTENDANCE_STATUSES.map((value) => ({ value, label: statusLabel(value) })),
-                  ]}
-                />
-              </div>
-              <div className="tracker-select-field">
-                <Select
-                  compact
-                  aria-label="Department"
-                  value={filters.departmentId}
-                  placeholder="All departments"
-                  onChange={(next) => setFilters((c) => ({ ...c, departmentId: next }))}
-                  options={[
-                    { value: "", label: "All departments" },
-                    ...departments.map((d) => ({ value: d.id, label: d.name })),
-                  ]}
-                />
-              </div>
-              <div className="tracker-select-field">
-                <Select
-                  compact
-                  aria-label="Shift"
-                  value={filters.shiftTypeId}
-                  placeholder="All shifts"
-                  onChange={(next) => setFilters((c) => ({ ...c, shiftTypeId: next }))}
-                  options={[
-                    { value: "", label: "All shifts" },
-                    ...shifts.map((s) => ({ value: s.id, label: s.name })),
-                  ]}
-                />
-              </div>
-              {period !== "today" ||
-              filters.status ||
-              filters.departmentId ||
-              filters.shiftTypeId ||
-              recordQuery ? (
-                <button
-                  type="button"
-                  className="att-range-reset-btn"
-                  onClick={() => {
-                    const range = rangeForPeriod("today");
-                    setPeriod("today");
-                    setDateRange(range);
-                    setFilters({
-                      ...range,
-                      status: "",
-                      departmentId: "",
-                      shiftTypeId: "",
-                    });
-                    setRecordQuery("");
-                  }}
-                  title="Reset all filters"
-                >
-                  <X size={13} aria-hidden /> Reset filters
-                </button>
-              ) : null}
+              <TrackerFilterDrawer
+                activeCount={
+                  (period === null ? 1 : 0) +
+                  (filters.status ? 1 : 0) +
+                  (filters.departmentId ? 1 : 0) +
+                  (filters.shiftTypeId ? 1 : 0)
+                }
+                onReset={() => {
+                  const range = rangeForPeriod("today");
+                  setPeriod("today");
+                  setDateRange(range);
+                  setFilters({ ...range, status: "", departmentId: "", shiftTypeId: "" });
+                }}
+              >
+                <TrackerFilterField label="Date range" wide>
+                  <div className="tracker-filter-dates">
+                    <label className="la-field att-range-field">
+                      <span>From</span>
+                      <input
+                        type="date"
+                        aria-label="From"
+                        value={dateRange.from}
+                        onChange={(event) => {
+                          const next = { ...dateRange, from: event.target.value };
+                          setDateRange(next);
+                          if (!next.from || !next.to || next.from <= next.to) {
+                            setFilters((current) => ({ ...current, from: next.from, to: next.to }));
+                            setPeriod(periodForRange(next.from, next.to));
+                          }
+                        }}
+                      />
+                    </label>
+                    <label className="la-field att-range-field">
+                      <span>To</span>
+                      <input
+                        type="date"
+                        aria-label="To"
+                        value={dateRange.to}
+                        onChange={(event) => {
+                          const next = { ...dateRange, to: event.target.value };
+                          setDateRange(next);
+                          if (!next.from || !next.to || next.from <= next.to) {
+                            setFilters((current) => ({ ...current, from: next.from, to: next.to }));
+                            setPeriod(periodForRange(next.from, next.to));
+                          }
+                        }}
+                      />
+                    </label>
+                  </div>
+                </TrackerFilterField>
+                <TrackerFilterField label="Status">
+                  <Select
+                    compact
+                    aria-label="Status"
+                    value={filters.status}
+                    onChange={(next) => setFilters((c) => ({ ...c, status: next }))}
+                    options={[
+                      { value: "", label: "All statuses" },
+                      ...ATTENDANCE_STATUSES.map((value) => ({ value, label: statusLabel(value) })),
+                    ]}
+                  />
+                </TrackerFilterField>
+                <TrackerFilterField label="Department">
+                  <Select
+                    compact
+                    aria-label="Department"
+                    value={filters.departmentId}
+                    placeholder="All departments"
+                    onChange={(next) => setFilters((c) => ({ ...c, departmentId: next }))}
+                    options={[
+                      { value: "", label: "All departments" },
+                      ...departments.map((d) => ({ value: d.id, label: d.name })),
+                    ]}
+                  />
+                </TrackerFilterField>
+                <TrackerFilterField label="Shift">
+                  <Select
+                    compact
+                    aria-label="Shift"
+                    value={filters.shiftTypeId}
+                    placeholder="All shifts"
+                    onChange={(next) => setFilters((c) => ({ ...c, shiftTypeId: next }))}
+                    options={[
+                      { value: "", label: "All shifts" },
+                      ...shifts.map((s) => ({ value: s.id, label: s.name })),
+                    ]}
+                  />
+                </TrackerFilterField>
+              </TrackerFilterDrawer>
             </div>
-            {visibleRecords.length ? (
-              <div className="data-table-wrap att-history-table-wrap">
+            {records.length ? (
+              <div className="data-table-wrap att-history-table-wrap" data-paginated-table>
                 <table className="data-table la-table att-history-table">
                   <thead>
                     <tr>
                       <th>Employee</th>
-                      <th>Employee ID</th>
-                      {filters.from && filters.from === filters.to ? null : <th>Date</th>}
-                      <th>Check In</th>
-                      <th>Check Out</th>
-                      <th>Clock-ins</th>
-                      <th>Total Hours</th>
-                      <th>Status</th>
-                      <th>Shift</th>
+                      {attendanceDetails.map(({ label }) => (
+                        <th
+                          key={label}
+                          className="compact-table-column"
+                          aria-sort={label === "Check In" ? "ascending" : undefined}
+                        >
+                          {label}
+                        </th>
+                      ))}
+                      <th className="att-history-status">Status</th>
+                      <th className="compact-table-column">Shift</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleRecords.map((row) => (
-                      <tr key={row.id}>
-                        <td className="is-strong">{row.membership?.name ?? "—"}</td>
-                        <td>{row.membership?.employeeNumber ?? "—"}</td>
-                        {filters.from && filters.from === filters.to ? null : (
-                          <td className="att-work-date">{formatWorkDate(row.workDate)}</td>
-                        )}
-                        <td className="att-clock">{formatClock(row.checkIn)}</td>
-                        <td className="att-clock">{formatClock(row.checkOut)}</td>
-                        <td>
-                          {row.segments && row.segments.length > 1 ? (
-                            <button
-                              type="button"
-                              className="text-btn"
-                              style={{ fontWeight: 600 }}
-                              onClick={() => setSelectedRecord(row)}
-                            >
-                              {row.segments.length} clock-ins (View)
-                            </button>
-                          ) : row.checkIn ? (
-                            <button
-                              type="button"
-                              className="text-btn"
-                              onClick={() => setSelectedRecord(row)}
-                            >
-                              1 clock-in (View)
-                            </button>
-                          ) : (
-                            <span className="muted">—</span>
-                          )}
-                        </td>
-                        <td>{formatHours(row)}</td>
-                        <td>
-                          <span className={`la-status is-${row.status}`}>
-                            {statusLabel(row.status)}
-                          </span>
-                        </td>
-                        <td>{row.shiftType?.code ?? "—"}</td>
-                      </tr>
-                    ))}
+                    {records.map((row) => {
+                      const details = attendanceDetails.map(({ label, render }) => ({
+                        label,
+                        value: render(row),
+                      }));
+                      const shift = row.shiftType?.code ?? "—";
+                      return (
+                        <tr key={row.id}>
+                          <td>
+                            <strong>{row.membership?.name ?? "—"}</strong>
+                            <CompactTableDetails
+                              items={[...details, { label: "Shift", value: shift }]}
+                            />
+                          </td>
+                          {details.map(({ label, value }) => (
+                            <td key={label} className="compact-table-column">
+                              {value}
+                            </td>
+                          ))}
+                          <td className="att-history-status">
+                            <span className={`la-status is-${row.status}`}>
+                              {statusLabel(row.status)}
+                            </span>
+                          </td>
+                          <td className="compact-table-column">{shift}</td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -878,7 +1090,7 @@ export default function OrgAttendancePage({
       ) : null}
 
       <FormModal
-        open={decision !== null}
+        open={enabled && decision !== null}
         title={decision?.action === "reject" ? "Reject correction" : "Approve correction"}
         description={
           decision?.action === "reject"
@@ -938,7 +1150,7 @@ export default function OrgAttendancePage({
         </label>
       </FormModal>
 
-      {guide === "regularizations" ? (
+      {enabled && guide === "regularizations" ? (
         <GuideModal title="Regularizations" onClose={() => setGuide(null)}>
           <ol className="guide-steps">
             <li>
@@ -976,7 +1188,7 @@ export default function OrgAttendancePage({
       ) : null}
 
       <FormModal
-        open={regModal}
+        open={enabled && regModal}
         title="Request regularization"
         description="Propose corrected times or status for a day you already have on record."
         busy={regSaving}
@@ -1044,7 +1256,7 @@ export default function OrgAttendancePage({
       </FormModal>
 
       <FormModal
-        open={Boolean(selectedRecord)}
+        open={enabled && Boolean(selectedRecord)}
         className="att-punch-history-modal"
         title={`Clock-in Details: ${selectedRecord?.membership?.name ?? "Employee"} (${selectedRecord?.workDate ?? ""})`}
         description="Detailed check-in and check-out times for this work day."
@@ -1151,19 +1363,20 @@ export default function OrgAttendancePage({
         </div>
       </FormModal>
       <CsvExportDialog
-        open={csvOpen}
+        open={enabled && csvOpen && csvSnapshot?.contextKey === attendanceExportContextKey}
         defaultName="attendance-export.csv"
         busy={csvBusy}
         onClose={() => setCsvOpen(false)}
         onDownload={(fileName) => void exportCsv(fileName)}
       />
       <UploadAttendanceModal
-        open={uploadModalOpen}
+        open={enabled && uploadModalOpen}
         permissions={permissions}
+        organizationContextKey={organizationContextKey}
         onClose={() => setUploadModalOpen(false)}
         onSuccess={() => {
           showSuccess("Attendance data imported successfully.");
-          void loadTeam(1);
+          void loadTeam(pageForCurrentContext(), true);
         }}
       />
     </div>

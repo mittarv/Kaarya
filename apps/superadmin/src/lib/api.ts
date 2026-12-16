@@ -56,6 +56,19 @@ export const setStoredUserRaw = (raw: string) => localStorage.setItem(USER_KEY, 
 
 export const clearStoredUser = () => localStorage.removeItem(USER_KEY);
 
+/** Fired when the API rejects the stored session (expired, revoked, or account gone). */
+export const SESSION_EXPIRED_EVENT = "hrms-session-expired";
+
+/** True only for the API's expired-session reply to the session still stored, so a late
+ * reply from an older session cannot sign out a newer one. */
+export const isCurrentSessionExpired = (
+  status: number,
+  code: string | undefined,
+  sentToken: string | null,
+  currentToken: string | null,
+) =>
+  status === 401 && code === "session_expired" && Boolean(sentToken) && sentToken === currentToken;
+
 type ApiErrorBody = {
   success?: false;
   message?: string;
@@ -86,10 +99,20 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 
   const response = await fetch(path, { ...init, headers });
-  const body = (await response.json()) as T | ApiErrorBody;
+  const body = (await response.json().catch(() => null)) as T | ApiErrorBody | null;
   if (!response.ok) {
-    const errorBody = body as ApiErrorBody;
-    throw new ApiError(errorBody.message || "Request failed.", response.status, errorBody.code);
+    const errorBody = body as ApiErrorBody | null;
+    if (isCurrentSessionExpired(response.status, errorBody?.code, token, getToken())) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
+    throw new ApiError(
+      errorBody?.message || "The API is unavailable. Please try again shortly.",
+      response.status,
+      errorBody?.code,
+    );
+  }
+  if (!body && response.status !== 204) {
+    throw new ApiError("The API returned an invalid response. Please try again.", response.status);
   }
   return body as T;
 }

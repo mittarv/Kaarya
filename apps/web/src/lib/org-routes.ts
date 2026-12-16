@@ -1,9 +1,11 @@
 import type { Organization, User } from "./types";
-import { orgPath, rewriteOrgRoute } from "./paths";
+import { isReservedOrgSlug, orgPath, rewriteOrgRoute } from "./paths";
 import {
+  isTabScopedSession,
   readSessionItem,
   removeSessionItem,
   SESSION_ORG_KEY,
+  SESSION_USER_KEY,
   writeSessionItem,
 } from "./session-store";
 
@@ -42,22 +44,58 @@ export const membershipBySlug = (
   return user.memberships.find((row) => row.organization.slug.toLowerCase() === needle) ?? null;
 };
 
+const entityRouteMembership = (user: User | null | undefined, pathname: string) =>
+  membershipBySlug(user, pathname.split("/")[1]);
+
+/** The entity in this tab's URL takes precedence over the shared last-used entity. */
+export const readRequestOrganizationId = (
+  pathname = typeof window === "undefined" ? "" : window.location.pathname,
+) => {
+  const stored = readStoredOrganizationId();
+  if (isTabScopedSession()) return stored;
+  const slug = pathname.split("/")[1];
+  if (!slug || isReservedOrgSlug(slug) || pathname === SELECT_ENTITY_PATH) return stored;
+  const raw = readSessionItem(SESSION_USER_KEY);
+  try {
+    const user = raw ? (JSON.parse(raw) as User) : null;
+    return membershipBySlug(user, slug)?.organization.id ?? null;
+  } catch {
+    return null;
+  }
+};
+
+export const switchableEntityMemberships = (user: User | null | undefined) =>
+  isTabScopedSession()
+    ? []
+    : (user?.memberships ?? []).filter(
+        (membership) =>
+          membership.membershipId &&
+          !membership.accessMode &&
+          membership.organization.status.toLowerCase() === "active",
+      );
+
 /**
- * Prefer the stored org when still valid. With exactly one membership, use it.
- * With multiple and no valid store, return null so the picker can run.
- *
- * Synthetic platform-enter memberships (accessMode === "organization_superadmin")
- * are excluded when the user also has real memberships, preventing cross-tab
- * token overwrites from routing an employee session to the org_admin path.
+ * A platform-enter tab stays on its target entity. Shared employee sessions
+ * prefer the stored real membership and use the picker when still ambiguous.
  */
 export const activeMembership = (user: User | null | undefined): UserMembership | null => {
   const memberships = user?.memberships ?? [];
-  if (!memberships.length) {
+  if (!user || !memberships.length) {
     return null;
   }
-  // Prefer real memberships when they exist alongside synthetic platform ones.
+
+  if (isTabScopedSession()) {
+    const entered = memberships.find((m) => m.accessMode === "organization_superadmin");
+    if (entered) return entered;
+  }
+
   const realMemberships = memberships.filter((m) => m.accessMode !== "organization_superadmin");
   const candidates = realMemberships.length > 0 ? realMemberships : memberships;
+  const routeMembership = entityRouteMembership(
+    { ...user, memberships: candidates },
+    typeof window === "undefined" ? "" : window.location.pathname,
+  );
+  if (routeMembership) return routeMembership;
   const stored = candidates.find((m) => m.organization.id === readStoredOrganizationId()) ?? null;
   if (stored) {
     return stored;
@@ -90,8 +128,12 @@ export const homePathForMembership = (membership: UserMembership) =>
     ? membershipOrgPath(membership, "overview")
     : membershipOrgPath(membership);
 
-export const roleLabelForMembership = (membership: UserMembership) =>
-  membership.roleSlug === "org_admin" ? "Administrator" : "Employee";
+export const roleLabelForMembership = ({ roleSlug }: UserMembership) => {
+  if (roleSlug === "org_admin") return "Administrator";
+  if (roleSlug === "member") return "Employee";
+  if (roleSlug === "hr") return "HR";
+  return roleSlug.replace(/[_-]+/g, " ").replace(/\b\w/g, (first) => first.toUpperCase());
+};
 
 export const rewriteNavRoute = (slug: string, route: string) => rewriteOrgRoute(slug, route);
 

@@ -178,6 +178,7 @@ export default function SensitiveField({
             className={PROFILE_INPUT_CLASS}
             value={visibleValue}
             readOnly={!editable}
+            tabIndex={!editable ? -1 : undefined}
             aria-label={label}
           />
         )}
@@ -212,6 +213,7 @@ export default function SensitiveField({
           value={visibleValue}
           disabled={!editable}
           readOnly={isLocked}
+          tabIndex={!editable || isLocked ? -1 : undefined}
           aria-label={label}
         />
         {actionButtons}

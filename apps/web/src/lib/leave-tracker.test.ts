@@ -2,9 +2,14 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   addDays,
+  canShowLeaveDecisionActions,
+  canRecordLeaveInRequestModal,
   csvCell,
+  filterLeaveTypesByBalances,
   formatDays,
   halfNote,
+  isLeaveTrackerVisibleStatus,
+  leaveTrackerRowAction,
   monthRange,
   periodRange,
   shiftMonth,
@@ -101,5 +106,84 @@ describe("csvCell", () => {
     assert.equal(csvCell("Annual leave"), "Annual leave");
     assert.equal(csvCell(1.5), "1.5");
     assert.equal(csvCell(null), "");
+  });
+});
+
+describe("leaveTrackerRowAction", () => {
+  it("shows Review only when the backend marks a pending request as approvable", () => {
+    assert.equal(
+      leaveTrackerRowAction({
+        canApprove: false,
+        status: "pending",
+      }),
+      "view",
+    );
+    assert.equal(
+      leaveTrackerRowAction({
+        canApprove: true,
+        status: "pending",
+      }),
+      "review",
+    );
+    assert.equal(
+      leaveTrackerRowAction({
+        canApprove: true,
+        status: "approved",
+      }),
+      "view",
+    );
+    assert.equal(
+      leaveTrackerRowAction({
+        canApprove: false,
+        status: "pending",
+      }),
+      "view",
+    );
+  });
+
+  it("shows modal decisions only for an authoritative approvable review row", () => {
+    assert.equal(
+      canShowLeaveDecisionActions({ mode: "review", canApprove: true, status: "pending" }),
+      true,
+    );
+    assert.equal(
+      canShowLeaveDecisionActions({ mode: "review", canApprove: false, status: "pending" }),
+      false,
+    );
+    assert.equal(
+      canShowLeaveDecisionActions({ mode: "view", canApprove: true, status: "pending" }),
+      false,
+    );
+    assert.equal(
+      canShowLeaveDecisionActions({ mode: "review", canApprove: true, status: "approved" }),
+      false,
+    );
+  });
+
+  it("shows only approved, pending, and rejected statuses in Leave Tracker", () => {
+    assert.equal(isLeaveTrackerVisibleStatus("approved"), true);
+    assert.equal(isLeaveTrackerVisibleStatus("pending"), true);
+    assert.equal(isLeaveTrackerVisibleStatus("rejected"), true);
+    assert.equal(isLeaveTrackerVisibleStatus("cancelled"), false);
+  });
+
+  it("enables Record leave inside approved, rejected, and pending modals when permitted", () => {
+    assert.equal(canRecordLeaveInRequestModal(true, "approved"), true);
+    assert.equal(canRecordLeaveInRequestModal(true, "rejected"), true);
+    assert.equal(canRecordLeaveInRequestModal(true, "pending"), true);
+    assert.equal(canRecordLeaveInRequestModal(true, "cancelled"), false);
+    assert.equal(canRecordLeaveInRequestModal(false, "approved"), false);
+  });
+
+  it("filters leave types strictly by loaded balances and returns none when balances are loaded with length 0", () => {
+    const allTypes = [
+      { id: "lt-annual", name: "Annual Leave" },
+      { id: "lt-sick", name: "Sick Leave" },
+    ];
+    assert.deepEqual(filterLeaveTypesByBalances(allTypes, null), allTypes);
+    assert.deepEqual(filterLeaveTypesByBalances(allTypes, []), []);
+    assert.deepEqual(filterLeaveTypesByBalances(allTypes, [{ leaveTypeId: "lt-sick" }]), [
+      { id: "lt-sick", name: "Sick Leave" },
+    ]);
   });
 });

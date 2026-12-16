@@ -23,7 +23,9 @@ import {
 import {
   serializeHandbookTemplate,
   serializeHandbookVersion,
+  type HandbookAcknowledgementStats,
 } from "./serialize-handbook-policy.js";
+import { audienceApplies } from "../../knowledge/applicability.js";
 import { notifyPolicyPublished } from "../../notifications/in-app.js";
 import {
   activateOrgDefaultCopies,
@@ -77,6 +79,170 @@ const isUniqueConflict = (error: unknown) =>
 const versionInclude = {
   versions: { orderBy: { createdAt: "desc" as const } },
   _count: { select: { organizationAttachments: true } },
+};
+
+const templateWithAckInclude = {
+  ...versionInclude,
+  organizationAttachments: {
+    select: {
+      organizationId: true,
+      organization: { select: { status: true } },
+      companyPolicy: {
+        select: {
+          currentVersionId: true,
+          deletedAt: true,
+          targets: { select: { targetType: true, targetValue: true } },
+        },
+      },
+    },
+  },
+};
+
+type TemplateWithAckAttachments = {
+  id: string;
+  organizationAttachments: Array<{
+    organizationId: string;
+    organization: { status: string };
+    companyPolicy: {
+      currentVersionId: string | null;
+      deletedAt: Date | null;
+      targets: Array<{ targetType: string; targetValue: string }>;
+    } | null;
+  }>;
+};
+
+export const calculateAcknowledgementPercent = (
+  acknowledgedCount: number,
+  targetEmployeeCount: number,
+): number => {
+  if (targetEmployeeCount <= 0 || acknowledgedCount <= 0) return 0;
+  return Math.min(100, Math.round((acknowledgedCount / targetEmployeeCount) * 100));
+};
+
+const computeHandbookAckStats = async (
+  rows: TemplateWithAckAttachments[],
+): Promise<Map<string, HandbookAcknowledgementStats>> => {
+  const orgIds = Array.from(
+    new Set(
+      rows.flatMap((row) =>
+        row.organizationAttachments
+          .filter(
+            (att) =>
+              att.organization.status === "ACTIVE" &&
+              att.companyPolicy &&
+              !att.companyPolicy.deletedAt,
+          )
+          .map((att) => att.organizationId),
+      ),
+    ),
+  );
+  const versionIds = Array.from(
+    new Set(
+      rows.flatMap((row) =>
+        row.organizationAttachments
+          .filter(
+            (att) =>
+              att.organization.status === "ACTIVE" &&
+              att.companyPolicy &&
+              !att.companyPolicy.deletedAt,
+          )
+          .map((att) => att.companyPolicy?.currentVersionId)
+          .filter((id): id is string => Boolean(id)),
+      ),
+    ),
+  );
+
+  const [members, acks] = await Promise.all([
+    orgIds.length
+      ? prisma.membership.findMany({
+          where: {
+            organizationId: { in: orgIds },
+            isEmployed: true,
+            employmentStatus: { not: "exited" },
+          },
+          select: {
+            id: true,
+            organizationId: true,
+            departmentId: true,
+            designationId: true,
+            workLocation: true,
+          },
+        })
+      : Promise.resolve([]),
+    versionIds.length
+      ? prisma.companyPolicyAcknowledgement.findMany({
+          where: {
+            policyVersionId: { in: versionIds },
+            status: "acknowledged",
+          },
+          select: { policyVersionId: true, membershipId: true },
+        })
+      : Promise.resolve([]),
+  ]);
+
+  type AckMember = {
+    id: string;
+    organizationId: string;
+    departmentId: string | null;
+    designationId: string | null;
+    workLocation: string | null;
+  };
+  const membersByOrg = new Map<string, AckMember[]>();
+  for (const member of members) {
+    const list = membersByOrg.get(member.organizationId);
+    if (list) list.push(member);
+    else membersByOrg.set(member.organizationId, [member]);
+  }
+
+  const ackedMembersByVersion = new Map<string, Set<string>>();
+  for (const ack of acks) {
+    const set = ackedMembersByVersion.get(ack.policyVersionId);
+    if (set) set.add(ack.membershipId);
+    else ackedMembersByVersion.set(ack.policyVersionId, new Set([ack.membershipId]));
+  }
+
+  const statsByTemplate = new Map<string, HandbookAcknowledgementStats>();
+  for (const row of rows) {
+    let targetEmployeeCount = 0;
+    let acknowledgedCount = 0;
+
+    for (const att of row.organizationAttachments) {
+      if (
+        att.organization.status !== "ACTIVE" ||
+        !att.companyPolicy ||
+        att.companyPolicy.deletedAt
+      ) {
+        continue;
+      }
+      const orgMembers = membersByOrg.get(att.organizationId) ?? [];
+      const targets = att.companyPolicy.targets;
+      const applicableMembers = orgMembers.filter((m) =>
+        audienceApplies(targets, {
+          departmentId: m.departmentId,
+          designationId: m.designationId,
+          workLocation: m.workLocation,
+        }),
+      );
+      targetEmployeeCount += applicableMembers.length;
+
+      if (att.companyPolicy.currentVersionId) {
+        const ackedSet = ackedMembersByVersion.get(att.companyPolicy.currentVersionId);
+        if (ackedSet) {
+          for (const member of applicableMembers) {
+            if (ackedSet.has(member.id)) acknowledgedCount += 1;
+          }
+        }
+      }
+    }
+
+    statsByTemplate.set(row.id, {
+      acknowledgedCount,
+      targetEmployeeCount,
+      acknowledgedPercent: calculateAcknowledgementPercent(acknowledgedCount, targetEmployeeCount),
+    });
+  }
+
+  return statsByTemplate;
 };
 
 const toBool = (value: unknown) => value === true || value === "true" || value === "1";
@@ -160,13 +326,15 @@ router.get(
             }
           : {}),
       },
-      include: versionInclude,
+      include: templateWithAckInclude,
       orderBy: [{ category: "asc" }, { title: "asc" }],
     });
 
+    const statsByTemplate = await computeHandbookAckStats(rows);
+
     res.json({
       success: true,
-      data: rows.map(serializeHandbookTemplate),
+      data: rows.map((row) => serializeHandbookTemplate(row, statsByTemplate.get(row.id))),
     });
   }),
 );
@@ -190,10 +358,13 @@ router.post(
     }
 
     const titleKey = titleKeyFor(parsed.data.title);
+    const templateId = randomUUID();
+    const fileMeta = file ? await storeHandbookFile(templateId, file) : null;
     try {
       const created = await prisma.$transaction(async (tx) => {
         const template = await tx.handbookPolicyTemplate.create({
           data: {
+            id: templateId,
             title: parsed.data.title.trim(),
             titleKey,
             category: parsed.data.category.trim(),
@@ -201,7 +372,6 @@ router.post(
           },
         });
 
-        const fileMeta = file ? await storeHandbookFile(template.id, file) : null;
         const versionLabel = parsed.data.versionLabel?.trim() || "1.0";
         const published = Boolean(parsed.data.publish);
         const version = await tx.handbookPolicyTemplateVersion.create({
@@ -227,9 +397,11 @@ router.post(
       const published = Boolean(parsed.data.publish);
       let propagated = 0;
       if (published && created.status === "active") {
-        const result = await propagatePublishedTemplateToAllEntities(created.id);
+        const result = await propagatePublishedTemplateToAllEntities(created.id, file?.buffer);
         propagated = result.entities;
-        await notifyPolicyPublished({ policyTitle: created.title });
+        void notifyPolicyPublished({ policyTitle: created.title }).catch((err) => {
+          req.log?.warn({ err }, "notifyPolicyPublished failed");
+        });
       }
 
       res.status(201).json({
@@ -240,6 +412,11 @@ router.post(
         data: serializeHandbookTemplate(created),
       });
     } catch (error) {
+      if (fileMeta) {
+        await getBlobStorage()
+          .deleteObject(handbookPolicyObjectKey(templateId, fileMeta.storageKey))
+          .catch(() => {});
+      }
       if (isUniqueConflict(error)) {
         res.status(409).json({
           success: false,
@@ -258,12 +435,19 @@ router.get(
   "/:id",
   ...guards,
   runAsync(async (req, res) => {
-    const row = await loadTemplate(paramId(req.params.id));
+    const row = await prisma.handbookPolicyTemplate.findFirst({
+      where: { id: paramId(req.params.id), deletedAt: null },
+      include: templateWithAckInclude,
+    });
     if (!row) {
       notFound(res);
       return;
     }
-    res.json({ success: true, data: serializeHandbookTemplate(row) });
+    const statsByTemplate = await computeHandbookAckStats([row]);
+    res.json({
+      success: true,
+      data: serializeHandbookTemplate(row, statsByTemplate.get(row.id)),
+    });
   }),
 );
 
@@ -365,11 +549,11 @@ router.post(
       return;
     }
     const published = Boolean(parsed.data.publish);
+    const fileMeta = file ? await storeHandbookFile(id, file) : null;
 
     let version;
     try {
       version = await prisma.$transaction(async (tx) => {
-        const fileMeta = file ? await storeHandbookFile(id, file) : null;
         const created = await tx.handbookPolicyTemplateVersion.create({
           data: {
             templateId: id,
@@ -392,6 +576,11 @@ router.post(
         return created;
       });
     } catch (error) {
+      if (fileMeta) {
+        await getBlobStorage()
+          .deleteObject(handbookPolicyObjectKey(id, fileMeta.storageKey))
+          .catch(() => {});
+      }
       if (isUniqueConflict(error)) {
         res.status(409).json({
           success: false,
@@ -405,10 +594,12 @@ router.post(
 
     let updatedEntities = 0;
     if (published) {
-      await propagatePublishedTemplateToAllEntities(id);
-      const pushed = await pushPublishedVersionToOrgDefaults(id, version.id);
+      await propagatePublishedTemplateToAllEntities(id, file?.buffer);
+      const pushed = await pushPublishedVersionToOrgDefaults(id, version.id, file?.buffer);
       updatedEntities = pushed.updated;
-      await notifyPolicyPublished({ policyTitle: existing.title });
+      void notifyPolicyPublished({ policyTitle: existing.title }).catch((err) => {
+        req.log?.warn({ err }, "notifyPolicyPublished failed");
+      });
     }
 
     res.status(201).json({

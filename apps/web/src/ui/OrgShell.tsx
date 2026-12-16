@@ -4,6 +4,7 @@ import {
   BookOpen,
   Building2,
   CalendarDays,
+  Check,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
@@ -42,12 +43,19 @@ import {
 } from "../lib/finance-access";
 import { canParticipateInRewards, hasRewardsAdminAccess } from "../lib/rewards-access";
 import { isModuleEnabled, type ModuleLike } from "../lib/module-access";
-import { api } from "../lib/api";
-import { logout, readUser } from "../lib/auth";
-import { NOTIFICATIONS_EVENT } from "../lib/notifications";
+import { logout, readUser, refreshEntityMemberships } from "../lib/auth";
+import { useAppSnackbar } from "../lib/app-snackbar";
+import {
+  activeMembership,
+  homePathForMembership,
+  membershipByOrganizationId,
+  roleLabelForMembership,
+  switchableEntityMemberships,
+} from "../lib/org-routes";
 import NotificationBell from "./NotificationBell";
 import { PersonAvatar } from "./PersonAvatar";
 import ConfirmDialog from "./ConfirmDialog";
+import Select from "./Select";
 // import {
 //   applyThemePreference,
 //   readThemePreference,
@@ -80,7 +88,6 @@ type NavLinkItem = {
   name: string;
   to: string;
   end?: boolean;
-  badge?: number | string;
 };
 
 type NavGroupItem = {
@@ -147,31 +154,13 @@ const iconFor = (id: string): LucideIcon => ICON_BY_ID[id] ?? LayoutDashboard;
 const allows = (permissions: string[], ...ids: string[]) =>
   ids.some((id) => permissions.includes(id));
 
-const link = (
-  id: string,
-  name: string,
-  to: string,
-  end?: boolean,
-  badge?: number | string,
-): NavLinkItem => ({
+const link = (id: string, name: string, to: string, end?: boolean): NavLinkItem => ({
   kind: "link",
   id,
   name,
   to,
   end,
-  badge,
 });
-
-/** Sets the badge on one link, wherever it sits in the sidebar. */
-const withBadge = (blocks: NavBlock[], id: string, badge: number | undefined): NavBlock[] => {
-  const apply = (item: NavItem): NavItem =>
-    item.kind === "link"
-      ? item.id === id
-        ? { ...item, badge }
-        : item
-      : { ...item, children: item.children.map(apply) };
-  return blocks.map((block) => ({ ...block, items: block.items.map(apply) }));
-};
 
 const group = (
   id: string,
@@ -442,6 +431,20 @@ const isItemActive = (to: string, pathname: string, search: string, end?: boolea
   return true;
 };
 
+function EntityOptionLogo({ logoUrl }: { logoUrl?: string | null }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+
+  return (
+    <span className="workspace-entity-option-icon" aria-hidden>
+      {logoUrl && logoUrl !== failedUrl ? (
+        <img src={logoUrl} alt="" loading="lazy" onError={() => setFailedUrl(logoUrl)} />
+      ) : (
+        <Building2 size={16} />
+      )}
+    </span>
+  );
+}
+
 export default function OrgShell({
   orgName,
   logoUrl,
@@ -465,6 +468,8 @@ export default function OrgShell({
     () => localStorage.getItem("hrms_sidebar_collapsed") === "1",
   );
   const [sessionUser, setSessionUser] = useState(readUser);
+  const [switchingEntity, setSwitchingEntity] = useState(false);
+  const { showError } = useAppSnackbar();
   // Dark mode disabled:
   // const [themePref, setThemePref] = useState<ThemePreference>(() => readThemePreference());
   const [logoFailed, setLogoFailed] = useState(false);
@@ -475,21 +480,16 @@ export default function OrgShell({
     setLogoFailed(false);
   }, [logoUrl]);
 
-  const [requestUpdates, setRequestUpdates] = useState(0);
   const navBlocks = useMemo(
     () =>
-      withBadge(
-        buildSidebar(
-          orgBase,
-          permissions,
-          isEmployed,
-          rewardsEnabled,
-          payrollEnabled,
-          reimbursementsEnabled,
-          modules,
-        ),
-        "my_requests",
-        requestUpdates || undefined,
+      buildSidebar(
+        orgBase,
+        permissions,
+        isEmployed,
+        rewardsEnabled,
+        payrollEnabled,
+        reimbursementsEnabled,
+        modules,
       ),
     [
       orgBase,
@@ -499,7 +499,6 @@ export default function OrgShell({
       payrollEnabled,
       reimbursementsEnabled,
       modules,
-      requestUpdates,
     ],
   );
   const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({});
@@ -523,25 +522,6 @@ export default function OrgShell({
     setMobileOpen(false);
   }, [location.pathname, location.search]);
 
-  // My Requests badge: the employee's requests with unread updates.
-  useEffect(() => {
-    if (!isEmployed) return;
-    let cancelled = false;
-    const load = () => {
-      api<{ success: true; data: { count: number } }>("/api/org/my-requests/updates")
-        .then((res) => {
-          if (!cancelled) setRequestUpdates(res.data.count);
-        })
-        .catch(() => undefined);
-    };
-    load();
-    window.addEventListener(NOTIFICATIONS_EVENT, load);
-    return () => {
-      cancelled = true;
-      window.removeEventListener(NOTIFICATIONS_EVENT, load);
-    };
-  }, [isEmployed, location.pathname]);
-
   useEffect(() => {
     if (!mobileOpen) return;
     const onKey = (event: KeyboardEvent) => {
@@ -555,6 +535,45 @@ export default function OrgShell({
     if (onNavigate && !onNavigate(to)) return;
     action();
   };
+
+  const activeEntityId = activeMembership(sessionUser)?.organization.id;
+  const entityMemberships = switchableEntityMemberships(sessionUser);
+  const switchEntity = async (organizationId: string) => {
+    if (switchingEntity || organizationId === activeEntityId) return;
+    setSwitchingEntity(true);
+    try {
+      const user = await refreshEntityMemberships();
+      const membership = switchableEntityMemberships(user).find(
+        (row) => row.organization.id === organizationId,
+      );
+      if (!membership) {
+        showError("You no longer have access to this entity.");
+        return;
+      }
+      const target = homePathForMembership(membership);
+      go(target, () => navigate(target));
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "Could not switch entity.");
+    } finally {
+      setSwitchingEntity(false);
+    }
+  };
+
+  const entityMark =
+    logoUrl && !logoFailed ? (
+      <span className="workspace-org-logo is-lead" aria-hidden>
+        <img src={logoUrl} alt="" onError={() => setLogoFailed(true)} />
+      </span>
+    ) : (
+      <span className="workspace-org-mark" aria-hidden title={orgName}>
+        {orgName
+          .split(/\s+/)
+          .filter(Boolean)
+          .slice(0, 2)
+          .map((part) => part[0]?.toUpperCase() || "")
+          .join("") || "ORG"}
+      </span>
+    );
 
   // Dark mode toggle disabled:
   // const toggleTheme = () => {
@@ -597,9 +616,6 @@ export default function OrgShell({
       >
         <Icon size={16} strokeWidth={2.15} aria-hidden />
         <span>{item.name}</span>
-        {item.badge !== undefined && item.badge !== null && item.badge !== 0 ? (
-          <span className="workspace-nav-badge">{item.badge}</span>
-        ) : null}
       </NavLink>
     );
   };
@@ -795,28 +811,52 @@ export default function OrgShell({
 
       <aside className="workspace-sidebar" aria-label="Workspace">
         <div className="workspace-brand">
-          {logoUrl && !logoFailed ? (
-            <img
-              className="workspace-org-logo is-lead"
-              src={logoUrl}
-              alt=""
-              title={orgName}
-              onError={() => setLogoFailed(true)}
+          {entityMemberships.length > 1 && activeEntityId ? (
+            <Select
+              aria-label={"Switch entity, current entity " + orgName}
+              className="workspace-entity-switch"
+              menuClassName={sidebarCollapsed ? "is-entity-sidebar-collapsed" : undefined}
+              disabled={switchingEntity}
+              value={activeEntityId}
+              onChange={(id) => void switchEntity(id)}
+              options={entityMemberships.map((row) => ({
+                value: row.organization.id,
+                label: row.organization.id === activeEntityId ? orgName : row.organization.name,
+                description: roleLabelForMembership(row),
+              }))}
+              matchTrigger
+              // Wider than the sidebar so long legal names wrap to about two lines.
+              menuMinWidth={320}
+              leadingIcon={entityMark}
+              renderLabel={(option) => {
+                const selected = option.value === activeEntityId;
+                const optionLogo = selected
+                  ? logoUrl
+                  : membershipByOrganizationId(sessionUser, option.value)?.organization.logoUrl;
+                return (
+                  <>
+                    <EntityOptionLogo logoUrl={optionLogo} />
+                    <span className="workspace-entity-option-text">
+                      <strong>{option.label}</strong>
+                      <small className="workspace-entity-product">Kaarya</small>
+                      <small className="workspace-entity-role">{option.description}</small>
+                    </span>
+                    {selected ? (
+                      <Check className="workspace-entity-check" size={16} aria-hidden />
+                    ) : null}
+                  </>
+                );
+              }}
             />
           ) : (
-            <span className="workspace-org-mark" aria-hidden title={orgName}>
-              {orgName
-                .split(/\s+/)
-                .filter(Boolean)
-                .slice(0, 2)
-                .map((part) => part[0]?.toUpperCase() || "")
-                .join("") || "ORG"}
-            </span>
+            <>
+              {entityMark}
+              <div className="workspace-brand-copy">
+                <strong title={orgName}>{orgName}</strong>
+                <span>Kaarya</span>
+              </div>
+            </>
           )}
-          <div className="workspace-brand-copy">
-            <strong title={orgName}>{orgName}</strong>
-            <span>Kaarya</span>
-          </div>
           <button
             type="button"
             className="workspace-icon-btn workspace-sidebar-close"

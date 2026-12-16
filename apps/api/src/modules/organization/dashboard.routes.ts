@@ -22,6 +22,10 @@ import { requireAuth, requirePermission, type AuthedRequest } from "../../middle
 import { countReviewableOpenServiceRequests } from "../employees/employee-requests.service.js";
 import { moduleEnabled } from "../../middleware/module-enabled.js";
 import { parseDraft, roleLabel } from "../employees/provision.js";
+import {
+  applyPendingProfileOverlay,
+  groupPendingChangesByMembership,
+} from "../employees/serialize-member.js";
 import { REVIEWABLE_STATUSES } from "../payroll/reimbursement-policy.js";
 import {
   loadServiceRequestReviewer,
@@ -445,6 +449,10 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
             joinedOn: true,
             createdAt: true,
             roleSlug: true,
+            employeeNumber: true,
+            departmentId: true,
+            designationId: true,
+            employmentType: true,
             user: { select: { id: true, firstName: true, lastName: true, phone: true } },
             department: { select: { name: true } },
             designation: { select: { name: true } },
@@ -517,18 +525,46 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   for (const row of extraDepartments) departmentNameById.set(row.id, row.name);
   const designationNameById = new Map(draftDesignations.map((row) => [row.id, row.name]));
 
+  const onboardingPendingRows = onboardingMembers.length
+    ? await prisma.profileChangeRequest.findMany({
+        where: {
+          organizationId,
+          membershipId: { in: onboardingMembers.map((member) => member.id) },
+          status: "pending",
+        },
+        select: { membershipId: true, payload: true },
+        orderBy: { createdAt: "asc" },
+      })
+    : [];
+  const onboardingPendingByMember = groupPendingChangesByMembership(onboardingPendingRows);
+
   const onboardingItems = [
     ...onboardingMembers.map((membership) => {
       const documentsCount = membership._count.documents;
+      const pending = onboardingPendingByMember.get(membership.id) ?? [];
+      const overlaid = applyPendingProfileOverlay(
+        {
+          user: membership.user,
+          profile: (membership.profile as Record<string, unknown> | null) ?? null,
+        },
+        pending,
+      );
       const progress = calculateProfileCompletionPercent({
-        user: membership.user,
-        profile: membership.profile,
+        employeeNumber: membership.employeeNumber,
+        departmentId: membership.departmentId,
+        department: membership.department,
+        designationId: membership.designationId,
+        designation: membership.designation,
+        roleName: membership.designation?.name || roleLabel(membership.roleSlug),
+        employmentType: membership.employmentType,
+        user: overlaid.user,
+        profile: overlaid.profile,
         documentsCount,
       });
       const status = onboardingLabel({ kind: "member", documentsCount, progress });
       return {
         id: membership.id,
-        name: personName(membership.user.firstName, membership.user.lastName),
+        name: personName(overlaid.user.firstName, overlaid.user.lastName),
         role: membership.designation?.name || roleLabel(membership.roleSlug),
         department: membership.department?.name ?? null,
         date: (membership.joinedOn ?? membership.createdAt).toISOString(),
@@ -539,7 +575,18 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       };
     }),
     ...inviteDrafts.map(({ invite, draft }) => {
+      const departmentName =
+        (draft.departmentId && departmentNameById.get(draft.departmentId)) || null;
+      const designationName =
+        (draft.designationId && designationNameById.get(draft.designationId)) || null;
       const progress = calculateProfileCompletionPercent({
+        employeeNumber: draft.employeeNumber,
+        departmentId: draft.departmentId,
+        department: departmentName ? { name: departmentName } : null,
+        designationId: draft.designationId,
+        designation: designationName ? { name: designationName } : null,
+        roleName: designationName || roleLabel(invite.roleSlug),
+        employmentType: draft.employmentType,
         user: { phone: draft.phone },
         profile: draft.profile,
         documentsCount: 0,
@@ -548,10 +595,8 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       return {
         id: invite.id,
         name: personName(draft.firstName, draft.lastName, invite.email),
-        role:
-          (draft.designationId && designationNameById.get(draft.designationId)) ||
-          roleLabel(invite.roleSlug),
-        department: (draft.departmentId && departmentNameById.get(draft.departmentId)) || null,
+        role: designationName || roleLabel(invite.roleSlug),
+        department: departmentName,
         date: invite.createdAt.toISOString(),
         progress: status.progress,
         status: status.label,

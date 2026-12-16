@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   CalendarClock,
   CalendarDays,
@@ -12,15 +12,26 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import {
+  filterAndSortLeaveExportRows,
+  leaveExportActionAvailable,
+  leaveExportEligibleRows,
+  leaveExportListParams,
+  leaveExportRowsMatch,
+} from "../lib/leave-export";
+import TrackerFilterDrawer, { TrackerFilterField } from "../ui/TrackerFilterDrawer";
 import Select from "../ui/Select";
 import {
   LEAVE_TYPE_COLORS,
   addDays,
+  canRecordLeaveInRequestModal,
   csvCell,
   formatDay,
   formatDays,
   formatRange,
   halfNote,
+  isLeaveTrackerVisibleStatus,
+  leaveTrackerRowAction,
   monthRange,
   periodRange,
   personName,
@@ -29,24 +40,23 @@ import {
   statusLabel,
   toIso,
   type DateRange,
+  type LeaveTrackerStatus,
   type Period,
 } from "../lib/leave-tracker";
 import type { LeaveRequest } from "../lib/types";
 import Button from "../ui/Button";
-import FormModal from "../ui/FormModal";
+import CompactTableDetails from "../ui/CompactTableDetails";
 import CsvExportDialog from "../ui/CsvExportDialog";
-import ConfirmDialog from "../ui/ConfirmDialog";
-import LeaveRequestModal from "../ui/LeaveRequestModal";
+import LeaveRequestModal, { LeaveDecisionDialog } from "../ui/LeaveRequestModal";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
-import RowActions from "../ui/RowActions";
 
 const LIST_LIMIT = 1000;
 const PAGE_SIZE = 10;
 
-type StatusFilter = "all" | "approved" | "pending" | "rejected" | "cancelled";
+type StatusFilter = "all" | LeaveTrackerStatus;
 type Tile = "today" | "soon" | "pending" | "month";
 type LeaveSortColumn =
   "employee" | "department" | "leaveType" | "dates" | "days" | "status" | "applied";
@@ -66,7 +76,6 @@ const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
   { value: "approved", label: "Approved" },
   { value: "pending", label: "Pending" },
   { value: "rejected", label: "Rejected" },
-  { value: "cancelled", label: "Cancelled" },
 ];
 
 const TILE_LABELS: Record<Tile, string> = {
@@ -131,11 +140,14 @@ function StatTile({
 
 export default function OrgLeaveTrackerPage({
   canApprove,
-  canEdit = false,
-  canCancel = false,
   canExport,
   canRecord = false,
   onAdjustBalance,
+  enabled = true,
+  membershipId,
+  organizationContextKey = "",
+  authorizationContextKey = "",
+  refreshSignal = 0,
 }: {
   canApprove: boolean;
   canEdit?: boolean;
@@ -143,9 +155,19 @@ export default function OrgLeaveTrackerPage({
   canExport: boolean;
   canRecord?: boolean;
   onAdjustBalance?: () => void;
+  enabled?: boolean;
+  membershipId?: string;
+  organizationContextKey?: string;
+  authorizationContextKey?: string;
+  refreshSignal?: number;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [csvOpen, setCsvOpen] = useState(false);
+  const [exportBusy, setExportBusy] = useState(false);
+  const [preparedExport, setPreparedExport] = useState<{
+    contextKey: string;
+    rows: LeaveRequest[];
+  } | null>(null);
   const today = useMemo(() => toIso(new Date()), []);
   const thisMonth = today.slice(0, 7);
   const defaultCustom = useMemo(() => ({ from: today, to: addDays(today, 30) }), [today]);
@@ -162,20 +184,33 @@ export default function OrgLeaveTrackerPage({
   const [page, setPage] = useState(1);
   const [reloadKey, setReloadKey] = useState(0);
   const [rows, setRows] = useState<LeaveRequest[] | null>(null);
+  const [rowsContext, setRowsContext] = useState("");
   const [loadingRows, setLoadingRows] = useState(true);
   const [autoApproval, setAutoApproval] = useState(false);
   const [summary, setSummary] = useState<{
     approved: LeaveRequest[];
     pending: LeaveRequest[];
   } | null>(null);
-  const [selected, setSelected] = useState<{ row: LeaveRequest; focusReject: boolean } | null>(
-    null,
-  );
+  const [summaryContext, setSummaryContext] = useState("");
+  const dataContext = `${organizationContextKey}|${membershipId ?? "all"}|${authorizationContextKey}|${refreshSignal}`;
+  const visibleRows = rowsContext === dataContext ? rows : null;
+  const visibleSummary = summaryContext === dataContext ? summary : null;
+  const [selected, setSelected] = useState<{
+    row: LeaveRequest;
+    mode: "view" | "review";
+  } | null>(null);
   const [approving, setApproving] = useState<LeaveRequest | null>(null);
   const [approvingBusy, setApprovingBusy] = useState(false);
-  const [cancellingRow, setCancellingRow] = useState<LeaveRequest | null>(null);
-  const [cancellingBusy, setCancellingBusy] = useState(false);
-  const [editingRow, setEditingRow] = useState<LeaveRequest | null>(null);
+  const overlayContextKey = `${organizationContextKey}|${canApprove}|${canExport}|${canRecord}`;
+  const previousOverlayContext = useRef(overlayContextKey);
+
+  useEffect(() => {
+    if (enabled && previousOverlayContext.current === overlayContextKey) return;
+    previousOverlayContext.current = overlayContextKey;
+    setSelected(null);
+    setApproving(null);
+    setCsvOpen(false);
+  }, [enabled, overlayContextKey]);
   const [typeNames, setTypeNames] = useState<ReadonlyMap<string, string>>(() => new Map());
 
   /** The list is fetched by leave type, so remember every type seen to keep the filter options stable. */
@@ -191,7 +226,8 @@ export default function OrgLeaveTrackerPage({
   }, []);
 
   const closeDrawer = useCallback(() => setSelected(null), []);
-  const openRow = useCallback((row: LeaveRequest) => setSelected({ row, focusReject: false }), []);
+  const openRow = useCallback((row: LeaveRequest) => setSelected({ row, mode: "view" }), []);
+  const reviewRow = useCallback((row: LeaveRequest) => setSelected({ row, mode: "review" }), []);
   const refresh = useCallback(() => setReloadKey((k) => k + 1), []);
 
   const range = periodRange(period, today, custom);
@@ -214,16 +250,18 @@ export default function OrgLeaveTrackerPage({
   const rangeTo = range?.to ?? "";
 
   useEffect(() => {
+    if (!enabled) return;
     const current = monthRange(thisMonth);
     const soon = addDays(today, 7);
     const to = current.to > soon ? current.to : soon;
+    const memberParam = membershipId ? `&membershipId=${encodeURIComponent(membershipId)}` : "";
     let cancelled = false;
     void Promise.all([
       api<{ success: true; data: LeaveRequest[] }>(
-        `/api/org/leave/requests?status=approved&from=${current.from}&to=${to}&limit=${LIST_LIMIT}`,
+        `/api/org/leave/requests?status=approved&from=${current.from}&to=${to}&limit=${LIST_LIMIT}${memberParam}`,
       ),
       api<{ success: true; data: LeaveRequest[] }>(
-        `/api/org/leave/requests?status=pending&limit=${LIST_LIMIT}`,
+        `/api/org/leave/requests?status=pending&limit=${LIST_LIMIT}${memberParam}`,
       ),
       api<{ success: true; data: { autoApproval: boolean } }>("/api/org/leave/settings").catch(
         () => ({ success: true as const, data: { autoApproval: false } }),
@@ -232,6 +270,7 @@ export default function OrgLeaveTrackerPage({
       .then(([approved, pending, settings]) => {
         if (cancelled) return;
         setSummary({ approved: approved.data, pending: pending.data });
+        setSummaryContext(dataContext);
         setAutoApproval(Boolean(settings.data?.autoApproval));
         rememberTypes([...approved.data, ...pending.data]);
       })
@@ -241,13 +280,25 @@ export default function OrgLeaveTrackerPage({
     return () => {
       cancelled = true;
     };
-  }, [today, thisMonth, reloadKey, showError, rememberTypes]);
+  }, [
+    enabled,
+    today,
+    thisMonth,
+    reloadKey,
+    refreshSignal,
+    membershipId,
+    dataContext,
+    showError,
+    rememberTypes,
+  ]);
 
   useEffect(() => {
+    if (!enabled) return;
     if (!rangeValid) return;
     let cancelled = false;
     setLoadingRows(true);
     const params = new URLSearchParams({ limit: String(LIST_LIMIT) });
+    if (membershipId) params.set("membershipId", membershipId);
     if (rangeFrom) params.set("from", rangeFrom);
     if (rangeTo) params.set("to", rangeTo);
     if (status !== "all") params.set("status", status);
@@ -255,8 +306,10 @@ export default function OrgLeaveTrackerPage({
     void api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${params}`)
       .then((body) => {
         if (cancelled) return;
-        setRows(body.data);
-        rememberTypes(body.data);
+        const loadedRows = body.data.filter((row) => isLeaveTrackerVisibleStatus(row.status));
+        setRows(loadedRows);
+        setRowsContext(dataContext);
+        rememberTypes(loadedRows);
       })
       .catch((err) => {
         if (!cancelled) showError(err instanceof Error ? err.message : "Could not load leave.");
@@ -267,7 +320,20 @@ export default function OrgLeaveTrackerPage({
     return () => {
       cancelled = true;
     };
-  }, [rangeFrom, rangeTo, rangeValid, status, leaveTypeId, reloadKey, showError, rememberTypes]);
+  }, [
+    enabled,
+    rangeFrom,
+    rangeTo,
+    rangeValid,
+    status,
+    leaveTypeId,
+    reloadKey,
+    refreshSignal,
+    membershipId,
+    dataContext,
+    showError,
+    rememberTypes,
+  ]);
 
   useEffect(() => {
     if (!rangeValid) return;
@@ -305,26 +371,26 @@ export default function OrgLeaveTrackerPage({
 
   useEffect(() => {
     setPage(1);
-  }, [rangeFrom, rangeTo, status, leaveTypeId, departmentId, query]);
+  }, [rangeFrom, rangeTo, status, leaveTypeId, departmentId, query, membershipId, setPage]);
 
   const stats = useMemo(() => {
-    if (!summary) return null;
+    if (!visibleSummary) return null;
     const current = monthRange(thisMonth);
     const soon = addDays(today, 7);
-    const approved = summary.approved;
+    const approved = visibleSummary.approved;
     return {
       today: approved
         .filter((r) => r.startDate <= today && r.endDate >= today)
         .toSorted((a, b) => personName(a).localeCompare(personName(b))),
       soon: approved.filter((r) => r.startDate > today && r.startDate <= soon),
-      pending: summary.pending,
+      pending: visibleSummary.pending,
       awayThisMonth: new Set(
         approved
           .filter((r) => r.startDate <= current.to && r.endDate >= current.from)
           .map((r) => r.membershipId),
       ).size,
     };
-  }, [summary, today, thisMonth]);
+  }, [visibleSummary, today, thisMonth]);
 
   const typeOrder = useMemo(
     () => [...typeNames.entries()].toSorted((a, b) => a[1].localeCompare(b[1])),
@@ -339,16 +405,17 @@ export default function OrgLeaveTrackerPage({
 
   const departments = useMemo(() => {
     const map = new Map<string, string>();
-    for (const row of rows ?? []) {
+    for (const row of visibleRows ?? []) {
       const id = row.membership?.departmentId;
       if (id && !map.has(id)) map.set(id, row.membership?.departmentName ?? "Department");
     }
     return [...map.entries()].toSorted((a, b) => a[1].localeCompare(b[1]));
-  }, [rows]);
+  }, [visibleRows]);
 
   const baseFiltered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (rows ?? []).filter((row) => {
+    return (visibleRows ?? []).filter((row) => {
+      if (!isLeaveTrackerVisibleStatus(row.status)) return false;
       if (leaveTypeId && row.leaveTypeId !== leaveTypeId) return false;
       if (departmentId && row.membership?.departmentId !== departmentId) return false;
       if (!q) return true;
@@ -362,7 +429,7 @@ export default function OrgLeaveTrackerPage({
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(q));
     });
-  }, [rows, leaveTypeId, departmentId, query]);
+  }, [visibleRows, leaveTypeId, departmentId, query]);
 
   const statusCounts = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -414,10 +481,22 @@ export default function OrgLeaveTrackerPage({
       );
     });
   }, [baseFiltered, status, sortColumn, sortDir]);
+  const filteredExportEligibleRows = useMemo(() => leaveExportEligibleRows(filtered), [filtered]);
 
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const currentPage = Math.min(page, pageCount);
   const pageRows = filtered.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+  const exportContextKey = `${dataContext}|${enabled}|${canExport}|${rangeFrom}|${rangeTo}|${status}|${leaveTypeId}|${departmentId}|${query}|${sortColumn}|${sortDir}`;
+  const exportContextRef = useRef(exportContextKey);
+  exportContextRef.current = exportContextKey;
+  const exportRequestSeq = useRef(0);
+
+  useEffect(() => {
+    exportRequestSeq.current += 1;
+    setCsvOpen(false);
+    setPreparedExport(null);
+    setExportBusy(false);
+  }, [exportContextKey]);
   const hasFilters = Boolean(
     tile || period !== "any" || status !== "all" || leaveTypeId || departmentId || query.trim(),
   );
@@ -456,24 +535,6 @@ export default function OrgLeaveTrackerPage({
     }
   };
 
-  const confirmCancel = async () => {
-    if (!cancellingRow || cancellingBusy) return;
-    setCancellingBusy(true);
-    try {
-      await api(`/api/org/leave/requests/${cancellingRow.id}/cancel`, {
-        method: "POST",
-        body: JSON.stringify({ cancelReason: "Cancelled by manager/admin" }),
-      });
-      showSuccess("Leave request cancelled.");
-      setCancellingRow(null);
-      refresh();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not cancel leave.");
-    } finally {
-      setCancellingBusy(false);
-    }
-  };
-
   const confirmApprove = async () => {
     if (!approving) return;
     setApprovingBusy(true);
@@ -484,6 +545,7 @@ export default function OrgLeaveTrackerPage({
       });
       showSuccess("Leave approved.");
       setApproving(null);
+      setSelected(null);
       refresh();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not approve this request.");
@@ -492,51 +554,135 @@ export default function OrgLeaveTrackerPage({
     }
   };
 
-  const exportCsv = (fileName: string) => {
-    const head = [
-      "Employee",
-      "Employee ID",
-      "Department",
-      "Job title",
-      "Leave type",
-      "From",
-      "To",
-      "Half days",
-      "Days",
-      "Status",
-      "Applied on",
-      "Decided by",
-      "Reason",
-    ];
-    const lines = filtered.map((row) =>
-      [
-        personName(row),
-        row.membership?.employeeNumber,
-        row.membership?.departmentName,
-        row.membership?.designationName,
-        row.leaveType?.name,
-        row.startDate,
-        row.endDate,
-        halfNote(row),
-        row.dayCount,
-        row.status,
-        appliedOn(row),
-        row.approvedByName ?? row.cancelledByName,
-        row.reason,
-      ]
-        .map(csvCell)
-        .join(","),
+  const eligibleRowsForCurrentExport = (candidateRows: LeaveRequest[]) =>
+    leaveExportEligibleRows(
+      filterAndSortLeaveExportRows(candidateRows, {
+        query,
+        departmentId,
+        leaveTypeId,
+        status,
+        sortColumn,
+        sortDir,
+      }),
     );
-    const blob = new Blob([[head.join(","), ...lines].join("\n")], {
-      type: "text/csv;charset=utf-8",
+
+  const fetchEligibleExportRows = async () => {
+    const params = leaveExportListParams({
+      limit: LIST_LIMIT,
+      membershipId,
+      from: rangeFrom,
+      to: rangeTo,
+      status,
+      leaveTypeId,
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    link.click();
-    URL.revokeObjectURL(url);
-    setCsvOpen(false);
+    const body = await api<{ success: true; data: LeaveRequest[] }>(
+      `/api/org/leave/requests?${params}`,
+    );
+    return eligibleRowsForCurrentExport(body.data);
+  };
+
+  const openCsvExport = async () => {
+    if (!enabled || !canExport || !filtered.length || !rangeValid) return;
+    const contextKey = exportContextKey;
+    const sequence = ++exportRequestSeq.current;
+    setExportBusy(true);
+    try {
+      const freshRows = await fetchEligibleExportRows();
+      if (sequence !== exportRequestSeq.current || exportContextRef.current !== contextKey) return;
+      if (!freshRows.length) {
+        showError("No export-eligible leave requests match the current filters.");
+        return;
+      }
+      setPreparedExport({ contextKey, rows: freshRows });
+      setCsvOpen(true);
+    } catch (err) {
+      if (sequence === exportRequestSeq.current && exportContextRef.current === contextKey)
+        showError(err instanceof Error ? err.message : "Could not verify Leave export access.");
+    } finally {
+      if (sequence === exportRequestSeq.current) setExportBusy(false);
+    }
+  };
+
+  const exportCsv = async (fileName: string) => {
+    const prepared = preparedExport;
+    if (
+      !prepared ||
+      prepared.contextKey !== exportContextKey ||
+      exportContextRef.current !== prepared.contextKey ||
+      !enabled ||
+      !canExport
+    )
+      return;
+    const sequence = ++exportRequestSeq.current;
+    setExportBusy(true);
+    try {
+      const freshRows = await fetchEligibleExportRows();
+      if (sequence !== exportRequestSeq.current || exportContextRef.current !== prepared.contextKey)
+        return;
+      if (!freshRows.length) {
+        setCsvOpen(false);
+        setPreparedExport(null);
+        showError("No export-eligible leave requests match the current filters.");
+        return;
+      }
+      if (!leaveExportRowsMatch(freshRows, prepared.rows)) {
+        setPreparedExport({ contextKey: prepared.contextKey, rows: freshRows });
+        showError(
+          "Leave export eligibility changed. Review the updated record count and download again.",
+        );
+        return;
+      }
+      const head = [
+        "Employee",
+        "Employee ID",
+        "Department",
+        "Job title",
+        "Leave type",
+        "From",
+        "To",
+        "Half days",
+        "Days",
+        "Status",
+        "Applied on",
+        "Decided by",
+        "Reason",
+      ];
+      const lines = freshRows.map((row) =>
+        [
+          personName(row),
+          row.membership?.employeeNumber,
+          row.membership?.departmentName,
+          row.membership?.designationName,
+          row.leaveType?.name,
+          row.startDate,
+          row.endDate,
+          halfNote(row),
+          row.dayCount,
+          row.status,
+          appliedOn(row),
+          row.approvedByName ?? row.cancelledByName,
+          row.reason,
+        ]
+          .map(csvCell)
+          .join(","),
+      );
+      const blob = new Blob([[head.join(","), ...lines].join("\n")], {
+        type: "text/csv;charset=utf-8",
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      link.click();
+      URL.revokeObjectURL(url);
+      setCsvOpen(false);
+      setPreparedExport(null);
+    } catch (err) {
+      if (sequence === exportRequestSeq.current)
+        showError(err instanceof Error ? err.message : "Could not verify Leave export access.");
+    } finally {
+      if (sequence === exportRequestSeq.current) setExportBusy(false);
+    }
   };
 
   return (
@@ -611,10 +757,17 @@ export default function OrgLeaveTrackerPage({
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => setCsvOpen(true)}
-                disabled={!filtered.length}
+                onClick={() => void openCsvExport()}
+                disabled={
+                  exportBusy ||
+                  !leaveExportActionAvailable(filteredExportEligibleRows, {
+                    canExport,
+                    loading: loadingRows,
+                    rangeValid,
+                  })
+                }
               >
-                <Download size={15} aria-hidden /> Export CSV
+                <Download size={15} aria-hidden /> {exportBusy ? "Preparing CSV…" : "Export CSV"}
               </Button>
             ) : null}
             {onAdjustBalance ? (
@@ -635,72 +788,95 @@ export default function OrgLeaveTrackerPage({
 
             aria-label="Search employees"
           />
-          <label className="la-field att-range-field">
-            <span>From</span>
-            <input
-              type="date"
-              aria-label="From"
-              value={shownRange.from}
-              max={shownRange.to || undefined}
-              onChange={(event) => applyShownRange({ from: event.target.value, to: shownRange.to })}
-            />
-          </label>
-          <label className="la-field att-range-field">
-            <span>To</span>
-            <input
-              type="date"
-              aria-label="To"
-              value={shownRange.to}
-              min={shownRange.from || undefined}
-              onChange={(event) =>
-                applyShownRange({ from: shownRange.from, to: event.target.value })
-              }
-            />
-          </label>
-          <div className="tracker-select-field">
-            <Select
-              compact
-              aria-label="Status"
-              value={status}
-              onChange={(value) => {
-                setTile(null);
-                setStatus(value as StatusFilter);
-              }}
-              options={STATUS_OPTIONS.map((option) => ({
-                value: option.value,
-                label:
-                  option.value === "all" || (status !== "all" && option.value !== status)
-                    ? option.label
-                    : `${option.label} (${statusCounts[option.value] ?? 0})`,
-              }))}
-            />
-          </div>
-          <div className="tracker-select-field">
-            <Select
-              compact
-              aria-label="Leave type"
-              value={leaveTypeId}
-              placeholder="All leave types"
-              onChange={setLeaveTypeId}
-              options={[
-                { value: "", label: "All leave types" },
-                ...typeOrder.map(([id, name]) => ({ value: id, label: name })),
-              ]}
-            />
-          </div>
-          <div className="tracker-select-field">
-            <Select
-              compact
-              aria-label="Department"
-              value={departmentId}
-              placeholder="All departments"
-              onChange={setDepartmentId}
-              options={[
-                { value: "", label: "All departments" },
-                ...departments.map(([id, name]) => ({ value: id, label: name })),
-              ]}
-            />
-          </div>
+          <TrackerFilterDrawer
+            activeCount={
+              (period !== "any" ? 1 : 0) +
+              (status !== "all" ? 1 : 0) +
+              (leaveTypeId ? 1 : 0) +
+              (departmentId ? 1 : 0)
+            }
+            onReset={() => {
+              setTile(null);
+              setPeriod("any");
+              setCustom(defaultCustom);
+              setStatus("all");
+              setLeaveTypeId("");
+              setDepartmentId("");
+            }}
+          >
+            <TrackerFilterField label="Date range" wide>
+              <div className="tracker-filter-dates">
+                <label className="la-field att-range-field">
+                  <span>From</span>
+                  <input
+                    type="date"
+                    aria-label="From"
+                    value={shownRange.from}
+                    max={shownRange.to || undefined}
+                    onChange={(event) =>
+                      applyShownRange({ from: event.target.value, to: shownRange.to })
+                    }
+                  />
+                </label>
+                <label className="la-field att-range-field">
+                  <span>To</span>
+                  <input
+                    type="date"
+                    aria-label="To"
+                    value={shownRange.to}
+                    min={shownRange.from || undefined}
+                    onChange={(event) =>
+                      applyShownRange({ from: shownRange.from, to: event.target.value })
+                    }
+                  />
+                </label>
+              </div>
+            </TrackerFilterField>
+            <TrackerFilterField label="Status">
+              <Select
+                compact
+                aria-label="Status"
+                value={status}
+                onChange={(value) => {
+                  setTile(null);
+                  setStatus(value as StatusFilter);
+                }}
+                options={STATUS_OPTIONS.map((option) => ({
+                  value: option.value,
+                  label:
+                    option.value === "all" || (status !== "all" && option.value !== status)
+                      ? option.label
+                      : `${option.label} (${statusCounts[option.value] ?? 0})`,
+                }))}
+              />
+            </TrackerFilterField>
+            <TrackerFilterField label="Leave type">
+              <Select
+                compact
+                aria-label="Leave type"
+                value={leaveTypeId}
+                placeholder="All leave types"
+                onChange={setLeaveTypeId}
+                options={[
+                  { value: "", label: "All leave types" },
+                  ...typeOrder.map(([id, name]) => ({ value: id, label: name })),
+                ]}
+              />
+            </TrackerFilterField>
+            <TrackerFilterField label="Department">
+              <Select
+                compact
+                aria-label="Department"
+                value={departmentId}
+                placeholder="All departments"
+                onChange={setDepartmentId}
+                options={[
+                  { value: "", label: "All departments" },
+                  ...departments.map(([id, name]) => ({ value: id, label: name })),
+                ]}
+              />
+            </TrackerFilterField>
+          </TrackerFilterDrawer>
           {hasFilters ? (
             <div className="lt-filter-note">
               {tile ? (
@@ -717,11 +893,14 @@ export default function OrgLeaveTrackerPage({
 
         {!rangeValid ? (
           <p className="muted la-empty">Choose a start date on or before the end date.</p>
-        ) : loadingRows && !rows ? (
+        ) : loadingRows && !visibleRows ? (
           <LoadingMark label="Loading leave" />
         ) : filtered.length ? (
           <>
-            <div className={`data-table-wrap${loadingRows ? " lt-refreshing" : ""}`}>
+            <div
+              className={`data-table-wrap lt-table-wrap${loadingRows ? " lt-refreshing" : ""}`}
+              data-paginated-table
+            >
               <table className="data-table la-table lt-table">
                 <thead>
                   <tr>
@@ -738,7 +917,7 @@ export default function OrgLeaveTrackerPage({
                     ).map(([column, label]) => (
                       <th
                         key={column}
-                        className={`is-sortable${column === "days" ? " lt-num" : ""}`}
+                        className={`is-sortable lt-col-${column}${column === "days" ? " lt-num" : ""}`}
                         aria-sort={
                           sortColumn === column
                             ? sortDir === "asc"
@@ -757,83 +936,87 @@ export default function OrgLeaveTrackerPage({
                         </span>
                       </th>
                     ))}
-                    {canApprove || canEdit || canCancel ? (
-                      <th className="lt-actions-col">Actions</th>
-                    ) : null}
+                    <th className="lt-actions-col">Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {pageRows.map((row) => (
-                    <tr
-                      key={row.id}
-                      className="lt-row"
-                      tabIndex={0}
-                      onClick={() => openRow(row)}
-                      onKeyDown={(event) => {
-                        if (event.target !== event.currentTarget) return;
-                        if (event.key === "Enter" || event.key === " ") {
-                          event.preventDefault();
-                          openRow(row);
-                        }
-                      }}
-                    >
-                      <td>
-                        <Person row={row} />
-                      </td>
-                      <td>{row.membership?.departmentName || <span className="muted">—</span>}</td>
-                      <td>
-                        <span className="lt-type">
-                          <i style={{ background: colorFor(row.leaveTypeId) }} aria-hidden />
-                          {row.leaveType?.name ?? "Leave"}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="lt-dates">
-                          <span>{formatRange(row.startDate, row.endDate)}</span>
-                          {halfNote(row) ? <small>{halfNote(row)}</small> : null}
-                        </span>
-                      </td>
-                      <td className="lt-num">{formatDays(row.dayCount)}</td>
-                      <td>
-                        <span className={`la-status ${statusClass(row.status)}`}>
-                          {statusLabel(row.status)}
-                        </span>
-                      </td>
-                      <td className="muted lt-nowrap">{formatDay(appliedOn(row))}</td>
-                      {canApprove || canEdit || canCancel ? (
-                        <td className="lt-actions-col">
-                          <RowActions
-                            subject={`leave for ${personName(row)}`}
+                  {pageRows.map((row) => {
+                    const department = row.membership?.departmentName || "—";
+                    const leaveType = row.leaveType?.name ?? "Leave";
+                    const halfDay = halfNote(row);
+                    const dates = (
+                      <span className="lt-dates">
+                        <span>{formatRange(row.startDate, row.endDate)}</span>
+                        {halfDay ? <small>{halfDay}</small> : null}
+                      </span>
+                    );
+                    const days = formatDays(row.dayCount);
+                    const applied = formatDay(appliedOn(row));
+                    const actionMode = leaveTrackerRowAction({
+                      canApprove: row.canApprove === true,
+                      status: row.status,
+                    });
+                    const openAction = () =>
+                      actionMode === "review" ? reviewRow(row) : openRow(row);
+                    return (
+                      <tr
+                        key={row.id}
+                        className="lt-row"
+                        tabIndex={0}
+                        onClick={openAction}
+                        onKeyDown={(event) => {
+                          if (event.target !== event.currentTarget) return;
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault();
+                            openAction();
+                          }
+                        }}
+                      >
+                        <td>
+                          <Person row={row} />
+                          <CompactTableDetails
                             items={[
-                              { kind: "view", onSelect: () => openRow(row) },
-                              ...(canApprove && row.status === "pending"
-                                ? ([
-                                    { kind: "approve", onSelect: () => setApproving(row) },
-                                    {
-                                      kind: "reject",
-                                      onSelect: () => setSelected({ row, focusReject: true }),
-                                    },
-                                  ] as const)
-                                : []),
-                              ...(canEdit && row.status === "pending"
-                                ? ([{ kind: "edit", onSelect: () => setEditingRow(row) }] as const)
-                                : []),
-                              ...(canCancel &&
-                              (row.status === "pending" || row.status === "approved")
-                                ? ([
-                                    {
-                                      kind: "cancel",
-                                      label: "Cancel leave",
-                                      onSelect: () => setCancellingRow(row),
-                                    },
-                                  ] as const)
-                                : []),
+                              { label: "Department", value: department },
+                              { label: "Leave type", value: leaveType },
+                              { label: "Dates", value: dates },
+                              { label: "Days", value: days },
+                              { label: "Applied", value: applied },
                             ]}
                           />
                         </td>
-                      ) : null}
-                    </tr>
-                  ))}
+                        <td className="lt-col-department">{department}</td>
+                        <td className="lt-col-leaveType">
+                          <span className="lt-type">
+                            <i style={{ background: colorFor(row.leaveTypeId) }} aria-hidden />
+                            {leaveType}
+                          </span>
+                        </td>
+                        <td className="lt-col-dates">{dates}</td>
+                        <td className="lt-num lt-col-days">
+                          <span className="lt-day-count">{days}</span>
+                        </td>
+                        <td className="lt-col-status">
+                          <span className={`la-status ${statusClass(row.status)}`}>
+                            {statusLabel(row.status)}
+                          </span>
+                        </td>
+                        <td className="muted lt-col-applied">{applied}</td>
+                        <td className="lt-actions-col">
+                          <button
+                            type="button"
+                            className="text-btn lt-action-link"
+                            aria-label={`${actionMode === "review" ? "Review" : "View"} leave for ${personName(row)}`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              openAction();
+                            }}
+                          >
+                            {actionMode === "review" ? "Review" : "View"}
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -846,7 +1029,7 @@ export default function OrgLeaveTrackerPage({
                 onPageChange={setPage}
                 itemLabel="requests"
                 detail={
-                  rows && rows.length >= LIST_LIMIT
+                  visibleRows && visibleRows.length >= LIST_LIMIT
                     ? `only the first ${LIST_LIMIT} requests are loaded, narrow the period to see more`
                     : undefined
                 }
@@ -878,160 +1061,57 @@ export default function OrgLeaveTrackerPage({
         )}
       </section>
 
-      {selected ? (
+      {enabled && selected ? (
         <LeaveRequestModal
           request={selected.row}
+          mode={selected.mode}
           today={today}
-          canApprove={canApprove}
-          canEdit={canEdit}
-          canCancel={canCancel}
-          canRecord={canRecord}
-          focusReject={selected.focusReject}
+          canApprove={selected.row.canApprove === true}
+          canRecord={canRecordLeaveInRequestModal(canRecord, selected.row.status)}
+          confirmingApproval={approving?.id === selected.row.id}
           colorFor={colorFor}
-          onDecided={refresh}
+          onApprove={() => setApproving(selected.row)}
+          onDecided={() => {
+            closeDrawer();
+            refresh();
+          }}
           onClose={closeDrawer}
-          onEdit={(row) => setEditingRow(row)}
-          onCancel={(row) => setCancellingRow(row)}
         />
       ) : null}
 
-      <ConfirmDialog
-        open={Boolean(approving)}
+      <LeaveDecisionDialog
+        open={enabled && Boolean(approving)}
         title="Approve this leave?"
-        description={
-          approving
-            ? `${personName(approving)} · ${approving.leaveType?.name ?? "Leave"} · ${formatRange(approving.startDate, approving.endDate)} (${formatDays(approving.dayCount)})`
-            : undefined
-        }
-        confirmLabel="Approve"
+        confirmLabel={approvingBusy ? "Approving…" : "Approve"}
         busy={approvingBusy}
         onClose={() => !approvingBusy && setApproving(null)}
         onConfirm={() => void confirmApprove()}
-      />
-      <ConfirmDialog
-        open={Boolean(cancellingRow)}
-        title="Cancel this leave?"
-        description={
-          cancellingRow
-            ? `${personName(cancellingRow)} · ${cancellingRow.leaveType?.name ?? "Leave"} · ${formatRange(cancellingRow.startDate, cancellingRow.endDate)} (${formatDays(cancellingRow.dayCount)})`
-            : undefined
-        }
-        confirmLabel="Cancel leave"
-        busy={cancellingBusy}
-        onClose={() => !cancellingBusy && setCancellingRow(null)}
-        onConfirm={() => void confirmCancel()}
-      />
-      {editingRow ? (
-        <EditLeaveDialog
-          request={editingRow}
-          open={Boolean(editingRow)}
-          onClose={() => setEditingRow(null)}
-          onSaved={() => {
-            setEditingRow(null);
-            refresh();
-          }}
-        />
-      ) : null}
+      >
+        <p className="lt-approve-confirm-copy">
+          {approving
+            ? `This will confirm the leave request for ${formatRange(approving.startDate, approving.endDate)} (${formatDays(approving.dayCount)}).`
+            : ""}
+        </p>
+      </LeaveDecisionDialog>
       <CsvExportDialog
-        open={csvOpen}
+        open={
+          enabled &&
+          canExport &&
+          csvOpen &&
+          preparedExport?.contextKey === exportContextKey &&
+          Boolean(preparedExport.rows.length)
+        }
         defaultName={range ? `leave-${range.from}-to-${range.to}.csv` : "leave-all.csv"}
-        onClose={() => setCsvOpen(false)}
-        onDownload={exportCsv}
+        description={
+          preparedExport ? `Exporting ${preparedExport.rows.length} eligible requests.` : undefined
+        }
+        busy={exportBusy}
+        onClose={() => {
+          setCsvOpen(false);
+          setPreparedExport(null);
+        }}
+        onDownload={(fileName) => void exportCsv(fileName)}
       />
     </div>
-  );
-}
-
-function EditLeaveDialog({
-  request,
-  open,
-  onClose,
-  onSaved,
-}: {
-  request: LeaveRequest;
-  open: boolean;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const { showError, showSuccess } = useAppSnackbar();
-  const [startDate, setStartDate] = useState(() =>
-    request.startDate ? request.startDate.slice(0, 10) : "",
-  );
-  const [endDate, setEndDate] = useState(() =>
-    request.endDate ? request.endDate.slice(0, 10) : "",
-  );
-  const [reason, setReason] = useState(request.reason || "");
-  const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    setStartDate(request.startDate);
-    setEndDate(request.endDate);
-    setReason(request.reason || "");
-  }, [request]);
-
-  const handleSubmit = async () => {
-    if (endDate < startDate) {
-      showError("End date cannot be before start date.");
-      return;
-    }
-    setSaving(true);
-    try {
-      await api(`/api/org/leave/requests/${request.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({
-          startDate,
-          endDate,
-          reason,
-        }),
-      });
-      showSuccess("Leave request updated.");
-      onSaved();
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not update leave request.");
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  return (
-    <FormModal
-      open={open}
-      title="Edit leave request"
-      description={`${personName(request)} · ${request.leaveType?.name ?? "Leave"}`}
-      submitLabel="Save changes"
-      busy={saving}
-      onClose={onClose}
-      onSubmit={handleSubmit}
-    >
-      <div className="form-grid">
-        <label>
-          <span>Start date</span>
-          <input
-            type="date"
-            required
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-          />
-        </label>
-        <label>
-          <span>End date</span>
-          <input
-            type="date"
-            required
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-          />
-        </label>
-        <label className="form-full">
-          <span>Reason / Remark</span>
-          <textarea
-            rows={3}
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-            placeholder="Reason for leave"
-          />
-        </label>
-      </div>
-    </FormModal>
   );
 }

@@ -1,7 +1,6 @@
 import {
   Check,
   GripVertical,
-  CheckCircle2,
   ChevronDown,
   Clock,
   Edit2,
@@ -16,9 +15,11 @@ import {
   UserMinus,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { MAX_TABLE_PAGE_SIZE } from "../lib/table-page";
+import { currencySelectOptions } from "../lib/country-options";
+import { useCountryCatalog } from "../lib/useCountryCatalog";
 import { formatDmy } from "../lib/dates";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Select from "../ui/Select";
@@ -43,8 +44,21 @@ import PagedTable from "../ui/PagedTable";
 import TablePagination from "../ui/TablePagination";
 import FieldLabel from "../ui/FieldLabel";
 import FormModal from "../ui/FormModal";
+import ImmediateOffboardDialog, {
+  blockerItems,
+  ExitBlockerList,
+  type ExitBlocker,
+} from "../ui/ImmediateOffboardDialog";
 import LoadingMark from "../ui/LoadingMark";
 import TypingLoader from "../ui/TypingLoader";
+import ExitPipeline from "../ui/ExitPipeline";
+import {
+  EXIT_STAGES,
+  EXIT_TYPE_LABELS,
+  exitStageState,
+  normalizeExitCase,
+  normalizeExitStage,
+} from "../lib/exit-pipeline";
 import SearchField from "../ui/SearchField";
 
 type Tab = "cases" | "offboarding" | "offboarded" | "fields" | "notice" | "clearance";
@@ -59,19 +73,30 @@ const EXIT_STAGE_LABEL: Record<string, string> = {
   closed: "Closed",
 };
 
-const STAGES: Array<{ key: ExitCaseStatus; label: string }> = [
-  { key: "draft", label: "Draft" },
-  { key: "acknowledged", label: "Acknowledged" },
-  { key: "notice", label: "Notice Period" },
-  { key: "clearance", label: "Clearance" },
-  { key: "settlement", label: "Settlement" },
-  { key: "closed", label: "Closed" },
-];
-
-const stageIndex = (status: ExitCaseStatus) => STAGES.findIndex((s) => s.key === status);
-
 const stageLabel = (status: string) =>
-  STAGES.find((s) => s.key === status)?.label || status.replace(/_/g, " ");
+  EXIT_STAGE_LABEL[normalizeExitStage(status)] || status.replace(/_/g, " ");
+
+const loadOffboardingPeoplePage = async (page: number) => {
+  const response = await api<{ success: true; data: PeopleDirectory }>(
+    `/api/org/employees?perPage=100&page=${page}`,
+  );
+  return response.data;
+};
+
+const loadOffboardingPeople = async () => {
+  const firstPage = await loadOffboardingPeoplePage(1);
+  const totalPages = firstPage.pagination?.totalPages ?? 1;
+  const pages = await Promise.all(
+    Array.from({ length: totalPages - 1 }, (_, index) => loadOffboardingPeoplePage(index + 2)),
+  );
+  return [firstPage, ...pages]
+    .flatMap(({ members }) => members)
+    .filter((person) => person.employmentStatus !== "exited");
+};
+
+const isHandoverOwnerField = ({ key, label }: ExitFieldDefinition) =>
+  key.toLowerCase().replace(/[^a-z]/g, "") === "handoverowner" ||
+  label.toLowerCase().trim() === "handover owner";
 
 const amountFieldValue = (raw: string) => {
   const cleaned = raw.replace(/[^\d.]/g, "");
@@ -81,15 +106,6 @@ const amountFieldValue = (raw: string) => {
   const fraction = dot === -1 ? "" : cleaned.slice(dot + 1).replace(/\./g, "");
   if (dot === -1) return whole;
   return `${whole || "0"}.${fraction}`;
-};
-
-const blockerItems = (message: string) => {
-  const detail = message.includes(":") ? message.slice(message.indexOf(":") + 1) : message;
-  const items = detail
-    .split(";")
-    .map((item) => item.trim())
-    .filter(Boolean);
-  return items.length ? items : [message];
 };
 
 const exitEmployeeName = (c: ExitCase) => {
@@ -146,6 +162,17 @@ export default function OrgExitManagementPage({
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const canCreateOffboard = permissions.includes("exit.create_offboarding");
+  const canBypassOffboard = permissions.includes("exit.bypass_offboarding");
+  const canManagePipeline = permissions.includes("exit.manage_pipeline");
+  const canSkipNotice = canManagePipeline || canBypassOffboard;
+  const canAcknowledge = permissions.includes("exit.acknowledge");
+  const canWaiveClearance = permissions.includes("exit.waive_clearance");
+  const [bypassTarget, setBypassTarget] = useState<{
+    caseId: string;
+    name: string;
+    lastWorkingDay: string | null;
+    stages: string[];
+  } | null>(null);
   const [tab, setTab] = useState<Tab>(() => initialPeopleRoster ?? "cases");
   const [loading, setLoading] = useState(true);
 
@@ -155,6 +182,14 @@ export default function OrgExitManagementPage({
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCase, setSelectedCase] = useState<ExitCase | null>(null);
+  const [stageReview, setStageReview] = useState<{ caseId: string; stage: ExitCaseStatus } | null>(
+    null,
+  );
+  const viewedStage =
+    selectedCase && stageReview?.caseId === selectedCase.id
+      ? stageReview.stage
+      : selectedCase?.status;
+  const reviewingEarlierStage = !!selectedCase && viewedStage !== selectedCase.status;
   const [_caseLoading, setCaseLoading] = useState(false);
 
   // People roster lists (offboarding / offboarded)
@@ -163,6 +198,7 @@ export default function OrgExitManagementPage({
   const [rosterLoading, setRosterLoading] = useState(false);
   const [rosterSearch, setRosterSearch] = useState("");
   const [rosterPage, setRosterPage] = useState(1);
+  const rosterRequestId = useRef(0);
   const [appliedRosterQuery, setAppliedRosterQuery] = useState("offboarding:");
   const [debouncedRosterSearch, setDebouncedRosterSearch] = useState("");
   const [offboardingTotal, setOffboardingTotal] = useState(0);
@@ -172,12 +208,14 @@ export default function OrgExitManagementPage({
   // Advance stage modal & notes
   const [advanceModal, setAdvanceModal] = useState<{
     targetStatus: ExitCaseStatus;
+    returnFrom?: ExitCaseStatus;
+    skipNotice?: boolean;
     title: string;
     description: string;
   } | null>(null);
   const [advanceNote, setAdvanceNote] = useState("");
   const [advancing, setAdvancing] = useState(false);
-  const [blockerAlert, setBlockerAlert] = useState<string[] | null>(null);
+  const [blockerAlert, setBlockerAlert] = useState<ExitBlocker[] | null>(null);
 
   // Initiate Offboarding Modal State
   const [offboardModalOpen, setOffboardModalOpen] = useState(false);
@@ -185,6 +223,7 @@ export default function OrgExitManagementPage({
   const [offboardMembershipId, setOffboardMembershipId] = useState("");
   const [offboardLastWorkingDay, setOffboardLastWorkingDay] = useState("");
   const [offboardNoticeApplicable, setOffboardNoticeApplicable] = useState(true);
+  const [handoverOwners, setHandoverOwners] = useState<Record<string, string>>({});
   const [offboardFieldValues, setOffboardFieldValues] = useState<Record<string, unknown>>({});
   const [offboardFields, setOffboardFields] = useState<ExitFieldDefinition[]>([]);
   const [initiating, setInitiating] = useState(false);
@@ -203,9 +242,31 @@ export default function OrgExitManagementPage({
   const [settlementEncashment, setSettlementEncashment] = useState("0");
   const [settlementDeductions, setSettlementDeductions] = useState("0");
   const [settlementCurrency, setSettlementCurrency] = useState("INR");
+  const countries = useCountryCatalog();
   const [settlementNotes, setSettlementNotes] = useState("");
   const [settlementStatus, setSettlementStatus] = useState<"open" | "completed">("open");
   const [savingSettlement, setSavingSettlement] = useState(false);
+  const [editingSettlement, setEditingSettlement] = useState(false);
+  const settlement = selectedCase?.settlementCase;
+  const savedCurrency = settlement?.amounts?.currency;
+  const settlementCurrencyOptions = useMemo(
+    () =>
+      currencySelectOptions([
+        ...countries.map(({ currencyCode }) => currencyCode),
+        settlementCurrency,
+        savedCurrency ?? "",
+      ]).map(({ value, label }) => ({
+        value,
+        label: label === value ? value : `${label} (${value})`,
+      })),
+    [countries, savedCurrency, settlementCurrency],
+  );
+  const settlementSaved =
+    !!settlement &&
+    (!!settlement.amounts || !!settlement.notes || settlement.status === "completed");
+  const canEditSettlement =
+    canManagePipeline && !reviewingEarlierStage && selectedCase?.status === "settlement";
+  const settlementFormActive = canEditSettlement && (!settlementSaved || editingSettlement);
 
   // Field Config Tab State
   const [fieldDefs, setFieldDefs] = useState<ExitFieldDefinition[]>([]);
@@ -240,39 +301,39 @@ export default function OrgExitManagementPage({
   const loadCases = useCallback(async () => {
     try {
       const res = await api<{ success: true; data: ExitCase[] }>("/api/org/exit/cases");
-      setCases(res.data || []);
+      setCases((res.data || []).map(normalizeExitCase));
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to load exit cases.");
     }
   }, [showError]);
+
+  const resetSettlementForm = useCallback((saved?: ExitSettlementCase | null) => {
+    const amounts = saved?.amounts;
+    setSettlementSeverance(String(amounts?.severance ?? 0));
+    setSettlementGratuity(String(amounts?.gratuity ?? 0));
+    setSettlementSalary(String(amounts?.pendingSalary ?? 0));
+    setSettlementEncashment(String(amounts?.leaveEncashment ?? 0));
+    setSettlementDeductions(String(amounts?.deductions ?? 0));
+    setSettlementCurrency(amounts?.currency || "INR");
+    setSettlementNotes(saved?.notes || "");
+    setSettlementStatus(saved?.status || "open");
+    setEditingSettlement(false);
+  }, []);
 
   const loadCaseDetail = useCallback(
     async (id: string) => {
       setCaseLoading(true);
       try {
         const res = await api<{ success: true; data: ExitCase }>(`/api/org/exit/cases/${id}`);
-        setSelectedCase(res.data);
-        if (res.data.settlementCase?.amounts) {
-          const am = res.data.settlementCase.amounts;
-          setSettlementSeverance(String(am.severance ?? 0));
-          setSettlementGratuity(String(am.gratuity ?? 0));
-          setSettlementSalary(String(am.pendingSalary ?? 0));
-          setSettlementEncashment(String(am.leaveEncashment ?? 0));
-          setSettlementDeductions(String(am.deductions ?? 0));
-          setSettlementCurrency(am.currency || "INR");
-          setSettlementNotes(res.data.settlementCase.notes || "");
-          setSettlementStatus(res.data.settlementCase.status || "open");
-        } else if (res.data.settlementCase) {
-          setSettlementStatus(res.data.settlementCase.status || "open");
-          setSettlementNotes(res.data.settlementCase.notes || "");
-        }
+        setSelectedCase(normalizeExitCase(res.data));
+        resetSettlementForm(res.data.settlementCase);
       } catch (err) {
         showError(err instanceof Error ? err.message : "Failed to load case detail.");
       } finally {
         setCaseLoading(false);
       }
     },
-    [showError],
+    [resetSettlementForm, showError],
   );
 
   const loadFieldDefs = useCallback(async () => {
@@ -322,9 +383,7 @@ export default function OrgExitManagementPage({
     }
   }, [showError]);
 
-  const loadInitial = useCallback(async () => {
-    await Promise.all([loadCases(), loadFieldDefs(), loadNoticePolicy(), loadClearanceTemplates()]);
-    // Prefetch roster counts for tab labels.
+  const loadRosterCounts = useCallback(async () => {
     try {
       const [offboardingBody, offboardedBody] = await Promise.all([
         api<{ success: true; data: PeopleDirectory }>(
@@ -347,8 +406,18 @@ export default function OrgExitManagementPage({
       /* counts are best-effort */
     }
     setRosterCountsLoaded(true);
+  }, []);
+
+  const loadInitial = useCallback(async () => {
+    await Promise.all([
+      loadCases(),
+      loadFieldDefs(),
+      loadNoticePolicy(),
+      loadClearanceTemplates(),
+      loadRosterCounts(),
+    ]);
     setLoading(false);
-  }, [loadCases, loadFieldDefs, loadNoticePolicy, loadClearanceTemplates]);
+  }, [loadCases, loadFieldDefs, loadNoticePolicy, loadClearanceTemplates, loadRosterCounts]);
 
   useEffect(() => {
     void loadInitial();
@@ -378,6 +447,7 @@ export default function OrgExitManagementPage({
 
   const loadRosterPeople = useCallback(
     async (roster: PeopleExitRoster, page = 1) => {
+      const requestId = ++rosterRequestId.current;
       setRosterLoading(true);
       try {
         const params = new URLSearchParams({
@@ -391,6 +461,7 @@ export default function OrgExitManagementPage({
         const body = await api<{ success: true; data: PeopleDirectory }>(
           `/api/org/employees?${params}`,
         );
+        if (requestId !== rosterRequestId.current) return;
         setRosterPeople(body.data);
         setRosterPeopleFor(roster);
         if (roster === "offboarding") {
@@ -404,9 +475,11 @@ export default function OrgExitManagementPage({
           );
         }
       } catch (err) {
-        showError(err instanceof Error ? err.message : "Failed to load people.");
+        if (requestId === rosterRequestId.current) {
+          showError(err instanceof Error ? err.message : "Failed to load people.");
+        }
       } finally {
-        setRosterLoading(false);
+        if (requestId === rosterRequestId.current) setRosterLoading(false);
       }
     },
     [debouncedRosterSearch, showError],
@@ -430,6 +503,7 @@ export default function OrgExitManagementPage({
   const selectExitTab = (next: Tab) => {
     setTab(next);
     setSelectedCase(null);
+    setStageReview(null);
     if (next === "offboarding" || next === "offboarded") {
       onPeopleRosterChange?.(next);
     } else if (next === "cases") {
@@ -445,30 +519,22 @@ export default function OrgExitManagementPage({
   // Open Initiate Offboarding
   const handleOpenOffboardModal = useCallback(async () => {
     try {
-      const [peopleRes, fieldsRes] = await Promise.all([
-        api<{ success: true; data: PeopleDirectory }>("/api/org/employees?perPage=100"),
+      const [activePeople, fieldsRes] = await Promise.all([
+        loadOffboardingPeople(),
         api<{ success: true; data: ExitFieldDefinition[] }>(
           "/api/org/exit/field-definitions?exitType=offboarding&activeOnly=true",
         ),
       ]);
-      const activePeople = (peopleRes.data.members || []).filter(
-        (p) => p.employmentStatus !== "exited",
-      );
       setPeople(activePeople);
       setOffboardFields((fieldsRes.data || []).filter((f) => !f.isLocked));
       const preferred = activePeople.find(
         (person) => (person.membershipId ?? person.id) === initialOffboardMembershipId,
       );
-      setOffboardMembershipId(
-        preferred?.membershipId ??
-          preferred?.id ??
-          activePeople[0]?.membershipId ??
-          activePeople[0]?.id ??
-          "",
-      );
+      setOffboardMembershipId(preferred?.membershipId ?? preferred?.id ?? "");
       setOffboardLastWorkingDay(new Date().toISOString().split("T")[0]);
       setOffboardNoticeApplicable(true);
       setOffboardFieldValues({});
+      setHandoverOwners({});
       setOffboardModalOpen(true);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to prepare offboarding dialog.");
@@ -485,14 +551,14 @@ export default function OrgExitManagementPage({
   }, [openOffboard, handleOpenOffboardModal]);
 
   // Submit Initiate Offboarding
-  const handleInitiateOffboard = async () => {
+  const validateOffboardForm = () => {
     if (!offboardMembershipId) {
       showError("Please select an employee.");
-      return;
+      return false;
     }
     if (!offboardLastWorkingDay) {
       showError("Please specify the last working day.");
-      return;
+      return false;
     }
 
     // Required field validation
@@ -501,27 +567,80 @@ export default function OrgExitManagementPage({
         const val = offboardFieldValues[f.key];
         if (val === undefined || val === null || val === "") {
           showError(`Please fill in required field: ${f.label}`);
-          return;
+          return false;
         }
       }
     }
 
+    return true;
+  };
+
+  const offboardingRequest = () => ({
+    membershipId: offboardMembershipId,
+    lastWorkingDay: offboardLastWorkingDay,
+    noticeApplicable: offboardNoticeApplicable,
+    values: offboardFieldValues,
+  });
+
+  const offboardPeopleOptions = people.map((person) => ({
+    value: person.membershipId ?? person.id,
+    label: [person.firstName, person.lastName].filter(Boolean).join(" ") || person.email,
+    description: person.email,
+  }));
+
+  const selectHandoverOwner = (ownerFieldKey: string, membershipId: string) => {
+    const owner = offboardPeopleOptions.find((option) => option.value === membershipId);
+    setHandoverOwners((previous) => ({ ...previous, [ownerFieldKey]: membershipId }));
+    setOffboardFieldValues((previous) => ({ ...previous, [ownerFieldKey]: owner?.label ?? "" }));
+  };
+
+  const openBypass = (exitCase: ExitCase) => {
+    const stages = EXIT_STAGES.filter(({ key }) => {
+      if (key === "draft" || key === "closed" || (key === "notice" && !exitCase.noticeApplicable))
+        return false;
+      if (key === "acknowledged" && exitCase.status === "acknowledged") return false;
+      if (key === "clearance" && exitCase.clearanceRun?.status === "completed") return false;
+      if (key === "settlement" && exitCase.settlementCase?.status === "completed") return false;
+      const state = exitStageState(exitCase, key);
+      return state !== "Completed" && state !== "Skipped";
+    }).map(({ label }) => label);
+    setBypassTarget({
+      caseId: exitCase.id,
+      name: exitEmployeeName(exitCase),
+      lastWorkingDay: exitCase.lastWorkingDay,
+      stages,
+    });
+  };
+
+  const handleBypassOffboarding = async (caseId: string, reason: string) => {
+    const res = await api<{ success: true; message: string; data: ExitCase }>(
+      "/api/org/exit/cases/" + encodeURIComponent(caseId) + "/bypass",
+      { method: "POST", body: JSON.stringify({ reason }) },
+    );
+    setBypassTarget(null);
+    showSuccess(res.message);
+    onCaseClosed?.();
+    void loadRosterCounts();
+    void loadCases();
+    setTab("cases");
+    void loadCaseDetail(res.data.id);
+  };
+
+  const handleInitiateOffboard = async () => {
+    if (!validateOffboardForm()) return;
     setInitiating(true);
     try {
       const res = await api<{ success: true; message: string; data: ExitCase }>(
         "/api/org/exit/cases/offboarding",
         {
           method: "POST",
-          body: JSON.stringify({
-            membershipId: offboardMembershipId,
-            lastWorkingDay: offboardLastWorkingDay,
-            noticeApplicable: offboardNoticeApplicable,
-            values: offboardFieldValues,
-          }),
+          body: JSON.stringify(offboardingRequest()),
         },
       );
       showSuccess(res.message);
       setOffboardModalOpen(false);
+      setTab("cases");
+      void loadRosterCounts();
       await loadCases();
       void loadCaseDetail(res.data.id);
     } catch (err) {
@@ -548,30 +667,38 @@ export default function OrgExitManagementPage({
 
   // Advance Pipeline Stage
   const handleAdvance = async () => {
-    if (!advanceModal || !selectedCase) return;
+    if (!advanceModal || !selectedCase || advancing) return;
     setAdvancing(true);
     try {
+      const action = advanceModal.returnFrom
+        ? "return-stage"
+        : advanceModal.skipNotice
+          ? "skip-notice"
+          : "advance";
+      const note = advanceNote.trim();
+      const payload = advanceModal.returnFrom
+        ? { from: advanceModal.returnFrom, to: advanceModal.targetStatus, note }
+        : advanceModal.skipNotice
+          ? { note }
+          : { targetStatus: advanceModal.targetStatus, note: note || undefined };
       const res = await api<{ success: true; message: string; data: ExitCase }>(
-        `/api/org/exit/cases/${selectedCase.id}/advance`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            targetStatus: advanceModal.targetStatus,
-            note: advanceNote.trim() || undefined,
-          }),
-        },
+        `/api/org/exit/cases/${selectedCase.id}/${action}`,
+        { method: "POST", body: JSON.stringify(payload) },
       );
+      setStageReview(null);
       showSuccess(res.message);
       setAdvanceModal(null);
       setAdvanceNote("");
+      if (res.data.status === "closed") void loadRosterCounts();
       await loadCases();
       void loadCaseDetail(selectedCase.id);
     } catch (err) {
       const message = err instanceof Error ? err.message : "Failed to advance stage.";
-      if (/blocker/i.test(message)) {
+      const blockers = blockerItems(message);
+      if (blockers) {
         setAdvanceModal(null);
         setAdvanceNote("");
-        setBlockerAlert(blockerItems(message));
+        setBlockerAlert(blockers);
       } else {
         showError(message);
       }
@@ -629,7 +756,7 @@ export default function OrgExitManagementPage({
 
   // Save Settlement Details
   const handleSaveSettlement = async () => {
-    if (!selectedCase) return;
+    if (!selectedCase || !settlementFormActive || savingSettlement) return;
     setSavingSettlement(true);
     const severance = Number.parseFloat(settlementSeverance) || 0;
     const gratuity = Number.parseFloat(settlementGratuity) || 0;
@@ -645,7 +772,7 @@ export default function OrgExitManagementPage({
           method: "PUT",
           body: JSON.stringify({
             status: settlementStatus,
-            notes: settlementNotes.trim() || null,
+            notes: settlementNotes.trim(),
             amounts: {
               severance,
               gratuity,
@@ -658,8 +785,11 @@ export default function OrgExitManagementPage({
           }),
         },
       );
+      setSelectedCase((current) =>
+        current?.id === selectedCase.id ? { ...current, settlementCase: res.data } : current,
+      );
+      resetSettlementForm(res.data);
       showSuccess(res.message);
-      void loadCaseDetail(selectedCase.id);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Failed to save settlement.");
     } finally {
@@ -908,15 +1038,17 @@ export default function OrgExitManagementPage({
   }
 
   return (
-    <div className={embedded ? "exit-embedded" : "org-stack org-stack-compact"}>
+    <div
+      className={`offboarding-flow ${embedded ? "exit-embedded" : "org-stack org-stack-compact"}`}
+    >
       {embedded ? null : (
         <header className="app-hero">
           <div className="people-page-head">
             <div>
               <h1>Exit &amp; Offboarding</h1>
               <p className="lede">
-                Orchestrate employee voluntary resignations, company offboarding, clearance
-                checklists, and final settlements.
+                Orchestrate employee voluntary exits, company offboarding, clearance checklists, and
+                final settlements.
               </p>
             </div>
           </div>
@@ -994,8 +1126,8 @@ export default function OrgExitManagementPage({
               placeholder="All Types"
               options={[
                 { value: "all", label: "All Types" },
-                { value: "voluntary", label: "Voluntary resignation" },
-                { value: "offboarding", label: "Offboarding" },
+                { value: "voluntary", label: EXIT_TYPE_LABELS.voluntary },
+                { value: "offboarding", label: EXIT_TYPE_LABELS.offboarding },
               ]}
             />
             {canCreateOffboard ? (
@@ -1054,9 +1186,7 @@ export default function OrgExitManagementPage({
                             >
                               {exitEmployeeNumber(c)}
                             </td>
-                            <td>
-                              {c.exitType === "voluntary" ? "Voluntary resignation" : "Offboarding"}
-                            </td>
+                            <td>{EXIT_TYPE_LABELS[c.exitType]}</td>
                             <td className={c.lastWorkingDay ? undefined : "is-empty-cell"}>
                               {c.lastWorkingDay ? formatDmy(c.lastWorkingDay) : "—"}
                             </td>
@@ -1100,6 +1230,7 @@ export default function OrgExitManagementPage({
             <div
               role="dialog"
               aria-modal="true"
+              inert={bypassTarget !== null}
               style={{
                 position: "fixed",
                 inset: 0,
@@ -1121,114 +1252,76 @@ export default function OrgExitManagementPage({
                   boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
                 }}
               >
-                {/* Header */}
-                <div
-                  style={{
-                    display: "flex",
-                    justifyContent: "space-between",
-                    alignItems: "flex-start",
-                    borderBottom: "1px solid var(--border-color, #e5e7eb)",
-                    paddingBottom: "1rem",
-                    marginBottom: "1rem",
-                  }}
-                >
-                  <div>
-                    <div
-                      style={{
-                        display: "flex",
-                        alignItems: "center",
-                        gap: "0.75rem",
-                        marginBottom: "0.25rem",
-                      }}
-                    >
-                      <h2 style={{ margin: 0 }}>
-                        {selectedCase.employee?.name ||
-                          `${selectedCase.membership?.user?.firstName || ""} ${
-                            selectedCase.membership?.user?.lastName || ""
-                          }`.trim() ||
-                          selectedCase.membership?.user?.email ||
-                          "Exit case"}
-                      </h2>
-                      <span
-                        className={`badge ${selectedCase.exitType === "voluntary" ? "is-info" : "is-warning"}`}
-                      >
-                        {selectedCase.exitType === "voluntary"
-                          ? "Voluntary Resignation"
-                          : "Offboarding"}
-                      </span>
-                      <span
-                        className={`status-pill ${selectedCase.status === "closed" ? "is-success" : "is-attention"}`}
-                      >
-                        {selectedCase.status.toUpperCase()}
-                      </span>
-                    </div>
-                    <p
-                      style={{
-                        margin: 0,
-                        fontSize: "0.85rem",
-                        color: "var(--text-muted, #6b7280)",
-                      }}
-                    >
-                      {selectedCase.employee?.email || selectedCase.membership?.user?.email} ·{" "}
-                      {selectedCase.employee?.designation ||
-                        selectedCase.membership?.designation?.name ||
-                        "No designation"}{" "}
-                      ·{" "}
-                      {selectedCase.employee?.department ||
-                        selectedCase.membership?.department?.name ||
-                        "No department"}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    style={{ background: "transparent", border: "none", cursor: "pointer" }}
-                    onClick={() => {
-                      setSelectedCase(null);
-                      onCaseClosed?.();
+                <div>
+                  {/* Header */}
+                  <div
+                    className="exit-case-detail-header"
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "flex-start",
+                      borderBottom: "1px solid var(--border-color, #e5e7eb)",
+                      paddingBottom: "1rem",
                     }}
                   >
-                    <X size={20} />
-                  </button>
-                </div>
-
-                {/* Pipeline Stepper */}
-                <div style={{ marginBottom: "1.5rem" }}>
-                  <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
-                    {STAGES.map((s, idx) => {
-                      const curIdx = stageIndex(selectedCase.status);
-                      const isPast = idx < curIdx;
-                      const isCurrent = idx === curIdx;
-                      return (
-                        <div
-                          key={s.key}
-                          style={{
-                            flex: "1 1 120px",
-                            padding: "0.5rem 0.75rem",
-                            borderRadius: "6px",
-                            border: isCurrent
-                              ? "2px solid var(--color-primary, #2563eb)"
-                              : "1px solid var(--border-color, #e5e7eb)",
-                            backgroundColor: isCurrent
-                              ? "var(--color-primary-bg, #eff6ff)"
-                              : isPast
-                                ? "var(--color-success-bg, #f0fdf4)"
-                                : "transparent",
-                          }}
+                    <div className="offboarding-case-heading">
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          flexWrap: "wrap",
+                          gap: "0.75rem",
+                        }}
+                      >
+                        <h2 style={{ margin: 0 }}>
+                          {selectedCase.employee?.name ||
+                            `${selectedCase.membership?.user?.firstName || ""} ${
+                              selectedCase.membership?.user?.lastName || ""
+                            }`.trim() ||
+                            selectedCase.membership?.user?.email ||
+                            "Exit case"}
+                        </h2>
+                        <span
+                          className={`badge ${selectedCase.exitType === "voluntary" ? "is-info" : "is-warning"}`}
                         >
-                          <div style={{ display: "flex", alignItems: "center", gap: "0.25rem" }}>
-                            {isPast ? (
-                              <CheckCircle2 size={14} color="#16a34a" />
-                            ) : isCurrent ? (
-                              <Clock size={14} color="#2563eb" />
-                            ) : null}
-                            <span style={{ fontSize: "0.8rem", fontWeight: isCurrent ? 700 : 500 }}>
-                              {s.label}
-                            </span>
-                          </div>
-                        </div>
-                      );
-                    })}
+                          {EXIT_TYPE_LABELS[selectedCase.exitType]}
+                        </span>
+                        <span
+                          className={`status-pill ${selectedCase.status === "closed" ? "is-success" : "is-attention"}`}
+                        >
+                          {stageLabel(selectedCase.status)}
+                        </span>
+                      </div>
+                      <p className="hint">
+                        {selectedCase.employee?.email || selectedCase.membership?.user?.email} ·{" "}
+                        {selectedCase.employee?.designation ||
+                          selectedCase.membership?.designation?.name ||
+                          "No designation"}{" "}
+                        ·{" "}
+                        {selectedCase.employee?.department ||
+                          selectedCase.membership?.department?.name ||
+                          "No department"}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      style={{ background: "transparent", border: "none", cursor: "pointer" }}
+                      onClick={() => {
+                        setSelectedCase(null);
+                        setStageReview(null);
+                        onCaseClosed?.();
+                      }}
+                    >
+                      <X size={20} />
+                    </button>
                   </div>
+
+                  <ExitPipeline
+                    exitCase={selectedCase}
+                    compact
+                    selectedStage={viewedStage}
+                    onSelectStage={(stage) => setStageReview({ caseId: selectedCase.id, stage })}
+                  />
                 </div>
 
                 {/* Stage Progression Action Bar */}
@@ -1246,195 +1339,270 @@ export default function OrgExitManagementPage({
                     marginBottom: "1.5rem",
                   }}
                 >
-                  <div>
-                    <span style={{ fontSize: "0.85rem", fontWeight: 600 }}>Stage Management:</span>{" "}
-                    <span style={{ fontSize: "0.85rem", color: "var(--text-muted, #6b7280)" }}>
-                      Current stage is <strong>{stageLabel(selectedCase.status)}</strong>.
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", gap: "0.5rem" }}>
-                    {selectedCase.status === "draft" && (
-                      <Button
-                        type="button"
-                        variant="primary"
-                        onClick={() => void handleAcknowledge(selectedCase.id)}
-                      >
-                        <Check size={16} /> Acknowledge Voluntary Exit
-                      </Button>
+                  <dl className="exit-stage-status" aria-live="polite">
+                    <div>
+                      <dt>Current stage</dt>
+                      <dd className="status-pill">{stageLabel(selectedCase.status)}</dd>
+                    </div>
+                    {reviewingEarlierStage && viewedStage && (
+                      <div>
+                        <dt>Viewing stage</dt>
+                        <dd className="status-pill is-neutral">{stageLabel(viewedStage)}</dd>
+                      </div>
                     )}
-                    {selectedCase.status === "acknowledged" && (
-                      <>
-                        {selectedCase.noticeApplicable ? (
-                          <Button
-                            type="button"
-                            variant="primary"
-                            onClick={() =>
-                              setAdvanceModal({
-                                targetStatus: "notice",
-                                title: "Advance to Notice Period",
-                                description: `Employee will enter their ${selectedCase.noticeDays}-day notice period.`,
-                              })
-                            }
-                          >
-                            Start Notice Period
-                          </Button>
-                        ) : (
-                          <Button
-                            type="button"
-                            variant="primary"
-                            onClick={() =>
-                              setAdvanceModal({
-                                targetStatus: "clearance",
-                                title: "Advance to Clearance",
-                                description:
-                                  "Notice does not apply. This will clone the entity clearance checklist and assign tasks for handover.",
-                              })
-                            }
-                          >
-                            Proceed to Clearance
-                          </Button>
-                        )}
-                      </>
-                    )}
-                    {selectedCase.status === "notice" && (
-                      <Button
-                        type="button"
-                        variant="primary"
-                        onClick={() =>
-                          setAdvanceModal({
-                            targetStatus: "clearance",
-                            title: "Advance to Clearance",
-                            description:
-                              "This will clone the entity clearance checklist and assign tasks for handover.",
-                          })
-                        }
-                      >
-                        Proceed to Clearance
-                      </Button>
-                    )}
-                    {selectedCase.status === "clearance" && (
-                      <Button
-                        type="button"
-                        variant="primary"
-                        onClick={() =>
-                          setAdvanceModal({
-                            targetStatus: "settlement",
-                            title: "Advance to Settlement",
-                            description:
-                              "Validates all clearance items are completed or waived, then opens final dues settlement.",
-                          })
-                        }
-                      >
-                        Proceed to Settlement
-                      </Button>
-                    )}
-                    {selectedCase.status === "settlement" && (
-                      <Button
-                        type="button"
-                        variant="primary"
-                        onClick={() =>
-                          setAdvanceModal({
-                            targetStatus: "closed",
-                            title: "Finalize Exit & Close Case",
-                            description:
-                              "This will verify full settlement, check entity blockers, mark employee status as EXITED, and close the case.",
-                          })
-                        }
-                      >
-                        <Lock size={16} /> Finalize Exit &amp; Close Case
-                      </Button>
-                    )}
+                  </dl>
+                  <div className="exit-stage-controls">
+                    {reviewingEarlierStage &&
+                      viewedStage &&
+                      canManagePipeline &&
+                      selectedCase.status !== "closed" && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => {
+                            setAdvanceNote("");
+                            setAdvanceModal({
+                              targetStatus: viewedStage,
+                              returnFrom: selectedCase.status,
+                              title: `Return to ${stageLabel(viewedStage)}`,
+                              description:
+                                "The case will return to this stage. Saved clearance and settlement records will be retained.",
+                            });
+                          }}
+                        >
+                          Return case to {stageLabel(viewedStage)}
+                        </button>
+                      )}
+                    {!reviewingEarlierStage &&
+                      canBypassOffboard &&
+                      selectedCase.status !== "closed" && (
+                        <button
+                          type="button"
+                          className="btn-secondary is-danger"
+                          onClick={() => openBypass(selectedCase)}
+                        >
+                          Offboard Immediately
+                        </button>
+                      )}
+                    {!reviewingEarlierStage &&
+                      canSkipNotice &&
+                      (selectedCase.status === "notice" ||
+                        (selectedCase.status === "acknowledged" &&
+                          selectedCase.noticeApplicable)) && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => {
+                            setAdvanceNote("");
+                            setAdvanceModal({
+                              targetStatus: "clearance",
+                              skipNotice: true,
+                              title: "Skip Notice Period?",
+                              description:
+                                "This moves the case directly to Clearance and keeps the remaining offboarding steps.",
+                            });
+                          }}
+                        >
+                          Skip Notice Period
+                        </button>
+                      )}
+                    {!reviewingEarlierStage &&
+                      canAcknowledge &&
+                      selectedCase.status === "draft" && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          onClick={() => void handleAcknowledge(selectedCase.id)}
+                        >
+                          <Check size={16} />{" "}
+                          {selectedCase.exitType === "voluntary"
+                            ? "Acknowledge Voluntary Exit"
+                            : "Acknowledge Offboarding"}
+                        </Button>
+                      )}
+                    {!reviewingEarlierStage &&
+                      canManagePipeline &&
+                      selectedCase.status === "acknowledged" && (
+                        <>
+                          {selectedCase.noticeApplicable ? (
+                            <Button
+                              type="button"
+                              variant="primary"
+                              onClick={() =>
+                                setAdvanceModal({
+                                  targetStatus: "notice",
+                                  title: "Advance to Notice Period",
+                                  description: `Employee will enter their ${selectedCase.noticeDays}-day notice period.`,
+                                })
+                              }
+                            >
+                              Start Notice Period
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              variant="primary"
+                              onClick={() =>
+                                setAdvanceModal({
+                                  targetStatus: "clearance",
+                                  title: "Advance to Clearance",
+                                  description:
+                                    "Notice does not apply. This will clone the entity clearance checklist and assign tasks for handover.",
+                                })
+                              }
+                            >
+                              Proceed to Clearance
+                            </Button>
+                          )}
+                        </>
+                      )}
+                    {!reviewingEarlierStage &&
+                      canManagePipeline &&
+                      selectedCase.status === "notice" && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          onClick={() =>
+                            setAdvanceModal({
+                              targetStatus: "clearance",
+                              title: "Advance to Clearance",
+                              description:
+                                "This will clone the entity clearance checklist and assign tasks for handover.",
+                            })
+                          }
+                        >
+                          Proceed to Clearance
+                        </Button>
+                      )}
+                    {!reviewingEarlierStage &&
+                      canManagePipeline &&
+                      selectedCase.status === "clearance" && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          onClick={() =>
+                            setAdvanceModal({
+                              targetStatus: "settlement",
+                              title: "Advance to Settlement",
+                              description:
+                                "Validates all clearance items are completed or waived, then opens final dues settlement.",
+                            })
+                          }
+                        >
+                          Proceed to Settlement
+                        </Button>
+                      )}
+                    {!reviewingEarlierStage &&
+                      canManagePipeline &&
+                      selectedCase.status === "settlement" && (
+                        <Button
+                          type="button"
+                          variant="primary"
+                          disabled={savingSettlement || editingSettlement}
+                          onClick={() =>
+                            setAdvanceModal({
+                              targetStatus: "closed",
+                              title: "Finalize Exit & Close Case",
+                              description:
+                                "This will verify full settlement, check entity blockers, mark employee status as EXITED, and close the case.",
+                            })
+                          }
+                        >
+                          <Lock size={16} /> Finalize Exit &amp; Close Case
+                        </Button>
+                      )}
                   </div>
                 </div>
 
                 {/* Subsections: Metadata & Fields */}
-                <div
-                  style={{
-                    display: "grid",
-                    gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
-                    gap: "1rem",
-                    marginBottom: "1.5rem",
-                  }}
-                >
-                  <div className="card card-compact" style={{ margin: 0 }}>
-                    <h3 style={{ fontSize: "0.95rem", marginBottom: "0.75rem" }}>
-                      Dates &amp; Accountability
-                    </h3>
-                    <dl className="offboard-meta" style={{ margin: 0 }}>
-                      <dt>Last Working Day</dt>
-                      <dd>
-                        {selectedCase.lastWorkingDay ? formatDmy(selectedCase.lastWorkingDay) : "—"}
-                      </dd>
-                      <dt>Notice Days</dt>
-                      <dd>
-                        {selectedCase.noticeApplicable
-                          ? `${selectedCase.noticeDays} days`
-                          : "Not applicable"}
-                      </dd>
-                      <dt>Initiated By</dt>
-                      <dd>{exitOwnerName(selectedCase)}</dd>
-                      {selectedCase.acknowledgedAt && (
-                        <>
-                          <dt>Acknowledged</dt>
-                          <dd>
-                            {formatDmy(selectedCase.acknowledgedAt)} by{" "}
-                            {selectedCase.acknowledgedBy?.user?.email || "Admin"}
-                          </dd>
-                        </>
-                      )}
-                    </dl>
-                  </div>
+                {viewedStage !== "clearance" && viewedStage !== "settlement" && (
+                  <div
+                    style={{
+                      display: "grid",
+                      gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))",
+                      gap: "1rem",
+                      marginBottom: "1.5rem",
+                    }}
+                  >
+                    <div className="card card-compact" style={{ margin: 0 }}>
+                      <h3 style={{ marginBottom: "0.75rem" }}>Dates &amp; Accountability</h3>
+                      <dl className="offboard-meta" style={{ margin: 0 }}>
+                        <dt>Last Working Day</dt>
+                        <dd>
+                          {selectedCase.lastWorkingDay
+                            ? formatDmy(selectedCase.lastWorkingDay)
+                            : "—"}
+                        </dd>
+                        <dt>Notice Days</dt>
+                        <dd>
+                          {selectedCase.bypassedStages?.includes("notice")
+                            ? "Skipped"
+                            : selectedCase.noticeApplicable
+                              ? `${selectedCase.noticeDays} days`
+                              : "Not applicable"}
+                        </dd>
+                        <dt>Initiated By</dt>
+                        <dd>{exitOwnerName(selectedCase)}</dd>
+                        {selectedCase.acknowledgedAt && (
+                          <>
+                            <dt>Acknowledged</dt>
+                            <dd>
+                              {formatDmy(selectedCase.acknowledgedAt)} by{" "}
+                              {selectedCase.acknowledgedBy?.user?.email || "Admin"}
+                            </dd>
+                          </>
+                        )}
+                      </dl>
+                    </div>
 
-                  {/* Form Values */}
-                  <div className="card card-compact" style={{ margin: 0 }}>
-                    <h3 style={{ fontSize: "0.95rem", marginBottom: "0.75rem" }}>
-                      Field Submissions
-                    </h3>
-                    {selectedCase.fieldValues && selectedCase.fieldValues.length > 0 ? (
-                      <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
-                        {selectedCase.fieldValues.map((fv) => (
-                          <div
-                            key={fv.id}
-                            style={{
-                              borderBottom: "1px solid var(--border-color, #f3f4f6)",
-                              paddingBottom: "0.25rem",
-                            }}
-                          >
-                            <span
+                    {/* Form Values */}
+                    <div className="card card-compact" style={{ margin: 0 }}>
+                      <h3 style={{ marginBottom: "0.75rem" }}>Field Submissions</h3>
+                      {selectedCase.fieldValues && selectedCase.fieldValues.length > 0 ? (
+                        <div style={{ display: "flex", flexDirection: "column", gap: "0.5rem" }}>
+                          {selectedCase.fieldValues.map((fv) => (
+                            <div
+                              key={fv.id}
                               style={{
-                                fontSize: "0.75rem",
-                                color: "var(--text-muted, #6b7280)",
-                                display: "block",
+                                borderBottom: "1px solid var(--border-color, #f3f4f6)",
+                                paddingBottom: "0.25rem",
                               }}
                             >
-                              {fv.definition.label}
-                            </span>
-                            <span style={{ fontSize: "0.9rem", fontWeight: 500 }}>
-                              {fv.valueText ||
-                                (fv.valueNumber !== null ? String(fv.valueNumber) : null) ||
-                                (fv.valueDate ? formatDmy(fv.valueDate) : null) ||
-                                (fv.valueBool !== null ? (fv.valueBool ? "Yes" : "No") : null) ||
-                                "—"}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p
-                        style={{
-                          margin: 0,
-                          fontSize: "0.85rem",
-                          color: "var(--text-muted, #6b7280)",
-                        }}
-                      >
-                        No dynamic field values recorded.
-                      </p>
-                    )}
+                              <span
+                                style={{
+                                  fontSize: "0.75rem",
+                                  color: "var(--text-muted, #6b7280)",
+                                  display: "block",
+                                }}
+                              >
+                                {fv.definition.label}
+                              </span>
+                              <span style={{ fontSize: "0.9rem", fontWeight: 500 }}>
+                                {fv.valueText ||
+                                  (fv.valueNumber !== null ? String(fv.valueNumber) : null) ||
+                                  (fv.valueDate ? formatDmy(fv.valueDate) : null) ||
+                                  (fv.valueBool !== null ? (fv.valueBool ? "Yes" : "No") : null) ||
+                                  "—"}
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      ) : (
+                        <p
+                          style={{
+                            margin: 0,
+                            fontSize: "0.85rem",
+                            color: "var(--text-muted, #6b7280)",
+                          }}
+                        >
+                          No dynamic field values recorded.
+                        </p>
+                      )}
+                    </div>
                   </div>
-                </div>
-
+                )}
                 {/* Clearance Checklist Section */}
-                {selectedCase.clearanceRun && (
+                {viewedStage === "clearance" && selectedCase.clearanceRun && (
                   <div className="card card-compact" style={{ marginBottom: "1.5rem" }}>
                     <div className="section-head">
                       <div className="section-head-copy">
@@ -1508,45 +1676,49 @@ export default function OrgExitManagementPage({
                             )}
                           </div>
 
-                          <div style={{ display: "flex", gap: "0.5rem" }}>
-                            {item.status !== "done" && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() =>
-                                  void handleUpdateClearanceItem(selectedCase.id, item.id, "done")
-                                }
-                              >
-                                <Check size={14} /> Done
-                              </Button>
-                            )}
-                            {item.status !== "done" && item.status !== "waived" ? (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() =>
-                                  setWaiveItemModal({ itemId: item.id, title: item.title })
-                                }
-                              >
-                                Waive
-                              </Button>
-                            ) : null}
-                            {item.status !== "pending" && (
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                onClick={() =>
-                                  void handleUpdateClearanceItem(
-                                    selectedCase.id,
-                                    item.id,
-                                    "pending",
-                                  )
-                                }
-                              >
-                                Reset
-                              </Button>
-                            )}
-                          </div>
+                          {!reviewingEarlierStage && (canManagePipeline || canWaiveClearance) && (
+                            <div style={{ display: "flex", gap: "0.5rem" }}>
+                              {item.status !== "done" && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    void handleUpdateClearanceItem(selectedCase.id, item.id, "done")
+                                  }
+                                >
+                                  <Check size={14} /> Done
+                                </Button>
+                              )}
+                              {canWaiveClearance &&
+                              item.status !== "done" &&
+                              item.status !== "waived" ? (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    setWaiveItemModal({ itemId: item.id, title: item.title })
+                                  }
+                                >
+                                  Waive
+                                </Button>
+                              ) : null}
+                              {item.status !== "pending" && (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  onClick={() =>
+                                    void handleUpdateClearanceItem(
+                                      selectedCase.id,
+                                      item.id,
+                                      "pending",
+                                    )
+                                  }
+                                >
+                                  Reset
+                                </Button>
+                              )}
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -1554,161 +1726,213 @@ export default function OrgExitManagementPage({
                 )}
 
                 {/* Settlement Section */}
-                {selectedCase.settlementCase && (
-                  <div className="card card-compact">
-                    <div className="section-head">
-                      <div className="section-head-copy">
-                        <h3 style={{ margin: 0 }}>Full &amp; Final Settlement</h3>
-                        <p className="hint">
-                          Calculate payable dues, encashments, deductions, and finalize settlement
-                          status.
-                        </p>
-                      </div>
-                      <span
-                        className={`status-pill ${settlementStatus === "completed" ? "is-success" : "is-attention"}`}
+                {viewedStage === "settlement" &&
+                  (settlement || selectedCase.status === "settlement") && (
+                    <div className="card card-compact">
+                      <header className="exit-settlement-header">
+                        <div className="section-head-copy">
+                          <h3>Full &amp; Final Settlement</h3>
+                          <p className="exit-settlement-description">
+                            Calculate payable dues, encashments, deductions, and finalize settlement
+                            status.
+                          </p>
+                        </div>
+                        <div className="exit-settlement-actions">
+                          {editingSettlement ? (
+                            <span className="status-pill is-attention">Editing</span>
+                          ) : (
+                            <span
+                              className={`status-pill ${settlement?.status === "completed" ? "is-success" : "is-attention"}`}
+                            >
+                              {settlement?.status === "completed" ? "Completed" : "Open"}
+                            </span>
+                          )}
+                          {settlementSaved && !editingSettlement && (
+                            <>
+                              <span className="status-pill is-success" role="status">
+                                Saved
+                              </span>
+                              {canEditSettlement && (
+                                <button
+                                  type="button"
+                                  className="btn-primary exit-settlement-edit"
+                                  onClick={() => setEditingSettlement(true)}
+                                >
+                                  <Edit2 size={14} aria-hidden /> Edit
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      </header>
+
+                      <fieldset
+                        disabled={!settlementFormActive || savingSettlement}
+                        style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}
+                        aria-label="Settlement details"
                       >
-                        {settlementStatus}
-                      </span>
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+                            gap: "1rem",
+                            marginBottom: "1rem",
+                          }}
+                        >
+                          <label>
+                            <FieldLabel>Severance</FieldLabel>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={settlementSeverance}
+                              onFocus={(e) => {
+                                if (e.target.value === "0") e.target.select();
+                              }}
+                              onChange={(e) =>
+                                setSettlementSeverance(amountFieldValue(e.target.value))
+                              }
+                            />
+                          </label>
+                          <label>
+                            <FieldLabel>Gratuity</FieldLabel>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={settlementGratuity}
+                              onFocus={(e) => {
+                                if (e.target.value === "0") e.target.select();
+                              }}
+                              onChange={(e) =>
+                                setSettlementGratuity(amountFieldValue(e.target.value))
+                              }
+                            />
+                          </label>
+                          <label>
+                            <FieldLabel>Pending Salary</FieldLabel>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={settlementSalary}
+                              onFocus={(e) => {
+                                if (e.target.value === "0") e.target.select();
+                              }}
+                              onChange={(e) =>
+                                setSettlementSalary(amountFieldValue(e.target.value))
+                              }
+                            />
+                          </label>
+                          <label>
+                            <FieldLabel>Leave Encashment</FieldLabel>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={settlementEncashment}
+                              onFocus={(e) => {
+                                if (e.target.value === "0") e.target.select();
+                              }}
+                              onChange={(e) =>
+                                setSettlementEncashment(amountFieldValue(e.target.value))
+                              }
+                            />
+                          </label>
+                          <label>
+                            <FieldLabel>Deductions</FieldLabel>
+                            <input
+                              type="text"
+                              inputMode="decimal"
+                              value={settlementDeductions}
+                              onFocus={(e) => {
+                                if (e.target.value === "0") e.target.select();
+                              }}
+                              onChange={(e) =>
+                                setSettlementDeductions(amountFieldValue(e.target.value))
+                              }
+                            />
+                          </label>
+                          <label>
+                            <FieldLabel>Currency</FieldLabel>
+                            <Select
+                              aria-label="Currency"
+                              value={settlementCurrency}
+                              onChange={setSettlementCurrency}
+                              options={settlementCurrencyOptions}
+                              disabled={!settlementFormActive || savingSettlement}
+                              searchable
+                              matchTrigger
+                            />
+                          </label>
+                        </div>
+
+                        <div
+                          style={{
+                            padding: "0.75rem",
+                            borderRadius: "6px",
+                            background: "var(--bg-card-hover, #f3f4f6)",
+                            marginBottom: "1rem",
+                          }}
+                        >
+                          <span
+                            style={{ fontSize: "0.85rem", color: "var(--text-muted, #6b7280)" }}
+                          >
+                            Computed Net Payable:
+                          </span>
+                          <div style={{ fontSize: "1.4rem", fontWeight: 700 }}>
+                            {settlementCurrency}{" "}
+                            {(
+                              (Number.parseFloat(settlementSeverance) || 0) +
+                              (Number.parseFloat(settlementGratuity) || 0) +
+                              (Number.parseFloat(settlementSalary) || 0) +
+                              (Number.parseFloat(settlementEncashment) || 0) -
+                              (Number.parseFloat(settlementDeductions) || 0)
+                            ).toLocaleString()}
+                          </div>
+                        </div>
+
+                        <label className="exit-settlement-complete">
+                          <input
+                            type="checkbox"
+                            checked={settlementStatus === "completed"}
+                            onChange={(e) =>
+                              setSettlementStatus(e.target.checked ? "completed" : "open")
+                            }
+                          />
+                          <span>Mark settlement as completed</span>
+                        </label>
+
+                        <label className="exit-settlement-notes">
+                          <FieldLabel>Settlement Notes</FieldLabel>
+                          <textarea
+                            rows={2}
+                            value={settlementNotes}
+                            onChange={(e) => setSettlementNotes(e.target.value)}
+                            placeholder="Finance notes, bank reference, or remarks..."
+                          />
+                        </label>
+                      </fieldset>
+                      {settlementFormActive && (
+                        <div style={{ display: "flex", justifyContent: "flex-end", gap: "0.5rem" }}>
+                          {editingSettlement && (
+                            <button
+                              type="button"
+                              className="btn-secondary"
+                              disabled={savingSettlement}
+                              onClick={() => resetSettlementForm(settlement)}
+                            >
+                              Cancel
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn-primary"
+                            disabled={savingSettlement}
+                            onClick={() => void handleSaveSettlement()}
+                          >
+                            {savingSettlement ? "Saving…" : "Save Settlement"}
+                          </button>
+                        </div>
+                      )}
                     </div>
-
-                    <div
-                      style={{
-                        display: "grid",
-                        gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
-                        gap: "1rem",
-                        marginBottom: "1rem",
-                      }}
-                    >
-                      <label>
-                        <FieldLabel>Severance</FieldLabel>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={settlementSeverance}
-                          onFocus={(e) => {
-                            if (e.target.value === "0") e.target.select();
-                          }}
-                          onChange={(e) => setSettlementSeverance(amountFieldValue(e.target.value))}
-                        />
-                      </label>
-                      <label>
-                        <FieldLabel>Gratuity</FieldLabel>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={settlementGratuity}
-                          onFocus={(e) => {
-                            if (e.target.value === "0") e.target.select();
-                          }}
-                          onChange={(e) => setSettlementGratuity(amountFieldValue(e.target.value))}
-                        />
-                      </label>
-                      <label>
-                        <FieldLabel>Pending Salary</FieldLabel>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={settlementSalary}
-                          onFocus={(e) => {
-                            if (e.target.value === "0") e.target.select();
-                          }}
-                          onChange={(e) => setSettlementSalary(amountFieldValue(e.target.value))}
-                        />
-                      </label>
-                      <label>
-                        <FieldLabel>Leave Encashment</FieldLabel>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={settlementEncashment}
-                          onFocus={(e) => {
-                            if (e.target.value === "0") e.target.select();
-                          }}
-                          onChange={(e) =>
-                            setSettlementEncashment(amountFieldValue(e.target.value))
-                          }
-                        />
-                      </label>
-                      <label>
-                        <FieldLabel>Deductions</FieldLabel>
-                        <input
-                          type="text"
-                          inputMode="decimal"
-                          value={settlementDeductions}
-                          onFocus={(e) => {
-                            if (e.target.value === "0") e.target.select();
-                          }}
-                          onChange={(e) =>
-                            setSettlementDeductions(amountFieldValue(e.target.value))
-                          }
-                        />
-                      </label>
-                      <label>
-                        <FieldLabel>Currency</FieldLabel>
-                        <input
-                          type="text"
-                          value={settlementCurrency}
-                          onChange={(e) => setSettlementCurrency(e.target.value)}
-                        />
-                      </label>
-                    </div>
-
-                    <div
-                      style={{
-                        padding: "0.75rem",
-                        borderRadius: "6px",
-                        background: "var(--bg-card-hover, #f3f4f6)",
-                        marginBottom: "1rem",
-                      }}
-                    >
-                      <span style={{ fontSize: "0.85rem", color: "var(--text-muted, #6b7280)" }}>
-                        Computed Net Payable:
-                      </span>
-                      <div style={{ fontSize: "1.4rem", fontWeight: 700 }}>
-                        {settlementCurrency}{" "}
-                        {(
-                          (Number.parseFloat(settlementSeverance) || 0) +
-                          (Number.parseFloat(settlementGratuity) || 0) +
-                          (Number.parseFloat(settlementSalary) || 0) +
-                          (Number.parseFloat(settlementEncashment) || 0) -
-                          (Number.parseFloat(settlementDeductions) || 0)
-                        ).toLocaleString()}
-                      </div>
-                    </div>
-
-                    <label className="exit-settlement-complete">
-                      <input
-                        type="checkbox"
-                        checked={settlementStatus === "completed"}
-                        onChange={(e) =>
-                          setSettlementStatus(e.target.checked ? "completed" : "open")
-                        }
-                      />
-                      <span>Mark settlement as completed</span>
-                    </label>
-
-                    <label style={{ display: "block", marginBottom: "1rem" }}>
-                      <FieldLabel>Settlement Notes</FieldLabel>
-                      <textarea
-                        rows={2}
-                        value={settlementNotes}
-                        onChange={(e) => setSettlementNotes(e.target.value)}
-                        placeholder="Finance notes, bank reference, or remarks..."
-                      />
-                    </label>
-
-                    <div style={{ display: "flex", justifyContent: "flex-end" }}>
-                      <Button
-                        type="button"
-                        variant="primary"
-                        disabled={savingSettlement}
-                        onClick={() => void handleSaveSettlement()}
-                      >
-                        {savingSettlement ? <TypingLoader size="sm" /> : "Save Settlement"}
-                      </Button>
-                    </div>
-                  </div>
-                )}
+                  )}
               </div>
             </div>
           )}
@@ -1725,27 +1949,40 @@ export default function OrgExitManagementPage({
                 <h2 id="exit-stage-title">{advanceModal.title}</h2>
                 <p>{advanceModal.description}</p>
                 <label>
-                  Stage note / handover remark (optional)
+                  {advanceModal.returnFrom
+                    ? "Reason for returning (optional)"
+                    : advanceModal.skipNotice
+                      ? "Reason for skipping notice (optional)"
+                      : "Stage note / handover remark (optional)"}
                   <textarea
                     rows={3}
+                    maxLength={advanceModal.returnFrom || advanceModal.skipNotice ? 500 : undefined}
                     value={advanceNote}
                     onChange={(e) => setAdvanceNote(e.target.value)}
                     placeholder="Enter audit note or reason..."
                   />
                 </label>
                 <div className="exit-stage-actions">
-                  <Button type="button" variant="ghost" onClick={() => setAdvanceModal(null)}>
-                    Cancel
-                  </Button>
-                  <Button
+                  <button
                     type="button"
-                    variant="primary"
-                    className="btn-sm"
+                    className="btn-secondary"
+                    disabled={advancing}
+                    onClick={() => setAdvanceModal(null)}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className={`btn-primary${advancing ? " is-busy" : ""}`}
                     disabled={advancing}
                     onClick={() => void handleAdvance()}
                   >
-                    {advancing ? <TypingLoader size="sm" /> : "Confirm & Advance"}
-                  </Button>
+                    {advanceModal.returnFrom
+                      ? "Confirm Return"
+                      : advanceModal.skipNotice
+                        ? "Skip Notice Period"
+                        : "Confirm & Advance"}
+                  </button>
                 </div>
               </div>
             </div>
@@ -1761,11 +1998,7 @@ export default function OrgExitManagementPage({
               >
                 <h2 id="exit-blocker-title">This exit cannot move forward yet</h2>
                 <p>Resolve each item below, then try again.</p>
-                <ul>
-                  {blockerAlert.map((item) => (
-                    <li key={item}>{item}</li>
-                  ))}
-                </ul>
+                <ExitBlockerList items={blockerAlert} />
                 <div className="exit-blocker-actions">
                   <Button type="button" variant="primary" onClick={() => setBlockerAlert(null)}>
                     Close
@@ -1792,7 +2025,7 @@ export default function OrgExitManagementPage({
             >
               <div className="card" style={{ maxWidth: "440px", width: "100%", margin: "1rem" }}>
                 <h3 style={{ marginTop: 0 }}>Waive Requirement</h3>
-                <p style={{ fontSize: "0.875rem", color: "var(--text-muted, #6b7280)" }}>
+                <p className="hint">
                   Waiving <strong>{waiveItemModal.title}</strong> requires an audit trail
                   explanation.
                 </p>
@@ -1822,150 +2055,165 @@ export default function OrgExitManagementPage({
               </div>
             </div>
           )}
-
-          {/* Initiate Offboarding Modal */}
-          {offboardModalOpen && (
-            <div
-              className="offboard-initiate-overlay"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="offboard-initiate-title"
-            >
-              <div className="card offboard-initiate-dialog">
-                <div className="offboard-initiate-head">
-                  <h3 id="offboard-initiate-title">Initiate Offboarding</h3>
-                  <button
-                    type="button"
-                    className="offboard-initiate-close"
-                    onClick={() => setOffboardModalOpen(false)}
-                    aria-label="Close"
-                  >
-                    <X size={20} />
-                  </button>
-                </div>
-
-                <div className="offboard-initiate-fields">
-                  <label className="offboard-initiate-field">
-                    <FieldLabel required>Select Employee to Offboard</FieldLabel>
-                    <Select
-                      aria-label="Select Employee to Offboard"
-                      searchable
-                      value={offboardMembershipId}
-                      placeholder="Select employee"
-                      onChange={setOffboardMembershipId}
-                      options={people.map((p) => ({
-                        value: p.membershipId ?? p.id,
-                        label: [p.firstName, p.lastName].filter(Boolean).join(" ") || p.email,
-                        description: p.email,
-                      }))}
-                    />
-                  </label>
-
-                  <label className="offboard-initiate-field">
-                    <FieldLabel required>Last Working Day</FieldLabel>
-                    <input
-                      type="date"
-                      required
-                      value={offboardLastWorkingDay}
-                      onChange={(e) => setOffboardLastWorkingDay(e.target.value)}
-                    />
-                  </label>
-
-                  <label className="offboard-initiate-checkbox">
-                    <input
-                      type="checkbox"
-                      checked={offboardNoticeApplicable}
-                      onChange={(e) => setOffboardNoticeApplicable(e.target.checked)}
-                    />
-                    <span>Notice Period Applicable</span>
-                  </label>
-
-                  {/* Dynamic Offboarding Fields */}
-                  {offboardFields.map((f) => {
-                    const val = offboardFieldValues[f.key];
-                    return (
-                      <div key={f.id} className="offboard-initiate-field">
-                        <FieldLabel required={f.required}>{f.label}</FieldLabel>
-                        {f.fieldType === "textarea" ? (
-                          <textarea
-                            rows={2}
-                            value={typeof val === "string" ? val : ""}
-                            onChange={(e) =>
-                              setOffboardFieldValues((prev) => ({
-                                ...prev,
-                                [f.key]: e.target.value,
-                              }))
-                            }
-                            placeholder={`Enter ${f.label.toLowerCase()}...`}
-                          />
-                        ) : f.fieldType === "dropdown" ? (
-                          <Select
-                            aria-label={f.label}
-                            value={typeof val === "string" ? val : ""}
-                            onChange={(nextValue) =>
-                              setOffboardFieldValues((prev) => ({
-                                ...prev,
-                                [f.key]: nextValue,
-                              }))
-                            }
-                            options={[
-                              { value: "", label: "Select..." },
-                              ...(f.options || []).map((opt) => ({ value: opt, label: opt })),
-                            ]}
-                          />
-                        ) : f.fieldType === "checkbox" ? (
-                          <label className="offboard-initiate-checkbox">
-                            <input
-                              type="checkbox"
-                              checked={Boolean(val)}
-                              onChange={(e) =>
-                                setOffboardFieldValues((prev) => ({
-                                  ...prev,
-                                  [f.key]: e.target.checked,
-                                }))
-                              }
-                            />
-                            <span>Yes / Completed</span>
-                          </label>
-                        ) : (
-                          <input
-                            type="text"
-                            value={typeof val === "string" ? val : ""}
-                            onChange={(e) =>
-                              setOffboardFieldValues((prev) => ({
-                                ...prev,
-                                [f.key]: e.target.value,
-                              }))
-                            }
-                          />
-                        )}
-                      </div>
-                    );
-                  })}
-
-                  <div className="offboard-initiate-actions">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      onClick={() => setOffboardModalOpen(false)}
-                    >
-                      Cancel
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="primary"
-                      disabled={initiating}
-                      onClick={() => void handleInitiateOffboard()}
-                    >
-                      {initiating ? <TypingLoader size="sm" /> : "Open Offboarding Case"}
-                    </Button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
         </>
       )}
+
+      {/* Initiate Offboarding Modal */}
+      {offboardModalOpen && (
+        <div
+          className="offboard-initiate-overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="offboard-initiate-title"
+        >
+          <div className="card offboard-initiate-dialog">
+            <div className="offboard-initiate-head">
+              <h3 id="offboard-initiate-title">Initiate Offboarding</h3>
+              <button
+                type="button"
+                className="offboard-initiate-close"
+                onClick={() => setOffboardModalOpen(false)}
+                aria-label="Close"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <div className="offboard-initiate-fields">
+              <label className="offboard-initiate-field">
+                <FieldLabel required>Select Employee to Offboard</FieldLabel>
+                <Select
+                  aria-label="Select Employee to Offboard"
+                  required
+                  searchable
+                  value={offboardMembershipId}
+                  placeholder="Select employee"
+                  onChange={setOffboardMembershipId}
+                  options={offboardPeopleOptions}
+                />
+              </label>
+
+              <label className="offboard-initiate-field">
+                <FieldLabel required>Last Working Day</FieldLabel>
+                <input
+                  type="date"
+                  required
+                  value={offboardLastWorkingDay}
+                  onChange={(e) => setOffboardLastWorkingDay(e.target.value)}
+                />
+              </label>
+
+              <label className="offboard-initiate-checkbox">
+                <input
+                  type="checkbox"
+                  checked={offboardNoticeApplicable}
+                  onChange={(e) => setOffboardNoticeApplicable(e.target.checked)}
+                />
+                <span>Notice Period Applicable</span>
+              </label>
+
+              {/* Dynamic Offboarding Fields */}
+              {offboardFields.map((f) => {
+                const val = offboardFieldValues[f.key];
+                return (
+                  <div key={f.id} className="offboard-initiate-field">
+                    <FieldLabel required={f.required}>{f.label}</FieldLabel>
+                    {isHandoverOwnerField(f) ? (
+                      <Select
+                        searchable
+                        aria-label={f.label}
+                        required={f.required}
+                        placeholder="Select handover owner"
+                        value={handoverOwners[f.key] ?? ""}
+                        onChange={(membershipId) => selectHandoverOwner(f.key, membershipId)}
+                        options={offboardPeopleOptions}
+                      />
+                    ) : f.fieldType === "textarea" ? (
+                      <textarea
+                        rows={2}
+                        value={typeof val === "string" ? val : ""}
+                        onChange={(e) =>
+                          setOffboardFieldValues((prev) => ({
+                            ...prev,
+                            [f.key]: e.target.value,
+                          }))
+                        }
+                        placeholder={`Enter ${f.label.toLowerCase()}...`}
+                      />
+                    ) : f.fieldType === "dropdown" ? (
+                      <Select
+                        aria-label={f.label}
+                        value={typeof val === "string" ? val : ""}
+                        onChange={(nextValue) =>
+                          setOffboardFieldValues((prev) => ({
+                            ...prev,
+                            [f.key]: nextValue,
+                          }))
+                        }
+                        options={[
+                          { value: "", label: "Select..." },
+                          ...(f.options || []).map((opt) => ({ value: opt, label: opt })),
+                        ]}
+                      />
+                    ) : f.fieldType === "checkbox" ? (
+                      <label className="offboard-initiate-checkbox">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(val)}
+                          onChange={(e) =>
+                            setOffboardFieldValues((prev) => ({
+                              ...prev,
+                              [f.key]: e.target.checked,
+                            }))
+                          }
+                        />
+                        <span>Yes / Completed</span>
+                      </label>
+                    ) : (
+                      <input
+                        type="text"
+                        value={typeof val === "string" ? val : ""}
+                        onChange={(e) =>
+                          setOffboardFieldValues((prev) => ({
+                            ...prev,
+                            [f.key]: e.target.value,
+                          }))
+                        }
+                      />
+                    )}
+                  </div>
+                );
+              })}
+
+              <div className="offboard-initiate-actions">
+                <Button type="button" variant="ghost" onClick={() => setOffboardModalOpen(false)}>
+                  Cancel
+                </Button>
+                <Button
+                  type="button"
+                  variant="primary"
+                  disabled={initiating}
+                  onClick={() => void handleInitiateOffboard()}
+                >
+                  {initiating ? <TypingLoader size="sm" /> : "Open Offboarding Case"}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {bypassTarget ? (
+        <ImmediateOffboardDialog
+          employeeName={bypassTarget.name}
+          lastWorkingDay={
+            bypassTarget.lastWorkingDay ? formatDmy(bypassTarget.lastWorkingDay) : "Not recorded"
+          }
+          stages={bypassTarget.stages}
+          onClose={() => setBypassTarget(null)}
+          onConfirm={(reason) => handleBypassOffboarding(bypassTarget.caseId, reason)}
+        />
+      ) : null}
 
       {(tab === "offboarding" || tab === "offboarded") && (
         <>
@@ -2013,7 +2261,7 @@ export default function OrgExitManagementPage({
                   {rosterPeople?.pagination?.total ?? rosterPeople?.members.length ?? 0}
                 </span>
               </div>
-              <div className="data-table-wrap">
+              <div className="data-table-wrap" data-paginated-table>
                 <table className="data-table people-directory-table exit-cases-table">
                   <thead>
                     <tr>
@@ -2112,8 +2360,8 @@ export default function OrgExitManagementPage({
               <div className="exit-config-header-copy">
                 <h2>Dynamic Exit Form Fields</h2>
                 <p>
-                  Configure and order custom fields collected during voluntary resignation and
-                  entity offboarding workflows.
+                  Configure and order custom fields collected during voluntary exits and entity
+                  offboarding workflows.
                 </p>
               </div>
             </div>
@@ -2168,7 +2416,7 @@ export default function OrgExitManagementPage({
                   field.appliesTo === "both"
                     ? "Voluntary and offboarding"
                     : field.appliesTo === "voluntary"
-                      ? "Voluntary exit"
+                      ? EXIT_TYPE_LABELS.voluntary
                       : "Offboarding";
                 const visibility =
                   field.visibility === "both"
@@ -2322,7 +2570,7 @@ export default function OrgExitManagementPage({
             busy={savingField}
             submitLabel={editingFieldId ? "Save changes" : "Create field"}
             pinned
-            className="exit-field-modal"
+            className="exit-field-modal offboarding-flow"
             icon={<SlidersHorizontal size={20} />}
             onClose={() => setFieldModalOpen(false)}
             onSubmit={() => void handleSaveField()}

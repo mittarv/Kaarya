@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
 import Button from "../../ui/Button";
-import SearchableSelect from "../../ui/SearchableSelect";
+import Select from "@hrms/ui/select";
 
 export type HolidayCalendarOption = {
   id: string;
@@ -240,8 +240,7 @@ export default function HolidayCalendarMultiSelect({
       {hideLabel ? null : <p className="org-calendar-label">Holiday calendars</p>}
       {!loading && !loadError && mergedOptions.length > 0 ? (
         <p className="org-edit-section-hint">
-          Optional. Attach calendars used for leave and public holidays. The first selected calendar
-          is the default for this entity.
+          The first calendar you add is the default for leave and public holidays.
         </p>
       ) : null}
       {loading ? <p className="admin-loading">Loading calendars…</p> : null}
@@ -253,11 +252,10 @@ export default function HolidayCalendarMultiSelect({
       {!loading && !loadError ? (
         <label className="admin-field org-calendar-add">
           <span>Add calendar</span>
-          <select
-            className="sa-select"
+          <Select
             value=""
-            onChange={(event) => {
-              const id = event.target.value;
+            placeholder="Choose a calendar"
+            onChange={(id) => {
               if (!id) return;
               if (id === "__create__") {
                 setCreating(true);
@@ -267,15 +265,14 @@ export default function HolidayCalendarMultiSelect({
               setCreating(false);
               onChange([...selectedIds, id]);
             }}
-          >
-            <option value="">Choose a calendar</option>
-            {availableToAdd.map((calendar) => (
-              <option key={calendar.id} value={calendar.id}>
-                {calendar.name} · {calendar.country} · {calendar.year}
-              </option>
-            ))}
-            <option value="__create__">Add new calendar</option>
-          </select>
+            options={[
+              ...availableToAdd.map((calendar) => ({
+                value: calendar.id,
+                label: `${calendar.name} · ${calendar.country} · ${calendar.year}`,
+              })),
+              { value: "__create__", label: "Add new calendar" },
+            ]}
+          />
         </label>
       ) : null}
       {creating ? (
@@ -300,7 +297,7 @@ export default function HolidayCalendarMultiSelect({
           </label>
           <label className="admin-field">
             <span>Country</span>
-            <SearchableSelect
+            <Select
               value={draft.country}
               onChange={(country) => setDraft((current) => ({ ...current, country }))}
               options={countries.map((row) => ({ value: row.code, label: row.name }))}
@@ -311,19 +308,11 @@ export default function HolidayCalendarMultiSelect({
           </label>
           <label className="admin-field">
             <span>Year</span>
-            <select
-              className="sa-select"
+            <Select
               value={draft.year}
-              onChange={(event) =>
-                setDraft((current) => ({ ...current, year: event.target.value }))
-              }
-            >
-              {yearOptions.map((year) => (
-                <option key={year} value={year}>
-                  {year}
-                </option>
-              ))}
-            </select>
+              onChange={(year) => setDraft((current) => ({ ...current, year }))}
+              options={yearOptions.map((year) => ({ value: year, label: year }))}
+            />
           </label>
           {createError ? (
             <p className="org-edit-note org-calendar-create-error" role="alert">

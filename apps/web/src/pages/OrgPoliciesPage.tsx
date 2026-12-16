@@ -814,6 +814,10 @@ export default function OrgPoliciesPage({
       setLeaveTypes((rows) => rows.map((item) => (item.id === row.id ? body.data : item)));
       showSuccess(next === "inactive" ? "Leave type deactivated." : "Leave type reactivated.");
       setPendingLeaveStatus(null);
+      if (editingLeaveId === row.id) {
+        setLeaveModal(false);
+        setEditingLeaveId(null);
+      }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not update leave type.");
     } finally {
@@ -1076,7 +1080,7 @@ export default function OrgPoliciesPage({
             {loading ? (
               <PoliciesSkeleton columns={canEdit ? 8 : 7} label="Loading leave types" />
             ) : leaveTypes.length ? (
-              <PagedTable items={leaveTypes} itemLabel="leave types">
+              <PagedTable items={leaveTypes} itemLabel="leave types" showSinglePage>
                 {(rows) => (
                   <table className="data-table policies-table">
                     <thead>
@@ -1124,20 +1128,6 @@ export default function OrgPoliciesPage({
                                 >
                                   Edit
                                 </button>
-                                <IconAction
-                                  label={
-                                    row.status === "active"
-                                      ? `Deactivate ${row.name}`
-                                      : `Reactivate ${row.name}`
-                                  }
-                                  onClick={() => setPendingLeaveStatus(row)}
-                                >
-                                  {row.status === "active" ? (
-                                    <Ban size={16} strokeWidth={2} />
-                                  ) : (
-                                    <CircleCheck size={16} strokeWidth={2} />
-                                  )}
-                                </IconAction>
                                 <IconAction
                                   danger
                                   label={`Delete ${row.name}`}
@@ -1243,16 +1233,17 @@ export default function OrgPoliciesPage({
                   />
                 </div>
 
-                {/* Download PDF button (Figma: Fixed 140px, Fixed 40px, Radius 9px, Padding 12px 20px, Gap 8px) */}
-                <button
-                  type="button"
-                  className="btn-primary hol-download-btn"
-                  onClick={() =>
-                    downloadHolidayCalendar(flatEmployeeHolidays, holidayYear, entityName)
-                  }
-                >
-                  Download PDF
-                </button>
+                {!loading && flatEmployeeHolidays.length > 0 ? (
+                  <button
+                    type="button"
+                    className="btn-primary hol-download-btn"
+                    onClick={() =>
+                      downloadHolidayCalendar(flatEmployeeHolidays, holidayYear, entityName)
+                    }
+                  >
+                    Download PDF
+                  </button>
+                ) : null}
               </div>
             </div>
 
@@ -1385,6 +1376,7 @@ export default function OrgPoliciesPage({
               items={filteredHolidayCalendars}
               resetKey={selectedCountry}
               itemLabel="calendars"
+              showSinglePage
             >
               {(rows) => (
                 <table className="data-table policies-table">
@@ -1450,7 +1442,7 @@ export default function OrgPoliciesPage({
           {loading ? (
             <PoliciesSkeleton columns={canEditShifts ? 7 : 6} label="Loading shift types" />
           ) : shifts.length ? (
-            <PagedTable items={shifts} itemLabel="shift types">
+            <PagedTable items={shifts} itemLabel="shift types" showSinglePage>
               {(rows) => (
                 <table className="data-table policies-table">
                   <thead>
@@ -1536,8 +1528,34 @@ export default function OrgPoliciesPage({
         open={leaveModal}
         title={editingLeaveId ? "Edit leave type" : "Add leave type"}
         description="Employees will request leave against these types."
-        busy={saving}
+        busy={saving || statusBusy}
         submitLabel={editingLeaveId ? "Save leave type" : "Create leave type"}
+        extraActions={(() => {
+          const editingLeaveRow = editingLeaveId
+            ? leaveTypes.find((item) => item.id === editingLeaveId)
+            : null;
+          if (!editingLeaveRow) return null;
+          return editingLeaveRow.status === "active" ? (
+            <Button
+              type="button"
+              variant="ghost"
+              className="is-danger"
+              disabled={saving || statusBusy}
+              onClick={() => setPendingLeaveStatus(editingLeaveRow)}
+            >
+              Deactivate
+            </Button>
+          ) : (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={saving || statusBusy}
+              onClick={() => setPendingLeaveStatus(editingLeaveRow)}
+            >
+              Activate
+            </Button>
+          );
+        })()}
         onClose={() => {
           if (!saving) {
             allowanceRequest.current += 1;

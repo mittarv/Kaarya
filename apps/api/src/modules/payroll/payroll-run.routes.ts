@@ -30,6 +30,7 @@ import {
 import { payrollPeriod } from "./payslip-calc.js";
 import { fileSafe, streamPayslipsZip } from "./payslip-bulk-download.js";
 import { loadPayslipDetail, loadPayslipDetails, sendPayslipPdf } from "./payslip-read.js";
+import { serializeAdjustmentComponent } from "./serialize-payroll.js";
 import {
   serializePayslipSummary,
   serializeRun,
@@ -44,6 +45,7 @@ const create = [requireAuth, requirePermission("payroll.create"), payrollOn] as 
 const edit = [requireAuth, requirePermission("payroll.edit"), payrollOn] as const;
 const remove = [requireAuth, requirePermission("payroll.delete"), payrollOn] as const;
 const exportCsv = [requireAuth, requirePermission("payroll.export"), payrollOn] as const;
+const ADJUSTMENT_KINDS = ["earning", "deduction"] as const;
 
 /** Large entities recalculate hundreds of payslips in one go. */
 const RUN_TX = { timeout: 120_000, maxWait: 15_000 } as const;
@@ -403,6 +405,21 @@ const handleRangeBulkDownload = async (req: AuthedRequest, res: Response) => {
 
 router.get("/bulk-download", ...exportCsv, handleRangeBulkDownload);
 router.post("/bulk-download", ...exportCsv, handleRangeBulkDownload);
+
+router.get("/adjustment-components", ...edit, (req: AuthedRequest, res, next) => {
+  return prisma.salaryComponent
+    .findMany({
+      where: {
+        entityId: req.organizationId!,
+        status: "active",
+        componentType: { in: [...ADJUSTMENT_KINDS] },
+      },
+      select: { name: true, componentType: true },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    })
+    .then((rows) => res.json({ success: true, data: rows.map(serializeAdjustmentComponent) }))
+    .catch(next);
+});
 
 router.get("/:id", ...view, async (req: AuthedRequest, res) => {
   const run = await findRun(req);
@@ -786,7 +803,7 @@ const editDraft = async (
   change: (
     tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
     payslip: { id: string; membershipId: string },
-  ) => Promise<void>,
+  ) => Promise<void | string>,
 ) => {
   const run = await findRun(req);
   if (!run) {
@@ -805,11 +822,12 @@ const editDraft = async (
       if (payslip.status !== "draft") {
         throw new HttpError(409, "Only draft payslips can be changed. Reopen it first.");
       }
-      await change(tx, payslip);
+      const changedAdjustmentId = await change(tx, payslip);
       const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
       await calculateRun(tx, fresh, {
         actorUserId: req.user!.id,
         membershipIds: [payslip.membershipId],
+        checkAdjustmentId: changedAdjustmentId ?? undefined,
       });
     }, RUN_TX);
   } catch (error) {
@@ -870,7 +888,7 @@ router.patch("/:id/payslips/:payslipId", ...edit, async (req: AuthedRequest, res
 });
 
 const adjustmentSchema = z.object({
-  kind: z.enum(["earning", "deduction"]),
+  kind: z.enum(ADJUSTMENT_KINDS),
   label: z.string().trim().min(1, "Give the adjustment a name.").max(120),
   amount: z
     .number()
@@ -896,7 +914,7 @@ router.post("/:id/payslips/:payslipId/adjustments", ...edit, async (req: AuthedR
   const done = await editDraft(req, res, async (tx, payslip) => {
     const count = await tx.payslipAdjustment.count({ where: { payslipId: payslip.id } });
     if (count >= 50) throw new HttpError(409, "A payslip can have at most 50 adjustments.");
-    await tx.payslipAdjustment.create({
+    const adjustment = await tx.payslipAdjustment.create({
       data: {
         payslipId: payslip.id,
         kind: parsed.data.kind,
@@ -906,7 +924,9 @@ router.post("/:id/payslips/:payslipId/adjustments", ...edit, async (req: AuthedR
         note: parsed.data.note || null,
         createdByUserId: req.user!.id,
       },
+      select: { id: true },
     });
+    return adjustment.id;
   });
   if (done) await respondWithPayslip(req, res);
 });
@@ -956,6 +976,7 @@ router.patch(
         },
       });
       if (updated.count === 0) throw new HttpError(404, "Adjustment not found.");
+      return paramId(req.params.adjustmentId);
     });
     if (done) await respondWithPayslip(req, res);
   },

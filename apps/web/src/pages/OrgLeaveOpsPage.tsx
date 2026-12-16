@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 import { Link, useParams, useSearchParams } from "react-router-dom";
 import { api, getToken } from "../lib/api";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { notifyProfileUpdatedCrossTab } from "../lib/profile-live-sync";
+import { activeMembership, readUser } from "../lib/auth";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Select from "../ui/Select";
@@ -94,7 +96,7 @@ function formatSlashDate(value: string | null | undefined) {
 
 const documentAuthHeaders = () => {
   const token = getToken();
-  const orgId = readStoredOrganizationId();
+  const orgId = readRequestOrganizationId();
   const headers: Record<string, string> = {};
   if (token) headers.Authorization = `Bearer ${token}`;
   if (orgId) headers["x-organization-id"] = orgId;
@@ -254,7 +256,7 @@ function PendingVerificationsTable({
         />
       </div>
       {visible.length ? (
-        <div className="data-table-wrap">
+        <div className="data-table-wrap" data-paginated-table>
           <table className="data-table la-table">
             <thead>
               <tr>
@@ -432,7 +434,7 @@ function PendingProfileChangesTable({
         />
       </div>
       {visible.length ? (
-        <div className="data-table-wrap">
+        <div className="data-table-wrap" data-paginated-table>
           <table className="data-table la-table">
             <thead>
               <tr>
@@ -569,6 +571,7 @@ export default function OrgLeaveOpsPage({
   const { showError, showSuccess } = useAppSnackbar();
   const [csvOpen, setCsvOpen] = useState(false);
   const [csvBusy, setCsvBusy] = useState(false);
+  const currentMembershipId = activeMembership(readUser())?.membershipId ?? null;
 
   const canCreate = isEmployed && permissions.includes("leave.create");
   const canApproveLeave = leaveEnabled && permissions.includes("leave.approve");
@@ -886,6 +889,10 @@ export default function OrgLeaveOpsPage({
         body: JSON.stringify({ decision, reason }),
       });
       showSuccess(`Profile change request ${decision}.`);
+      notifyProfileUpdatedCrossTab({
+        userId: row.userId,
+        membershipId: row.membershipId,
+      });
       setPendingProfileChanges((prev) => prev.filter((p) => p.id !== row.id));
       if (viewingProfileChange?.id === row.id) setViewingProfileChange(null);
       if (rejectingProfileChange?.id === row.id) {
@@ -1016,6 +1023,7 @@ export default function OrgLeaveOpsPage({
         body: JSON.stringify({ decision, reason }),
       });
       showSuccess(decision === "approved" ? "Document approved." : "Document rejected.");
+      notifyProfileUpdatedCrossTab({ userId: row.userId });
       setRejectingDocument(null);
       setDocumentRejectReason("");
       if (viewingDocument?.id === row.id) closeDocumentPreview();
@@ -1242,7 +1250,7 @@ export default function OrgLeaveOpsPage({
     const headers = new Headers();
     const token = getToken();
     if (token) headers.set("Authorization", `Bearer ${token}`);
-    const organizationId = readStoredOrganizationId();
+    const organizationId = readRequestOrganizationId();
     if (organizationId) headers.set("x-organization-id", organizationId);
     try {
       const response = await fetch(`/api/org/leave/export?${params}`, { headers });
@@ -1747,7 +1755,7 @@ export default function OrgLeaveOpsPage({
                       className="btn-secondary"
                       onClick={() => setApprovalPane("exit")}
                     >
-                      Voluntary exit ({voluntaryExits.length})
+                      Voluntary Exit ({voluntaryExits.length})
                     </button>
                   ) : null}
                   {canReviewDocuments ? (
@@ -2024,7 +2032,7 @@ export default function OrgLeaveOpsPage({
 
                 {approvalPane === "leave" && canApproveLeave ? (
                   paginatedLeave.length ? (
-                    <div className="data-table-wrap">
+                    <div className="data-table-wrap" data-paginated-table>
                       <table className="data-table la-table">
                         <thead>
                           <tr>
@@ -2081,6 +2089,9 @@ export default function OrgLeaveOpsPage({
                           {paginatedLeave.map((row) => {
                             const dept = getEmployeeDepartment(row.membershipId, row.membership);
                             const isPending = row.status === "pending";
+                            const isOwnRequest = Boolean(
+                              currentMembershipId && row.membershipId === currentMembershipId,
+                            );
                             return (
                               <tr key={row.id}>
                                 <td>
@@ -2105,7 +2116,7 @@ export default function OrgLeaveOpsPage({
                                   </span>
                                 </td>
                                 <td>
-                                  {isPending ? (
+                                  {isPending && !isOwnRequest ? (
                                     <div className="la-action-buttons">
                                       <button
                                         type="button"
@@ -2171,7 +2182,7 @@ export default function OrgLeaveOpsPage({
 
                 {approvalPane === "regularization" && canApproveAttendance ? (
                   paginatedRegs.length ? (
-                    <div className="data-table-wrap">
+                    <div className="data-table-wrap" data-paginated-table>
                       <table className="data-table la-table">
                         <thead>
                           <tr>
@@ -2764,6 +2775,14 @@ export default function OrgLeaveOpsPage({
                   <span>Decision note</span>
                   <strong>{viewingLeave.decisionNote.trim()}</strong>
                 </div>
+              ) : null}
+              {viewingLeave.status === "pending" &&
+              currentMembershipId &&
+              viewingLeave.membershipId === currentMembershipId ? (
+                <p className="muted lt-note" role="status">
+                  You cannot approve or reject your own leave request. This request must be reviewed
+                  by the Super Admin or another authorized approver.
+                </p>
               ) : null}
             </div>
             <div className="la-leave-view-actions">

@@ -23,16 +23,11 @@ import {
   userOrgPath,
   workspaceScheme,
 } from "@/lib/auth";
-import { api, MEMBERSHIP_ENDED_EVENT } from "@/lib/api";
+import { api, MEMBERSHIP_ENDED_EVENT, SESSION_EXPIRED_EVENT } from "@/lib/api";
 import { applyColorScheme } from "@/lib/colors";
 import { applyPublicBranding } from "@/lib/branding";
 import { AppSnackbarProvider } from "@/lib/app-snackbar";
-import {
-  membershipBySlug,
-  needsEntityPicker,
-  SELECT_ENTITY_PATH,
-  writeStoredOrganizationId,
-} from "@/lib/org-routes";
+import { membershipBySlug, needsEntityPicker, SELECT_ENTITY_PATH } from "@/lib/org-routes";
 import { godPath, GOD_MODE_LOGIN_PATH } from "@/lib/paths";
 import { shouldRedirectFirstVisitToSuperadmin } from "@/lib/first-run";
 import { decideOrgSlugRoute } from "@/lib/org-slug-route";
@@ -152,30 +147,32 @@ export default function App() {
   useEffect(() => {
     initTheme();
     const onAuthChange = () => setAuthTick((value) => value + 1);
-    const onMembershipEnded = (event: Event) => {
+    const signOutWithNotice = (event: Event) => {
       logoutWithNotice(String((event as CustomEvent<string>).detail || ""));
     };
     window.addEventListener("hrms-auth-change", onAuthChange);
-    window.addEventListener(MEMBERSHIP_ENDED_EVENT, onMembershipEnded);
+    window.addEventListener(MEMBERSHIP_ENDED_EVENT, signOutWithNotice);
+    window.addEventListener(SESSION_EXPIRED_EVENT, signOutWithNotice);
     const boot = async () => {
       try {
         const params = new URLSearchParams(window.location.search);
-        if (params.get("signin") === "1") {
-          const slug = window.location.pathname.split("/").filter(Boolean)[0];
+        const isPlatformEnter = Boolean(params.get("platform_enter"));
+        if (!isPlatformEnter && params.get("signin") === "1") {
+          const slug = window.location.pathname.split("/").find(Boolean);
           if (slug) {
             markEntitySignInRequired(slug);
           }
           logout();
           return;
         }
-        if (isEntitySignInRequired()) {
+        if (!isPlatformEnter && isEntitySignInRequired()) {
           logout();
           return;
         }
         const statusPromise = fetch("/api/setup/status", { signal: AbortSignal.timeout(8_000) })
           .then((res) => res.json())
           .catch(() => null);
-        const token = getToken();
+        const token = isPlatformEnter ? null : getToken();
         const mePromise = token ? loadMe() : Promise.resolve(null);
         const status = await statusPromise;
         if (status?.data) {
@@ -194,7 +191,8 @@ export default function App() {
     void boot();
     return () => {
       window.removeEventListener("hrms-auth-change", onAuthChange);
-      window.removeEventListener(MEMBERSHIP_ENDED_EVENT, onMembershipEnded);
+      window.removeEventListener(MEMBERSHIP_ENDED_EVENT, signOutWithNotice);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, signOutWithNotice);
     };
   }, []);
 
@@ -306,7 +304,7 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
   const [, setGateTick] = useState(0);
 
   useEffect(() => {
-    if (!forceSignInParam || !orgSlug) {
+    if (!forceSignInParam || platformEnterToken || !orgSlug) {
       return;
     }
     markEntitySignInRequired(orgSlug);
@@ -315,7 +313,7 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
     next.delete("signin");
     setSearchParams(next, { replace: true });
     setGateTick((value) => value + 1);
-  }, [forceSignInParam, orgSlug, searchParams, setSearchParams]);
+  }, [forceSignInParam, orgSlug, platformEnterToken, searchParams, setSearchParams]);
 
   useEffect(() => {
     if (!platformEnterToken || !orgSlug) {
@@ -334,15 +332,14 @@ function OrgSlugGuard({ children }: { children: ReactNode }) {
           body: JSON.stringify({ enterToken: platformEnterToken }),
         });
         if (cancelled) return;
-        saveTabScopedSession(body.data.token, body.data.user);
-        const orgId = body.data.user.memberships?.find(
-          (row) => row.organization.slug.toLowerCase() === orgSlug.toLowerCase(),
-        )?.organization.id;
-        if (orgId) {
-          writeStoredOrganizationId(orgId);
+        const membership = membershipBySlug(body.data.user, orgSlug);
+        if (membership?.accessMode !== "organization_superadmin") {
+          throw new Error("This link does not match the entity. Open it again from the platform.");
         }
+        saveTabScopedSession(body.data.token, body.data.user);
         const next = new URLSearchParams(searchParams);
         next.delete("platform_enter");
+        next.delete("signin");
         setSearchParams(next, { replace: true });
         setPlatformEnterState("idle");
         setGateTick((value) => value + 1);

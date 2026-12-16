@@ -48,6 +48,15 @@ type MeResponse = {
   data: User;
 };
 
+/** Revalidate switcher options without dropping the current session on a failed request. */
+export const refreshEntityMemberships = async () => {
+  const token = getToken();
+  const { data } = await api<MeResponse>("/api/auth/me");
+  if (!token || token !== getToken()) throw new Error("Your session changed. Please try again.");
+  saveSession(token, data);
+  return data;
+};
+
 /** Move a legacy platform-only session out of entity keys so both apps can stay signed in. */
 const reclaimPlatformSessionFromOrgKeys = () => {
   if (typeof localStorage === "undefined" || typeof localStorage.getItem !== "function") {
@@ -87,13 +96,6 @@ export const saveSession = (token: string, user: User) => {
   window.dispatchEvent(new Event("hrms-auth-change"));
 };
 
-/**
- * Keep a valid stored org. With one membership, pin it.
- * With multiple and an invalid/missing store, clear so the picker can run.
- *
- * Synthetic platform-enter memberships are excluded so a cross-tab
- * platform_enter token cannot pin the superadmin org for an employee session.
- */
 const reconcileStoredOrganization = (user: User) => {
   const all = user.memberships ?? [];
   const realMemberships = all.filter((m) => m.accessMode !== "organization_superadmin");
@@ -320,6 +322,7 @@ export const patchStoredOrg = (partial: Partial<Organization>) => {
 /** Save an Organization Superadmin session for this tab only (platform "open entity"). */
 export const saveTabScopedSession = (token: string, user: User) => {
   enableTabScopedSession();
+  clearEntitySignInRequired();
   saveSession(token, user);
 };
 
@@ -342,4 +345,24 @@ export const loadMe = async () => {
     logout();
     return null;
   }
+};
+
+export const GOOGLE_UNREGISTERED_MESSAGE =
+  "This Google account isn't registered with your organization. Please sign in using your registered work email or contact your administrator for access.";
+
+/** Normalizes a Google callback failure into concise message copy for the sign-in failure card. */
+export const googleSignInFailureMessage = (raw?: string | null) => {
+  const message = raw?.trim() ?? "";
+  const lower = message.toLowerCase();
+  if (
+    lower.includes("no account for that google email") ||
+    lower.includes("not in this entity") ||
+    lower.includes("isn't recognized") ||
+    lower.includes("not recognized") ||
+    lower.includes("isn't registered") ||
+    lower.includes("not registered")
+  ) {
+    return GOOGLE_UNREGISTERED_MESSAGE;
+  }
+  return message || GOOGLE_UNREGISTERED_MESSAGE;
 };

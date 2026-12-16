@@ -1,26 +1,48 @@
-import { Trash2 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import {
+  documentRowHighlightStatus,
+  profileChangeStatusClass,
+} from "../lib/employee-profile-sections";
 import { IDENTITY_DOCUMENT_OPTIONS, identityExpiryRule } from "../lib/profile-display";
+import type { EmployeeDocument } from "../lib/types";
 import Button from "./Button";
 import CountrySelect from "./CountrySelect";
 import { DocumentLoadError, isAbortError, loadErrorMessage } from "./DocumentLoadError";
+import {
+  DocumentRemoveButton,
+  DocumentViewButton,
+  useEmployeeDocumentPreview,
+} from "./EmployeeDocumentModal";
 import FilePicker from "./FilePicker";
 import Select from "./Select";
 
 export type IdentityDocument = {
   id: string;
   documentType: string;
+  otherDocumentType?: string | null;
   documentTypeLabel: string;
   documentNumber: string | null;
   issuingCountry: string | null;
   expiresOn: string | null;
-  file: { id: string; fileName: string; title: string } | null;
+  verificationStatus?: string;
+  createdAt?: string;
+  file:
+    | ({
+        id: string;
+        fileName: string;
+        title: string;
+        verificationStatus?: string;
+      } & Partial<EmployeeDocument>)
+    | null;
 };
+
+type IdentityPreviewDocument = EmployeeDocument & { identityId: string };
 
 export type IdentityProfileValues = {
   documentType?: string;
+  otherDocumentType?: string;
   documentNumber?: string;
   issuingCountry?: string;
   expiresOn?: string;
@@ -30,24 +52,31 @@ export default function OrgIdentityDocuments({
   endpoint,
   canEdit,
   editing = true,
+  canView = true,
   profileValues,
   initialRows,
   onLoaded,
   onChanged,
+  showRejectedHighlight = true,
+  approvedDocumentIds,
 }: {
   endpoint: string;
   canEdit: boolean;
   editing?: boolean;
+  canView?: boolean;
   profileValues?: IdentityProfileValues;
   initialRows?: IdentityDocument[] | null;
   onLoaded?: (rows: IdentityDocument[]) => void;
   onChanged?: () => void;
+  showRejectedHighlight?: boolean;
+  approvedDocumentIds?: ReadonlySet<string>;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [rows, setRows] = useState<IdentityDocument[]>(() => initialRows ?? []);
   const [loading, setLoading] = useState(() => !Array.isArray(initialRows));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [documentType, setDocumentType] = useState("");
+  const [otherDocumentType, setOtherDocumentType] = useState("");
   const [documentNumber, setDocumentNumber] = useState("");
   const [issuingCountry, setIssuingCountry] = useState("");
   const [expiresOn, setExpiresOn] = useState("");
@@ -57,6 +86,30 @@ export default function OrgIdentityDocuments({
   const onLoadedRef = useRef(onLoaded);
   onLoadedRef.current = onLoaded;
   const retryAbortRef = useRef<AbortController | null>(null);
+  const { openPreview, previewModal } = useEmployeeDocumentPreview<IdentityPreviewDocument>(
+    (doc) => `${endpoint}/${doc.identityId}/download`,
+    showError,
+  );
+
+  const buildPreviewDocument = (row: IdentityDocument): IdentityPreviewDocument | null => {
+    if (!row.file) return null;
+    return {
+      id: row.file.id,
+      identityId: row.id,
+      documentType: row.file.documentType || row.documentType,
+      documentTypeLabel: row.file.documentTypeLabel || row.documentTypeLabel,
+      category: row.file.category || "Identity",
+      title: row.file.title || row.documentTypeLabel,
+      fileName: row.file.fileName,
+      mimeType: row.file.mimeType || "",
+      fileSize: row.file.fileSize ?? 0,
+      uploadedAt: row.file.uploadedAt || row.createdAt || "",
+      expiresOn: row.file.expiresOn ?? row.expiresOn,
+      verificationStatus: row.file.verificationStatus ?? row.verificationStatus,
+      rejectionReason: row.file.rejectionReason ?? null,
+      uploadedBy: row.file.uploadedBy ?? null,
+    };
+  };
 
   const load = useCallback(
     async (signal?: AbortSignal) => {
@@ -104,8 +157,18 @@ export default function OrgIdentityDocuments({
     };
   }, [initialRows, load]);
 
+  useEffect(() => {
+    if (!editing) {
+      setFile(null);
+    }
+  }, [editing]);
+
   const add = async () => {
     const docType = profileValues ? profileValues.documentType || "" : documentType;
+    const customDocType =
+      docType === "other"
+        ? (profileValues ? profileValues.otherDocumentType || "" : otherDocumentType).trim()
+        : "";
     const docNumber = profileValues ? profileValues.documentNumber || "" : documentNumber;
     const country = profileValues ? profileValues.issuingCountry || "" : issuingCountry;
     const expOn = profileValues ? profileValues.expiresOn || "" : expiresOn;
@@ -117,8 +180,8 @@ export default function OrgIdentityDocuments({
       );
       return;
     }
-    if (docNumber.trim().length < 3) {
-      showError(profileValues ? "Enter the document number above." : "Enter the document number.");
+    if (docNumber.trim() && docNumber.trim().length < 3) {
+      showError("Document number must be at least 3 characters.");
       return;
     }
     if (!country) {
@@ -135,23 +198,32 @@ export default function OrgIdentityDocuments({
       showError("Upload the identity document.");
       return;
     }
+    const resolvedDocType = docType === "other" ? customDocType || "other" : docType;
     setSaving(true);
     try {
       const form = new FormData();
       form.append("document", file);
-      form.append("identityDocumentType", docType);
-      form.append("documentType", docType);
-      form.append("documentNumber", docNumber.trim());
+      form.append("identityDocumentType", resolvedDocType);
+      form.append("documentType", resolvedDocType);
+      if (docType === "other" && customDocType) {
+        form.append("otherDocumentType", customDocType);
+      }
+      if (docNumber.trim()) {
+        form.append("documentNumber", docNumber.trim());
+      }
       form.append("issuingCountry", country);
       if (docExpiry !== "none" && expOn) form.append("expiresOn", expOn);
       form.append(
         "title",
-        IDENTITY_DOCUMENT_OPTIONS.find((option) => option.value === docType)?.label ||
-          "Identity document",
+        docType === "other" && customDocType
+          ? customDocType
+          : IDENTITY_DOCUMENT_OPTIONS.find((option) => option.value === docType)?.label ||
+              "Identity document",
       );
       await api(endpoint, { method: "POST", body: form });
       if (!profileValues) {
         setDocumentType("");
+        setOtherDocumentType("");
         setDocumentNumber("");
         setIssuingCountry("");
         setExpiresOn("");
@@ -187,23 +259,47 @@ export default function OrgIdentityDocuments({
       {!loading && loadError ? (
         <DocumentLoadError message={loadError} onRetry={() => void load()} />
       ) : null}
-      {rows.map((row) => (
-        <div key={row.id} className="identity-documents-row">
-          <div>
-            <strong>{row.documentTypeLabel}</strong>
-            <p>Number : {row.documentNumber || "Not provided"}</p>
-            <p>Issuing country : {row.issuingCountry || "Not provided"}</p>
-            <p>Expiry : {row.expiresOn || "Not provided"}</p>
-            <p>File : {row.file?.fileName || "Not uploaded"}</p>
+      {rows.map((row) => {
+        const rowStatusClass = profileChangeStatusClass(
+          documentRowHighlightStatus(row, {
+            includeRejected: showRejectedHighlight,
+            approvedIds: approvedDocumentIds,
+          }),
+        );
+        return (
+          <div
+            key={row.id}
+            className={`identity-documents-row${rowStatusClass ? ` ${rowStatusClass}` : ""}`}
+          >
+            <div>
+              <strong>{row.documentTypeLabel}</strong>
+              <p>Number : {row.documentNumber || "Not provided"}</p>
+              <p>Issuing country : {row.issuingCountry || "Not provided"}</p>
+              <p>Expiry : {row.expiresOn || "Not provided"}</p>
+              <p>File : {row.file?.fileName || "Not uploaded"}</p>
+            </div>
+            {(canView && row.file) || (editing && canEdit) ? (
+              <div className="identity-documents-row-actions">
+                {canView && row.file ? (
+                  <DocumentViewButton
+                    onClick={() => {
+                      const previewDoc = buildPreviewDocument(row);
+                      if (previewDoc) void openPreview(previewDoc);
+                    }}
+                    ariaLabel={`View ${row.documentTypeLabel}`}
+                  />
+                ) : null}
+                {editing && canEdit ? (
+                  <DocumentRemoveButton
+                    onClick={() => void remove(row.id)}
+                    ariaLabel={`Remove ${row.documentTypeLabel}`}
+                  />
+                ) : null}
+              </div>
+            ) : null}
           </div>
-          {canEdit ? (
-            <Button type="button" variant="ghost" onClick={() => void remove(row.id)}>
-              <Trash2 size={14} aria-hidden />
-              <span>Remove</span>
-            </Button>
-          ) : null}
-        </div>
-      ))}
+        );
+      })}
       {!loading && !loadError && rows.length === 0 && !editing ? (
         <p className="hint">No identity documents uploaded yet.</p>
       ) : null}
@@ -215,13 +311,26 @@ export default function OrgIdentityDocuments({
                 Document type
                 <Select
                   value={documentType}
-                  onChange={setDocumentType}
+                  onChange={(next) => {
+                    setDocumentType(next);
+                    if (next !== "other") setOtherDocumentType("");
+                  }}
                   placeholder="Select document type"
                   options={IDENTITY_DOCUMENT_OPTIONS}
                   className="profile-select"
                   menuClassName="profile-select-menu"
                 />
               </label>
+              {documentType === "other" ? (
+                <label>
+                  Document name
+                  <input
+                    value={otherDocumentType}
+                    onChange={(event) => setOtherDocumentType(event.target.value)}
+                    maxLength={191}
+                  />
+                </label>
+              ) : null}
               <label>
                 Document number
                 <input
@@ -260,6 +369,7 @@ export default function OrgIdentityDocuments({
           </div>
         </div>
       ) : null}
+      {previewModal}
     </div>
   );
 }

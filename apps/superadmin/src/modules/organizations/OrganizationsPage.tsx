@@ -1,10 +1,12 @@
 import { usePlatform } from "../admin/PlatformContext";
-import { IconArrowUpRight, IconChevronDown, IconSearch, IconX } from "../admin/icons";
+import { IconArrowUpRight, IconSearch, IconX } from "../admin/icons";
 import { initials, orgStatusLabel, uniqueEntityAdmins, type OrgRow } from "../admin/utils";
 import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
 import { api } from "../../lib/api";
+import { readUser } from "../../lib/auth";
 import TablePagination from "../../ui/TablePagination";
+import Select from "@hrms/ui/select";
 import { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -112,17 +114,28 @@ export default function OrganizationsPage() {
   const smtpReady = Boolean(smtp.passwordSet);
   const smtpBlock =
     "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail.";
+  const sessionUser = readUser();
+  const canOpenEntity =
+    sessionUser?.isInstanceOwner || sessionUser?.instancePanels?.includes("uam");
 
   const openEntityAsOrganizationSuperadmin = async (org: OrgRow) => {
     setEnteringOrgId(org.id);
     setError("");
+    let entityTab: Window | null = null;
     try {
+      entityTab = window.open("about:blank", "_blank");
+      if (entityTab) entityTab.opener = null;
       const body = await api<{
         success: true;
         data: { enterUrl: string };
       }>(`/api/platform/organizations/${org.id}/enter`, { method: "POST" });
-      window.open(body.data.enterUrl, "_blank", "noopener,noreferrer");
+      if (!entityTab) {
+        window.location.assign(body.data.enterUrl);
+      } else if (!entityTab.closed) {
+        entityTab.location.replace(body.data.enterUrl);
+      }
     } catch (err) {
+      if (entityTab && !entityTab.closed) entityTab.close();
       setError(err instanceof Error ? err.message : "Could not open entity.");
     } finally {
       setEnteringOrgId(null);
@@ -660,7 +673,9 @@ export default function OrganizationsPage() {
             <div className="orgs-search-box">
               <IconSearch className="orgs-search-icon" width={16} height={16} />
               <input
-                type="text"
+                type="search"
+                autoComplete="off"
+                aria-label="Search entities"
                 placeholder="Search by title or type..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -672,39 +687,36 @@ export default function OrganizationsPage() {
             <div className="orgs-dropdown-group">
               {/* Holiday Calendars Filter */}
               <div className="orgs-filter-item">
-                <span className="orgs-filter-label">Holiday Calendars</span>
-                <div className="orgs-select-wrap">
-                  <select
-                    value={calendarFilter}
-                    onChange={(e) => setCalendarFilter(e.target.value)}
-                    className="orgs-filter-select"
-                  >
-                    <option value="all">All Holiday Calendars</option>
-                    {availableCalendars.map((cal) => (
-                      <option key={cal} value={cal}>
-                        {cal}
-                      </option>
-                    ))}
-                  </select>
-                  <IconChevronDown className="orgs-select-chevron" width={14} height={14} />
-                </div>
+                <label className="orgs-filter-label" htmlFor="orgs-calendar-filter">
+                  Holiday Calendars
+                </label>
+                <Select
+                  id="orgs-calendar-filter"
+                  value={calendarFilter}
+                  onChange={setCalendarFilter}
+                  options={[
+                    { value: "all", label: "All Holiday Calendars" },
+                    ...availableCalendars.map((cal) => ({ value: cal, label: cal })),
+                  ]}
+                />
               </div>
 
               {/* Status Filter */}
               <div className="orgs-filter-item">
-                <span className="orgs-filter-label">Status</span>
-                <div className="orgs-select-wrap">
-                  <select
-                    value={statusFilter}
-                    onChange={(e) => setStatusFilter(e.target.value)}
-                    className="orgs-filter-select"
-                  >
-                    <option value="all">All Status</option>
-                    <option value="ACTIVE">Active</option>
-                    <option value="SUSPENDED">Suspended</option>
-                  </select>
-                  <IconChevronDown className="orgs-select-chevron" width={14} height={14} />
-                </div>
+                <label className="orgs-filter-label" htmlFor="orgs-status-filter">
+                  Status
+                </label>
+                <Select
+                  id="orgs-status-filter"
+                  value={statusFilter}
+                  onChange={setStatusFilter}
+                  options={[
+                    { value: "all", label: "All Status" },
+                    { value: "ACTIVE", label: "Active" },
+                    { value: "SUSPENDED", label: orgStatusLabel("SUSPENDED") },
+                    { value: "INACTIVE", label: orgStatusLabel("INACTIVE") },
+                  ]}
+                />
               </div>
             </div>
           </div>
@@ -760,6 +772,12 @@ export default function OrganizationsPage() {
                           ? "Invite pending"
                           : "No administrator";
                       const avatarStyle = getEntityAvatarStyle(org.name);
+                      const openLabel = `Open ${org.name}`;
+                      const openDisabledReason = !canOpenEntity
+                        ? "Opening entities requires Access & Permissions."
+                        : org.status !== "ACTIVE"
+                          ? `This entity is ${orgStatusLabel(org.status).toLowerCase()}.`
+                          : undefined;
 
                       return (
                         <tr
@@ -781,14 +799,14 @@ export default function OrganizationsPage() {
                               </div>
                               <span className="orgs-entity-name-row">
                                 <span className="orgs-entity-title" title={org.name}>
-                                  {org.name}
+                                  <span className="orgs-entity-title-text">{org.name}</span>
                                 </span>
                                 <button
                                   type="button"
                                   className="orgs-entity-open"
-                                  title={`Open ${org.name}`}
-                                  aria-label={`Open ${org.name}`}
-                                  disabled={enteringOrgId === org.id}
+                                  title={openDisabledReason ?? openLabel}
+                                  aria-label={openLabel}
+                                  disabled={Boolean(openDisabledReason) || enteringOrgId !== null}
                                   onClick={(event) => {
                                     event.stopPropagation();
                                     void openEntityAsOrganizationSuperadmin(org);
@@ -824,17 +842,10 @@ export default function OrganizationsPage() {
 
                           {/* Status (12%) */}
                           <td className="orgs-td-status">
-                            {org.status === "ACTIVE" ? (
-                              <span className="orgs-status-badge is-active">
-                                <span className="orgs-status-dot" />
-                                Active
-                              </span>
-                            ) : (
-                              <span className="orgs-status-badge is-inactive">
-                                <span className="orgs-status-dot" />
-                                {orgStatusLabel(org.status)}
-                              </span>
-                            )}
+                            <span className="orgs-status-badge" data-status={org.status}>
+                              <span className="orgs-status-dot" aria-hidden="true" />
+                              {orgStatusLabel(org.status)}
+                            </span>
                           </td>
 
                           {/* Actions (16% right-aligned) */}

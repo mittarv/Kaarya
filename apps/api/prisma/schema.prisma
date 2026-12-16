@@ -869,6 +869,7 @@ model SalaryTemplate {
   entityId      String
   name          String   @db.VarChar(120)
   nameKey       String   @db.VarChar(120)
+  documentTitle String?  @db.VarChar(80)
   description   String?  @db.VarChar(500)
   status        String   @default("draft") @db.VarChar(16)
   currency      String   @db.Char(3)
@@ -1210,6 +1211,13 @@ model EmployeeCustomFieldDefinition {
   sensitivityLevel String   @default("sensitive")
   maskPattern      String   @default("full")
   maskFirstN       Int?
+  /// Profile section the field renders in; null keeps it hidden until an admin places it.
+  section          String?  @db.VarChar(32)
+  fieldType        String   @default("text") @db.VarChar(16)
+  /// Dropdown choices as a JSON array of strings.
+  options          Json?
+  employeeEditable Boolean  @default(true)
+  requiresApproval Boolean  @default(true)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -1690,6 +1698,8 @@ model Payslip {
   membershipId          String
   status                String    @db.VarChar(16)
   currency              String    @db.Char(3)
+  /// Document heading captured from the salary template used for this payroll.
+  documentTitle         String?   @db.VarChar(80)
   daysInPeriod          Int
   employedDays          Decimal   @db.Decimal(6, 2)
   unpaidLeaveDays       Decimal   @db.Decimal(6, 2)
@@ -1958,6 +1968,7 @@ model ExitCase {
   acknowledgedAt             DateTime?
   closedByMembershipId       String?
   closedAt                   DateTime?
+  bypassedStages             Json?
   fieldConfigVersion         Int       @default(1)
   createdAt                  DateTime  @default(now())
   updatedAt                  DateTime  @updatedAt
@@ -3148,7 +3159,7 @@ model RequestIndex {
 model BiometricDevice {
   id              String    @id @default(uuid(7)) @db.Char(36)
   organizationId  String
-  serialNumber    String    @unique @db.VarChar(64)
+  serialNumber    String    @db.VarChar(64)
   name            String    @db.VarChar(191)
   location        String?   @db.VarChar(191)
   timezone        String    @default("Asia/Kolkata") @db.VarChar(64)
@@ -3168,6 +3179,7 @@ model BiometricDevice {
   userMappings BiometricUserMapping[]
   commands     BiometricDeviceCommand[]
 
+  @@unique([organizationId, serialNumber], map: "hrms_ce_biometric_devices_org_serial_key")
   @@index([organizationId], map: "hrms_ce_biometric_devices_org_idx")
   @@map("hrms_ce_biometric_devices")
 }

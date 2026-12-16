@@ -14,18 +14,21 @@ import {
 import { api, getToken } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
+import { formatFinanceNumber as formatMoney } from "../lib/finance-money";
 import {
   badgeClass,
   bucketFor,
   cardTotal,
+  exceededClaimLimit,
   filterClaims,
   listAmount,
   previewKind,
   type ReimbursementBucket,
 } from "../lib/my-reimbursement";
-import { readStoredOrganizationId } from "../lib/org-routes";
+import { readRequestOrganizationId } from "../lib/org-routes";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
+import RowActions, { type RowAction } from "../ui/RowActions";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
@@ -150,16 +153,6 @@ const STATUS_LABELS: Record<string, string> = {
 
 const statusLabel = (status: string) => STATUS_LABELS[status] ?? status.replace(/_/g, " ");
 
-const formatMoney = (value: string | number | null | undefined, currency = "INR") => {
-  if (value === null || value === undefined || value === "") return "—";
-  const amount = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(amount)) return "—";
-  return amount.toLocaleString(currency.toUpperCase() === "INR" ? "en-IN" : undefined, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
-  });
-};
-
 const localDateString = (date = new Date()) => {
   const year = date.getFullYear();
   const month = String(date.getMonth() + 1).padStart(2, "0");
@@ -236,7 +229,7 @@ const authHeaders = () => {
   const headers = new Headers();
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const organizationId = readStoredOrganizationId();
+  const organizationId = readRequestOrganizationId();
   if (organizationId) headers.set("x-organization-id", organizationId);
   return headers;
 };
@@ -245,6 +238,54 @@ const receiptPath = (claimId: string, attachmentId?: string) =>
   attachmentId && attachmentId !== "legacy"
     ? `/api/org/me/reimbursement-claims/${claimId}/receipts/${attachmentId}`
     : `/api/org/me/reimbursement-claims/${claimId}/receipt`;
+
+function ClaimLimitNotice({
+  warning,
+  currency,
+}: {
+  warning: ReturnType<typeof exceededClaimLimit>;
+  currency: string;
+}) {
+  if (!warning) return null;
+  const { limit, monthly, usage, remaining } = warning;
+
+  return (
+    <small className="myr-hint myr-limit-notice" role="status">
+      Amount exceeds the policy limit of {formatMoney(limit, currency)}{" "}
+      {monthly ? "per month" : "per claim"}.
+      {usage > 0
+        ? ` ${formatMoney(usage, currency)} used, ${formatMoney(remaining, currency)} remaining.`
+        : null}
+    </small>
+  );
+}
+
+function ReceiptFileRow({
+  name,
+  size,
+  onPreview,
+  onDelete,
+}: {
+  name: string;
+  size: number;
+  onPreview: () => void;
+  onDelete?: () => void;
+}) {
+  const formattedSize = formatFileSize(size);
+  const actions: RowAction[] = [{ kind: "view", label: "Preview", onSelect: onPreview }];
+  if (onDelete) actions.push({ kind: "delete", onSelect: onDelete });
+
+  return (
+    <li>
+      <Paperclip size={14} aria-hidden="true" className="myr-file-icon" />
+      <span className="myr-file-meta">
+        <strong title={name}>{name}</strong>
+        {formattedSize ? <small>{formattedSize}</small> : null}
+      </span>
+      <RowActions subject={name} items={actions} />
+    </li>
+  );
+}
 
 export default function OrgMyReimbursementPage() {
   const { showError, showSuccess } = useAppSnackbar();
@@ -402,39 +443,15 @@ export default function OrgMyReimbursementPage() {
   }, [visibleClaims, page]);
 
   const selectedCategory = categories.find((category) => category.id === form.categoryId) ?? null;
-
-  const currentMonthCategoryUsage = useMemo(() => {
-    if (!selectedCategory || selectedCategory.limitType !== "per_month" || !form.expenseDate) {
-      return 0;
-    }
-    const targetDate = new Date(form.expenseDate);
-    if (isNaN(targetDate.getTime())) return 0;
-    const targetYear = targetDate.getFullYear();
-    const targetMonth = targetDate.getMonth();
-
-    return claims.reduce((acc, c) => {
-      if (c.categoryId !== selectedCategory.id) return acc;
-      if (
-        ![
-          "submitted",
-          "under_review",
-          "approved",
-          "partially_approved",
-          "ready_for_payout",
-          "paid",
-        ].includes(c.status)
-      ) {
-        return acc;
-      }
-      const d = new Date(c.expenseDate);
-      if (isNaN(d.getTime())) return acc;
-      if (d.getFullYear() === targetYear && d.getMonth() === targetMonth) {
-        return acc + Number(c.amountClaimed || 0);
-      }
-      return acc;
-    }, 0);
-  }, [selectedCategory, form.expenseDate, claims]);
-  const amountValid = parseAmount(form.amountClaimed) !== null;
+  const claimAmount = parseAmount(form.amountClaimed);
+  const amountValid = claimAmount !== null;
+  const limitWarning = exceededClaimLimit(
+    selectedCategory,
+    claimAmount,
+    form.expenseDate,
+    claims,
+    form.editingId,
+  );
   const canSubmitClaim =
     form.title.trim() !== "" ||
     form.categoryId !== "" ||
@@ -896,7 +913,7 @@ export default function OrgMyReimbursementPage() {
                 </div>
               ) : (
                 <>
-                  <div className="myr-table-wrap">
+                  <div className="myr-table-wrap" data-paginated-table>
                     <table className="myr-table">
                       <thead>
                         <tr>
@@ -1064,32 +1081,7 @@ export default function OrgMyReimbursementPage() {
                         Enter a valid positive amount (e.g. 150.50)
                       </small>
                     ) : null}
-                    {selectedCategory?.policyLimit ? (
-                      <small className="myr-hint">
-                        Policy limit {formatMoney(selectedCategory.policyLimit, orgCurrency)}
-                        {selectedCategory.limitType === "per_month" ? (
-                          <>
-                            {" per month"}
-                            {currentMonthCategoryUsage > 0 ? (
-                              <>
-                                {" ("}
-                                {formatMoney(currentMonthCategoryUsage, orgCurrency)} used
-                                {Number(selectedCategory.policyLimit) - currentMonthCategoryUsage >
-                                0
-                                  ? `, ${formatMoney(Math.max(0, Number(selectedCategory.policyLimit) - currentMonthCategoryUsage), orgCurrency)} remaining`
-                                  : ", limit reached"}
-                                {")"}
-                              </>
-                            ) : null}
-                          </>
-                        ) : (
-                          " per claim"
-                        )}
-                      </small>
-                    ) : null}
-                    {selectedCategory?.receiptRequired ? (
-                      <small className="myr-hint">Receipt required</small>
-                    ) : null}
+                    <ClaimLimitNotice warning={limitWarning} currency={orgCurrency} />
                   </div>
                 </div>
 
@@ -1125,60 +1117,34 @@ export default function OrgMyReimbursementPage() {
                   {savedReceipts.length || receiptFiles.length ? (
                     <ul className="myr-picked">
                       {savedReceipts.map((receipt) => (
-                        <li key={receipt.attachmentId ?? "legacy"}>
-                          <button
-                            type="button"
-                            className="myr-file-open"
-                            onClick={() =>
-                              void openPreview(
-                                receipt.claimId,
-                                receipt.fileName,
-                                receipt.attachmentId,
-                              )
-                            }
-                          >
-                            <Paperclip size={14} aria-hidden="true" />
-                            <span>
-                              <strong>{receipt.fileName}</strong>
-                              <small>{formatFileSize(receipt.fileSize)}</small>
-                            </span>
-                          </button>
-                          {!form.keepSubmitted ? (
-                            <button
-                              type="button"
-                              aria-label={`Remove ${receipt.fileName}`}
-                              onClick={() => void removeSavedReceipt(receipt)}
-                            >
-                              <X size={16} />
-                            </button>
-                          ) : null}
-                        </li>
+                        <ReceiptFileRow
+                          key={receipt.attachmentId ?? "legacy"}
+                          name={receipt.fileName}
+                          size={receipt.fileSize}
+                          onPreview={() =>
+                            void openPreview(
+                              receipt.claimId,
+                              receipt.fileName,
+                              receipt.attachmentId,
+                            )
+                          }
+                          onDelete={
+                            form.keepSubmitted ? undefined : () => void removeSavedReceipt(receipt)
+                          }
+                        />
                       ))}
                       {receiptFiles.map((file, index) => (
-                        <li key={`${file.name}-${file.lastModified}-${index}`}>
-                          <button
-                            type="button"
-                            className="myr-file-open"
-                            onClick={() => void openPreview("", file.name, undefined, file)}
-                          >
-                            <Paperclip size={14} aria-hidden="true" />
-                            <span>
-                              <strong>{file.name}</strong>
-                              <small>{formatFileSize(file.size)}</small>
-                            </span>
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Remove ${file.name}`}
-                            onClick={() =>
-                              setReceiptFiles((current) =>
-                                current.filter((_, fileIndex) => fileIndex !== index),
-                              )
-                            }
-                          >
-                            <X size={16} />
-                          </button>
-                        </li>
+                        <ReceiptFileRow
+                          key={`${file.name}-${file.lastModified}-${index}`}
+                          name={file.name}
+                          size={file.size}
+                          onPreview={() => void openPreview("", file.name, undefined, file)}
+                          onDelete={() =>
+                            setReceiptFiles((current) =>
+                              current.filter((_, fileIndex) => fileIndex !== index),
+                            )
+                          }
+                        />
                       ))}
                     </ul>
                   ) : null}
@@ -1263,6 +1229,7 @@ export default function OrgMyReimbursementPage() {
               externalReadOnly={Boolean(externalProvider)}
               currency={orgCurrency}
               categories={categories}
+              claims={claims}
               today={today}
               saving={saving}
               downloadingId={downloadingId}
@@ -1340,6 +1307,7 @@ function DetailDialog({
   externalReadOnly,
   currency,
   categories,
+  claims,
   today,
   saving,
   downloadingId,
@@ -1353,6 +1321,7 @@ function DetailDialog({
   externalReadOnly: boolean;
   currency: string;
   categories: Category[];
+  claims: Claim[];
   today: string;
   saving: boolean;
   downloadingId: string | null;
@@ -1404,6 +1373,10 @@ function DetailDialog({
   const canWithdraw =
     !externalReadOnly && (claim.status === "submitted" || claim.status === "under_review");
   const canResubmit = !externalReadOnly && claim.status === "rejected";
+  const selectedCategory = categories.find((category) => category.id === categoryId) ?? null;
+  const limitWarning = editing
+    ? exceededClaimLimit(selectedCategory, parseAmount(amount), expenseDate, claims, claim.id)
+    : null;
 
   const beginEdit = (asResubmit: boolean) => {
     setResubmit(asResubmit);
@@ -1592,9 +1565,7 @@ function DetailDialog({
                   placeholder="Enter amount"
                   onChange={(event) => setAmount(event.target.value)}
                 />
-                {categories.find((category) => category.id === categoryId)?.receiptRequired ? (
-                  <small className="myr-hint">Receipt required</small>
-                ) : null}
+                <ClaimLimitNotice warning={limitWarning} currency={currency} />
               </div>
             </div>
             <div className="myr-field">
@@ -1611,7 +1582,7 @@ function DetailDialog({
             <div className="myr-field">
               <span className="myr-field-label">
                 Attachment(s){" "}
-                {categories.find((category) => category.id === categoryId)?.receiptRequired ? (
+                {selectedCategory?.receiptRequired ? (
                   <abbr className="myr-req" title="required">
                     *
                   </abbr>
@@ -1622,59 +1593,31 @@ function DetailDialog({
             </div>
             <ul className="myr-files">
               {saved.map((file) => (
-                <li key={file.attachmentId ?? "legacy"}>
-                  <button
-                    type="button"
-                    className="myr-file-open"
-                    onClick={() => onPreview(file.fileName, file.attachmentId)}
-                  >
-                    <Paperclip size={14} aria-hidden="true" />
-                    <span>
-                      <strong>{file.fileName}</strong>
-                      {formatFileSize(file.fileSize) ? (
-                        <small>{formatFileSize(file.fileSize)}</small>
-                      ) : null}
-                    </span>
-                  </button>
-                  {!resubmit && claim.status !== "submitted" ? (
-                    <button
-                      type="button"
-                      aria-label={`Remove ${file.fileName}`}
-                      onClick={() => {
-                        setRemoved((current) => [...current, file]);
-                        setSaved((current) => current.filter((item) => item !== file));
-                      }}
-                    >
-                      <X size={14} />
-                    </button>
-                  ) : null}
-                </li>
+                <ReceiptFileRow
+                  key={file.attachmentId ?? "legacy"}
+                  name={file.fileName}
+                  size={file.fileSize}
+                  onPreview={() => onPreview(file.fileName, file.attachmentId)}
+                  onDelete={
+                    resubmit || claim.status === "submitted"
+                      ? undefined
+                      : () => {
+                          setRemoved((current) => [...current, file]);
+                          setSaved((current) => current.filter((item) => item !== file));
+                        }
+                  }
+                />
               ))}
               {newFiles.map((file, index) => (
-                <li key={`${file.name}-${file.lastModified}-${index}`}>
-                  <button
-                    type="button"
-                    className="myr-file-open"
-                    onClick={() => onPreview(file.name, undefined, file)}
-                  >
-                    <Paperclip size={14} aria-hidden="true" />
-                    <span>
-                      <strong>{file.name}</strong>
-                      <small>{formatFileSize(file.size)}</small>
-                    </span>
-                  </button>
-                  <button
-                    type="button"
-                    aria-label={`Remove ${file.name}`}
-                    onClick={() =>
-                      setNewFiles((current) =>
-                        current.filter((_, fileIndex) => fileIndex !== index),
-                      )
-                    }
-                  >
-                    <X size={14} />
-                  </button>
-                </li>
+                <ReceiptFileRow
+                  key={`${file.name}-${file.lastModified}-${index}`}
+                  name={file.name}
+                  size={file.size}
+                  onPreview={() => onPreview(file.name, undefined, file)}
+                  onDelete={() =>
+                    setNewFiles((current) => current.filter((_, fileIndex) => fileIndex !== index))
+                  }
+                />
               ))}
             </ul>
             {saved.length + newFiles.length < 10 ? (
@@ -1802,7 +1745,7 @@ function DetailDialog({
                         }
                       >
                         <Paperclip size={14} aria-hidden="true" />
-                        <span>
+                        <span className="myr-file-meta">
                           <strong>{file.fileName}</strong>
                           {formatFileSize(file.fileSize) ? (
                             <small>{formatFileSize(file.fileSize)}</small>
@@ -1811,6 +1754,7 @@ function DetailDialog({
                       </button>
                       <button
                         type="button"
+                        className="myr-file-download"
                         aria-label={`Download ${file.fileName}`}
                         disabled={downloadingId === file.id}
                         onClick={() =>

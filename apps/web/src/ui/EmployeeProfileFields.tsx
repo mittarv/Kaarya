@@ -1,6 +1,7 @@
-import type { Dispatch, SetStateAction } from "react";
+import type { Dispatch, ReactNode, SetStateAction } from "react";
+import { Lock } from "lucide-react";
 import { formatDmy } from "../lib/dates";
-import { dialCodeForCountry, findCountryOption } from "../lib/country-options";
+import { dialCodeForCountry, findCountryOption, isDialCodeOnlyPhone } from "../lib/country-options";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
 import {
   BANK_ACCOUNT_TYPE_OPTIONS,
@@ -13,11 +14,17 @@ import {
   PROFILE_INPUT_CLASS,
   customFieldFormKey,
   customFieldMaskedKey,
+  isInactiveChoice,
   type ProfileSectionId,
 } from "../lib/employee-profile-sections";
-import type { FieldSensitivityPolicy, PeopleOptions, PersonRecord } from "../lib/types";
+import type {
+  CustomFieldSection,
+  FieldSensitivityPolicy,
+  PeopleOptions,
+  PersonRecord,
+} from "../lib/types";
 import CountrySelect from "./CountrySelect";
-import { EmployeeProfileField } from "./EmployeeProfileChrome";
+import { EmployeeProfileField, ReadOnlyProfileInput } from "./EmployeeProfileChrome";
 import PhoneDialField from "./PhoneDialField";
 import Select, { genderOptionsFor } from "./Select";
 import SensitiveField, { fieldIsMasked } from "./SensitiveField";
@@ -39,6 +46,8 @@ export type ProfileEditor = {
   canAssignLegalEntity: boolean;
   joiningDateRequired: boolean;
   isAdmin: boolean;
+  /** The employee looking at their own profile: Level/Grade is not shown to them. */
+  selfView?: boolean;
   person: PersonRecord;
   form: Record<string, string>;
   snapshot: Record<string, string>;
@@ -50,13 +59,19 @@ export type ProfileEditor = {
   policies: FieldSensitivityPolicy[];
   revealPath?: string;
   readOnlyKeys?: string[];
+  /** Employee editing their own profile: custom fields marked HR-only stay read-only. */
+  selfService?: boolean;
   onSameAsResidential: (next: boolean) => void;
   set: (key: string, value: string) => void;
   setForm: Dispatch<SetStateAction<Record<string, string>>>;
   revealSensitive: (formKey: string, maskedKey: string, next: string) => void;
   markRevealed: (maskedKey: string) => void;
   hideSensitive: (formKey: string, maskedKey: string) => void;
+  highlightedFieldStatus?: (formKey: string) => "pending" | "approved" | "rejected" | null;
 };
+
+const highlightFor = (editor: ProfileEditor, formKey: string) =>
+  editor.highlightedFieldStatus?.(formKey) ?? null;
 
 const dateInputValue = (value: string | null | undefined) => {
   if (!value || value.includes("*")) return value?.includes("*") ? value : "";
@@ -81,6 +96,7 @@ function ProfileText({
   formKey,
   required = false,
   readOnly = false,
+  lockedIcon = false,
   kind = "text",
   maskedKey,
   minLength,
@@ -90,15 +106,17 @@ function ProfileText({
   formKey: string;
   required?: boolean;
   readOnly?: boolean;
-  kind?: "text" | "email" | "date";
+  lockedIcon?: boolean;
+  kind?: "text" | "email" | "date" | "number";
   maskedKey?: string;
   minLength?: number;
 }) {
   const value = editor.form[formKey] ?? "";
   const locked = readOnly || Boolean(editor.readOnlyKeys?.includes(formKey));
+  const changeStatus = highlightFor(editor, formKey);
   if (maskedKey) {
     return (
-      <EmployeeProfileField label={label} required={required}>
+      <EmployeeProfileField label={label} required={required} changeStatus={changeStatus}>
         <SensitiveField
           key={`${maskedKey}-${editor.revealEpoch}`}
           inset
@@ -122,17 +140,12 @@ function ProfileText({
           {(current, fieldEditable) => (
             <input
               className={PROFILE_INPUT_CLASS}
-              type={
-                fieldEditable && kind === "date"
-                  ? "date"
-                  : fieldEditable && kind === "email"
-                    ? "email"
-                    : "text"
-              }
+              type={fieldEditable && kind !== "text" ? kind : "text"}
               value={
                 fieldEditable ? current : readText(current, kind === "date" ? "date" : undefined)
               }
               readOnly={!fieldEditable}
+              tabIndex={fieldEditable ? undefined : -1}
               minLength={fieldEditable ? minLength : undefined}
               required={required && fieldEditable}
               aria-label={label}
@@ -145,20 +158,28 @@ function ProfileText({
   }
 
   const editable = editor.editing && !locked;
+  const inputElement = (
+    <input
+      className={PROFILE_INPUT_CLASS}
+      type={editable && kind !== "text" ? kind : "text"}
+      value={editable ? value : readText(value, kind === "date" ? "date" : undefined)}
+      readOnly={!editable}
+      required={required && editable}
+      minLength={editable ? minLength : undefined}
+      aria-label={label}
+      onChange={(event) => editor.set(formKey, event.target.value)}
+    />
+  );
   return (
-    <EmployeeProfileField label={label} required={required}>
-      <input
-        className={PROFILE_INPUT_CLASS}
-        type={
-          editable && kind === "date" ? "date" : editable && kind === "email" ? "email" : "text"
-        }
-        value={editable ? value : readText(value, kind === "date" ? "date" : undefined)}
-        readOnly={!editable}
-        required={required && editable}
-        minLength={editable ? minLength : undefined}
-        aria-label={label}
-        onChange={(event) => editor.set(formKey, event.target.value)}
-      />
+    <EmployeeProfileField label={label} required={required} changeStatus={changeStatus}>
+      {lockedIcon ? (
+        <span className="employee-profile-lock-wrap">
+          {inputElement}
+          <Lock size={14} className="employee-profile-lock-icon" aria-hidden />
+        </span>
+      ) : (
+        inputElement
+      )}
     </EmployeeProfileField>
   );
 }
@@ -172,6 +193,7 @@ function ProfileChoice({
   readOnly = false,
   placeholder = "Select",
   closedLabel,
+  inactive = false,
 }: {
   editor: ProfileEditor;
   label: string;
@@ -181,23 +203,31 @@ function ProfileChoice({
   readOnly?: boolean;
   placeholder?: string;
   closedLabel?: string;
+  /** The saved value has been deactivated: flag it so HR knows to reassign. */
+  inactive?: boolean;
 }) {
   const value = editor.form[formKey] ?? "";
   const locked = readOnly || Boolean(editor.readOnlyKeys?.includes(formKey));
+  const changeStatus = highlightFor(editor, formKey);
   if (!editor.editing || locked) {
     return (
-      <EmployeeProfileField label={label} required={required}>
-        <input
-          className={PROFILE_INPUT_CLASS}
-          readOnly
-          value={closedLabel || optionLabel(options, value)}
-          aria-label={label}
-        />
+      <EmployeeProfileField label={label} required={required} changeStatus={changeStatus}>
+        {inactive ? (
+          <span className="employee-profile-inactive-wrap">
+            <ReadOnlyProfileInput
+              label={label}
+              value={closedLabel || optionLabel(options, value)}
+            />
+            <span className="employee-status-badge is-progress">Inactive</span>
+          </span>
+        ) : (
+          <ReadOnlyProfileInput label={label} value={closedLabel || optionLabel(options, value)} />
+        )}
       </EmployeeProfileField>
     );
   }
   return (
-    <EmployeeProfileField label={label} required={required}>
+    <EmployeeProfileField label={label} required={required} changeStatus={changeStatus}>
       <Select
         value={value}
         onChange={(next) => editor.set(formKey, next)}
@@ -257,6 +287,14 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
           : shift.name,
     });
   }
+  const titleInactive = isInactiveChoice(
+    editor.snapshot.designationId,
+    editor.options?.designations,
+  );
+  const departmentInactive = isInactiveChoice(
+    editor.snapshot.departmentId,
+    editor.options?.departments,
+  );
   const gradeName =
     editor.options?.salaryGrades?.find((row) => row.id === editor.form.salaryGradeId)?.name ||
     editor.person.salaryGrade?.name ||
@@ -278,16 +316,18 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
         kind="email"
         required
         readOnly={!editor.pending}
+        lockedIcon={!editor.pending}
       />
       <ProfileChoice
         editor={editor}
         label="Job Title"
         formKey="designationId"
-        required={editor.pending && !editor.isAdmin}
-        placeholder={editor.pending ? "Select job type" : "Unassigned"}
+        required={!editor.isAdmin}
+        placeholder="Select job title"
         closedLabel={editor.person.designation?.name || editor.person.roleName || "—"}
+        inactive={titleInactive}
         options={[
-          { value: "", label: editor.pending ? "Select job type" : "Unassigned" },
+          { value: "", label: "Select job title" },
           ...titleOptions.map((row) => ({
             value: row.id,
             label: row.department?.name ? `${row.name} · ${row.department.name}` : row.name,
@@ -298,62 +338,63 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
         editor={editor}
         label="Department"
         formKey="departmentId"
-        required={editor.pending}
-        placeholder={editor.pending ? "Select department" : "Unassigned"}
+        required
+        placeholder="Select department"
         closedLabel={editor.person.department?.name || "—"}
+        inactive={departmentInactive}
         options={[
-          { value: "", label: editor.pending ? "Select department" : "Unassigned" },
+          { value: "", label: "Select department" },
           ...(editor.options?.departments ?? []).map((row) => ({ value: row.id, label: row.name })),
         ]}
       />
       {editor.pending ? null : (
         <>
-          <EmployeeProfileField label="Level/Grade">
-            <SensitiveField
-              key={`salaryGrade-${editor.revealEpoch}`}
-              inset
-              fieldKey="salaryGrade"
+          {editor.selfView ? null : (
+            <EmployeeProfileField
               label="Level/Grade"
-              value={gradeName}
-              masked={fieldIsMasked(editor.masked, "salaryGrade")}
-              userId={editor.person.id}
-              canReveal={editor.canReveal}
-              revealPath={editor.revealPath}
-              disabled={!editor.editing}
-              onRevealed={(_value, extra) => {
-                editor.markRevealed("salaryGrade");
-                if (extra?.salaryGradeId) editor.set("salaryGradeId", extra.salaryGradeId);
-              }}
-              onHidden={() => editor.hideSensitive("salaryGradeId", "salaryGrade")}
+              changeStatus={highlightFor(editor, "salaryGradeId")}
             >
-              {(current, fieldEditable) =>
-                fieldEditable ? (
-                  <Select
-                    value={editor.form.salaryGradeId ?? ""}
-                    onChange={(next) => editor.set("salaryGradeId", next)}
-                    placeholder="Unassigned"
-                    aria-label="Level/Grade"
-                    className="profile-select"
-                    menuClassName="profile-select-menu"
-                    options={[
-                      { value: "", label: "Unassigned" },
-                      ...(editor.options?.salaryGrades ?? []).map((row) => ({
-                        value: row.id,
-                        label: row.code ? `${row.name} (${row.code})` : row.name,
-                      })),
-                    ]}
-                  />
-                ) : (
-                  <input
-                    className={PROFILE_INPUT_CLASS}
-                    readOnly
-                    value={readText(current)}
-                    aria-label="Level/Grade"
-                  />
-                )
-              }
-            </SensitiveField>
-          </EmployeeProfileField>
+              <SensitiveField
+                key={`salaryGrade-${editor.revealEpoch}`}
+                inset
+                fieldKey="salaryGrade"
+                label="Level/Grade"
+                value={gradeName}
+                masked={fieldIsMasked(editor.masked, "salaryGrade")}
+                userId={editor.person.id}
+                canReveal={editor.canReveal}
+                revealPath={editor.revealPath}
+                disabled={!editor.editing}
+                onRevealed={(_value, extra) => {
+                  editor.markRevealed("salaryGrade");
+                  if (extra?.salaryGradeId) editor.set("salaryGradeId", extra.salaryGradeId);
+                }}
+                onHidden={() => editor.hideSensitive("salaryGradeId", "salaryGrade")}
+              >
+                {(current, fieldEditable) =>
+                  fieldEditable ? (
+                    <Select
+                      value={editor.form.salaryGradeId ?? ""}
+                      onChange={(next) => editor.set("salaryGradeId", next)}
+                      placeholder="Unassigned"
+                      aria-label="Level/Grade"
+                      className="profile-select"
+                      menuClassName="profile-select-menu"
+                      options={[
+                        { value: "", label: "Unassigned" },
+                        ...(editor.options?.salaryGrades ?? []).map((row) => ({
+                          value: row.id,
+                          label: row.code ? `${row.name} (${row.code})` : row.name,
+                        })),
+                      ]}
+                    />
+                  ) : (
+                    <ReadOnlyProfileInput label="Level/Grade" value={readText(current)} />
+                  )
+                }
+              </SensitiveField>
+            </EmployeeProfileField>
+          )}
           <ProfileChoice
             editor={editor}
             label="Shift"
@@ -381,16 +422,17 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
               ]}
             />
           ) : (
-            <EmployeeProfileField label="Legal Entity">
-              <input
-                className={PROFILE_INPUT_CLASS}
-                readOnly
+            <EmployeeProfileField
+              label="Legal Entity"
+              changeStatus={highlightFor(editor, "legalEntityId")}
+            >
+              <ReadOnlyProfileInput
+                label="Legal Entity"
                 value={readText(
                   editor.person.currentLegalEntity?.legalEntity.name ||
                     editor.person.company?.name ||
                     "",
                 )}
-                aria-label="Legal Entity"
               />
             </EmployeeProfileField>
           )}
@@ -457,6 +499,7 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
             label="Work Type"
             formKey="workType"
             placeholder="Select work type"
+            required
             options={WORK_TYPE_OPTIONS}
           />
           <ProfileText
@@ -473,39 +516,90 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
                 options={STATUS_OPTIONS}
               />
             ) : (
-              <EmployeeProfileField label="Status">
-                <input
-                  className={PROFILE_INPUT_CLASS}
-                  readOnly
+              <EmployeeProfileField
+                label="Status"
+                changeStatus={highlightFor(editor, "employmentStatus")}
+              >
+                <ReadOnlyProfileInput
+                  label="Status"
                   value={statusLabel(editor.form.employmentStatus ?? "")}
-                  aria-label="Status"
                 />
               </EmployeeProfileField>
             )
           ) : null}
           {editor.person.lastWorkingDay ? (
             <EmployeeProfileField label="Last working day">
-              <input
-                className={PROFILE_INPUT_CLASS}
-                readOnly
+              <ReadOnlyProfileInput
+                label="Last working day"
                 value={formatDmy(editor.person.lastWorkingDay)}
-                aria-label="Last working day"
               />
             </EmployeeProfileField>
           ) : null}
           {editor.person.offboardNote ? (
             <EmployeeProfileField label="Offboard note">
-              <input
-                className={PROFILE_INPUT_CLASS}
-                readOnly
-                value={editor.person.offboardNote}
-                aria-label="Offboard note"
-              />
+              <ReadOnlyProfileInput label="Offboard note" value={editor.person.offboardNote} />
             </EmployeeProfileField>
           ) : null}
+          <PlacedCustomFields editor={editor} placement="job" />
         </>
       )}
     </div>
+  );
+}
+
+function ProfilePhone({
+  editor,
+  label,
+  formKey,
+  maskedKey,
+  suggestedDial,
+  required = false,
+}: {
+  editor: ProfileEditor;
+  label: string;
+  formKey: string;
+  maskedKey: string;
+  suggestedDial: string | null;
+  required?: boolean;
+}) {
+  return (
+    <EmployeeProfileField
+      label={label}
+      required={required}
+      changeStatus={highlightFor(editor, formKey)}
+    >
+      <SensitiveField
+        key={`${maskedKey}-${editor.revealEpoch}`}
+        inset
+        fieldKey={maskedKey}
+        label={label}
+        value={editor.form[formKey] ?? ""}
+        masked={fieldIsMasked(editor.masked, maskedKey)}
+        userId={editor.person.id}
+        canReveal={editor.canReveal}
+        revealPath={editor.revealPath}
+        disabled={!editor.editing}
+        onRevealed={(next) => editor.revealSensitive(formKey, maskedKey, next)}
+        onHidden={() => editor.hideSensitive(formKey, maskedKey)}
+      >
+        {(current, fieldEditable) =>
+          fieldEditable ? (
+            <PhoneDialField
+              value={current}
+              onChange={(next) => editor.set(formKey, next)}
+              suggestedDial={suggestedDial}
+              required={required}
+              aria-label={label}
+            />
+          ) : (
+            <ReadOnlyProfileInput
+              label={label}
+              value={readText(isDialCodeOnlyPhone(current) ? "" : current)}
+            />
+          )
+        }
+      </SensitiveField>
+    </EmployeeProfileField>
   );
 }
 
@@ -513,45 +607,20 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
   const countries = useCountryCatalog();
   const countryName = (code: string) => findCountryOption(countries, code)?.name || code;
   const permanentLocked = editor.sameAsResidential;
+  const suggestedDial = dialCodeForCountry(countries, editor.form.country);
   return (
     <>
       <div className="employee-profile-grid">
         <ProfileText editor={editor} label="First Name" formKey="firstName" required />
         <ProfileText editor={editor} label="Last Name" formKey="lastName" required />
-        <EmployeeProfileField label="Phone" required={editor.editing}>
-          <SensitiveField
-            key={`phone-${editor.revealEpoch}`}
-            inset
-            fieldKey="phone"
-            label="Phone"
-            value={editor.form.phone ?? ""}
-            masked={fieldIsMasked(editor.masked, "phone")}
-            userId={editor.person.id}
-            canReveal={editor.canReveal}
-            revealPath={editor.revealPath}
-            disabled={!editor.editing}
-            onRevealed={(next) => editor.revealSensitive("phone", "phone", next)}
-            onHidden={() => editor.hideSensitive("phone", "phone")}
-          >
-            {(current, fieldEditable) =>
-              fieldEditable ? (
-                <PhoneDialField
-                  value={current}
-                  onChange={(next) => editor.set("phone", next)}
-                  suggestedDial={dialCodeForCountry(countries, editor.form.country)}
-                  aria-label="Phone"
-                />
-              ) : (
-                <input
-                  className={PROFILE_INPUT_CLASS}
-                  readOnly
-                  value={readText(current)}
-                  aria-label="Phone"
-                />
-              )
-            }
-          </SensitiveField>
-        </EmployeeProfileField>
+        <ProfilePhone
+          editor={editor}
+          label="Phone"
+          formKey="phone"
+          maskedKey="phone"
+          suggestedDial={suggestedDial}
+          required
+        />
         <ProfileText editor={editor} label="Preferred Name" formKey="preferredName" />
         <ProfileText
           editor={editor}
@@ -590,12 +659,14 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           maskedKey="profile.personalEmail"
         />
         <ProfileText editor={editor} label="Blood Group" formKey="bloodGroup" />
-        <ProfileText
+        <ProfilePhone
           editor={editor}
           label="Alternate Phone"
           formKey="alternatePhone"
           maskedKey="profile.alternatePhone"
+          suggestedDial={suggestedDial}
         />
+        <PlacedCustomFields editor={editor} placement="personal_basic" />
       </div>
       <div className="employee-profile-subhead">
         <h3>Residential Address</h3>
@@ -622,22 +693,21 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           maskedKey="profile.postalCode"
         />
         {editor.editing ? (
-          <EmployeeProfileField label="Country">
+          <EmployeeProfileField label="Country" changeStatus={highlightFor(editor, "country")}>
             <CountrySelect
               value={editor.form.country ?? ""}
               onChange={(next) => editor.set("country", next)}
             />
           </EmployeeProfileField>
         ) : (
-          <EmployeeProfileField label="Country">
-            <input
-              className={PROFILE_INPUT_CLASS}
-              readOnly
+          <EmployeeProfileField label="Country" changeStatus={highlightFor(editor, "country")}>
+            <ReadOnlyProfileInput
+              label="Country"
               value={readText(countryName(editor.form.country ?? ""))}
-              aria-label="Country"
             />
           </EmployeeProfileField>
         )}
+        <PlacedCustomFields editor={editor} placement="personal_address" />
       </div>
       <div className="employee-profile-subhead">
         <h3>Permanent Address</h3>
@@ -670,22 +740,27 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           />
         ))}
         {editor.editing && !permanentLocked ? (
-          <EmployeeProfileField label="Country">
+          <EmployeeProfileField
+            label="Country"
+            changeStatus={highlightFor(editor, "permanentCountry")}
+          >
             <CountrySelect
               value={editor.form.permanentCountry ?? ""}
               onChange={(next) => editor.set("permanentCountry", next)}
             />
           </EmployeeProfileField>
         ) : (
-          <EmployeeProfileField label="Country">
-            <input
-              className={PROFILE_INPUT_CLASS}
-              readOnly
+          <EmployeeProfileField
+            label="Country"
+            changeStatus={highlightFor(editor, "permanentCountry")}
+          >
+            <ReadOnlyProfileInput
+              label="Country"
               value={readText(countryName(editor.form.permanentCountry ?? ""))}
-              aria-label="Country"
             />
           </EmployeeProfileField>
         )}
+        <PlacedCustomFields editor={editor} placement="personal_permanent" />
       </div>
       <div className="employee-profile-subhead">
         <h3>Emergency Contact</h3>
@@ -699,13 +774,15 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
           required
         />
         <ProfileText editor={editor} label="Relationship" formKey="emergencyContactRelation" />
-        <ProfileText
+        <ProfilePhone
           editor={editor}
           label="Phone"
           formKey="emergencyContactPhone"
           maskedKey="profile.emergencyContactPhone"
+          suggestedDial={suggestedDial}
           required
         />
+        <PlacedCustomFields editor={editor} placement="personal_emergency" />
       </div>
     </>
   );
@@ -713,34 +790,69 @@ function PersonalFields({ editor }: { editor: ProfileEditor }) {
 
 function IdentityFields({ editor }: { editor: ProfileEditor }) {
   const expiry = identityExpiryRule(editor.form.identityDocumentType);
+  const identityEditor: ProfileEditor = {
+    ...editor,
+    set: (key, value) => {
+      if (key === "identityDocumentType" && value !== "other") {
+        editor.setForm((prev) => ({
+          ...prev,
+          identityDocumentType: value,
+          identityDocumentOtherType: "",
+        }));
+        return;
+      }
+      editor.set(key, value);
+    },
+  };
   return (
     <div className="employee-profile-grid">
       <ProfileChoice
-        editor={editor}
+        editor={identityEditor}
         label="Document type"
         formKey="identityDocumentType"
+        required
         placeholder="Select document type"
         options={IDENTITY_DOCUMENT_OPTIONS}
       />
+      {editor.form.identityDocumentType === "other" ? (
+        <ProfileText
+          editor={identityEditor}
+          label="Document name"
+          formKey="identityDocumentOtherType"
+        />
+      ) : null}
       <ProfileText
-        editor={editor}
+        editor={identityEditor}
         label="Document number"
         formKey="governmentId"
         maskedKey="profile.governmentId"
       />
       {editor.editing ? (
-        <EmployeeProfileField label="Issuing country">
+        <EmployeeProfileField
+          label="Issuing country"
+          required
+          changeStatus={highlightFor(editor, "identityIssuingCountry")}
+        >
           <CountrySelect
             value={editor.form.identityIssuingCountry ?? ""}
             onChange={(next) => editor.set("identityIssuingCountry", next)}
+            required
           />
         </EmployeeProfileField>
       ) : (
-        <CountryRead editor={editor} label="Issuing country" formKey="identityIssuingCountry" />
+        <CountryRead
+          editor={editor}
+          label="Issuing country"
+          formKey="identityIssuingCountry"
+          required
+        />
       )}
       {expiry === "none" ? (
-        <EmployeeProfileField label="Expiry date">
-          <input className={PROFILE_INPUT_CLASS} readOnly value="—" aria-label="Expiry date" />
+        <EmployeeProfileField
+          label="Expiry date"
+          changeStatus={highlightFor(editor, "identityExpiresOn")}
+        >
+          <ReadOnlyProfileInput label="Expiry date" value="—" />
         </EmployeeProfileField>
       ) : (
         <ProfileText editor={editor} label="Expiry date" formKey="identityExpiresOn" kind="date" />
@@ -752,6 +864,7 @@ function IdentityFields({ editor }: { editor: ProfileEditor }) {
         placeholder="Select status"
         options={VERIFICATION_STATUS_OPTIONS}
       />
+      <PlacedCustomFields editor={editor} placement="identity" />
     </div>
   );
 }
@@ -760,90 +873,153 @@ function CountryRead({
   editor,
   label,
   formKey,
+  required = false,
 }: {
   editor: ProfileEditor;
   label: string;
   formKey: string;
+  required?: boolean;
 }) {
   const countries = useCountryCatalog();
   const code = editor.form[formKey] ?? "";
   return (
-    <EmployeeProfileField label={label}>
-      <input
-        className={PROFILE_INPUT_CLASS}
-        readOnly
+    <EmployeeProfileField
+      label={label}
+      required={required}
+      changeStatus={highlightFor(editor, formKey)}
+    >
+      <ReadOnlyProfileInput
+        label={label}
         value={readText(findCountryOption(countries, code)?.name || code)}
-        aria-label={label}
       />
     </EmployeeProfileField>
   );
 }
 
-function BankFields({ editor }: { editor: ProfileEditor }) {
+function BankFields({ editor, panelHead }: { editor: ProfileEditor; panelHead?: ReactNode }) {
   return (
     <>
-      <div className="employee-profile-grid">
-        <ProfileText
-          editor={editor}
-          label="Account Holder Name"
-          formKey="bankAccountHolderName"
-          required
-        />
-        <ProfileText editor={editor} label="Bank Name" formKey="bankName" />
-        <ProfileText
-          editor={editor}
-          label="Account Number"
-          formKey="bankAccountNumber"
-          maskedKey="profile.bankAccountNumber"
-          required
-        />
-        <ProfileText
-          editor={editor}
-          label="IFSC / Bank Code"
-          formKey="bankCode"
-          maskedKey="profile.bankCode"
-        />
-        <ProfileText editor={editor} label="Branch" formKey="bankBranch" />
-        <ProfileChoice
-          editor={editor}
-          label="Account Type"
-          formKey="bankAccountType"
-          placeholder="Select"
-          options={BANK_ACCOUNT_TYPE_OPTIONS}
-        />
-        <ProfileChoice
-          editor={editor}
-          label="Verification Status"
-          formKey="bankVerificationStatus"
-          placeholder="Select status"
-          options={VERIFICATION_STATUS_OPTIONS}
-        />
+      <div className="employee-profile-subcard">
+        {panelHead}
+        <div className="employee-profile-grid">
+          <ProfileText
+            editor={editor}
+            label="Account Holder Name"
+            formKey="bankAccountHolderName"
+            required
+          />
+          <ProfileText editor={editor} label="Bank Name" formKey="bankName" />
+          <ProfileText
+            editor={editor}
+            label="Account Number"
+            formKey="bankAccountNumber"
+            maskedKey="profile.bankAccountNumber"
+            required
+          />
+          <ProfileText
+            editor={editor}
+            label="IFSC / Bank Code"
+            formKey="bankCode"
+            maskedKey="profile.bankCode"
+          />
+          <ProfileText editor={editor} label="Branch" formKey="bankBranch" />
+          <ProfileChoice
+            editor={editor}
+            label="Account Type"
+            formKey="bankAccountType"
+            placeholder="Select"
+            options={BANK_ACCOUNT_TYPE_OPTIONS}
+          />
+          <ProfileChoice
+            editor={editor}
+            label="Verification Status"
+            formKey="bankVerificationStatus"
+            placeholder="Select status"
+            options={VERIFICATION_STATUS_OPTIONS}
+          />
+          <PlacedCustomFields editor={editor} placement="bank_account" />
+        </div>
       </div>
-      <div className="employee-profile-subhead">
-        <h3>Social Security Details</h3>
+      <div className="employee-profile-subcard">
+        <div className="employee-profile-subhead">
+          <h3>Social Security Details</h3>
+        </div>
+        <div className="employee-profile-grid">
+          <ProfileText
+            editor={editor}
+            label="PAN / Tax Identifier"
+            formKey="taxIdentifier"
+            maskedKey="profile.taxIdentifier"
+          />
+          <ProfileText editor={editor} label="UAN" formKey="uan" maskedKey="profile.uan" />
+          <ProfileText
+            editor={editor}
+            label="PF Number"
+            formKey="pfNumber"
+            maskedKey="profile.pfNumber"
+          />
+          <ProfileText
+            editor={editor}
+            label="ESIC Number"
+            formKey="esicNumber"
+            maskedKey="profile.esicNumber"
+          />
+          <PlacedCustomFields editor={editor} placement="statutory" />
+        </div>
       </div>
-      <div className="employee-profile-grid">
-        <ProfileText
-          editor={editor}
-          label="PAN / Tax Identifier"
-          formKey="taxIdentifier"
-          maskedKey="profile.taxIdentifier"
-          minLength={5}
-        />
-        <ProfileText editor={editor} label="UAN" formKey="uan" maskedKey="profile.uan" />
-        <ProfileText
-          editor={editor}
-          label="PF Number"
-          formKey="pfNumber"
-          maskedKey="profile.pfNumber"
-        />
-        <ProfileText
-          editor={editor}
-          label="ESIC Number"
-          formKey="esicNumber"
-          maskedKey="profile.esicNumber"
-        />
-      </div>
+    </>
+  );
+}
+
+const YES_NO_OPTIONS = [
+  { value: "yes", label: "Yes" },
+  { value: "no", label: "No" },
+];
+
+/** Custom fields an admin placed in one sub-group; rendered inside that sub-group's grid. */
+function PlacedCustomFields({
+  editor,
+  placement,
+}: {
+  editor: ProfileEditor;
+  placement: CustomFieldSection;
+}) {
+  const rows = (editor.person.customFieldLayout ?? []).filter((row) => row.section === placement);
+  return (
+    <>
+      {rows.map((row) => {
+        const formKey = `custom:${row.fieldKey}`;
+        const readOnly = Boolean(editor.selfService && !row.employeeEditable);
+        if (row.fieldType === "dropdown" || row.fieldType === "yes_no") {
+          return (
+            <ProfileChoice
+              key={formKey}
+              editor={editor}
+              label={row.label}
+              formKey={formKey}
+              readOnly={readOnly}
+              options={
+                row.fieldType === "yes_no"
+                  ? YES_NO_OPTIONS
+                  : row.options.map((option) => ({ value: option, label: option }))
+              }
+            />
+          );
+        }
+        return (
+          <ProfileText
+            key={formKey}
+            editor={editor}
+            label={row.label}
+            formKey={formKey}
+            readOnly={readOnly}
+            kind={
+              row.fieldType === "date" ? "date" : row.fieldType === "number" ? "number" : "text"
+            }
+            maskedKey={`custom.${row.fieldKey}`}
+          />
+        );
+      })}
     </>
   );
 }
@@ -884,16 +1060,18 @@ function CustomFields({ editor }: { editor: ProfileEditor }) {
 export default function EmployeeProfileFields({
   section,
   editor,
+  panelHead,
 }: {
   section: ProfileSectionId;
   editor: ProfileEditor;
+  panelHead?: ReactNode;
 }) {
   if (section === "job") {
     return <JobFields editor={withDepartmentSync(editor)} />;
   }
   if (section === "personal") return <PersonalFields editor={editor} />;
   if (section === "identity") return <IdentityFields editor={editor} />;
-  if (section === "bank") return <BankFields editor={editor} />;
+  if (section === "bank") return <BankFields editor={editor} panelHead={panelHead} />;
   if (section === "custom") return <CustomFields editor={editor} />;
   return null;
 }

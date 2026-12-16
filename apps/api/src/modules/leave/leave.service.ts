@@ -678,6 +678,7 @@ export const createRequest = withRequestIndex(
     /** Internal Leave-by-Email fallback may record unpaid leave without an assignment. */
     allowUnassignedUnpaid?: boolean;
     skipAutoApproval?: boolean;
+    forceAutoApproveSelf?: boolean;
     notify?: boolean;
     payroll?: PayrollWriteContext;
   }) => {
@@ -840,7 +841,11 @@ export const createRequest = withRequestIndex(
     });
     const autoApprove = settings?.autoApproval ?? true;
 
-    if (autoApprove && !args.skipAutoApproval && !overlapsPayrollLock) {
+    if (
+      (autoApprove || args.forceAutoApproveSelf) &&
+      !args.skipAutoApproval &&
+      !overlapsPayrollLock
+    ) {
       let approved: Awaited<ReturnType<typeof approveRequest>>;
       try {
         approved = await approveRequest({
@@ -851,6 +856,7 @@ export const createRequest = withRequestIndex(
           approverName: "Auto-approval",
           decisionNote: "Auto-approved",
           notify: false,
+          isAutoApproval: true,
         });
       } catch (error) {
         const current = await prisma.leaveRequest.findUnique({
@@ -910,6 +916,7 @@ export const approveRequest = withRequestIndex(
     approverName: string | null;
     decisionNote?: string | null;
     notify?: boolean;
+    isAutoApproval?: boolean;
   }) => {
     return prisma
       .$transaction(async (tx) => {
@@ -919,6 +926,9 @@ export const approveRequest = withRequestIndex(
             organizationId: args.organizationId,
             status: "pending",
           },
+          include: {
+            membership: { select: { userId: true } },
+          },
         });
         if (!pending) {
           const existing = await tx.leaveRequest.findFirst({
@@ -927,6 +937,13 @@ export const approveRequest = withRequestIndex(
           });
           if (!existing) throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
           throw new HttpError(409, LEAVE_MESSAGES.notPending);
+        }
+        if (
+          !args.isAutoApproval &&
+          ((args.approverMembershipId && pending.membershipId === args.approverMembershipId) ||
+            pending.membership?.userId === args.approverUserId)
+        ) {
+          throw new HttpError(403, LEAVE_MESSAGES.selfDecisionForbidden);
         }
 
         await assertPayrollUnlocked(
@@ -1128,9 +1145,36 @@ export const rejectRequest = withRequestIndex(
   }) => {
     return prisma
       .$transaction(async (tx) => {
-        const updated = await tx.leaveRequest.updateMany({
+        const pending = await tx.leaveRequest.findFirst({
           where: {
             id: args.requestId,
+            organizationId: args.organizationId,
+            status: "pending",
+          },
+          select: {
+            id: true,
+            membershipId: true,
+            membership: { select: { userId: true } },
+          },
+        });
+        if (!pending) {
+          const existing = await tx.leaveRequest.findFirst({
+            where: { id: args.requestId, organizationId: args.organizationId },
+            select: { id: true },
+          });
+          if (!existing) throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
+          throw new HttpError(409, LEAVE_MESSAGES.notPending);
+        }
+        if (
+          (args.approverMembershipId && pending.membershipId === args.approverMembershipId) ||
+          pending.membership?.userId === args.approverUserId
+        ) {
+          throw new HttpError(403, LEAVE_MESSAGES.selfDecisionForbidden);
+        }
+
+        const updated = await tx.leaveRequest.updateMany({
+          where: {
+            id: pending.id,
             organizationId: args.organizationId,
             status: "pending",
           },
@@ -1142,11 +1186,6 @@ export const rejectRequest = withRequestIndex(
           },
         });
         if (updated.count !== 1) {
-          const existing = await tx.leaveRequest.findFirst({
-            where: { id: args.requestId, organizationId: args.organizationId },
-            select: { id: true },
-          });
-          if (!existing) throw new HttpError(404, LEAVE_MESSAGES.requestNotFound);
           throw new HttpError(409, LEAVE_MESSAGES.notPending);
         }
 
@@ -1487,6 +1526,9 @@ export const previewRequest = async (args: {
   endDate: string;
   startHalfDay: "am" | "pm" | null;
   endHalfDay: "am" | "pm" | null;
+  excludeRequestId?: string;
+  allowPastDates?: boolean;
+  skipNoticeCheck?: boolean;
 }) => {
   const leaveType = await prisma.leaveType.findFirst({
     where: { id: args.leaveTypeId, organizationId: args.organizationId },
@@ -1517,13 +1559,14 @@ export const previewRequest = async (args: {
     }
   }
   if (beforeJoining) issues.push(LEAVE_MESSAGES.beforeJoining);
-  if (args.startDate < todayKey()) issues.push(LEAVE_MESSAGES.pastDate);
+  if (!args.allowPastDates && args.startDate < todayKey()) issues.push(LEAVE_MESSAGES.pastDate);
   if ((args.startHalfDay || args.endHalfDay) && !leaveType.halfDayAllowed) {
     issues.push(LEAVE_MESSAGES.halfDayNotAllowed);
   }
 
   const gapDays = noticeGapDays(args.startDate);
-  const noticeViolated = leaveType.minNoticeDays > 0 && gapDays < leaveType.minNoticeDays;
+  const noticeViolated =
+    !args.skipNoticeCheck && leaveType.minNoticeDays > 0 && gapDays < leaveType.minNoticeDays;
   if (noticeViolated) issues.push(noticeMessage(leaveType.minNoticeDays, gapDays));
 
   try {
@@ -1534,6 +1577,7 @@ export const previewRequest = async (args: {
       endDate: args.endDate,
       startHalfDay: args.startHalfDay,
       endHalfDay: args.endHalfDay,
+      excludeRequestId: args.excludeRequestId,
     });
   } catch (err) {
     if (err instanceof HttpError) issues.push(err.message);
@@ -1569,6 +1613,7 @@ export const previewRequest = async (args: {
     leaveType,
     date: args.startDate,
     context,
+    excludeRequestId: args.excludeRequestId,
   });
   const availableMinor = Math.max(0, parseUnits(summary.available));
   const neededMinor = parseUnits(dayCount);
@@ -1707,7 +1752,28 @@ export const updateRequest = withRequestIndex(
       excludeRequestId: existing.id,
     });
 
-    await assertPayrollUnlocked(prisma, args.organizationId, startDate, endDate, args.payroll);
+    const existingStartDate = dateKey(existing.startDate);
+    const existingEndDate = dateKey(existing.endDate);
+    const datesUnchanged =
+      startDate === existingStartDate &&
+      endDate === existingEndDate &&
+      (startHalfDay ?? null) === (existing.startHalfDay ?? null) &&
+      (endHalfDay ?? null) === (existing.endHalfDay ?? null);
+
+    if (!datesUnchanged || leaveTypeId !== existing.leaveTypeId) {
+      await assertPayrollUnlocked(prisma, args.organizationId, startDate, endDate, args.payroll);
+      if (startDate !== existingStartDate || endDate !== existingEndDate) {
+        await assertPayrollUnlocked(
+          prisma,
+          args.organizationId,
+          existingStartDate,
+          existingEndDate,
+          args.payroll,
+        );
+      }
+    }
+
+    const isAdminActingForOther = existing.membershipId !== args.actorMembershipId;
 
     const preview = await previewRequest({
       organizationId: args.organizationId,
@@ -1717,24 +1783,35 @@ export const updateRequest = withRequestIndex(
       endDate,
       startHalfDay: (startHalfDay as "am" | "pm" | null) ?? null,
       endHalfDay: (endHalfDay as "am" | "pm" | null) ?? null,
+      excludeRequestId: existing.id,
+      allowPastDates: datesUnchanged || isAdminActingForOther,
+      skipNoticeCheck: datesUnchanged || isAdminActingForOther,
     });
 
     if (preview.issues.length > 0) {
       throw new HttpError(400, preview.issues[0]);
     }
 
-    const updated = await prisma.leaveRequest.update({
-      where: { id: existing.id },
-      data: {
-        leaveTypeId,
-        startDate: toDate(startDate),
-        endDate: toDate(endDate),
-        startHalfDay: (startHalfDay as "am" | "pm" | null) ?? null,
-        endHalfDay: (endHalfDay as "am" | "pm" | null) ?? null,
-        dayCount: preview.dayCount,
-        reason,
-      },
-      include: requestInclude,
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.leaveRequest.updateMany({
+        where: { id: existing.id, organizationId: args.organizationId, status: "pending" },
+        data: {
+          leaveTypeId,
+          startDate: toDate(startDate),
+          endDate: toDate(endDate),
+          startHalfDay: (startHalfDay as "am" | "pm" | null) ?? null,
+          endHalfDay: (endHalfDay as "am" | "pm" | null) ?? null,
+          dayCount: preview.dayCount,
+          reason,
+        },
+      });
+      if (result.count !== 1) {
+        throw new HttpError(400, "Only pending leave requests can be edited.");
+      }
+      return tx.leaveRequest.findFirstOrThrow({
+        where: { id: existing.id, organizationId: args.organizationId },
+        include: requestInclude,
+      });
     });
 
     await writeAuditLog(prisma, {

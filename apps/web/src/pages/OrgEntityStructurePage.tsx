@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDmy } from "../lib/dates";
-import { saveDepartmentEdit } from "../lib/department-edit";
+import type { Department } from "../lib/types";
 import { saveCreatedEntityAllowances } from "../lib/entity-allowance-save";
 import { useNavigate, useParams } from "react-router-dom";
 import {
@@ -27,6 +27,7 @@ import { readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { orgPath } from "../lib/paths";
 import FieldLabel from "../ui/FieldLabel";
+import DepartmentHeadDialog from "../ui/DepartmentHeadDialog";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
@@ -42,7 +43,7 @@ const canOpenOrganizationStructure = () => {
   );
 };
 
-function CatalogStatusNote({ tab }: { tab: "titles" | "departments" }) {
+function JobTitleStatusNote() {
   if (!canOpenOrganizationStructure()) {
     return (
       <p className="field-help-text">
@@ -50,11 +51,10 @@ function CatalogStatusNote({ tab }: { tab: "titles" | "departments" }) {
       </p>
     );
   }
-  const label = tab === "titles" ? "job titles" : "departments";
   return (
     <p className="field-help-text">
-      Active or inactive applies to every entity. Change {label} in{" "}
-      <a href={`/superadmin/platform/departments?tab=${tab}`}>Organization structure</a>.
+      Active or inactive applies to every entity. Change job titles in{" "}
+      <a href="/superadmin/platform/departments?tab=titles">Organization structure</a>.
     </p>
   );
 }
@@ -161,6 +161,12 @@ const TYPE_FILTER_OPTIONS = [
 
 const PAGE_SIZE = 10;
 
+const departmentHeadName = (row: EntityRow) =>
+  (row.raw.head as Department["head"])?.name || "Not assigned";
+
+const departmentHeadAction = (row: EntityRow) =>
+  row.raw.headEmployeeId ? "Change department head" : "Assign department head";
+
 const formatCreatedDate = (value?: string | null): string => formatDmy(value);
 
 const formatEmployeeCount = (count?: number | null): string => {
@@ -209,9 +215,6 @@ export default function OrgEntityStructurePage({
   }, [visibleTabs, activeTab]);
 
   // Options State
-  const [departmentHeads, setDepartmentHeads] = useState<
-    Array<{ id: string; name: string; title: string | null }>
-  >([]);
   const [departmentOptions, setDepartmentOptions] = useState<Array<{ id: string; name: string }>>(
     [],
   );
@@ -252,11 +255,13 @@ export default function OrgEntityStructurePage({
   // Modals State
   const [viewingRow, setViewingRow] = useState<EntityRow | null>(null);
   const [editingRow, setEditingRow] = useState<EntityRow | null>(null);
+  const [departmentHeadTarget, setDepartmentHeadTarget] = useState<Department | null>(null);
   const [creating, setCreating] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
 
   // Department Details Drilldown State (Screenshot 1)
   const [selectedDepartment, setSelectedDepartment] = useState<EntityRow | null>(null);
+  const selectedDepartmentId = selectedDepartment?.id;
   const [deptEmployees, setDeptEmployees] = useState<
     Array<{
       id: string;
@@ -272,6 +277,7 @@ export default function OrgEntityStructurePage({
   >([]);
   const [deptEmployeesLoading, setDeptEmployeesLoading] = useState(false);
   const [deptEmpPage, setDeptEmpPage] = useState(1);
+  const deptEmployeesRequestId = useRef(0);
   const [deptEmpTotal, setDeptEmpTotal] = useState(0);
   const [deptEmpTotalPages, setDeptEmpTotalPages] = useState(1);
   const [deptEmpSortBy, setDeptEmpSortBy] = useState<"name" | "employeeNumber">("name");
@@ -374,8 +380,6 @@ export default function OrgEntityStructurePage({
   const [jobTitleModalError, setJobTitleModalError] = useState<string | null>(null);
   const [jobTitleNameError, setJobTitleNameError] = useState<string | null>(null);
   const [jobTitleDeptError, setJobTitleDeptError] = useState<string | null>(null);
-  const [deptModalError, setDeptModalError] = useState<string | null>(null);
-  const [deptNameError, setDeptNameError] = useState<string | null>(null);
   const [entityModalError, setEntityModalError] = useState<string | null>(null);
   const [entityNameError, setEntityNameError] = useState<string | null>(null);
 
@@ -421,6 +425,7 @@ export default function OrgEntityStructurePage({
   // Fetch employees for viewing a selected department (Screenshot 1)
   const loadDepartmentEmployees = useCallback(
     async (deptId: string, pageNumber = 1) => {
+      const requestId = ++deptEmployeesRequestId.current;
       setDeptEmployeesLoading(true);
       try {
         const res = await api<{
@@ -446,29 +451,33 @@ export default function OrgEntityStructurePage({
           };
         }>(`/api/org/employees?departmentId=${deptId}&page=${pageNumber}&perPage=10`);
 
+        if (requestId !== deptEmployeesRequestId.current) return;
         if (res?.data?.members) {
           setDeptEmployees(res.data.members);
           setDeptEmpTotal(res.data.pagination?.total ?? res.data.members.length);
           setDeptEmpTotalPages(res.data.pagination?.totalPages ?? 1);
         }
       } catch (err) {
-        showError(err instanceof Error ? err.message : "Failed to load department employees.");
+        if (requestId === deptEmployeesRequestId.current) {
+          showError(err instanceof Error ? err.message : "Failed to load department employees.");
+        }
       } finally {
-        setDeptEmployeesLoading(false);
+        if (requestId === deptEmployeesRequestId.current) setDeptEmployeesLoading(false);
       }
     },
     [showError],
   );
 
   useEffect(() => {
-    if (selectedDepartment) {
+    if (selectedDepartmentId) {
       setDeptEmpPage(1);
-      void loadDepartmentEmployees(selectedDepartment.id, 1);
+      void loadDepartmentEmployees(selectedDepartmentId, 1);
     } else {
+      deptEmployeesRequestId.current += 1;
       setDeptEmployees([]);
       setDeptEmpTotal(0);
     }
-  }, [selectedDepartment, loadDepartmentEmployees]);
+  }, [selectedDepartmentId, loadDepartmentEmployees]);
 
   const handleDeptEmpPageChange = (nextPage: number) => {
     if (!selectedDepartment || nextPage === deptEmpPage) return;
@@ -492,7 +501,7 @@ export default function OrgEntityStructurePage({
 
   // Load contextual options for forms and empty state checks
   useEffect(() => {
-    // Always load department options and heads on mount so Job Titles knows department availability
+    // Load department options so Job Titles knows department availability
     api<{ success: true; data: { departments: Array<{ id: string; name: string }> } }>(
       "/api/org/job-roles/options",
     )
@@ -500,26 +509,10 @@ export default function OrgEntityStructurePage({
         if (res.data?.departments) setDepartmentOptions(res.data.departments);
       })
       .catch(() => {});
-
-    api<{
-      success: true;
-      data: { heads: Array<{ id: string; name: string; title: string | null }> };
-    }>("/api/org/departments/options")
-      .then((res) => {
-        if (res.data?.heads) setDepartmentHeads(res.data.heads);
-      })
-      .catch(() => {});
   }, []);
 
   useEffect(() => {
-    if (activeTab === "departments") {
-      api<{
-        success: true;
-        data: { heads: Array<{ id: string; name: string; title: string | null }> };
-      }>("/api/org/departments/options")
-        .then((res) => setDepartmentHeads(res.data?.heads || []))
-        .catch(() => setDepartmentHeads([]));
-    } else if (activeTab === "titles") {
+    if (activeTab === "titles") {
       api<{ success: true; data: { departments: Array<{ id: string; name: string }> } }>(
         "/api/org/job-roles/options",
       )
@@ -762,24 +755,43 @@ export default function OrgEntityStructurePage({
     }
   };
 
+  const openDepartmentHead = (row: EntityRow) => {
+    if (!canManageStructure) return;
+    setDepartmentHeadTarget({
+      id: row.id,
+      name: row.name,
+      headEmployeeId: typeof row.raw.headEmployeeId === "string" ? row.raw.headEmployeeId : null,
+      head: row.raw.head as Department["head"],
+    });
+  };
+
+  const onDepartmentHeadSaved = (department: Department) => {
+    const updateHead = (row: EntityRow) =>
+      row.id === department.id
+        ? {
+            ...row,
+            raw: { ...row.raw, headEmployeeId: department.headEmployeeId, head: department.head },
+          }
+        : row;
+    setRows((current) => current?.map(updateHead) ?? null);
+    setSelectedDepartment((current) => (current ? updateHead(current) : null));
+    setDepartmentHeadTarget(null);
+    showSuccess("Department head updated successfully.");
+    onChanged?.();
+  };
+
   // Save changes (Create or Edit)
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    setDeptModalError(null);
-    setDeptNameError(null);
+    if (activeTab === "departments") return;
     setEntityModalError(null);
     setEntityNameError(null);
 
     const trimmed = formName.trim();
     if (!trimmed) {
       const msg = `${currentTabConfig.singular} name is required. Please enter a name.`;
-      if (activeTab === "departments") {
-        setDeptNameError(msg);
-        setDeptModalError("Please enter a department name.");
-      } else {
-        setEntityNameError(msg);
-        setEntityModalError(msg);
-      }
+      setEntityNameError(msg);
+      setEntityModalError(msg);
       return;
     }
 
@@ -889,61 +901,15 @@ export default function OrgEntityStructurePage({
           };
         }
 
-        let nameError: string | null = null;
-        let result: { data: Record<string, unknown> };
-        if (activeTab === "departments") {
-          const saved = await saveDepartmentEdit({
-            endpoint: currentTabConfig.endpoint,
-            departmentId: editingRow.id,
-            originalName: editingRow.name,
-            originalStatus: editingRow.status,
-            originalHeadEmployeeId: String(editingRow.raw.headEmployeeId || "") || null,
-            name: formName,
-            headEmployeeId: String(formExtra.headEmployeeId || "") || null,
-            request: (path, method, body) =>
-              api<{ data: Record<string, unknown> }>(path, {
-                method,
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(body),
-              }),
-          });
-          result = saved;
-          nameError = saved.nameError;
-        } else if (activeTab === "employeeTypes") {
+        if (activeTab === "employeeTypes") {
           // Catalog fields are managed by Superadmin; organization leave days are editable here.
           await saveAllowances("employee-type", editingRow.id);
-          result = { data: editingRow.raw };
         } else {
-          result = await api<{ data: Record<string, unknown> }>(
-            `${currentTabConfig.endpoint}/${editingRow.id}`,
-            {
-              method: activeTab === "titles" ? "PUT" : "PATCH",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(payload),
-            },
-          );
-        }
-
-        if (activeTab === "departments" && selectedDepartment?.id === editingRow.id) {
-          setSelectedDepartment((prev) =>
-            prev
-              ? {
-                  ...prev,
-                  name: String(result.data.name || prev.name),
-                  raw: result.data,
-                }
-              : null,
-          );
-        }
-
-        if (nameError) {
-          const message = `Department head saved. Department name was not changed: ${nameError}`;
-          setDeptModalError(message);
-          setDeptNameError(nameError);
-          showError(message);
-          void fetchData();
-          onChanged?.();
-          return;
+          await api(`${currentTabConfig.endpoint}/${editingRow.id}`, {
+            method: activeTab === "titles" ? "PUT" : "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
         }
 
         showSuccess(`${currentTabConfig.singular} updated successfully.`);
@@ -952,8 +918,6 @@ export default function OrgEntityStructurePage({
       setCreating(false);
       setEditingRow(null);
       setPendingEmployeeTypeId(null);
-      setDeptModalError(null);
-      setDeptNameError(null);
       setEntityModalError(null);
       setEntityNameError(null);
       void fetchData();
@@ -968,13 +932,8 @@ export default function OrgEntityStructurePage({
       const msg = partialCreation
         ? `Employee type created, but leave days were not saved. ${rawMessage} Fix the leave days and retry.`
         : rawMessage;
-      if (activeTab === "departments") {
-        setDeptModalError(msg);
-        if (editingRow && formName.trim() !== editingRow.name) setDeptNameError(msg);
-      } else {
-        setEntityModalError(msg);
-        setEntityNameError(activeTab === "employeeTypes" ? null : msg);
-      }
+      setEntityModalError(msg);
+      setEntityNameError(activeTab === "employeeTypes" ? null : msg);
       if (partialCreation) {
         void fetchData();
         onChanged?.();
@@ -1574,7 +1533,7 @@ export default function OrgEntityStructurePage({
           />
 
           {/* Job Titles Table */}
-          <div className="job-titles-table-wrap">
+          <div className="job-titles-table-wrap" data-paginated-table>
             <table className="job-titles-table" aria-label="Job titles table">
               <thead>
                 <tr>
@@ -1708,6 +1667,15 @@ export default function OrgEntityStructurePage({
               <h2>{selectedDepartment.name}</h2>
               <p>View department details and the employees in this department.</p>
             </div>
+            {canManageStructure && (
+              <button
+                type="button"
+                className="btn-primary"
+                onClick={() => openDepartmentHead(selectedDepartment)}
+              >
+                {departmentHeadAction(selectedDepartment)}
+              </button>
+            )}
           </div>
 
           <div className="dept-summary-card">
@@ -1719,7 +1687,7 @@ export default function OrgEntityStructurePage({
             <div className="dept-summary-col">
               <div className="dept-summary-label">Department head</div>
               <div className="dept-summary-val is-person">
-                {(selectedDepartment.raw.head as { name?: string } | null)?.name || "Not assigned"}
+                {departmentHeadName(selectedDepartment)}
               </div>
             </div>
             <div className="dept-summary-divider" />
@@ -1747,7 +1715,7 @@ export default function OrgEntityStructurePage({
           </div>
 
           <div className="entity-table-card dept-employees-card">
-            <div className="entity-table-wrap">
+            <div className="entity-table-wrap" data-paginated-table>
               <table className="entity-table" aria-label="Department employees">
                 <thead>
                   <tr>
@@ -1980,7 +1948,7 @@ export default function OrgEntityStructurePage({
                     <LoadingMark label={`Loading ${currentTabConfig.label.toLowerCase()}…`} />
                   </div>
                 ) : hasRows && rows ? (
-                  <div className="entity-table-wrap">
+                  <div className="entity-table-wrap" data-paginated-table>
                     <table
                       className="entity-table entity-catalog-table"
                       aria-label={`${currentTabConfig.label} table`}
@@ -2000,6 +1968,7 @@ export default function OrgEntityStructurePage({
                                 <ArrowUpDown size={12} className="sort-icon" />
                               </div>
                             </th>
+                            <th scope="col">Department head</th>
                             <th className="is-sortable" onClick={() => handleSort("status")}>
                               <div className="th-sort-inner">
                                 <span>Status</span>
@@ -2168,6 +2137,7 @@ export default function OrgEntityStructurePage({
                                 <td className="entity-employees-cell">
                                   {formatEmployeeCount(row.employeesCount)}
                                 </td>
+                                <td>{departmentHeadName(row)}</td>
                                 <td className="entity-status-cell">
                                   <span
                                     className={`entity-status-pill ${
@@ -2335,6 +2305,15 @@ export default function OrgEntityStructurePage({
                                 subject={row.name}
                                 items={[
                                   { kind: "view", onSelect: () => handleViewRow(row) },
+                                  ...(activeTab === "departments" && canManageStructure
+                                    ? [
+                                        {
+                                          kind: "edit" as const,
+                                          label: departmentHeadAction(row),
+                                          onSelect: () => openDepartmentHead(row),
+                                        },
+                                      ]
+                                    : []),
                                   ...(activeTab === "employeeTypes" && canManageStructure
                                     ? [
                                         {
@@ -2386,121 +2365,13 @@ export default function OrgEntityStructurePage({
         </>
       )}
 
-      {/* Edit Department Modal (Screenshot 2) */}
-      {editingRow && activeTab === "departments" && canManageCurrentTab && (
-        <div className="entity-modal-overlay" role="dialog" aria-modal="true">
-          <div className="entity-modal-card is-compact">
-            <header className="entity-modal-header">
-              <div>
-                <h2>Edit Department</h2>
-                <p className="entity-modal-subtitle">Update the department details.</p>
-              </div>
-              <button
-                type="button"
-                className="entity-modal-close-btn"
-                aria-label="Close modal"
-                onClick={() => setEditingRow(null)}
-              >
-                <X size={18} />
-              </button>
-            </header>
-
-            <form onSubmit={handleSave} noValidate>
-              <div className="entity-modal-body">
-                {deptModalError && (
-                  <div className="entity-modal-error-banner" role="alert">
-                    <AlertCircle size={16} />
-                    <span>{deptModalError}</span>
-                  </div>
-                )}
-                <div className="field-group">
-                  <FieldLabel required htmlFor="form-edit-dept-name">
-                    Department Name
-                  </FieldLabel>
-                  <TextInput
-                    id="form-edit-dept-name"
-                    invalid={Boolean(deptNameError)}
-                    aria-describedby="form-edit-dept-name-description"
-                    type="text"
-                    value={formName}
-                    disabled={Boolean(
-                      editingRow.raw.instanceManaged || editingRow.raw.instanceDepartmentId,
-                    )}
-                    onChange={(e) => {
-                      setFormName(e.target.value);
-                      if (deptNameError) setDeptNameError(null);
-                      if (deptModalError) setDeptModalError(null);
-                    }}
-                    placeholder="Enter department name"
-                  />
-                  {deptNameError ? (
-                    <p
-                      id="form-edit-dept-name-description"
-                      className="field-error-text"
-                      role="alert"
-                    >
-                      <AlertCircle size={13} />
-                      <span>{deptNameError}</span>
-                    </p>
-                  ) : (
-                    <p id="form-edit-dept-name-description" className="field-help-text">
-                      {editingRow.raw.instanceManaged || editingRow.raw.instanceDepartmentId
-                        ? "The department name is set by the platform administrator."
-                        : "Department names are managed in Organization Structure."}
-                    </p>
-                  )}
-                </div>
-                <div className="field-group">
-                  <FieldLabel htmlFor="form-edit-dept-head">Department head</FieldLabel>
-                  <Select
-                    id="form-edit-dept-head"
-                    value={String(formExtra.headEmployeeId || "")}
-                    onChange={(value) =>
-                      setFormExtra((prev) => ({ ...prev, headEmployeeId: value || null }))
-                    }
-                    options={[
-                      { value: "", label: "No department head" },
-                      ...departmentHeads.map((person) => ({
-                        value: person.id,
-                        label: person.title ? `${person.name} — ${person.title}` : person.name,
-                      })),
-                      ...(formExtra.headEmployeeId &&
-                      !departmentHeads.some((person) => person.id === formExtra.headEmployeeId)
-                        ? [
-                            {
-                              value: String(formExtra.headEmployeeId),
-                              label:
-                                (editingRow.raw.head as { name?: string } | null)?.name ||
-                                "Current department head",
-                            },
-                          ]
-                        : []),
-                    ]}
-                  />
-                </div>
-                <CatalogStatusNote tab="departments" />
-              </div>
-
-              <footer className="entity-modal-footer is-split">
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={actionBusy}
-                  onClick={() => {
-                    setEditingRow(null);
-                    setDeptModalError(null);
-                    setDeptNameError(null);
-                  }}
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="btn btn-primary" disabled={actionBusy}>
-                  {actionBusy ? "Saving…" : "Save Changes"}
-                </button>
-              </footer>
-            </form>
-          </div>
-        </div>
+      {departmentHeadTarget && activeTab === "departments" && canManageStructure && (
+        <DepartmentHeadDialog
+          key={departmentHeadTarget.id}
+          department={departmentHeadTarget}
+          onClose={() => setDepartmentHeadTarget(null)}
+          onSaved={onDepartmentHeadSaved}
+        />
       )}
 
       {/* Deactivate Entity Confirmation Modal (Screenshot 3) */}
@@ -2737,7 +2608,7 @@ export default function OrgEntityStructurePage({
                   />
                 </div>
 
-                {jobTitleModalMode === "edit" ? <CatalogStatusNote tab="titles" /> : null}
+                {jobTitleModalMode === "edit" ? <JobTitleStatusNote /> : null}
 
                 <div className="field-group">
                   <FieldLabel required>Work arrangement</FieldLabel>

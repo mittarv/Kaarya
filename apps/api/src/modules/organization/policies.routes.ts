@@ -15,6 +15,8 @@ const readPolicies = [
     "space.view",
     "leave.view",
     "leave.create",
+    "leave.approve",
+    "leave.edit",
     "attendance.view",
     "people.read",
     "structure.view",

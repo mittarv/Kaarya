@@ -16,6 +16,7 @@ import {
   X,
 } from "lucide-react";
 import type { PendingProfileChangeRequest } from "../lib/types";
+import { identityDocumentTypeLabel } from "../lib/profile-display";
 
 function hasValue(val: unknown): boolean {
   if (val === undefined || val === null) return false;
@@ -67,6 +68,7 @@ function formatCountry(code: unknown): string {
 
 function humanizeKey(key: string): string {
   return key
+    .replace(/^custom\./, "")
     .replace(/([A-Z])/g, " $1")
     .replace(/[_-]+/g, " ")
     .trim()
@@ -965,7 +967,7 @@ export function ProfileChangeReviewModal({
                       hasValue(payload.identityDocumentType) && (
                         <ModifiedFieldItem
                           label="Document Type"
-                          value={humanizeKey(String(payload.identityDocumentType))}
+                          value={identityDocumentTypeLabel(String(payload.identityDocumentType))}
                           isModified={isMod("identityDocumentType")}
                         />
                       )}

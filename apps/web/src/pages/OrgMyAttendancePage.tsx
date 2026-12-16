@@ -1,4 +1,5 @@
 import Select from "../ui/Select";
+import { formatWorkedMinutes, useAverageHours } from "../ui/AverageWorkingHoursCard";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
@@ -6,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock,
+  Hourglass,
   LogIn,
   LogOut,
   RotateCcw,
@@ -29,13 +31,14 @@ import {
   REGULARIZATION_WINDOW_DAYS,
   type CorrectableDay,
 } from "../lib/regularization";
-import { formatDmy } from "../lib/dates";
+import { calendarDayParam, formatDmy } from "../lib/dates";
 import type {
   AttendanceRecord,
   AttendanceRegularization,
   LeaveRequest,
   ShiftType,
 } from "../lib/types";
+import AttendanceCheckoutButton from "../ui/AttendanceCheckoutButton";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
@@ -242,11 +245,34 @@ export default function OrgMyAttendancePage({
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
   const [punchBusy, setPunchBusy] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  // Leave emails link here with ?date=, so open that month with the day selected.
+  const linkedDay = calendarDayParam(searchParams.get("date"));
   const [calMonth, setCalMonth] = useState(() => {
+    if (linkedDay) {
+      return { year: Number(linkedDay.slice(0, 4)), month: Number(linkedDay.slice(5, 7)) - 1 };
+    }
     const n = new Date();
     return { year: n.getFullYear(), month: n.getMonth() };
   });
-  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [selectedDay, setSelectedDay] = useState<string | null>(linkedDay);
+  useEffect(() => {
+    if (!searchParams.has("date")) return;
+    // Also covers following a link while this page is already open.
+    if (linkedDay) {
+      const year = Number(linkedDay.slice(0, 4));
+      const month = Number(linkedDay.slice(5, 7)) - 1;
+      setCalMonth((c) => (c.year === year && c.month === month ? c : { year, month }));
+      setSelectedDay(linkedDay);
+    }
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.delete("date");
+    setSearchParams(nextParams, { replace: true });
+  }, [linkedDay, searchParams, setSearchParams]);
+  const averageHours = useAverageHours({
+    year: calMonth.year,
+    month: calMonth.month,
+    refreshKey: todayRecord?.checkOut ? 1 : 0,
+  });
   const [calTip, setCalTip] = useState<{ text: string; left: number } | null>(null);
   const calLaneRef = useRef<HTMLDivElement>(null);
   const [filters, setFilters] = useState<{
@@ -358,6 +384,7 @@ export default function OrgMyAttendancePage({
         data: AttendanceRecord[];
         pagination: { page: number; perPage: number; total: number; totalPages: number };
       }>(`/api/org/attendance/me?${params}`, { signal });
+      if (signal?.aborted) return;
       setHistoryRecords(body.data);
       setHistoryPagination(body.pagination);
     },
@@ -482,7 +509,21 @@ export default function OrgMyAttendancePage({
 
   const todayKey = orgTodayKey(now);
   const checkedOut = Boolean(todayRecord?.checkOut);
-  const inProgress = Boolean(openAttendanceSegment(todayRecord));
+  const openSegment = openAttendanceSegment(todayRecord);
+  const inProgress = Boolean(openSegment);
+  const biometricCheckout = openSegment?.source === "biometric";
+  useEffect(() => {
+    if (!isEmployed || punchBusy) return;
+    const refresh = () => {
+      if (document.visibilityState === "visible") void loadToday().catch(() => {});
+    };
+    const interval = window.setInterval(refresh, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [isEmployed, loadToday, punchBusy]);
   const monthRecordsByDate = useMemo(() => {
     const map = new Map<string, AttendanceRecord>();
     for (const row of calendarRecords) map.set(row.workDate, row);
@@ -635,15 +676,13 @@ export default function OrgMyAttendancePage({
               </div>
               <div className="att-hero-buttons">
                 {inProgress ? (
-                  <button
-                    type="button"
+                  <AttendanceCheckoutButton
                     className="att-btn-checkout"
-                    disabled={punchBusy || !isEmployed}
-                    onClick={() => void punch("check_out")}
-                  >
-                    <LogOut size={16} aria-hidden />
-                    <span>{punchBusy ? "Saving…" : "Check Out"}</span>
-                  </button>
+                    biometricOnly={biometricCheckout}
+                    busy={punchBusy}
+                    disabled={!isEmployed}
+                    onCheckOut={() => void punch("check_out")}
+                  />
                 ) : (
                   <button
                     type="button"
@@ -695,15 +734,13 @@ export default function OrgMyAttendancePage({
                     <LogIn size={16} aria-hidden />
                     <span>{punchBusy && !inProgress ? "Saving…" : "Check In"}</span>
                   </button>
-                  <button
-                    type="button"
+                  <AttendanceCheckoutButton
                     className="att-btn-checkout"
-                    disabled={punchBusy || !isEmployed || !inProgress}
-                    onClick={() => void punch("check_out")}
-                  >
-                    <LogOut size={16} aria-hidden />
-                    <span>{punchBusy && inProgress ? "Saving…" : "Check Out"}</span>
-                  </button>
+                    biometricOnly={biometricCheckout}
+                    busy={punchBusy && inProgress}
+                    disabled={!isEmployed || !inProgress}
+                    onCheckOut={() => void punch("check_out")}
+                  />
                 </div>
               </div>
             </section>
@@ -739,7 +776,35 @@ export default function OrgMyAttendancePage({
                 <div className="att-glance-copy">
                   <span className="att-glance-label">Total hours</span>
                   <strong className="att-glance-value">
-                    {formatAttendanceHours(todayRecord, now.getTime())}
+                    {formatAttendanceHours(
+                      todayRecord,
+                      now.getTime(),
+                      activeMembership(readUser())?.organization.timezone,
+                    )}
+                  </strong>
+                </div>
+              </article>
+
+              <article className="att-glance-card">
+                <div className="att-glance-icon-box is-teal">
+                  <Hourglass size={18} />
+                </div>
+                <div className="att-glance-copy">
+                  <span className="att-glance-label">
+                    Avg. hours ·{" "}
+                    {new Date(calMonth.year, calMonth.month, 1).toLocaleString("en-US", {
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </span>
+                  <strong className="att-glance-value">
+                    {averageHours.failed
+                      ? "Unavailable"
+                      : !averageHours.data
+                        ? "…"
+                        : averageHours.data.averageMinutes === null
+                          ? "—"
+                          : `${formatWorkedMinutes(averageHours.data.averageMinutes)} / day`}
                   </strong>
                 </div>
               </article>
@@ -1153,7 +1218,7 @@ export default function OrgMyAttendancePage({
             </div>
 
             {historyRecords.length ? (
-              <div className="att-table-container">
+              <div className="att-table-container" data-paginated-table>
                 <table className="att-custom-table att-history-table">
                   <thead>
                     <tr>
@@ -1184,7 +1249,13 @@ export default function OrgMyAttendancePage({
                           <td className="att-td-date">{formatWorkDate(row.workDate)}</td>
                           <td>{formatTime(row.checkIn)}</td>
                           <td>{formatTime(row.checkOut)}</td>
-                          <td>{formatAttendanceHours(row, now.getTime())}</td>
+                          <td>
+                            {formatAttendanceHours(
+                              row,
+                              now.getTime(),
+                              activeMembership(readUser())?.organization.timezone,
+                            )}
+                          </td>
                           <td>
                             {statusLabel(row.status) ? (
                               <span className={`att-badge-pill ${statusClass}`}>
@@ -1211,8 +1282,8 @@ export default function OrgMyAttendancePage({
             )}
             {historyPagination.total > 0 ? (
               <TablePagination
-                page={historyPage}
-                pageSize={10}
+                page={historyPagination.page}
+                pageSize={historyPagination.perPage}
                 totalItems={historyPagination.total}
                 totalPages={historyPagination.totalPages}
                 onPageChange={setHistoryPage}

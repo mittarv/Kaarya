@@ -3,6 +3,7 @@ import Busboy from "busboy";
 import { allowedDocumentMime } from "../../lib/employee-documents.js";
 import { prisma } from "../../lib/prisma.js";
 import { actorDisplayName } from "../../lib/audit.js";
+import { shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import * as leaveService from "../leave/leave.service.js";
 import { requireAuth, requireOrgMember, type AuthedRequest } from "../../middleware/auth.js";
 import {
@@ -18,6 +19,8 @@ import {
   markMyRequestSeen,
   normalizeLineBreaks,
   reuploadRejectedDocument,
+  withdrawDocumentRequest,
+  withdrawProfileChangeRequest,
   withdrawServiceRequest,
 } from "./employee-requests.service.js";
 
@@ -202,6 +205,7 @@ router.post("/", async (req: AuthedRequest, res: Response) => {
       requiredBy: fields.requiredBy,
       financialYear: fields.financialYear,
       attachments: files,
+      autoApproveSelf: await shouldAutoApproveSelfRequest(prisma, req, req.membershipId),
     });
 
     res.status(201).json({
@@ -302,7 +306,13 @@ router.get("/:id", async (req: AuthedRequest, res: Response) => {
 // POST /api/org/my-requests/:id/withdraw
 router.post("/:id/withdraw", async (req: AuthedRequest, res: Response) => {
   const rawId = paramId(req.params.id);
-  const targetId = rawId.startsWith("leave_") ? rawId.slice(6) : rawId;
+  const targetId = rawId.startsWith("leave_")
+    ? rawId.slice(6)
+    : rawId.startsWith("prof_")
+      ? rawId.slice(5)
+      : rawId.startsWith("doc_")
+        ? rawId.slice(4)
+        : rawId;
   try {
     const updated = await withdrawServiceRequest(
       req.organizationId!,
@@ -316,36 +326,80 @@ router.post("/:id/withdraw", async (req: AuthedRequest, res: Response) => {
       data: updated,
     });
   } catch (err: unknown) {
-    // If not found in employeeRequest, check if it's a pending leave request
-    const leave = await prisma.leaveRequest.findFirst({
-      where: {
-        id: targetId,
-        organizationId: req.organizationId!,
-        membershipId: req.membershipId!,
-      },
-    });
-    if (leave) {
-      if (leave.status !== "pending") {
-        res
-          .status(400)
-          .json({ success: false, message: "Only pending leave requests can be withdrawn." });
+    if ((err as { status?: number })?.status === 404) {
+      // If not found in employeeRequest, check if it's a pending leave request
+      const leave = await prisma.leaveRequest.findFirst({
+        where: {
+          id: targetId,
+          organizationId: req.organizationId!,
+          membershipId: req.membershipId!,
+        },
+      });
+      if (leave) {
+        if (leave.status !== "pending") {
+          res
+            .status(400)
+            .json({ success: false, message: "Only pending leave requests can be withdrawn." });
+          return;
+        }
+        const updatedLeave = await leaveService.cancelRequest({
+          organizationId: req.organizationId!,
+          requestId: leave.id,
+          actorMembershipId: req.membershipId!,
+          actorUserId: req.user!.id,
+          actorName: actorDisplayName(req.user),
+          cancelReason: "Withdrawn by employee",
+          allowCancelStarted: false,
+        });
+        res.json({
+          success: true,
+          message: "Leave request has been withdrawn.",
+          data: { id: updatedLeave.id, status: "withdrawn" },
+        });
         return;
       }
-      const updatedLeave = await leaveService.cancelRequest({
-        organizationId: req.organizationId!,
-        requestId: leave.id,
-        actorMembershipId: req.membershipId!,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user),
-        cancelReason: "Withdrawn by employee",
-        allowCancelStarted: false,
-      });
-      res.json({
-        success: true,
-        message: "Leave request has been withdrawn.",
-        data: { id: updatedLeave.id, status: "withdrawn" },
-      });
-      return;
+
+      // If not found in employeeRequest or leaveRequest, check if it's a profile change request
+      try {
+        const updatedProfileChange = await withdrawProfileChangeRequest(
+          req.organizationId!,
+          req.membershipId!,
+          req.user!.id,
+          targetId,
+        );
+        res.json({
+          success: true,
+          message: "Profile change request has been withdrawn.",
+          data: updatedProfileChange,
+        });
+        return;
+      } catch (profileErr: unknown) {
+        if ((profileErr as { status?: number })?.status === 404) {
+          try {
+            const updatedDocument = await withdrawDocumentRequest(
+              req.organizationId!,
+              req.membershipId!,
+              req.user!.id,
+              targetId,
+            );
+            res.json({
+              success: true,
+              message: "Document verification request has been withdrawn.",
+              data: updatedDocument,
+            });
+            return;
+          } catch (docErr: unknown) {
+            const status = (docErr as { status?: number })?.status || 500;
+            const message = (docErr as Error)?.message || "Failed to withdraw request.";
+            res.status(status).json({ success: false, message });
+            return;
+          }
+        }
+        const status = (profileErr as { status?: number })?.status || 500;
+        const message = (profileErr as Error)?.message || "Failed to withdraw request.";
+        res.status(status).json({ success: false, message });
+        return;
+      }
     }
 
     const status = (err as { status?: number })?.status || 500;
