@@ -81596,7 +81596,7 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
   }
 }
 
-/* Average working hours (tracker and My Attendance). */
+/* Average working hours (Unified Tracker header). */
 .average-hours-card h2 {
   margin: 0 0 0.5rem;
   font-size: 1rem;
