@@ -249,7 +249,9 @@ export default function LeaveByEmailSetupModal({
                   type="time"
                   value={checkTimes[0] ?? "11:00"}
                   onChange={(event) =>
-                    setCheckTimes((current) => [event.target.value, ...current.slice(1)].slice(0, 2))
+                    setCheckTimes((current) =>
+                      [event.target.value, ...current.slice(1)].slice(0, 2),
+                    )
                   }
                 />
               </label>
