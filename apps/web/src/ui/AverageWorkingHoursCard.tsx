@@ -11,29 +11,27 @@ type AverageHours = {
 
 const pad2 = (value: number) => String(value).padStart(2, "0");
 
-const formatWorkedMinutes = (minutes: number) =>
+export const formatWorkedMinutes = (minutes: number) =>
   `${Math.floor(minutes / 60)}h ${pad2(minutes % 60)}m`;
 
-/** Average hours per completed working day in the selected month. */
-export default function AverageWorkingHoursCard({
-  membershipId,
-  scope,
-  compact = false,
-  year,
-  month,
-  showShiftWarning,
-  refreshKey = 0,
-}: {
+type AverageHoursQuery = {
   /** Omit for the signed-in employee. */
   membershipId?: string;
   scope?: "team";
-  compact?: boolean;
   year: number;
   /** 0-based, like Date#getMonth. */
   month: number;
-  showShiftWarning: boolean;
   refreshKey?: number;
-}) {
+};
+
+/** Average hours per completed working day in the month; null data while loading. */
+export function useAverageHours({
+  membershipId,
+  scope,
+  year,
+  month,
+  refreshKey = 0,
+}: AverageHoursQuery) {
   const [data, setData] = useState<AverageHours | null>(null);
   const [failed, setFailed] = useState(false);
 
@@ -57,6 +55,18 @@ export default function AverageWorkingHoursCard({
       active = false;
     };
   }, [membershipId, scope, year, month, refreshKey]);
+
+  return { data, failed };
+}
+
+/** Average hours per completed working day in the selected month. */
+export default function AverageWorkingHoursCard({
+  compact = false,
+  showShiftWarning,
+  ...query
+}: AverageHoursQuery & { compact?: boolean; showShiftWarning: boolean }) {
+  const { year, month } = query;
+  const { data, failed } = useAverageHours(query);
 
   return (
     <div className={compact ? "average-hours-card is-compact" : "card average-hours-card"}>
