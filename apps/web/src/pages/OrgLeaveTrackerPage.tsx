@@ -336,17 +336,23 @@ export default function OrgLeaveTrackerPage({
   ]);
 
   useEffect(() => {
-    if (!rangeValid) return;
+    if (!enabled || !rangeValid) return;
+    let cancelled = false;
     const timer = window.setInterval(() => {
       const params = new URLSearchParams({ limit: String(LIST_LIMIT) });
+      if (membershipId) params.set("membershipId", membershipId);
       if (rangeFrom) params.set("from", rangeFrom);
       if (rangeTo) params.set("to", rangeTo);
       if (status !== "all") params.set("status", status);
       if (leaveTypeId) params.set("leaveTypeId", leaveTypeId);
+      const memberParam = membershipId ? `&membershipId=${encodeURIComponent(membershipId)}` : "";
       void api<{ success: true; data: LeaveRequest[] }>(`/api/org/leave/requests?${params}`)
         .then((body) => {
-          setRows(body.data);
-          rememberTypes(body.data);
+          if (cancelled) return;
+          const loadedRows = body.data.filter((row) => isLeaveTrackerVisibleStatus(row.status));
+          setRows(loadedRows);
+          setRowsContext(dataContext);
+          rememberTypes(loadedRows);
         })
         .catch(() => undefined);
       const current = monthRange(thisMonth);
@@ -354,20 +360,37 @@ export default function OrgLeaveTrackerPage({
       const to = current.to > soon ? current.to : soon;
       void Promise.all([
         api<{ success: true; data: LeaveRequest[] }>(
-          `/api/org/leave/requests?status=approved&from=${current.from}&to=${to}&limit=${LIST_LIMIT}`,
+          `/api/org/leave/requests?status=approved&from=${current.from}&to=${to}&limit=${LIST_LIMIT}${memberParam}`,
         ),
         api<{ success: true; data: LeaveRequest[] }>(
-          `/api/org/leave/requests?status=pending&limit=${LIST_LIMIT}`,
+          `/api/org/leave/requests?status=pending&limit=${LIST_LIMIT}${memberParam}`,
         ),
       ])
         .then(([approved, pending]) => {
+          if (cancelled) return;
           setSummary({ approved: approved.data, pending: pending.data });
+          setSummaryContext(dataContext);
           rememberTypes([...approved.data, ...pending.data]);
         })
         .catch(() => undefined);
     }, 20_000);
-    return () => window.clearInterval(timer);
-  }, [rangeFrom, rangeTo, rangeValid, status, leaveTypeId, thisMonth, today, rememberTypes]);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, [
+    enabled,
+    rangeFrom,
+    rangeTo,
+    rangeValid,
+    status,
+    leaveTypeId,
+    thisMonth,
+    today,
+    membershipId,
+    dataContext,
+    rememberTypes,
+  ]);
 
   useEffect(() => {
     setPage(1);

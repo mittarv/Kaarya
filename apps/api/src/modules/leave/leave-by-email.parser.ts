@@ -1,4 +1,4 @@
-type DateToken = { value: string; index: number };
+type DateToken = { value: string; index: number; endIndex: number };
 
 export type EmailLeaveType = {
   id: string;
@@ -27,7 +27,7 @@ export type EmailLeaveTypeResolution =
   | { status: "ambiguous" }
   | { status: "inactive"; leaveTypeName: string };
 
-/** Match a named active type. No named type is recorded as unpaid leave. */
+/** Match a named active type. No named type stays unresolved so the message is not filed. */
 export const resolveEmailLeaveType = (
   text: string,
   leaveTypes: EmailLeaveType[],
@@ -165,7 +165,9 @@ const explicitDates = (text: string): DateToken[] => {
   for (const { regex, parse } of patterns) {
     for (const match of text.matchAll(regex)) {
       const value = parse(match);
-      if (value && match.index !== undefined) found.push({ value, index: match.index });
+      if (value && match.index !== undefined) {
+        found.push({ value, index: match.index, endIndex: match.index + match[0].length });
+      }
     }
   }
   return found;
@@ -196,7 +198,9 @@ export const parseLeaveEmailDates = (
     const month = MONTHS.get(match[2].toLowerCase());
     if (!month || match.index === undefined) continue;
     const value = inEmailYear(month, Number(match[1]));
-    if (value) tokens.push({ value, index: match.index });
+    if (value) {
+      tokens.push({ value, index: match.index, endIndex: match.index + match[0].length });
+    }
   }
   for (const match of text.matchAll(
     /\b([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?!\d)(?!\s*,?\s*20\d{2}\b)/gi,
@@ -204,14 +208,18 @@ export const parseLeaveEmailDates = (
     const month = MONTHS.get(match[1].toLowerCase());
     if (!month || match.index === undefined) continue;
     const value = inEmailYear(month, Number(match[2]));
-    if (value) tokens.push({ value, index: match.index });
+    if (value) {
+      tokens.push({ value, index: match.index, endIndex: match.index + match[0].length });
+    }
   }
   for (const match of text.matchAll(
     /(?<!\d)(?<!\d[./-])(\d{1,2})[./-](\d{1,2})(?!\d)(?![./-]\d)/g,
   )) {
     if (match.index === undefined) continue;
     const value = inEmailYear(Number(match[2]), Number(match[1]));
-    if (value) tokens.push({ value, index: match.index });
+    if (value) {
+      tokens.push({ value, index: match.index, endIndex: match.index + match[0].length });
+    }
   }
   // “from 18 to 23” keeps the month of an earlier date. With no month anywhere, it is not guessed.
   for (const match of text.matchAll(
@@ -248,12 +256,25 @@ export const parseLeaveEmailDates = (
     }
     const end = dateKey(endYear, endMonth, endDay);
     if (!start || !end) continue;
-    tokens.push({ value: start, index: match.index + match[0].search(/\d/) });
-    tokens.push({ value: end, index: match.index + match[0].lastIndexOf(match[2]) });
+    const startIndex = match.index + match[0].search(/\d/);
+    const endTokenIndex = match.index + match[0].lastIndexOf(match[2]);
+    tokens.push({
+      value: start,
+      index: startIndex,
+      endIndex: startIndex + match[1].length,
+    });
+    tokens.push({
+      value: end,
+      index: endTokenIndex,
+      endIndex: endTokenIndex + match[2].length,
+    });
   }
   // “17-21” cannot be a day/month date. Without a month name or an earlier month, do not guess.
   for (const match of text.matchAll(/\b(\d{1,2})\s*[-–—]\s*(\d{1,2})\b(?!\s*[./-]\d)/g)) {
     if (match.index === undefined) continue;
+    if (tokens.some((token) => match.index! >= token.index && match.index! < token.endIndex)) {
+      continue;
+    }
     if (/\bfrom\s*$/i.test(text.slice(Math.max(0, match.index - 6), match.index))) continue;
     const startDay = Number(match[1]);
     const endDay = Number(match[2]);
@@ -282,23 +303,44 @@ export const parseLeaveEmailDates = (
     }
     const end = dateKey(endYear, endMonth, endDay);
     if (!start || !end) continue;
-    tokens.push({ value: start, index: match.index });
-    tokens.push({ value: end, index: match.index + match[0].lastIndexOf(match[2]) });
+    const endTokenIndex = match.index + match[0].lastIndexOf(match[2]);
+    tokens.push({
+      value: start,
+      index: match.index,
+      endIndex: match.index + match[1].length,
+    });
+    tokens.push({
+      value: end,
+      index: endTokenIndex,
+      endIndex: endTokenIndex + match[2].length,
+    });
   }
-  // “1st to 10th” needs a month from the same email. The calendar month is not assumed.
+  // “1st to 10th” uses a month written after the span, or a month already named in this email.
   for (const match of text.matchAll(
     /\b(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)\s+(?:to|through|until|till)\s+(\d{1,2})(?:st|nd|rd|th)\b/gi,
   )) {
     if (match.index === undefined) continue;
-    if (!inheritedMonth) {
+    const startDay = Number(match[1]);
+    const endDay = Number(match[2]);
+    if (startDay < 1 || startDay > 31 || endDay < 1 || endDay > 31) continue;
+    const trailing = text.slice(match.index + match[0].length).match(/^\s*([a-z]+)/i);
+    const trailingMonth = trailing ? MONTHS.get(trailing[1].toLowerCase()) : undefined;
+    const prior = tokens
+      .filter((token) => token.index < match.index!)
+      .toSorted((a, b) => b.index - a.index)[0];
+    const anchored =
+      prior?.value ??
+      (inheritedMonth ? dateKey(inheritedMonth.year, inheritedMonth.month, 1) : null);
+    if (!trailingMonth && !anchored) {
       missingMonth = true;
       continue;
     }
-    const startDay = Number(match[1]);
-    const endDay = Number(match[2]);
-    const start = dateKey(inheritedMonth.year, inheritedMonth.month, startDay);
-    let endYear = inheritedMonth.year;
-    let endMonth = inheritedMonth.month;
+    const base = trailingMonth ? today : anchored!;
+    const year = trailingMonth ? Number(today.slice(0, 4)) : Number(base.slice(0, 4));
+    const month = trailingMonth ?? Number(base.slice(5, 7));
+    const start = dateKey(year, month, startDay);
+    let endYear = year;
+    let endMonth = month;
     if (endDay < startDay) {
       endMonth += 1;
       if (endMonth === 13) {
@@ -307,9 +349,22 @@ export const parseLeaveEmailDates = (
       }
     }
     const end = dateKey(endYear, endMonth, endDay);
-    if (start && end) {
-      tokens.push({ value: start, index: match.index + match[0].indexOf(match[1]) });
-      tokens.push({ value: end, index: match.index + match[0].lastIndexOf(match[2]) });
+    if (!start || !end) continue;
+    const startIndex = match.index + match[0].indexOf(match[1]);
+    const endTokenIndex = match.index + match[0].lastIndexOf(match[2]);
+    if (!tokens.some((token) => token.index === startIndex && token.value === start)) {
+      tokens.push({
+        value: start,
+        index: startIndex,
+        endIndex: startIndex + match[1].length,
+      });
+    }
+    if (!tokens.some((token) => token.index === endTokenIndex && token.value === end)) {
+      tokens.push({
+        value: end,
+        index: endTokenIndex,
+        endIndex: endTokenIndex + match[2].length,
+      });
     }
   }
   const relative: DateToken[] = [];
@@ -318,6 +373,7 @@ export const parseLeaveEmailDates = (
     relative.push({
       value: addDays(today, match[1].toLowerCase() === "tomorrow" ? 1 : 0),
       index: match.index,
+      endIndex: match.index + match[0].length,
     });
   }
 
@@ -348,7 +404,7 @@ export const parseLeaveEmailDates = (
   let previousToken: DateToken | undefined;
   for (const token of ordered) {
     const current = ranges.at(-1);
-    const connector = previousToken ? text.slice(previousToken.index, token.index) : "";
+    const connector = previousToken ? text.slice(previousToken.endIndex, token.index) : "";
     const isNextDay = current && token.value === addDays(current.endDate, 1);
     const explicitRange = /\b(?:to|through|thru|until|till)\b|[-–—]/i.test(connector);
     if (current && (isNextDay || explicitRange)) current.endDate = token.value;
@@ -386,6 +442,7 @@ export const parseLeaveEmailSegments = (
     .filter(Boolean);
   const chunks = pieces.length ? pieces : [text];
   let inherited: { year: number; month: number } | null = null;
+  let inheritedType: EmailLeaveType | null = null;
   const segments: LeaveEmailSegment[] = [];
   for (const chunk of chunks) {
     const dates = parseLeaveEmailDates(chunk, receivedAt, timeZone, inherited);
@@ -394,7 +451,13 @@ export const parseLeaveEmailSegments = (
       inherited = { year: Number(last.slice(0, 4)), month: Number(last.slice(5, 7)) };
     }
     if (dates.usedTodayFallback && chunks.length > 1) continue;
-    segments.push({ dates, resolution: resolveEmailLeaveType(chunk, leaveTypes) });
+    let resolution = resolveEmailLeaveType(chunk, leaveTypes);
+    if (resolution.status === "unpaid" && inheritedType) {
+      resolution = { status: "selected", leaveType: inheritedType };
+    } else if (resolution.status === "selected") {
+      inheritedType = resolution.leaveType;
+    }
+    segments.push({ dates, resolution });
   }
   if (!segments.length) {
     segments.push({

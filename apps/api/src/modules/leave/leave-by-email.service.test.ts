@@ -155,7 +155,39 @@ describe("leave by email message processing and setup", () => {
     ).toBe(true);
     expect(
       isLeaveEmailPollDue(["09:15"], "Asia/Kolkata", at("2026-12-16T05:30:00.000Z"), null),
+    ).toBe(true);
+    expect(
+      isLeaveEmailPollDue(
+        ["11:00"],
+        "Asia/Kolkata",
+        at("2026-12-16T05:31:00.000Z"),
+        at("2026-12-15T05:30:00.000Z"),
+      ),
+    ).toBe(true);
+    expect(
+      isLeaveEmailPollDue(
+        ["11:00"],
+        "Asia/Kolkata",
+        at("2026-12-16T05:31:00.000Z"),
+        at("2026-12-16T05:30:10.000Z"),
+      ),
     ).toBe(false);
+    expect(
+      isLeaveEmailPollDue(
+        ["11:00", "23:00"],
+        "Asia/Kolkata",
+        at("2026-12-16T09:30:00.000Z"),
+        at("2026-12-16T05:30:10.000Z"),
+      ),
+    ).toBe(false);
+    expect(
+      isLeaveEmailPollDue(
+        ["11:00", "23:00"],
+        "Asia/Kolkata",
+        at("2026-12-16T17:31:00.000Z"),
+        at("2026-12-16T05:30:10.000Z"),
+      ),
+    ).toBe(true);
   });
 
   it("records unassigned EMAIL_LOP only after the paid balance is exhausted", async () => {

@@ -66,6 +66,15 @@ describe("parseLeaveEmailDates", () => {
     });
   });
 
+  it("keeps separate ISO dates separate", () => {
+    expect(
+      parseLeaveEmailDates("Casual Leave on 2026-12-17, 2026-12-21", receivedAt, "UTC").ranges,
+    ).toEqual([
+      { startDate: "2026-12-17", endDate: "2026-12-17" },
+      { startDate: "2026-12-21", endDate: "2026-12-21" },
+    ]);
+  });
+
   it("keeps non-contiguous dates as separate requests", () => {
     expect(parseLeaveEmailDates("I am away 5 Dec 2026 and 7 Dec 2026", receivedAt, "UTC")).toEqual({
       startDate: "2026-12-05",
@@ -109,6 +118,13 @@ describe("structured leave emails", () => {
       missingMonth: true,
       usedTodayFallback: false,
     });
+    expect(
+      parseLeaveEmailDates("Casual Leave from 17th to 21st December", received, "Asia/Kolkata"),
+    ).toMatchObject({
+      ranges: [{ startDate: "2026-12-17", endDate: "2026-12-21" }],
+      missingMonth: false,
+      usedTodayFallback: false,
+    });
   });
 
   it("reads a month written on the dates, including a later span in the same email", () => {
@@ -133,6 +149,30 @@ describe("structured leave emails", () => {
     ).toEqual([
       { type: "casual", ranges: [{ startDate: "2026-12-16", endDate: "2026-12-17" }] },
       { type: "sick", ranges: [{ startDate: "2026-12-18", endDate: "2026-12-23" }] },
+    ]);
+    const continued = parseLeaveEmailSegments(
+      "Casual Leave on 21 Dec and 23 Dec",
+      new Date("2026-12-16T10:27:00.000Z"),
+      "Asia/Kolkata",
+      types,
+    );
+    expect(
+      continued.map((segment) => ({
+        type: segment.resolution.status === "selected" ? segment.resolution.leaveType.id : null,
+        ranges: segment.dates.ranges,
+        missingMonth: segment.dates.missingMonth,
+      })),
+    ).toEqual([
+      {
+        type: "casual",
+        ranges: [{ startDate: "2026-12-21", endDate: "2026-12-21" }],
+        missingMonth: false,
+      },
+      {
+        type: "casual",
+        ranges: [{ startDate: "2026-12-23", endDate: "2026-12-23" }],
+        missingMonth: false,
+      },
     ]);
   });
 

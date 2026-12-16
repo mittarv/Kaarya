@@ -75,7 +75,10 @@ const clockInZone = (value: Date, timeZone: string) => {
   };
 };
 
-/** True when the entity's local clock is on a configured minute and that minute was not already checked. */
+/**
+ * True once a configured check time has arrived and that slot has not been completed.
+ * A restart or a slow earlier mailbox can miss the exact minute; the next tick still runs it.
+ */
 export const isLeaveEmailPollDue = (
   pollTimes: unknown,
   timeZone: string | null | undefined,
@@ -83,11 +86,14 @@ export const isLeaveEmailPollDue = (
   lastSyncAt: Date | null,
 ) => {
   const times = normalizeLeaveEmailPollTimes(pollTimes);
-  const current = clockInZone(now, timeZone || "Asia/Kolkata");
-  if (!times.includes(current.time)) return false;
+  const zone = timeZone || "Asia/Kolkata";
+  const current = clockInZone(now, zone);
+  const latestDue = times.filter((time) => time <= current.time).at(-1);
+  if (!latestDue) return false;
   if (!lastSyncAt) return true;
-  const previous = clockInZone(lastSyncAt, timeZone || "Asia/Kolkata");
-  return previous.day !== current.day || previous.time !== current.time;
+  const previous = clockInZone(lastSyncAt, zone);
+  if (previous.day !== current.day) return true;
+  return previous.time < latestDue;
 };
 const safeMailboxError = () =>
   "Could not connect to the mailbox. Check the IMAP server, username, app password, and access.";
@@ -613,6 +619,34 @@ export const processLeaveEmailMessage = async (args: {
     let totalUnpaidDays = 0;
     let usedTodayFallback = false;
     const missingParts = new Set<"month" | "leave type">();
+    for (const segment of segments) {
+      if (segment.resolution.status === "ambiguous" || segment.resolution.status === "inactive") {
+        continue;
+      }
+      if (segment.dates.missingMonth) missingParts.add("month");
+      if (segment.resolution.status === "unpaid") missingParts.add("leave type");
+    }
+    if (missingParts.size) {
+      await alertLeaveIncomplete({
+        organizationId: args.organizationId,
+        membershipId: member.id,
+        messageIdHash,
+        missing: missingParts,
+      });
+      const notes: string[] = [];
+      if (missingParts.has("month")) {
+        notes.push(
+          "The month was not mentioned, so that leave was not submitted. The employee was emailed.",
+        );
+      }
+      if (missingParts.has("leave type")) {
+        notes.push(
+          "The leave type was not mentioned, so that leave was not submitted. The employee was emailed.",
+        );
+      }
+      await finish("skipped", notes.join(" "), []);
+      return "skipped" as const;
+    }
 
     for (const segment of segments) {
       if (segment.resolution.status === "ambiguous" || segment.resolution.status === "inactive") {
@@ -936,10 +970,33 @@ const pollMailbox = async (settings: {
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let pollRunning = false;
 
-export const pollLeaveByEmailInboxes = async (options?: { force?: boolean }) => {
+export const pollLeaveByEmailInboxes = async (options?: {
+  force?: boolean;
+  organizationId?: string;
+}) => {
   if (pollRunning) return;
   pollRunning = true;
   try {
+    const unconfigured = await prisma.leaveByEmailSettings.findMany({
+      where: {
+        OR: [{ imapHost: "" }, { imapPasswordCipher: "" }],
+        entity: { modules: { some: { moduleId: "leave_by_email", enabled: true } } },
+      },
+      select: { entityId: true, imapHost: true, imapPasswordCipher: true },
+    });
+    const missingMailboxIds = unconfigured
+      .filter((row) => !row.imapHost.trim() || !row.imapPasswordCipher)
+      .map((row) => row.entityId);
+    if (missingMailboxIds.length) {
+      await prisma.leaveByEmailSettings.updateMany({
+        where: { entityId: { in: missingMailboxIds } },
+        data: {
+          lastSyncStatus: "error",
+          lastSyncError:
+            "No IMAP mailbox is saved. Connect the inbox that receives the leave address before mail can be read.",
+        },
+      });
+    }
     const settings = await prisma.leaveByEmailSettings.findMany({
       where: {
         imapHost: { not: "" },
@@ -959,6 +1016,7 @@ export const pollLeaveByEmailInboxes = async (options?: { force?: boolean }) => 
     });
     const now = new Date();
     for (const setting of settings) {
+      if (options?.organizationId && setting.entityId !== options.organizationId) continue;
       if (
         !options?.force &&
         !isLeaveEmailPollDue(setting.pollTimes, setting.entity.timezone, now, setting.lastSyncAt)
