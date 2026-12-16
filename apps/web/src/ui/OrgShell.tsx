@@ -20,6 +20,7 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
+  Megaphone,
   Menu,
   Network,
   // Moon,
@@ -53,6 +54,7 @@ import {
   switchableEntityMemberships,
 } from "../lib/org-routes";
 import NotificationBell from "./NotificationBell";
+import AnnouncementCenter from "./AnnouncementCenter";
 import { PersonAvatar } from "./PersonAvatar";
 import ConfirmDialog from "./ConfirmDialog";
 import Select from "./Select";
@@ -147,6 +149,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   access: Shield,
   audit: Fingerprint,
   settings: Settings,
+  announcements: Megaphone,
 };
 
 const iconFor = (id: string): LucideIcon => ICON_BY_ID[id] ?? LayoutDashboard;
@@ -334,7 +337,6 @@ const buildSidebar = (
       "knowledge.configure",
       "knowledge.archive",
       "knowledge.compliance",
-      "announcements.create",
     )
   ) {
     workforceChildren.push(
@@ -384,6 +386,13 @@ const buildSidebar = (
   }
   const admin = group("admin", "Admin", adminChildren);
   if (admin) management.push(admin);
+  if (
+    knowledgeOn &&
+    allows(permissions, "announcements.view") &&
+    allows(permissions, "announcements.create")
+  ) {
+    management.push(link("announcements", "Announcements", path("announcements")));
+  }
 
   const blocks: NavBlock[] = [];
   if (isEmployed) blocks.push({ id: "employee", items: mySpace });
@@ -932,6 +941,11 @@ export default function OrgShell({
           </div>
 
           <div className="workspace-topbar-actions">
+            {isEmployed &&
+            permissions.includes("announcements.view") &&
+            (!modules || isModuleEnabled(modules, "knowledge")) ? (
+              <AnnouncementCenter />
+            ) : null}
             <NotificationBell orgBase={orgBase} onOpen={(to) => go(to, () => navigate(to))} />
             {/* Dark mode button commented out for now
             <button

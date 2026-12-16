@@ -21,8 +21,8 @@ import {
 } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
-import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
+import { rewriteNavRoute } from "../lib/org-routes";
 import {
   attendanceModuleEnabled,
   employeesModuleEnabled,
@@ -228,9 +228,7 @@ function KnowledgeMySpaceAlerts({
   enabled?: boolean;
 }) {
   const canPolicies = enabled && permissions.includes("knowledge.view");
-  const canAnnouncements = enabled && permissions.includes("announcements.view");
   const [pendingAcks, setPendingAcks] = useState(0);
-  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -272,12 +270,6 @@ function KnowledgeMySpaceAlerts({
             }).length;
           setPendingAcks(pending);
         }
-        if (canAnnouncements) {
-          const count = await api<{ success: true; data: { unread: number } }>(
-            "/api/org/announcements/unread-count",
-          );
-          if (!cancelled) setUnread(count.data.unread);
-        }
       } catch {
         /* My Space alerts are best-effort */
       }
@@ -286,9 +278,9 @@ function KnowledgeMySpaceAlerts({
     return () => {
       cancelled = true;
     };
-  }, [canPolicies, canAnnouncements]);
+  }, [canPolicies]);
 
-  if (!pendingAcks && !unread) return null;
+  if (!pendingAcks) return null;
 
   return (
     <div className="myspace-knowledge-alerts" aria-label="Company updates">
@@ -300,17 +292,6 @@ function KnowledgeMySpaceAlerts({
           action={{
             label: "Review policies",
             to: rewriteNavRoute(slug, "/app/knowledge?tab=policies"),
-          }}
-        />
-      ) : null}
-      {unread > 0 ? (
-        <DashAlert
-          label="Unread announcements"
-          title={`${unread} unread announcement${unread === 1 ? "" : "s"}`}
-          text="Stay up to date with company notices targeted to you."
-          action={{
-            label: "Open announcements",
-            to: rewriteNavRoute(slug, "/app/knowledge?tab=announcements"),
           }}
         />
       ) : null}
