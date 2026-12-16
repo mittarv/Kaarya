@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { ChevronRight, ClipboardList, LogOut } from "lucide-react";
 import { api } from "../lib/api";
 import FormModal from "./FormModal";
 import ImmediateOffboardDialog from "./ImmediateOffboardDialog";
@@ -17,7 +18,8 @@ export default function EmployeeOffboardDialog({
   onOffboarded: (caseId: string, message: string) => void;
 }) {
   const [immediate, setImmediate] = useState(false);
-  const choicesRef = useRef<HTMLDListElement>(null);
+  const choicesRef = useRef<HTMLDivElement>(null);
+  const choiceId = useId();
 
   useEffect(() => {
     if (!immediate) choicesRef.current?.focus({ preventScroll: true });
@@ -49,33 +51,49 @@ export default function EmployeeOffboardDialog({
       className="employee-offboard-choice offboarding-flow"
       title="Offboard employee"
       description={"Choose how to offboard " + employee.name + "."}
-      submitLabel="Open Exit Case"
-      extraActions={
-        canOffboardImmediately ? (
-          <button
-            type="button"
-            className="btn-secondary is-danger"
-            onClick={() => setImmediate(true)}
-          >
-            Offboard Immediately
-          </button>
-        ) : null
-      }
+      hideSubmit
       onClose={onClose}
       onSubmit={onOpenCase}
     >
-      <dl className="employee-offboard-options" ref={choicesRef} tabIndex={-1}>
-        <div>
-          <dt>Open Exit Case</dt>
-          <dd>Start the standard offboarding process with notice, clearance, and settlement.</dd>
-        </div>
+      <div className="employee-offboard-options" ref={choicesRef} tabIndex={-1}>
+        <button
+          type="submit"
+          className="employee-offboard-option"
+          aria-labelledby={choiceId + "-case"}
+          aria-describedby={choiceId + "-case-description"}
+        >
+          <span className="employee-offboard-option-icon" aria-hidden="true">
+            <ClipboardList size={20} />
+          </span>
+          <span className="employee-offboard-option-copy">
+            <strong id={choiceId + "-case"}>Open Exit Case</strong>
+            <span id={choiceId + "-case-description"}>
+              Start the standard process with notice, clearance, and settlement.
+            </span>
+          </span>
+          <ChevronRight size={18} aria-hidden="true" />
+        </button>
         {canOffboardImmediately ? (
-          <div>
-            <dt>Offboard Immediately</dt>
-            <dd>Skip the remaining steps and mark the employee as exited today.</dd>
-          </div>
+          <button
+            type="button"
+            className="employee-offboard-option is-danger"
+            aria-labelledby={choiceId + "-immediate"}
+            aria-describedby={choiceId + "-immediate-description"}
+            onClick={() => setImmediate(true)}
+          >
+            <span className="employee-offboard-option-icon" aria-hidden="true">
+              <LogOut size={20} />
+            </span>
+            <span className="employee-offboard-option-copy">
+              <strong id={choiceId + "-immediate"}>Offboard Immediately</strong>
+              <span id={choiceId + "-immediate-description"}>
+                Skip the remaining steps and mark the employee as exited today.
+              </span>
+            </span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </button>
         ) : null}
-      </dl>
+      </div>
     </FormModal>
   );
 }

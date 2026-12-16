@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
 import Button from "../../ui/Button";
-import SearchableSelect from "../../ui/SearchableSelect";
+import Select from "@hrms/ui/select";
 
 export type HolidayCalendarOption = {
   id: string;
@@ -252,12 +252,9 @@ export default function HolidayCalendarMultiSelect({
       {!loading && !loadError ? (
         <label className="admin-field org-calendar-add">
           <span>Add calendar</span>
-          <SearchableSelect
-            searchable={false}
-            placement="bottom"
+          <Select
             value=""
             placeholder="Choose a calendar"
-            showOptionValue={false}
             onChange={(id) => {
               if (!id) return;
               if (id === "__create__") {
@@ -300,7 +297,7 @@ export default function HolidayCalendarMultiSelect({
           </label>
           <label className="admin-field">
             <span>Country</span>
-            <SearchableSelect
+            <Select
               value={draft.country}
               onChange={(country) => setDraft((current) => ({ ...current, country }))}
               options={countries.map((row) => ({ value: row.code, label: row.name }))}
@@ -311,11 +308,8 @@ export default function HolidayCalendarMultiSelect({
           </label>
           <label className="admin-field">
             <span>Year</span>
-            <SearchableSelect
-              searchable={false}
-              placement="bottom"
+            <Select
               value={draft.year}
-              showOptionValue={false}
               onChange={(year) => setDraft((current) => ({ ...current, year }))}
               options={yearOptions.map((year) => ({ value: year, label: year }))}
             />

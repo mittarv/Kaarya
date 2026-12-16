@@ -253,6 +253,8 @@ export default function OrgReimbursementPage({
   const [categories, setCategories] = useState<Category[]>([]);
   const [claims, setClaims] = useState<Claim[]>([]);
   const [thresholdDraft, setThresholdDraft] = useState("");
+  const thresholdValue = Number(thresholdDraft.trim());
+  const canSaveThreshold = Number.isFinite(thresholdValue) && thresholdValue > 0;
   const [thresholdEditing, setThresholdEditing] = useState(false);
   const [settings, setSettings] = useState<ReimbursementSettings | null>(null);
   const threshold = settings?.financeThreshold ?? null;
@@ -716,17 +718,12 @@ export default function OrgReimbursementPage({
   };
 
   const saveThreshold = async () => {
-    const raw = thresholdDraft.trim();
-    const value = raw ? Number(raw) : null;
-    if (value !== null && (!Number.isFinite(value) || value <= 0)) {
-      showError("Threshold must be a positive number.");
-      return;
-    }
+    if (!thresholdEditing || !canSaveThreshold || savingSettings) return;
     setSavingSettings(true);
     try {
       const res = await api<{ success: true; data: ReimbursementSettings }>(
         "/api/org/payroll/reimbursement-categories/settings",
-        { method: "PUT", body: JSON.stringify({ financeThreshold: value }) },
+        { method: "PUT", body: JSON.stringify({ financeThreshold: thresholdValue }) },
       );
       setSettings(res.data);
       setThresholdEditing(false);
@@ -1076,7 +1073,8 @@ export default function OrgReimbursementPage({
                     }
                     onChange={(e) => setThresholdDraft(e.target.value)}
                     placeholder="Amount"
-                    title="Enter threshold amount"
+                    aria-label="Second-level approval threshold"
+                    title="Enter a positive amount"
                     inputMode="decimal"
                     readOnly={!thresholdEditing}
                     tabIndex={!thresholdEditing ? -1 : undefined}
@@ -1120,7 +1118,7 @@ export default function OrgReimbursementPage({
                   <button
                     type="button"
                     className="reim-btn-save-threshold"
-                    disabled={savingSettings}
+                    disabled={savingSettings || !canSaveThreshold}
                     onClick={() => void saveThreshold()}
                   >
                     {savingSettings ? "Saving…" : "Save threshold"}

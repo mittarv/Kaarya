@@ -191,9 +191,7 @@ router.get("/settings", ...read, async (req: AuthedRequest, res) => {
 });
 
 router.put("/settings", ...manage, async (req: AuthedRequest, res) => {
-  const parsed = z
-    .strictObject({ financeThreshold: z.number().positive().nullable() })
-    .safeParse(req.body);
+  const parsed = z.strictObject({ financeThreshold: z.number().positive() }).safeParse(req.body);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     res.status(400).json({
@@ -201,7 +199,7 @@ router.put("/settings", ...manage, async (req: AuthedRequest, res) => {
       message:
         issue?.code === "unrecognized_keys"
           ? "Only the approval threshold can be changed here. Configure the reimbursement source in organization settings."
-          : (issue?.message ?? "Invalid approval threshold."),
+          : "Enter a positive amount for the approval threshold.",
     });
     return;
   }

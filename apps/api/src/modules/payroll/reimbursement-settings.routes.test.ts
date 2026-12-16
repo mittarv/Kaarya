@@ -96,6 +96,18 @@ describe("entity reimbursement settings", () => {
     });
   });
 
+  it.each([{}, { financeThreshold: null }, { financeThreshold: "" }, { financeThreshold: 0 }])(
+    "rejects a missing or invalid approval threshold (%o)",
+    async (settings) => {
+      const result = await saveSettings(categoryRouter, "put", "/settings", settings);
+      expect(result.statusCode).toBe(400);
+      expect(result.body).toMatchObject({
+        message: "Enter a positive amount for the approval threshold.",
+      });
+      expect(db.reimbursementSettings.upsert).not.toHaveBeenCalled();
+    },
+  );
+
   it.each([
     { source: "in_house" },
     { externalProvider: "Another provider" },
@@ -103,7 +115,7 @@ describe("entity reimbursement settings", () => {
     { externalApiToken: "example" },
   ])("rejects organization configuration in a threshold update (%o)", async (settings) => {
     const result = await saveSettings(categoryRouter, "put", "/settings", {
-      financeThreshold: null,
+      financeThreshold: 1500,
       ...settings,
     });
     expect(result.statusCode).toBe(400);

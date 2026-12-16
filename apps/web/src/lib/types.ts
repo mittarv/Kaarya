@@ -398,6 +398,7 @@ export type PersonRecord = {
     phone?: string | null;
   };
   customFields?: Record<string, string>;
+  customFieldLayout?: CustomFieldLayoutItem[];
   tools: PersonTool[];
   profileComplete?: boolean;
   maskedFields?: string[];
@@ -556,6 +557,10 @@ export type LeaveRequest = {
   cancelledAt?: string | null;
   cancelledByName?: string | null;
   cancelReason?: string | null;
+  /** Read-list annotation preserving the pre-union client CSV membership scope. */
+  clientExportable?: boolean;
+  /** Backend-derived pending approval permission for this request's employee scope. */
+  canApprove?: boolean;
   /** Only on GET /api/org/leave/requests/:id. */
   days?: LeaveDayBreakdown[];
 };
@@ -739,6 +744,34 @@ export type EmployeeCustomFieldDefinition = {
   sensitivityLevel: string;
   maskPattern: string;
   maskFirstN: number | null;
+  section: CustomFieldSection | null;
+  fieldType: CustomFieldType;
+  options: string[] | null;
+  employeeEditable: boolean;
+  requiresApproval: boolean;
+};
+
+export type CustomFieldSection =
+  | "personal_basic"
+  | "personal_address"
+  | "personal_permanent"
+  | "personal_emergency"
+  | "identity"
+  | "bank_account"
+  | "statutory"
+  | "job";
+
+export type CustomFieldType = "text" | "number" | "date" | "dropdown" | "yes_no";
+
+/** A placed custom field as profile pages receive it (no values). */
+export type CustomFieldLayoutItem = {
+  fieldKey: string;
+  label: string;
+  section: CustomFieldSection;
+  fieldType: CustomFieldType;
+  options: string[];
+  employeeEditable: boolean;
+  requiresApproval: boolean;
 };
 
 export type EmployeeType = {

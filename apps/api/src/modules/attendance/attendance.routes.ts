@@ -8,6 +8,7 @@ import {
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { directoryPageBounds } from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
+import { toDate } from "../../lib/date-only.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
@@ -20,6 +21,7 @@ import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { attendanceUploadRouter } from "./attendance-upload.routes.js";
 import biometricRouter from "./biometric/biometric.routes.js";
 import { todayInTimeZone } from "./attendance-day-engine.js";
+import { averageWorkingHours, shiftWorkingMinutes } from "./attendance-average.js";
 import * as attendanceService from "./attendance.service.js";
 import {
   serializeAttendanceRecord,
@@ -80,6 +82,8 @@ const payrollFromReq = (req: AuthedRequest, body: { payrollOverrideReason?: stri
   actorUserId: req.user?.id,
   actorName: actorDisplayName(req.user) ?? "Unknown",
 });
+
+const AVERAGE_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /** GET /api/org/attendance — team records (scoped) */
 router.get(
@@ -185,6 +189,110 @@ router.get(
         perPage,
         total,
         totalPages: Math.max(1, Math.ceil(total / perPage)),
+      },
+    });
+  }),
+);
+
+/**
+ * GET /api/org/attendance/average-hours?membershipId=&from=&to=
+ * Average hours per worked day. Your own record needs no extra permission; anyone else's needs
+ * attendance.view within your scope.
+ */
+router.get(
+  "/average-hours",
+  requireAuth,
+  requireAnyPermission(
+    "space.view",
+    "attendance.create",
+    "attendance.view",
+    "leave.create",
+    "leave.view",
+    "leave.approve",
+    "attendance.approve",
+  ),
+  requireOrgMember,
+  runAsync(async (req, res) => {
+    const query = req.query as Record<string, unknown>;
+    const from = typeof query.from === "string" ? query.from : "";
+    const to = typeof query.to === "string" ? query.to : "";
+    if (!AVERAGE_DATE.test(from) || !AVERAGE_DATE.test(to) || from > to) {
+      res.status(400).json({
+        success: false,
+        message: "Choose a valid date range.",
+        code: "validation_error",
+      });
+      return;
+    }
+    const membershipId =
+      typeof query.membershipId === "string" && query.membershipId
+        ? query.membershipId
+        : req.membershipId;
+    if (!membershipId) {
+      res.status(403).json({
+        success: false,
+        message: "Onboard as an employee before using personal attendance.",
+      });
+      return;
+    }
+    if (membershipId !== req.membershipId) {
+      if (!(req.permissions || []).includes("attendance.view")) {
+        res.status(403).json({ success: false, message: "Outside your attendance access scope." });
+        return;
+      }
+      const { membershipIds } = await membershipIdsForScope(req, "attendance.view");
+      if (membershipIds && !membershipIds.includes(membershipId)) {
+        res.status(403).json({ success: false, message: "Outside your attendance access scope." });
+        return;
+      }
+    }
+    const membership = await prisma.membership.findFirst({
+      where: { id: membershipId, organizationId: req.organizationId! },
+      select: {
+        shiftType: { select: { startTime: true, endTime: true, breakMinutes: true } },
+      },
+    });
+    if (!membership) {
+      res.status(404).json({ success: false, message: "Employee not found." });
+      return;
+    }
+    const [timeZone, rows] = await Promise.all([
+      attendanceService.orgTimeZone(req.organizationId!),
+      prisma.attendanceRecord.findMany({
+        where: {
+          organizationId: req.organizationId!,
+          membershipId,
+          workDate: { gte: toDate(from), lte: toDate(to) },
+        },
+        select: {
+          workDate: true,
+          status: true,
+          checkIn: true,
+          checkOut: true,
+          segments: { select: { checkIn: true, checkOut: true } },
+        },
+      }),
+    ]);
+    const result = averageWorkingHours(
+      rows.map((row) => ({
+        workDate: row.workDate.toISOString().slice(0, 10),
+        status: row.status,
+        checkIn: row.checkIn,
+        checkOut: row.checkOut,
+        segments: row.segments,
+      })),
+      todayInTimeZone(timeZone),
+    );
+    const shiftMinutes = shiftWorkingMinutes(membership.shiftType);
+    res.json({
+      success: true,
+      data: {
+        ...result,
+        shiftMinutes,
+        belowShift:
+          result.averageMinutes !== null &&
+          shiftMinutes !== null &&
+          result.averageMinutes < shiftMinutes,
       },
     });
   }),
@@ -484,10 +592,31 @@ router.get(
   runAsync(async (req, res) => {
     const from = typeof req.query.from === "string" ? req.query.from : undefined;
     const to = typeof req.query.to === "string" ? req.query.to : undefined;
+    const requestedMembershipId = req.query.membershipId;
+    if (
+      requestedMembershipId !== undefined &&
+      (typeof requestedMembershipId !== "string" || !requestedMembershipId.trim())
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Invalid employee selection.",
+        code: "validation_error",
+      });
+      return;
+    }
     const { membershipIds } = await membershipIdsForScope(req, "attendance.export");
+    const selectedMembershipId =
+      typeof requestedMembershipId === "string" ? requestedMembershipId.trim() : undefined;
+    const scopedMembershipIds = selectedMembershipId
+      ? membershipIds === null
+        ? [selectedMembershipId]
+        : membershipIds.includes(selectedMembershipId)
+          ? [selectedMembershipId]
+          : []
+      : membershipIds;
     const rows = await attendanceService.listRecordsForExport({
       organizationId: req.organizationId!,
-      membershipIds,
+      membershipIds: scopedMembershipIds,
       from,
       to,
     });

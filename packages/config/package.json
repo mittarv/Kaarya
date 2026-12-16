@@ -31,6 +31,11 @@
       "style": "./tailwind/dropdowns.css",
       "import": "./tailwind/dropdowns.css",
       "default": "./tailwind/dropdowns.css"
+    },
+    "./tailwind/select.css": {
+      "style": "./tailwind/select.css",
+      "import": "./tailwind/select.css",
+      "default": "./tailwind/select.css"
     }
   }
 }
