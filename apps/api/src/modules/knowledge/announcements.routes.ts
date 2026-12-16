@@ -125,7 +125,7 @@ const normalizeAnnouncementBody = (
     try {
       return JSON.parse(raw);
     } catch {
-      return [];
+      return raw;
     }
   };
   const nullableIso = (raw?: string) => {
