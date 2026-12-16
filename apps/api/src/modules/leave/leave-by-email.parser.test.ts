@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { parseLeaveEmailDates, resolveEmailLeaveType } from "./leave-by-email.parser.js";
+import {
+  parseLeaveEmailDates,
+  parseLeaveEmailSegments,
+  resolveEmailLeaveType,
+} from "./leave-by-email.parser.js";
 
 describe("parseLeaveEmailDates", () => {
   const receivedAt = new Date("2026-11-26T19:00:00.000Z");
@@ -119,6 +123,26 @@ describe("structured leave emails", () => {
         "Asia/Kolkata",
       ).ranges,
     ).toEqual([{ startDate: "2026-12-14", endDate: "2026-12-15" }]);
+    const afternoon = new Date("2026-12-16T10:27:00.000Z");
+    const text =
+      "HI TEAM I AM ON LEAVE FROM 16 DEC TO 17 DEC FOR A CASUAL LEAVE AND FROM 18 TO 23 SICK";
+    const segments = parseLeaveEmailSegments(text, afternoon, "Asia/Kolkata", types);
+    expect(segments.map((segment) => ({
+      status: segment.resolution.status,
+      type: segment.resolution.status === "selected" ? segment.resolution.leaveType.id : null,
+      ranges: segment.dates.ranges,
+    }))).toEqual([
+      {
+        status: "selected",
+        type: "casual",
+        ranges: [{ startDate: "2026-12-16", endDate: "2026-12-17" }],
+      },
+      {
+        status: "selected",
+        type: "sick",
+        ranges: [{ startDate: "2026-12-18", endDate: "2026-12-23" }],
+      },
+    ]);
   });
 
   it("selects the named type and records an unnamed request as unpaid", () => {
