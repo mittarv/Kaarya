@@ -27727,8 +27727,8 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 
 .att-glance-cards {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 15rem));
-  justify-content: space-between;
+  /* Wrap rather than squeeze: five cards share one row only when each has room. */
+  grid-template-columns: repeat(auto-fit, minmax(10.5rem, 1fr));
   gap: 0.85rem;
 }
 
