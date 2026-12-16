@@ -19,8 +19,6 @@ import { verifyLeaveEmailAuth } from "./leave-by-email.auth.js";
 const SYNC_LOCK_MS = 120_000;
 const MAX_MESSAGES_PER_SYNC = 25;
 const MAX_RANGE_DAYS = 366;
-/** Inclusive spans of this many days or fewer are applied on every calendar day. */
-const CALENDAR_SPAN_DAYS = 7;
 const POLL_HOURS = [11, 23];
 const IST_OFFSET_MS = (5 * 60 + 30) * 60 * 1000;
 
@@ -76,6 +74,7 @@ const alertLeaveExhausted = async (args: {
   requestedType: string;
   startDate: string;
   endDate: string;
+  reason: "balance" | "unnamed";
 }) => {
   const [managers, employee] = await Promise.all([
     resolveSubjectAudience(prisma, {
@@ -105,11 +104,18 @@ const alertLeaveExhausted = async (args: {
       linkPath: "leave?tab=team-leave",
       recipients: managersOnly,
       email: () => true,
-      content: () => ({
-        title: `Action needed: ${args.employeeName} has exhausted ${args.requestedType}`,
-        body: `${args.employeeName} reported leave from ${args.startDate} to ${args.endDate}. Their ${args.requestedType} balance is insufficient, so the uncovered period was recorded as unpaid leave. Please review the leave record and take any required payroll or attendance action.`,
-        ctaLabel: "Review leave",
-      }),
+      content: () =>
+        args.reason === "unnamed"
+          ? {
+              title: `Action needed: ${args.employeeName} was marked unpaid`,
+              body: `${args.employeeName} reported leave from ${args.startDate} to ${args.endDate} and did not name a leave type, so the working days were recorded as unpaid leave. Please review the leave record and take any required payroll or attendance action.`,
+              ctaLabel: "Review leave",
+            }
+          : {
+              title: `Action needed: ${args.employeeName} has exhausted ${args.requestedType}`,
+              body: `${args.employeeName} reported leave from ${args.startDate} to ${args.endDate}. Their ${args.requestedType} balance is insufficient, so the uncovered working days were recorded as unpaid leave. Please review the leave record and take any required payroll or attendance action.`,
+              ctaLabel: "Review leave",
+            },
     });
   }
   if (employee) {
@@ -122,11 +128,18 @@ const alertLeaveExhausted = async (args: {
       linkPath: "leave",
       recipients: [employee],
       email: () => true,
-      content: () => ({
-        title: `Your ${args.requestedType} balance was not enough`,
-        body: `Leave from ${args.startDate} to ${args.endDate} could not be fully covered by ${args.requestedType}. The remaining days were recorded as unpaid leave.`,
-        ctaLabel: "View leave",
-      }),
+      content: () =>
+        args.reason === "unnamed"
+          ? {
+              title: "Your leave was recorded as unpaid",
+              body: `Leave from ${args.startDate} to ${args.endDate} did not name a leave type, so the working days were recorded as unpaid leave. Weekly offs were not deducted.`,
+              ctaLabel: "View leave",
+            }
+          : {
+              title: `Your ${args.requestedType} balance was not enough`,
+              body: `Leave from ${args.startDate} to ${args.endDate} could not be fully covered by ${args.requestedType}. The remaining working days were recorded as unpaid leave. Weekly offs were not deducted.`,
+              ctaLabel: "View leave",
+            },
     });
   }
 };
@@ -146,10 +159,6 @@ const messageRangeDays = (startDate: string, endDate: string) =>
   Math.floor(
     (Date.parse(`${endDate}T00:00:00Z`) - Date.parse(`${startDate}T00:00:00Z`)) / 86_400_000,
   ) + 1;
-
-/** A week or less is taken as written. Longer spans skip that employee's weekly offs. */
-const usesCalendarDays = (startDate: string, endDate: string) =>
-  messageRangeDays(startDate, endDate) <= CALENDAR_SPAN_DAYS;
 
 const rangesWithoutExistingLeave = (
   startDate: string,
@@ -469,17 +478,18 @@ export const processLeaveEmailMessage = async (args: {
     }
 
     const leaveTypeResolution = resolveEmailLeaveType(content, args.leaveTypes);
-    if (leaveTypeResolution.status !== "selected") {
+    if (leaveTypeResolution.status === "ambiguous" || leaveTypeResolution.status === "inactive") {
       const detail =
         leaveTypeResolution.status === "ambiguous"
           ? "The email mentions more than one leave type. Mention only one leave type and resend it."
-          : leaveTypeResolution.status === "inactive"
-            ? `The mentioned leave type (${leaveTypeResolution.leaveTypeName}) is inactive or cannot be requested by email.`
-            : "No active Sick Leave type exists for this entity. Configure Sick Leave under Leave & Attendance.";
+          : `The mentioned leave type (${leaveTypeResolution.leaveTypeName}) is inactive or cannot be requested by email.`;
       await finish("skipped", detail);
       return "skipped" as const;
     }
-    const leaveType = leaveTypeResolution.leaveType;
+    const unnamedUnpaid = leaveTypeResolution.status === "unpaid";
+    const leaveType = unnamedUnpaid
+      ? await unpaidLeaveType(args.organizationId)
+      : leaveTypeResolution.leaveType;
 
     const existingByRange = await Promise.all(
       dates.ranges.map((requested) =>
@@ -519,7 +529,6 @@ export const processLeaveEmailMessage = async (args: {
       try {
         // Keep range requests sequential so overlap checks see earlier requests from this email.
         // eslint-disable-next-line no-await-in-loop
-        const countCalendarDays = usesCalendarDays(range.startDate, range.endDate);
         const requestArgs = {
           organizationId: args.organizationId,
           actorMembershipId: member.id,
@@ -536,7 +545,7 @@ export const processLeaveEmailMessage = async (args: {
           allowPastDates: true,
           allowSubmissionDuringPayrollLock: true,
           skipNoticeCheck: true,
-          countCalendarDays,
+          allowUnassignedUnpaid: unnamedUnpaid,
         };
         try {
           const request = await createRequest(requestArgs);
@@ -555,14 +564,8 @@ export const processLeaveEmailMessage = async (args: {
           let unpaidDays = 0;
           for (let day = range.startDate; day <= range.endDate; day = plusDay(day)) {
             const weekday = dateFromKey(day).getUTCDay();
-            if (!countCalendarDays && (!workingDays.includes(weekday) || holidays.has(day)))
-              continue;
-            const singleDay = {
-              ...requestArgs,
-              startDate: day,
-              endDate: day,
-              countCalendarDays: true,
-            };
+            if (!workingDays.includes(weekday) || holidays.has(day)) continue;
+            const singleDay = { ...requestArgs, startDate: day, endDate: day };
             try {
               // A remaining paid balance is spent before switching to unpaid leave.
               // eslint-disable-next-line no-await-in-loop
@@ -588,21 +591,24 @@ export const processLeaveEmailMessage = async (args: {
               totalUnpaidDays += 1;
             }
           }
-          if (unpaidDays)
-            await alertLeaveExhausted({
-              organizationId: args.organizationId,
-              membershipId: member.id,
-              messageIdHash,
-              employeeName: employeeName || senderEmail,
-              requestedType: leaveType.name,
-              startDate: range.startDate,
-              endDate: range.endDate,
-            });
         }
       } catch (error) {
         if (!(error instanceof HttpError) || error.status >= 500) throw error;
         failures.push(error.message);
       }
+    }
+
+    if ((unnamedUnpaid && createdIds.length) || totalUnpaidDays > 0) {
+      await alertLeaveExhausted({
+        organizationId: args.organizationId,
+        membershipId: member.id,
+        messageIdHash,
+        employeeName: employeeName || senderEmail,
+        requestedType: leaveType.name,
+        startDate: dates.startDate,
+        endDate: dates.endDate,
+        reason: unnamedUnpaid ? "unnamed" : "balance",
+      });
     }
 
     const notes: string[] = [];
@@ -611,9 +617,9 @@ export const processLeaveEmailMessage = async (args: {
     }
     if (coveredDays > 0) notes.push(`${coveredDays} date(s) were already covered by leave.`);
     notes.push(
-      leaveTypeResolution.usedFallback
-        ? `No leave type was named; used ${leaveType.name}.`
-        : `Used ${leaveType.name}.`,
+      unnamedUnpaid
+        ? "No leave type was named, so working days were recorded as unpaid leave. Weekly offs were not deducted."
+        : `Used ${leaveType.name}. Weekly offs and holidays were not deducted.`,
     );
     if (totalUnpaidDays)
       notes.push(

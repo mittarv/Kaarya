@@ -253,9 +253,10 @@ export default function LeaveByEmailSetupModal({
               <code>Dates: tomorrow</code>
             </p>
             <p>
-              If no leave type is named, Kaarya uses Sick Leave. Weekly offs and holidays are
-              skipped. When balance runs out, uncovered working days become unpaid leave and leave
-              administrators are alerted.
+              Weekly offs and holidays are never deducted. If no leave type is named, working days
+              are recorded as unpaid leave. When a named balance runs out, the remaining working
+              days become unpaid leave. The employee and people with leave or attendance access are
+              emailed.
             </p>
           </section>
           {error ? (
