@@ -56,7 +56,8 @@ export const dedupeKeyFor = (eventKey: string, membershipId: string) => {
 export const entityUrl = (orgSlug: string, linkPath?: string | null) => {
   const base = env.appUrl.replace(/\/$/, "");
   const path = (linkPath ?? "").replace(/^\//, "");
-  return path ? `${base}/${orgSlug}/${path}` : `${base}/${orgSlug}`;
+  if (!path) return `${base}/${orgSlug}`;
+  return path.startsWith("?") ? `${base}/${orgSlug}${path}` : `${base}/${orgSlug}/${path}`;
 };
 
 /**

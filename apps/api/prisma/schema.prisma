@@ -347,6 +347,7 @@ model Organization {
   companyPolicyVersions              CompanyPolicyVersion[]
   companyPolicyAcknowledgements      CompanyPolicyAcknowledgement[]
   announcements                      Announcement[]
+  announcementExposures              AnnouncementExposure[]
   costCenters                        CostCenter[]
   revenueCenters                     RevenueCenter[]
   membershipCostCenterAssignments    MembershipCostCenterAssignment[]
@@ -478,6 +479,7 @@ model Membership {
   exitCasesClosed               ExitCase[]                          @relation("ExitCaseCloser")
   companyPolicyAcknowledgements CompanyPolicyAcknowledgement[]
   announcementReads             AnnouncementRead[]
+  announcementExposures         AnnouncementExposure[]
   reimbursementClaims           ReimbursementClaim[]
   payslips                      Payslip[]
   employmentStints              EmploymentStint[]
@@ -2149,9 +2151,15 @@ model Announcement {
   organizationId  String
   title           String    @db.VarChar(191)
   content         String    @db.Text
+  imageFileName   String?   @db.VarChar(255)
+  imageMimeType   String?   @db.VarChar(128)
+  imageFileSize   Int?
+  imageStorageKey String?   @db.VarChar(191)
   status          String    @default("draft")
   publishedAt     DateTime?
   scheduledFor    DateTime?
+  expiresAt       DateTime?
+  expiryDuration  String?   @db.VarChar(16)
   createdByUserId String?
   updatedByUserId String?
   createdAt       DateTime  @default(now())
@@ -2160,8 +2168,10 @@ model Announcement {
   organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   targets      AnnouncementTarget[]
   reads        AnnouncementRead[]
+  exposures    AnnouncementExposure[]
 
   @@index([organizationId, status], map: "hrms_ce_announcements_org_status_idx")
+  @@index([organizationId, status, expiresAt], map: "hrms_ce_announcements_org_exp_idx")
   @@map("hrms_ce_announcements")
 }
 
@@ -2192,6 +2202,23 @@ model AnnouncementRead {
   @@unique([announcementId, membershipId], map: "hrms_ce_ann_reads_unique")
   @@index([membershipId], map: "hrms_ce_ann_reads_member_idx")
   @@map("hrms_ce_announcement_reads")
+}
+
+model AnnouncementExposure {
+  id             String    @id @default(uuid())
+  organizationId String
+  announcementId String
+  membershipId   String
+  firstShownAt   DateTime  @default(now())
+  dismissedAt    DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, membershipId], map: "hrms_ce_ann_exposures_unique")
+  @@index([organizationId, membershipId, firstShownAt], map: "hrms_ce_ann_exposures_member_idx")
+  @@map("hrms_ce_announcement_exposures")
 }
 
 /// One row per recipient per event. `linkPath` is relative to the entity root (`/:orgSlug/`).

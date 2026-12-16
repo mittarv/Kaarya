@@ -86,9 +86,15 @@ type AnnouncementRow = {
   id: string;
   title: string;
   content: string;
+  imageFileName?: string | null;
+  imageMimeType?: string | null;
+  imageFileSize?: number | null;
+  imageStorageKey?: string | null;
   status: string;
   publishedAt: Date | null;
   scheduledFor: Date | null;
+  expiresAt: Date | null;
+  expiryDuration?: string | null;
   createdAt: Date;
   updatedAt: Date;
   targets?: TargetRow[];
@@ -101,9 +107,15 @@ export const serializeAnnouncement = (
   id: row.id,
   title: row.title,
   content: row.content,
+  hasImage: Boolean(row.imageStorageKey),
+  imageFileName: row.imageFileName ?? null,
+  imageMimeType: row.imageMimeType ?? null,
+  imageFileSize: row.imageFileSize ?? null,
   status: row.status,
   publishedAt: iso(row.publishedAt),
   scheduledFor: iso(row.scheduledFor),
+  expiresAt: iso(row.expiresAt),
+  expiryDuration: row.expiryDuration ?? null,
   createdAt: iso(row.createdAt),
   updatedAt: iso(row.updatedAt),
   targets: (row.targets ?? []).map(serializeTarget),
