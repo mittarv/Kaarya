@@ -45,10 +45,12 @@ Accepted date lines:
 
 - `Dates: today`
 - `Dates: tomorrow`
-- `Dates: 21/12/2026` (one day; day/month/year)
-- `Dates: 21st to 23rd` (every calendar day in a span of 7 days or less, including weekly offs)
-- `Dates: 21st December 2026 to 29th December 2026` (more than 7 days: only that employee's working days; weekly offs are not marked)
+- `Dates: 21/12/2026` or `Dates: 21/12` (day/month, with or without the year)
+- `Dates: 21st December to 23rd December` or `Dates: 21st December 2026 to 23rd December 2026`
+- `Dates: 21st to 23rd` (day numbers only; the next time those days occur)
 
-Name the leave type exactly (`Casual Leave`, `Sick Leave`, and so on). Kaarya deducts that type only. If the balance is not enough, the remaining days are recorded as unpaid leave. The employee is emailed, and so are people with leave or attendance management access.
+Weekly offs for that employee are never deducted, and entity holidays are not deducted either. Only working days are marked, whether the span is 3 days or 9 days.
 
-If the message does not name a leave type, Kaarya uses Sick Leave when that type is active.
+Name the leave type exactly (`Casual Leave`, `Sick Leave`, and so on). Kaarya deducts that type only. If the balance is not enough, the remaining working days are recorded as unpaid leave. The employee is emailed, and so are people with leave or attendance access.
+
+If the message does not name a leave type, the working days are recorded as unpaid leave, and the same people are emailed.

@@ -187,7 +187,7 @@ describe("leave by email message processing and setup", () => {
     expect(notified[1]?.map((recipient) => recipient.membershipId)).toEqual(["member-1"]);
   });
 
-  it("counts a week or less on every calendar day and skips weekoffs on longer spans", async () => {
+  it("skips that employee's weekly offs on short and long ranges", async () => {
     const leaveTypes = [
       { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
     ];
@@ -214,15 +214,13 @@ describe("leave by email message processing and setup", () => {
       leaveTypes,
       uidValidity: 10,
       uid: 8,
-      source: source("Leave", "Leave type: Sick Leave\nDates: 18th to 20th"),
+      source: source("Leave", "Leave type: Sick Leave\nDates: 18th December to 20th December"),
       receivedAt: new Date("2026-12-01T12:00:00Z"),
     });
-    const shortDays = db.createRequest.mock.calls
-      .map((call) => call[0])
-      .filter((args) => args.startDate === args.endDate)
-      .map((args) => args.startDate);
-    expect(shortDays).toEqual(["2026-12-18", "2026-12-19", "2026-12-20"]);
-    expect(db.createRequest.mock.calls[0]?.[0].countCalendarDays).toBe(true);
+    const shortDays = db.createRequest.mock.calls.map((call) => call[0].startDate);
+    expect(shortDays).toContain("2026-12-18");
+    expect(shortDays).not.toContain("2026-12-19");
+    expect(shortDays).not.toContain("2026-12-20");
 
     db.createRequest.mockClear();
     await processLeaveEmailMessage({
@@ -232,10 +230,9 @@ describe("leave by email message processing and setup", () => {
       leaveTypes,
       uidValidity: 10,
       uid: 9,
-      source: source("Leave", "Leave type: Sick Leave\nDates: 21st to 29th"),
+      source: source("Leave", "Leave type: Sick Leave\nDates: 21st December to 29th December"),
       receivedAt: new Date("2026-12-01T12:00:00Z"),
     });
-    expect(db.createRequest.mock.calls[0]?.[0].countCalendarDays).toBe(false);
     const longDays = db.createRequest.mock.calls.slice(1).map((call) => call[0].startDate);
     expect(longDays).toEqual([
       "2026-12-21",
@@ -367,11 +364,17 @@ describe("leave by email message processing and setup", () => {
     expect(db.createRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         membershipId: "member-1",
-        leaveTypeId: "sick-1",
+        leaveTypeId: "email-lop",
+        allowUnassignedUnpaid: true,
         startDate: "2026-11-30",
         endDate: "2026-11-30",
       }),
     );
+    expect(notifySafely).toHaveBeenCalledTimes(2);
+    const bodies = vi
+      .mocked(notifySafely)
+      .mock.calls.map((call) => call[0].content({} as never).body);
+    expect(bodies.join(" ")).toContain("did not name a leave type");
   });
 
   it("detects structured fields in HTML-only emails without subject leave keywords", async () => {
