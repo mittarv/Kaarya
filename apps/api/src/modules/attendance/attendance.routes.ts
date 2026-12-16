@@ -111,7 +111,7 @@ router.get(
     );
     const timeZone = await attendanceService.orgTimeZone(req.organizationId!);
     const today = todayInTimeZone(timeZone);
-    const { total, rows } = await attendanceService.listRecords({
+    const { total, rows, statusCounts } = await attendanceService.listRecords({
       organizationId: req.organizationId!,
       membershipIds: scopedIds,
       departmentId: parsed.values.departmentId,
@@ -119,12 +119,16 @@ router.get(
       to: parsed.values.to,
       status: parsed.values.status,
       shiftTypeId: parsed.values.shiftTypeId,
+      search: parsed.values.search,
+      includeStatusCounts: parsed.values.includeStatusCounts === "true",
+      sortBy: parsed.values.sortBy,
       skip,
       take,
     });
     res.json({
       success: true,
       data: rows.map((row) => serializeAttendanceRecord(row, { today, timeZone })),
+      ...(statusCounts ? { statusCounts } : {}),
       pagination: {
         page,
         perPage,
@@ -196,8 +200,8 @@ router.get(
 
 /**
  * GET /api/org/attendance/average-hours?membershipId=&from=&to=
- * Average hours per worked day. Your own record needs no extra permission; anyone else's needs
- * attendance.view within your scope.
+ * Average hours per worked day. Team averages and other employees' records require attendance.view
+ * and are limited to the reviewer's attendance scope.
  */
 router.get(
   "/average-hours",
@@ -224,35 +228,45 @@ router.get(
       });
       return;
     }
-    const membershipId =
-      typeof query.membershipId === "string" && query.membershipId
+    const team = query.scope === "team";
+    if (team && (query.membershipId || from.slice(0, 7) !== to.slice(0, 7))) {
+      res.status(400).json({ success: false, message: "Choose one month for the team average." });
+      return;
+    }
+    const membershipId = team
+      ? undefined
+      : typeof query.membershipId === "string" && query.membershipId
         ? query.membershipId
         : req.membershipId;
-    if (!membershipId) {
+    if (!team && !membershipId) {
       res.status(403).json({
         success: false,
         message: "Onboard as an employee before using personal attendance.",
       });
       return;
     }
-    if (membershipId !== req.membershipId) {
+    let scopedIds: string[] | null = membershipId ? [membershipId] : null;
+    if (team || membershipId !== req.membershipId) {
       if (!(req.permissions || []).includes("attendance.view")) {
         res.status(403).json({ success: false, message: "Outside your attendance access scope." });
         return;
       }
       const { membershipIds } = await membershipIdsForScope(req, "attendance.view");
-      if (membershipIds && !membershipIds.includes(membershipId)) {
+      if (membershipId && membershipIds && !membershipIds.includes(membershipId)) {
         res.status(403).json({ success: false, message: "Outside your attendance access scope." });
         return;
       }
+      if (team) scopedIds = membershipIds;
     }
-    const membership = await prisma.membership.findFirst({
-      where: { id: membershipId, organizationId: req.organizationId! },
-      select: {
-        shiftType: { select: { startTime: true, endTime: true, breakMinutes: true } },
-      },
-    });
-    if (!membership) {
+    const membership = membershipId
+      ? await prisma.membership.findFirst({
+          where: { id: membershipId, organizationId: req.organizationId! },
+          select: {
+            shiftType: { select: { startTime: true, endTime: true, breakMinutes: true } },
+          },
+        })
+      : null;
+    if (!team && !membership) {
       res.status(404).json({ success: false, message: "Employee not found." });
       return;
     }
@@ -261,7 +275,7 @@ router.get(
       prisma.attendanceRecord.findMany({
         where: {
           organizationId: req.organizationId!,
-          membershipId,
+          ...(scopedIds === null ? {} : { membershipId: { in: scopedIds } }),
           workDate: { gte: toDate(from), lte: toDate(to) },
         },
         select: {
@@ -283,7 +297,7 @@ router.get(
       })),
       todayInTimeZone(timeZone),
     );
-    const shiftMinutes = shiftWorkingMinutes(membership.shiftType);
+    const shiftMinutes = shiftWorkingMinutes(membership?.shiftType);
     res.json({
       success: true,
       data: {

@@ -72,11 +72,7 @@ import CompOffTeamPanel from "./CompOffTeamPanel";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgAttendancePage from "./OrgAttendancePage";
 import OrgUnifiedTrackerPage from "./OrgUnifiedTrackerPage";
-import {
-  resolveOrgTrackerRoute,
-  withOrgTrackerView,
-  type OrgTrackerView,
-} from "../lib/org-tracker-routing";
+import { resolveOrgTrackerRoute, withOrgTrackerView } from "../lib/org-tracker-routing";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
 import OrgSettingsPage from "./OrgSettingsPage";
@@ -983,6 +979,7 @@ function LeaveSection({
       : "configuration";
   const tab: OpsTab =
     visible.find((item) => item.id === trackerRoute.tab)?.id ?? visible[0]?.id ?? defaultTab;
+  const trackerView = trackerRoute.tracker ?? (canAttendance ? "attendance" : "leave");
   const trackerLocationRef = useRef(`${tab}|${trackerRoute.tracker ?? ""}`);
   useEffect(() => {
     const nextLocation = `${tab}|${trackerRoute.tracker ?? ""}`;
@@ -1097,19 +1094,49 @@ function LeaveSection({
         }}
         initialEmployee={adjustContext ?? undefined}
       />
-      <div className="la-subnav" role="tablist" aria-label="Leave and attendance">
-        {visible.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className={`la-subnav-btn${tab === item.id ? " is-active" : ""}`}
-            onClick={() => setTab(item.id)}
+      <div className="leave-attendance-toolbar">
+        <div className="la-subnav" role="tablist" aria-label="Leave and attendance">
+          {visible.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`la-subnav-btn${tab === item.id ? " is-active" : ""}`}
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {tab === "unified-tracker" && canAttendance && canTeamLeave ? (
+          <div
+            className="la-segment unified-tracker-toggle"
+            role="tablist"
+            aria-label="Attendance and Leave tracker view"
           >
-            {item.label}
-          </button>
-        ))}
+            {(
+              [
+                ["attendance", "Attendance Tracker"],
+                ["leave", "Leave Tracker"],
+              ] as const
+            ).map(([view, label]) => (
+              <button
+                key={view}
+                type="button"
+                role="tab"
+                aria-selected={trackerView === view}
+                className={`la-segment-btn${trackerView === view ? " is-active" : ""}`}
+                onClick={() => {
+                  if (view === trackerView) return;
+                  setSearchParams((current) => withOrgTrackerView(current, view));
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
       {tab === "unified-tracker" && canUnified ? (
         <OrgUnifiedTrackerPage
@@ -1119,12 +1146,8 @@ function LeaveSection({
           modules={modules}
           recordLeaveOpen={recordOpen}
           refreshSignal={trackerRefreshSignal}
-          trackerView={trackerRoute.tracker ?? (canAttendance ? "attendance" : "leave")}
-          canViewAttendance={canAttendance}
+          trackerView={trackerView}
           canViewLeave={canTeamLeave}
-          onTrackerViewChange={(view: OrgTrackerView) =>
-            setSearchParams((current) => withOrgTrackerView(current, view))
-          }
           canAdjustLeaveBalance={canAdjust}
           onAdjustLeaveBalance={(context) => {
             setAdjustContext(context ?? null);
