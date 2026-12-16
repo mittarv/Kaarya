@@ -10,7 +10,7 @@ import { loadMemberRecipient, resolveSubjectAudience } from "../../lib/notificat
 import { notifySafely } from "../notifications/notification.service.js";
 import {
   parseLeaveEmailDates,
-  resolveEmailLeaveType,
+  parseLeaveEmailSegments,
   type EmailLeaveType,
 } from "./leave-by-email.parser.js";
 import { createLeaveImapClient, type LeaveMailboxConfig } from "./leave-by-email.imap.js";
@@ -559,55 +559,64 @@ export const processLeaveEmailMessage = async (args: {
     const member = matches[0];
     // Anchor the past-date check to the same reference date used to parse relative dates
     // so emails sent before midnight and delivered after midnight are not marked as past.
-    const leaveTypeResolution = resolveEmailLeaveType(content, args.leaveTypes);
-    if (leaveTypeResolution.status === "ambiguous" || leaveTypeResolution.status === "inactive") {
-      const detail =
-        leaveTypeResolution.status === "ambiguous"
-          ? "The email mentions more than one leave type. Mention only one leave type and resend it."
-          : `The mentioned leave type (${leaveTypeResolution.leaveTypeName}) is inactive or cannot be requested by email.`;
-      await finish("skipped", detail);
-      return "skipped" as const;
-    }
-    const unnamedUnpaid = leaveTypeResolution.status === "unpaid";
-    const leaveType = unnamedUnpaid
-      ? await unpaidLeaveType(args.organizationId)
-      : leaveTypeResolution.leaveType;
-
-    const existingByRange = await Promise.all(
-      dates.ranges.map((requested) =>
-        prisma.leaveRequest.findMany({
-          where: {
-            organizationId: args.organizationId,
-            membershipId: member.id,
-            status: { in: ["pending", "approved"] },
-            startDate: { lte: dateFromKey(requested.endDate) },
-            endDate: { gte: dateFromKey(requested.startDate) },
-          },
-          select: { startDate: true, endDate: true },
-        }),
-      ),
+    const segments = parseLeaveEmailSegments(
+      content,
+      referenceDate,
+      args.timezone || "UTC",
+      args.leaveTypes,
     );
-    let coveredDays = 0;
-    const uncoveredRanges: Array<{ startDate: string; endDate: string }> = [];
-    dates.ranges.forEach((requested, index) => {
-      const existing = existingByRange[index];
-      const result = rangesWithoutExistingLeave(requested.startDate, requested.endDate, existing);
-      coveredDays += result.coveredDays;
-      uncoveredRanges.push(...result.ranges);
-    });
-    if (!uncoveredRanges.length) {
-      const detail = dates.usedTodayFallback
-        ? `This message did not include a date, so today (${dates.startDate}) was used. The date is already covered by leave.`
-        : "All dates in this message are already covered by a pending or approved leave request.";
-      await finish("skipped", detail);
-      return "skipped" as const;
-    }
-
     const employeeName = `${member.user.firstName} ${member.user.lastName}`.trim();
     const createdIds: string[] = [];
     const failures: string[] = [];
+    const usedTypeNames: string[] = [];
+    let coveredDays = 0;
     let totalUnpaidDays = 0;
-    for (const range of uncoveredRanges) {
+    let usedTodayFallback = false;
+
+    for (const segment of segments) {
+      if (segment.resolution.status === "ambiguous" || segment.resolution.status === "inactive") {
+        failures.push(
+          segment.resolution.status === "ambiguous"
+            ? "One part of the email mentions more than one leave type."
+            : `The mentioned leave type (${segment.resolution.leaveTypeName}) is inactive or cannot be requested by email.`,
+        );
+        continue;
+      }
+      const unnamedUnpaid = segment.resolution.status === "unpaid";
+      const leaveType = unnamedUnpaid
+        ? await unpaidLeaveType(args.organizationId)
+        : segment.resolution.leaveType;
+      usedTypeNames.push(unnamedUnpaid ? "unpaid" : leaveType.name);
+      if (segment.dates.usedTodayFallback) usedTodayFallback = true;
+
+      const existingByRange = await Promise.all(
+        segment.dates.ranges.map((requested) =>
+          prisma.leaveRequest.findMany({
+            where: {
+              organizationId: args.organizationId,
+              membershipId: member.id,
+              status: { in: ["pending", "approved"] },
+              startDate: { lte: dateFromKey(requested.endDate) },
+              endDate: { gte: dateFromKey(requested.startDate) },
+            },
+            select: { startDate: true, endDate: true },
+          }),
+        ),
+      );
+      const uncoveredRanges: Array<{ startDate: string; endDate: string }> = [];
+      segment.dates.ranges.forEach((requested, index) => {
+        const existing = existingByRange[index];
+        const result = rangesWithoutExistingLeave(
+          requested.startDate,
+          requested.endDate,
+          existing,
+        );
+        coveredDays += result.coveredDays;
+        uncoveredRanges.push(...result.ranges);
+      });
+      const createdBefore = createdIds.length;
+      let segmentUnpaidDays = 0;
+      for (const range of uncoveredRanges) {
       try {
         // Keep range requests sequential so overlap checks see earlier requests from this email.
         // eslint-disable-next-line no-await-in-loop
@@ -665,6 +674,7 @@ export const processLeaveEmailMessage = async (args: {
               createdIds.push(unpaid.id);
               unpaidDays += 1;
               totalUnpaidDays += 1;
+              segmentUnpaidDays += 1;
             }
           }
         }
@@ -674,28 +684,30 @@ export const processLeaveEmailMessage = async (args: {
       }
     }
 
-    if ((unnamedUnpaid && createdIds.length) || totalUnpaidDays > 0) {
-      await alertLeaveExhausted({
-        organizationId: args.organizationId,
-        membershipId: member.id,
-        messageIdHash,
-        employeeName: employeeName || senderEmail,
-        requestedType: leaveType.name,
-        startDate: dates.startDate,
-        endDate: dates.endDate,
-        reason: unnamedUnpaid ? "unnamed" : "balance",
-      });
+      if ((unnamedUnpaid && createdIds.length > createdBefore) || segmentUnpaidDays > 0) {
+        await alertLeaveExhausted({
+          organizationId: args.organizationId,
+          membershipId: member.id,
+          messageIdHash,
+          employeeName: employeeName || senderEmail,
+          requestedType: leaveType.name,
+          startDate: segment.dates.startDate,
+          endDate: segment.dates.endDate,
+          reason: unnamedUnpaid ? "unnamed" : "balance",
+        });
+      }
     }
 
+    const namedTypes = [...new Set(usedTypeNames.filter((name) => name !== "unpaid"))];
     const notes: string[] = [];
-    if (dates.usedTodayFallback) {
+    if (usedTodayFallback) {
       notes.push(`No date was found; used today (${dates.startDate}).`);
     }
     if (coveredDays > 0) notes.push(`${coveredDays} date(s) were already covered by leave.`);
     notes.push(
-      unnamedUnpaid
-        ? "No leave type was named, so working days were recorded as unpaid leave. Weekly offs were not deducted."
-        : `Used ${leaveType.name}. Weekly offs and holidays were not deducted.`,
+      namedTypes.length
+        ? `Used ${namedTypes.join(" and ")}. Weekly offs and holidays were not deducted.`
+        : "No leave type was named, so working days were recorded as unpaid leave. Weekly offs were not deducted.",
     );
     if (totalUnpaidDays)
       notes.push(
