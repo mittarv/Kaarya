@@ -16,6 +16,7 @@ describe("parseLeaveEmailDates", () => {
       endDate: "2026-11-28",
       ranges: [{ startDate: "2026-11-27", endDate: "2026-11-28" }],
       usedTodayFallback: false,
+      missingMonth: false,
     });
   });
 
@@ -25,12 +26,14 @@ describe("parseLeaveEmailDates", () => {
       endDate: "2026-12-04",
       ranges: [{ startDate: "2026-12-02", endDate: "2026-12-04" }],
       usedTodayFallback: false,
+      missingMonth: false,
     });
     expect(parseLeaveEmailDates("Leave 03/12/2026 to 05/12/2026", receivedAt, "UTC")).toEqual({
       startDate: "2026-12-03",
       endDate: "2026-12-05",
       ranges: [{ startDate: "2026-12-03", endDate: "2026-12-05" }],
       usedTodayFallback: false,
+      missingMonth: false,
     });
   });
 
@@ -42,12 +45,14 @@ describe("parseLeaveEmailDates", () => {
       endDate: "2026-12-07",
       ranges: [{ startDate: "2026-12-05", endDate: "2026-12-07" }],
       usedTodayFallback: false,
+      missingMonth: false,
     });
     expect(parseLeaveEmailDates("On 31 February 2026", receivedAt, "UTC")).toEqual({
       startDate: "2026-11-26",
       endDate: "2026-11-26",
       ranges: [{ startDate: "2026-11-26", endDate: "2026-11-26" }],
       usedTodayFallback: true,
+      missingMonth: false,
     });
   });
 
@@ -57,6 +62,7 @@ describe("parseLeaveEmailDates", () => {
       endDate: "2026-11-26",
       ranges: [{ startDate: "2026-11-26", endDate: "2026-11-26" }],
       usedTodayFallback: true,
+      missingMonth: false,
     });
   });
 
@@ -69,6 +75,7 @@ describe("parseLeaveEmailDates", () => {
         { startDate: "2026-12-07", endDate: "2026-12-07" },
       ],
       usedTodayFallback: false,
+      missingMonth: false,
     });
   });
 });
@@ -90,18 +97,30 @@ describe("structured leave emails", () => {
     );
   });
 
-  it("uses the next month for an ordinal day range after the 30th", () => {
-    const received = new Date("2026-11-30T12:00:00.000Z");
-    expect(
-      parseLeaveEmailDates("Dates: from 1st to 10th", received, "Asia/Kolkata").ranges,
-    ).toEqual([{ startDate: "2026-12-01", endDate: "2026-12-10" }]);
+  it("asks for the month when a day span does not name one", () => {
+    const received = new Date("2026-12-16T10:50:00.000Z");
     expect(
       parseLeaveEmailDates(
-        "Dates: 21st to 23rd",
-        new Date("2026-12-01T12:00:00.000Z"),
+        "i am on leave from 17-21 leave type is sick",
+        received,
         "Asia/Kolkata",
-      ).ranges,
-    ).toEqual([{ startDate: "2026-12-21", endDate: "2026-12-23" }]);
+      ),
+    ).toMatchObject({
+      ranges: [],
+      usedTodayFallback: false,
+      missingMonth: true,
+    });
+    expect(
+      parseLeaveEmailDates("Dates: from 1st to 10th", received, "Asia/Kolkata"),
+    ).toMatchObject({ ranges: [], missingMonth: true, usedTodayFallback: false });
+    expect(
+      parseLeaveEmailDates("Dates: 21st to 23rd", received, "Asia/Kolkata"),
+    ).toMatchObject({ ranges: [], missingMonth: true, usedTodayFallback: false });
+    const forwarded =
+      "i am on leave from 17-21 leave type is sick and stop receiving mail i am on leave from 17-21 leave type is sick";
+    const forwardedSegments = parseLeaveEmailSegments(forwarded, received, "Asia/Kolkata", types);
+    expect(forwardedSegments.every((segment) => segment.dates.missingMonth)).toBe(true);
+    expect(forwardedSegments.flatMap((segment) => segment.dates.ranges)).toEqual([]);
     expect(
       parseLeaveEmailDates(
         "Dates: 21st December to 23rd December",
