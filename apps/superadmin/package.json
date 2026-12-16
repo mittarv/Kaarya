@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "check:types": "tsc --noEmit",
-    "test": "tsx --test src/lib/dev-web-redirect.test.ts src/lib/organization-name.test.ts src/lib/overview-entity-analytics.test.ts src/lib/pagination-utils.test.ts src/lib/structure-tab.test.ts src/lib/superadmin-auth-error.test.ts"
+    "test": "tsx --test src/lib/dev-web-redirect.test.ts src/lib/organization-name.test.ts src/lib/overview-entity-analytics.test.ts src/lib/pagination-utils.test.ts src/lib/structure-tab.test.ts src/lib/superadmin-auth-error.test.ts src/lib/api-session.test.ts"
   },
   "dependencies": {
     "@hrms/services": "workspace:*",
