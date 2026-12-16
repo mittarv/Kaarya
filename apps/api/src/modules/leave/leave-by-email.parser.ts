@@ -175,6 +175,7 @@ export const parseLeaveEmailDates = (
   text: string,
   receivedAt: Date,
   timeZone: string,
+  inheritedMonth?: { year: number; month: number } | null,
 ): {
   startDate: string;
   endDate: string;
@@ -208,6 +209,38 @@ export const parseLeaveEmailDates = (
     if (match.index === undefined) continue;
     const value = inEmailYear(Number(match[2]), Number(match[1]));
     if (value) tokens.push({ value, index: match.index });
+  }
+  // “from 18 to 23” keeps the month of the earlier date in the same email.
+  for (const match of text.matchAll(
+    /\bfrom\s+(\d{1,2})\s+(?:to|through|until|till)\s+(\d{1,2})\b/gi,
+  )) {
+    if (match.index === undefined) continue;
+    const startDay = Number(match[1]);
+    const endDay = Number(match[2]);
+    if (startDay < 1 || startDay > 31 || endDay < 1 || endDay > 31) continue;
+    const prior = tokens
+      .filter((token) => token.index < match.index!)
+      .toSorted((a, b) => b.index - a.index)[0];
+    const base =
+      prior?.value ??
+      (inheritedMonth ? dateKey(inheritedMonth.year, inheritedMonth.month, 1) : today);
+    if (!base) continue;
+    const year = Number(base.slice(0, 4));
+    const month = Number(base.slice(5, 7));
+    const start = dateKey(year, month, startDay);
+    let endYear = year;
+    let endMonth = month;
+    if (endDay < startDay) {
+      endMonth += 1;
+      if (endMonth === 13) {
+        endMonth = 1;
+        endYear += 1;
+      }
+    }
+    const end = dateKey(endYear, endMonth, endDay);
+    if (!start || !end) continue;
+    tokens.push({ value: start, index: match.index + match[0].search(/\d/) });
+    tokens.push({ value: end, index: match.index + match[0].lastIndexOf(match[2]) });
   }
   // A concise “from 1st to 10th” means the next occurrence of day 1 in the
   // entity's local calendar, including a month or year rollover.
@@ -280,4 +313,41 @@ export const parseLeaveEmailDates = (
     ranges,
     usedTodayFallback: false,
   };
+};
+
+export type LeaveEmailSegment = {
+  dates: ReturnType<typeof parseLeaveEmailDates>;
+  resolution: EmailLeaveTypeResolution;
+};
+
+/** One email can name a type for each date range, split on “and”. */
+export const parseLeaveEmailSegments = (
+  text: string,
+  receivedAt: Date,
+  timeZone: string,
+  leaveTypes: EmailLeaveType[],
+): LeaveEmailSegment[] => {
+  const pieces = text
+    .split(/\s+\band\b\s+/i)
+    .map((piece) => piece.trim())
+    .filter(Boolean);
+  const chunks = pieces.length ? pieces : [text];
+  let inherited: { year: number; month: number } | null = null;
+  const segments: LeaveEmailSegment[] = [];
+  for (const chunk of chunks) {
+    const dates = parseLeaveEmailDates(chunk, receivedAt, timeZone, inherited);
+    if (!dates.usedTodayFallback) {
+      const last = dates.ranges.at(-1)?.endDate ?? dates.endDate;
+      inherited = { year: Number(last.slice(0, 4)), month: Number(last.slice(5, 7)) };
+    }
+    if (dates.usedTodayFallback && chunks.length > 1) continue;
+    segments.push({ dates, resolution: resolveEmailLeaveType(chunk, leaveTypes) });
+  }
+  if (!segments.length) {
+    segments.push({
+      dates: parseLeaveEmailDates(text, receivedAt, timeZone),
+      resolution: resolveEmailLeaveType(text, leaveTypes),
+    });
+  }
+  return segments;
 };
