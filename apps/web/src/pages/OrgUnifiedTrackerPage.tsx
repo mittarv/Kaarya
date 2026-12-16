@@ -54,9 +54,7 @@ export default function OrgUnifiedTrackerPage({
   recordLeaveOpen = false,
   refreshSignal = 0,
   trackerView = "attendance",
-  canViewAttendance = false,
   canViewLeave = false,
-  onTrackerViewChange,
   canAdjustLeaveBalance = false,
   onAdjustLeaveBalance,
 }: {
@@ -69,9 +67,7 @@ export default function OrgUnifiedTrackerPage({
   recordLeaveOpen?: boolean;
   refreshSignal?: number;
   trackerView?: OrgTrackerView;
-  canViewAttendance?: boolean;
   canViewLeave?: boolean;
-  onTrackerViewChange?: (view: OrgTrackerView) => void;
   canAdjustLeaveBalance?: boolean;
   onAdjustLeaveBalance?: (context: { membershipId: string; label: string } | null) => void;
 }) {
@@ -459,9 +455,7 @@ export default function OrgUnifiedTrackerPage({
 
   return (
     <div className="org-stack org-stack-compact">
-      <div
-        className={`card unified-tracker-header${canViewAttendance && canViewLeave ? " has-view-toggle" : ""}`}
-      >
+      <div className="card unified-tracker-header">
         <div className="unified-tracker-header-employee">
           <label className="unified-tracker-header-label">
             <span className="field-label">Employee</span>
@@ -469,6 +463,7 @@ export default function OrgUnifiedTrackerPage({
               value={selectionMode === "all" ? "" : selectedMembershipId}
               selected={selectedCandidate}
               tracker={trackerView}
+              compact
               contextKey={rosterContextKey}
               onChange={(nextId, employee) => {
                 setDetailsOpen(false);
@@ -514,56 +509,21 @@ export default function OrgUnifiedTrackerPage({
           ) : null}
         </div>
 
-        {canViewAttendance && canViewLeave ? (
-          <div className="unified-tracker-header-view-toggle">
-            <span className="field-label">Tracker</span>
-            <div
-              className="la-subnav unified-tracker-header-toggle"
-              role="tablist"
-              aria-label="Attendance and Leave tracker view"
-            >
-              {(
-                [
-                  ["attendance", "Attendance Tracker"],
-                  ["leave", "Leave Tracker"],
-                ] as const
-              ).map(([view, label]) => (
-                <button
-                  key={view}
-                  type="button"
-                  role="tab"
-                  aria-selected={trackerView === view}
-                  className={`la-subnav-btn${trackerView === view ? " is-active" : ""}`}
-                  onClick={() => {
-                    if (view === trackerView) return;
-                    onTrackerViewChange?.(view);
-                  }}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+        {trackerView === "attendance" &&
+        canViewAttendancePermission &&
+        (selectionMode === "all" || selectedEmployee?.canViewAttendance) ? (
+          <div className="unified-tracker-header-average">
+            <AverageWorkingHoursCard
+              key={`${rosterContextKey}|${selectedMembershipId}|${calMonth.year}-${calMonth.month}`}
+              scope={selectionMode === "all" ? "team" : undefined}
+              membershipId={selectionMode === "employee" ? selectedMembershipId : undefined}
+              year={calMonth.year}
+              month={calMonth.month}
+              showShiftWarning={selectionMode === "employee"}
+              compact
+            />
           </div>
         ) : null}
-
-        <div className="unified-tracker-header-viewing">
-          <div className="muted unified-tracker-header-label-text">Viewing</div>
-          <div className="unified-tracker-header-view-mode">
-            {trackerView === "attendance"
-              ? selectionMode === "all"
-                ? "Organization-wide attendance"
-                : "Individual attendance"
-              : selectionMode === "all" || !selectedEmployee
-                ? "Organization-wide leave"
-                : "Individual leave"}
-          </div>
-          <div className="muted unified-tracker-header-month">
-            {new Date(calMonth.year, calMonth.month, 1).toLocaleString("en-US", {
-              month: "long",
-              year: "numeric",
-            })}
-          </div>
-        </div>
       </div>
 
       <div
@@ -680,19 +640,6 @@ export default function OrgUnifiedTrackerPage({
                   </div>
                 )}
               </div>
-
-              {selectionMode === "employee" &&
-              selectedMembershipId &&
-              selectedEmployee?.canViewAttendance &&
-              canViewAttendancePermission ? (
-                <AverageWorkingHoursCard
-                  membershipId={selectedMembershipId}
-                  year={calMonth.year}
-                  month={calMonth.month}
-                  showShiftWarning
-                  refreshKey={refreshSignal}
-                />
-              ) : null}
 
               {selectionMode === "employee" && detailsOpen && selectedDay
                 ? (() => {

@@ -14,6 +14,7 @@ const {
 } = vi.hoisted(() => ({
   db: {
     attendanceRegularizationRequest: { findFirst: vi.fn() },
+    attendanceRecord: { findMany: vi.fn() },
     membership: { count: vi.fn(), findMany: vi.fn() },
   },
   decideRegularization: vi.fn(),
@@ -150,6 +151,96 @@ beforeEach(() => {
     createdAt: new Date("2026-01-15T09:00:00Z"),
     updatedAt: new Date("2026-01-15T10:00:00Z"),
     record: { workDate: new Date("2026-01-14T00:00:00Z") },
+  });
+});
+
+describe("GET /api/org/attendance/average-hours for All Employees", () => {
+  const callAverage = async (permissions = ["attendance.view"]) => {
+    const res = makeRes();
+    await new Promise<void>((resolve, reject) => {
+      const json = res.json.bind(res);
+      res.json = (payload) => {
+        resolve();
+        return json(payload);
+      };
+      handlerFor(attendanceRouter, "get", "/average-hours")(
+        {
+          organizationId: "org-1",
+          membershipId: "mem-1",
+          permissions,
+          query: { scope: "team", from: "2026-01-01", to: "2026-01-31" },
+        } as never,
+        res as never,
+        reject,
+      );
+    });
+    return res;
+  };
+
+  it("averages completed employee-days within the reviewer's attendance scope", async () => {
+    resolvePermissionScope.mockResolvedValueOnce("TEAM");
+    directoryScopeFilter.mockResolvedValueOnce({ managerId: "mem-1" });
+    db.membership.findMany.mockResolvedValueOnce([{ id: "employee-1" }, { id: "employee-2" }]);
+    const workDate = new Date("2026-01-14T00:00:00Z");
+    const checkIn = new Date("2026-01-14T09:00:00Z");
+    const row = { workDate, checkIn, status: "present", segments: [] };
+    db.attendanceRecord.findMany.mockResolvedValueOnce([
+      { ...row, checkOut: new Date("2026-01-14T15:00:00Z") },
+      { ...row, checkOut: new Date("2026-01-14T17:00:00Z") },
+      { ...row, checkOut: null },
+      { ...row, status: "on_leave", checkOut: new Date("2026-01-14T17:00:00Z") },
+    ]);
+
+    const res = await callAverage();
+
+    expect(resolvePermissionScope).toHaveBeenCalledWith(
+      "org-1",
+      expect.objectContaining({ membershipId: "mem-1" }),
+      "attendance.view",
+    );
+    expect(db.attendanceRecord.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          organizationId: "org-1",
+          membershipId: { in: ["employee-1", "employee-2"] },
+          workDate: { gte: new Date("2026-01-01"), lte: new Date("2026-01-31") },
+        },
+      }),
+    );
+    expect(res.body).toEqual({
+      success: true,
+      data: {
+        averageMinutes: 420,
+        totalMinutes: 840,
+        daysCounted: 2,
+        shiftMinutes: null,
+        belowShift: false,
+      },
+    });
+  });
+
+  it("returns an empty average when the authorized roster is empty", async () => {
+    directoryScopeFilter.mockResolvedValueOnce({ id: { in: [] } });
+    db.attendanceRecord.findMany.mockResolvedValueOnce([]);
+
+    const res = await callAverage();
+
+    expect(db.attendanceRecord.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ membershipId: { in: [] } }),
+      }),
+    );
+    expect(res.body).toMatchObject({
+      success: true,
+      data: { averageMinutes: null, daysCounted: 0 },
+    });
+  });
+
+  it("requires attendance view permission for the team average", async () => {
+    const res = await callAverage(["space.view"]);
+
+    expect(res.statusCode).toBe(403);
+    expect(db.attendanceRecord.findMany).not.toHaveBeenCalled();
   });
 });
 
