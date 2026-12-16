@@ -56,7 +56,22 @@ vi.mock("../../lib/crypto.js", () => ({
   decryptSecret: vi.fn((value: string) => value.replace(/^enc:/, "")),
 }));
 vi.mock("../../lib/notification-recipients.js", () => ({
-  resolveSubjectAudience: vi.fn().mockResolvedValue([]),
+  resolveSubjectAudience: vi.fn().mockResolvedValue([
+    {
+      membershipId: "admin-1",
+      userId: "admin-user",
+      email: "admin@example.com",
+      name: "Ada Admin",
+      reason: "admin",
+    },
+  ]),
+  loadMemberRecipient: vi.fn().mockResolvedValue({
+    membershipId: "member-1",
+    userId: "user-1",
+    email: "employee@example.com",
+    name: "Employee",
+    reason: "employee",
+  }),
 }));
 vi.mock("../notifications/notification.service.js", () => ({
   notifySafely: vi.fn().mockResolvedValue(undefined),
@@ -65,7 +80,9 @@ vi.mock("../notifications/notification.service.js", () => ({
 import { HttpError } from "../../lib/http.js";
 import { LEAVE_MESSAGES } from "./leave.constants.js";
 import { holidayDatesInRange, workingDaysForMember } from "./leave.service.js";
+import { notifySafely } from "../notifications/notification.service.js";
 import {
+  msUntilNextLeaveEmailPoll,
   processLeaveEmailMessage,
   safeLeaveByEmailSettings,
   saveLeaveByEmailSettings,
@@ -113,6 +130,14 @@ describe("leave by email message processing and setup", () => {
     db.imapClient.logout.mockResolvedValue(undefined);
   });
 
+  it("checks the mailbox at 11:00 and 23:00 IST", () => {
+    const hour = (istHour: number, day = 16) =>
+      new Date(Date.UTC(2026, 11, day, istHour, 0) - (5 * 60 + 30) * 60 * 1000);
+    expect(msUntilNextLeaveEmailPoll(hour(10))).toBe(60 * 60 * 1000);
+    expect(msUntilNextLeaveEmailPoll(hour(11))).toBe(12 * 60 * 60 * 1000);
+    expect(msUntilNextLeaveEmailPoll(hour(23))).toBe(12 * 60 * 60 * 1000);
+  });
+
   it("records unassigned EMAIL_LOP only after the paid balance is exhausted", async () => {
     db.leaveTypes.mockResolvedValue([
       { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
@@ -156,6 +181,70 @@ describe("leave by email message processing and setup", () => {
         data: expect.objectContaining({ result: "processed", leaveRequestIds: ["unpaid-request"] }),
       }),
     );
+    expect(notifySafely).toHaveBeenCalledTimes(2);
+    const notified = vi.mocked(notifySafely).mock.calls.map((call) => call[0].recipients);
+    expect(notified[0]?.map((recipient) => recipient.membershipId)).toEqual(["admin-1"]);
+    expect(notified[1]?.map((recipient) => recipient.membershipId)).toEqual(["member-1"]);
+  });
+
+  it("counts a week or less on every calendar day and skips weekoffs on longer spans", async () => {
+    const leaveTypes = [
+      { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
+    ];
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+    vi.mocked(workingDaysForMember).mockResolvedValue([1, 2, 3, 4, 5]);
+    vi.mocked(holidayDatesInRange).mockResolvedValue(new Set(["2026-12-25"]));
+    db.createRequest.mockImplementation(async (args: { startDate: string; endDate: string }) => {
+      if (args.startDate !== args.endDate) {
+        throw new HttpError(409, LEAVE_MESSAGES.insufficientBalance);
+      }
+      return { id: `req-${args.startDate}` };
+    });
+
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes,
+      uidValidity: 10,
+      uid: 8,
+      source: source("Leave", "Leave type: Sick Leave\nDates: 18th to 20th"),
+      receivedAt: new Date("2026-12-01T12:00:00Z"),
+    });
+    const shortDays = db.createRequest.mock.calls
+      .map((call) => call[0])
+      .filter((args) => args.startDate === args.endDate)
+      .map((args) => args.startDate);
+    expect(shortDays).toEqual(["2026-12-18", "2026-12-19", "2026-12-20"]);
+    expect(db.createRequest.mock.calls[0]?.[0].countCalendarDays).toBe(true);
+
+    db.createRequest.mockClear();
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes,
+      uidValidity: 10,
+      uid: 9,
+      source: source("Leave", "Leave type: Sick Leave\nDates: 21st to 29th"),
+      receivedAt: new Date("2026-12-01T12:00:00Z"),
+    });
+    expect(db.createRequest.mock.calls[0]?.[0].countCalendarDays).toBe(false);
+    const longDays = db.createRequest.mock.calls.slice(1).map((call) => call[0].startDate);
+    expect(longDays).toEqual([
+      "2026-12-21",
+      "2026-12-22",
+      "2026-12-23",
+      "2026-12-24",
+      "2026-12-28",
+      "2026-12-29",
+    ]);
   });
 
   it("interprets today from the sent date and skips unknown senders", async () => {

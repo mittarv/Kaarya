@@ -91,6 +91,13 @@ describe("structured leave emails", () => {
     expect(
       parseLeaveEmailDates("Dates: from 1st to 10th", received, "Asia/Kolkata").ranges,
     ).toEqual([{ startDate: "2026-12-01", endDate: "2026-12-10" }]);
+    expect(
+      parseLeaveEmailDates(
+        "Dates: 21st to 23rd",
+        new Date("2026-12-01T12:00:00.000Z"),
+        "Asia/Kolkata",
+      ).ranges,
+    ).toEqual([{ startDate: "2026-12-21", endDate: "2026-12-23" }]);
   });
 
   it("selects the named type and defaults only to Sick Leave", () => {
