@@ -520,7 +520,6 @@ export default function OrgUnifiedTrackerPage({
               year={calMonth.year}
               month={calMonth.month}
               showShiftWarning={selectionMode === "employee"}
-              compact
             />
           </div>
         ) : null}
