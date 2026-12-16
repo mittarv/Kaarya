@@ -1,6 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+const { resolveOrgStructureIds } = vi.hoisted(() => ({ resolveOrgStructureIds: vi.fn() }));
+vi.mock("../../lib/org-structure.js", () => ({ resolveOrgStructureIds }));
+
 import { calculateProfileCompletionPercent } from "../../lib/profile-completion.js";
-import { parseDraft } from "./provision.js";
+import { parseDraft, provisionMembership } from "./provision.js";
 
 describe("parseDraft profile fields and completion", () => {
   it("preserves bank, statutory, identity, and extended personal fields from invite drafts", () => {
@@ -61,5 +65,27 @@ describe("parseDraft profile fields and completion", () => {
     expect(draft.profile?.city).toBe("Bengaluru");
     expect("bankAccountNumber" in (draft.profile ?? {})).toBe(false);
     expect("dateOfBirth" in (draft.profile ?? {})).toBe(false);
+  });
+});
+
+describe("provisionMembership structure check", () => {
+  it("lets an invitee join with a department or title deactivated after the invite", async () => {
+    resolveOrgStructureIds.mockResolvedValue({ ok: false, message: "stop here" });
+    const db = { membership: { findUnique: vi.fn().mockResolvedValue(null) } };
+    await expect(
+      provisionMembership(db as never, {
+        userId: "u1",
+        organizationId: "org",
+        roleSlug: "member",
+        draft: { departmentId: "dept-old", designationId: "title-old" },
+      }),
+    ).rejects.toThrow("stop here");
+    // The invite's own values count as already held, so inactive ones are not rejected.
+    expect(resolveOrgStructureIds).toHaveBeenCalledWith(
+      db,
+      "org",
+      expect.objectContaining({ departmentId: "dept-old", designationId: "title-old" }),
+      { departmentId: "dept-old", designationId: "title-old" },
+    );
   });
 });
