@@ -151,7 +151,7 @@ describe("IMAP mailbox leave polling", () => {
       },
     ];
 
-    await pollLeaveByEmailInboxes();
+    await pollLeaveByEmailInboxes({ force: true });
 
     expect(mocks.createLeaveImapClient).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -196,7 +196,7 @@ describe("IMAP mailbox leave polling", () => {
       },
     ];
 
-    await pollLeaveByEmailInboxes();
+    await pollLeaveByEmailInboxes({ force: true });
 
     expect(mocks.createRequest).not.toHaveBeenCalled();
     expect(mocks.activityUpdate).toHaveBeenCalledWith(
@@ -233,7 +233,7 @@ describe("IMAP mailbox leave polling", () => {
       },
     ];
 
-    await pollLeaveByEmailInboxes();
+    await pollLeaveByEmailInboxes({ force: true });
 
     expect(mocks.activityCreate).not.toHaveBeenCalled();
     expect(mocks.createRequest).not.toHaveBeenCalled();
@@ -262,7 +262,7 @@ describe("IMAP mailbox leave polling", () => {
       },
     ];
 
-    await pollLeaveByEmailInboxes();
+    await pollLeaveByEmailInboxes({ force: true });
 
     expect(mocks.verifyLeaveEmailAuth).not.toHaveBeenCalled();
     expect(mocks.activityCreate).not.toHaveBeenCalled();
