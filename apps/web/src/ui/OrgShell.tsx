@@ -836,7 +836,7 @@ export default function OrgShell({
                   <>
                     <EntityOptionLogo logoUrl={optionLogo} />
                     <span className="workspace-entity-option-text">
-                      <strong>{option.label}</strong>
+                      <strong title={option.label}>{option.label}</strong>
                       <small className="workspace-entity-product">Kaarya</small>
                       <small className="workspace-entity-role">{option.description}</small>
                     </span>
