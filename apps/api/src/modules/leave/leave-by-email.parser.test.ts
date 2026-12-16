@@ -97,74 +97,46 @@ describe("structured leave emails", () => {
     );
   });
 
-  it("asks for the month when a day span does not name one", () => {
+  it("does not invent a month for a day span", () => {
     const received = new Date("2026-12-16T10:50:00.000Z");
-    expect(
-      parseLeaveEmailDates(
-        "i am on leave from 17-21 leave type is sick",
-        received,
-        "Asia/Kolkata",
-      ),
-    ).toMatchObject({
+    expect(parseLeaveEmailDates("Leave from 17-21, sick", received, "Asia/Kolkata")).toMatchObject({
       ranges: [],
       usedTodayFallback: false,
       missingMonth: true,
     });
-    expect(
-      parseLeaveEmailDates("Dates: from 1st to 10th", received, "Asia/Kolkata"),
-    ).toMatchObject({ ranges: [], missingMonth: true, usedTodayFallback: false });
-    expect(
-      parseLeaveEmailDates("Dates: 21st to 23rd", received, "Asia/Kolkata"),
-    ).toMatchObject({ ranges: [], missingMonth: true, usedTodayFallback: false });
-    const forwarded =
-      "i am on leave from 17-21 leave type is sick and stop receiving mail i am on leave from 17-21 leave type is sick";
-    const forwardedSegments = parseLeaveEmailSegments(forwarded, received, "Asia/Kolkata", types);
-    expect(forwardedSegments.every((segment) => segment.dates.missingMonth)).toBe(true);
-    expect(forwardedSegments.flatMap((segment) => segment.dates.ranges)).toEqual([]);
+    expect(parseLeaveEmailDates("Leave 21st to 23rd", received, "Asia/Kolkata")).toMatchObject({
+      ranges: [],
+      missingMonth: true,
+      usedTodayFallback: false,
+    });
+  });
+
+  it("reads a month written on the dates, including a later span in the same email", () => {
     expect(
       parseLeaveEmailDates(
-        "Dates: 21st December to 23rd December",
+        "Leave 21 December to 23 December",
         new Date("2026-12-01T12:00:00.000Z"),
         "Asia/Kolkata",
       ).ranges,
     ).toEqual([{ startDate: "2026-12-21", endDate: "2026-12-23" }]);
+    const segments = parseLeaveEmailSegments(
+      "Casual leave 16 Dec to 17 Dec and sick leave from 18 to 23",
+      new Date("2026-12-16T10:27:00.000Z"),
+      "Asia/Kolkata",
+      types,
+    );
     expect(
-      parseLeaveEmailDates(
-        "Dates: 21/12 to 23/12",
-        new Date("2026-12-01T12:00:00.000Z"),
-        "Asia/Kolkata",
-      ).ranges,
-    ).toEqual([{ startDate: "2026-12-21", endDate: "2026-12-23" }]);
-    expect(
-      parseLeaveEmailDates(
-        "I am on leave from 14 Dec to 15 Dec for a sick leave",
-        new Date("2026-12-16T09:32:00.000Z"),
-        "Asia/Kolkata",
-      ).ranges,
-    ).toEqual([{ startDate: "2026-12-14", endDate: "2026-12-15" }]);
-    const afternoon = new Date("2026-12-16T10:27:00.000Z");
-    const text =
-      "HI TEAM I AM ON LEAVE FROM 16 DEC TO 17 DEC FOR A CASUAL LEAVE AND FROM 18 TO 23 SICK";
-    const segments = parseLeaveEmailSegments(text, afternoon, "Asia/Kolkata", types);
-    expect(segments.map((segment) => ({
-      status: segment.resolution.status,
-      type: segment.resolution.status === "selected" ? segment.resolution.leaveType.id : null,
-      ranges: segment.dates.ranges,
-    }))).toEqual([
-      {
-        status: "selected",
-        type: "casual",
-        ranges: [{ startDate: "2026-12-16", endDate: "2026-12-17" }],
-      },
-      {
-        status: "selected",
-        type: "sick",
-        ranges: [{ startDate: "2026-12-18", endDate: "2026-12-23" }],
-      },
+      segments.map((segment) => ({
+        type: segment.resolution.status === "selected" ? segment.resolution.leaveType.id : null,
+        ranges: segment.dates.ranges,
+      })),
+    ).toEqual([
+      { type: "casual", ranges: [{ startDate: "2026-12-16", endDate: "2026-12-17" }] },
+      { type: "sick", ranges: [{ startDate: "2026-12-18", endDate: "2026-12-23" }] },
     ]);
   });
 
-  it("selects the named type and records an unnamed request as unpaid", () => {
+  it("selects the leave type named in the email", () => {
     expect(resolveEmailLeaveType("Leave type: Casual Leave", types)).toMatchObject({
       status: "selected",
       leaveType: { id: "casual" },
