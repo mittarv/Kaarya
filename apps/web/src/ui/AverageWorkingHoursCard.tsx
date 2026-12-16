@@ -59,17 +59,16 @@ export function useAverageHours({
   return { data, failed };
 }
 
-/** Average hours per completed working day in the selected month. */
+/** Compact average for the Unified Tracker header; My Attendance shows it as a stat card. */
 export default function AverageWorkingHoursCard({
-  compact = false,
   showShiftWarning,
   ...query
-}: AverageHoursQuery & { compact?: boolean; showShiftWarning: boolean }) {
+}: AverageHoursQuery & { showShiftWarning: boolean }) {
   const { year, month } = query;
   const { data, failed } = useAverageHours(query);
 
   return (
-    <div className={compact ? "average-hours-card is-compact" : "card average-hours-card"}>
+    <div className="average-hours-card is-compact">
       <h2>Average Working Hours</h2>
       {failed ? (
         <p className="muted">Unable to load working hours.</p>
@@ -83,16 +82,9 @@ export default function AverageWorkingHoursCard({
             {formatWorkedMinutes(data.averageMinutes)}
             <span className="muted"> / day</span>
           </p>
-          {compact ? (
-            <p className="muted">
-              {new Date(year, month, 1).toLocaleString("en-US", { month: "long", year: "numeric" })}
-            </p>
-          ) : (
-            <p className="muted">
-              Across {data.daysCounted} worked {data.daysCounted === 1 ? "day" : "days"}. Leave,
-              absences and days without a check-out are not included.
-            </p>
-          )}
+          <p className="muted">
+            {new Date(year, month, 1).toLocaleString("en-US", { month: "long", year: "numeric" })}
+          </p>
           {showShiftWarning && data.belowShift && data.shiftMinutes !== null ? (
             <p className="average-hours-warning" role="status">
               <TriangleAlert size={16} aria-hidden />
