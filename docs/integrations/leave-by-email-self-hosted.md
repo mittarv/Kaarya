@@ -2,7 +2,7 @@
 
 Employees email the company's existing leave address, alias, or Google Group, and Kaarya automatically creates the leave request.
 
-Kaarya reads incoming leave messages over standard **outbound IMAP (TLS port 993)** at 11:00 and 23:00 Asia/Kolkata, and once more when mailbox settings are saved. It works cleanly on any self-hosted deployment (Docker Compose, VPS, Cloud Run, Kubernetes behind standard HTTP Ingress) with **zero public port 25, zero LoadBalancer changes, and zero DNS MX changes**.
+Kaarya reads incoming leave messages over standard **outbound IMAP (TLS port 993)** every minute, and also when mailbox settings are saved. It works cleanly on any self-hosted deployment (Docker Compose, VPS, Cloud Run, Kubernetes behind standard HTTP Ingress) with **zero public port 25, zero LoadBalancer changes, and zero DNS MX changes**.
 
 ## How to set it up
 
@@ -23,12 +23,12 @@ Kaarya reads incoming leave messages over standard **outbound IMAP (TLS port 993
    - Enter the leave/group address employees email, IMAP server (`imap.gmail.com`), mailbox login email, optional folder/label (`INBOX` or `Leave`), and the app password.
    - Click **Check mailbox and save**. Kaarya validates the IMAP connection and folder before saving and stores the app password encrypted.
 5. **Test from a different employee account**:
-   - Google Groups does not deliver your own sent message back to your inbox. Send a test email from a **different** active employee's work email. Saving the mailbox reads it immediately; otherwise the next check is 11:00 or 23:00 IST. Then open **Leave & Attendance → Leave by email → Recent email activity**.
+   - Google Groups does not deliver your own sent message back to your inbox. Send a test email from a **different** active employee's work email. Kaarya reads the mailbox about once a minute. Then open **Leave & Attendance → Leave by email → Recent email activity**.
 
 ## Security & authentication
 
 - Every incoming leave email is verified with `mailauth` (DMARC pass or aligned DKIM pass) before creating leave.
-- Temporary DNS errors are retried on the next scheduled check (11:00 and 23:00 Asia/Kolkata) without skipping the email. Saving mailbox settings also starts one check immediately.
+- Temporary DNS errors are retried on the next minute's check without skipping the email. Saving mailbox settings also starts one check immediately.
 - Mail in the polled folder not addressed to the configured leave address is ignored silently.
 - App passwords are encrypted at rest and never returned by API responses or logs.
 

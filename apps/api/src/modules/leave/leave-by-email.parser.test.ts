@@ -112,6 +112,13 @@ describe("structured leave emails", () => {
         "Asia/Kolkata",
       ).ranges,
     ).toEqual([{ startDate: "2026-12-21", endDate: "2026-12-23" }]);
+    expect(
+      parseLeaveEmailDates(
+        "I am on leave from 14 Dec to 15 Dec for a sick leave",
+        new Date("2026-12-16T09:32:00.000Z"),
+        "Asia/Kolkata",
+      ).ranges,
+    ).toEqual([{ startDate: "2026-12-14", endDate: "2026-12-15" }]);
   });
 
   it("selects the named type and records an unnamed request as unpaid", () => {

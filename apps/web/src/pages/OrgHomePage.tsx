@@ -34,6 +34,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   membershipBySlug,
   readRequestOrganizationId,
+  readStoredOrganizationId,
   SELECT_ENTITY_PATH,
   writeStoredOrganizationId,
 } from "../lib/org-routes";
@@ -234,6 +235,10 @@ function OrgWorkspacePage() {
       return;
     }
     writeStoredOrganizationId(orgId);
+    const pinOpenEntity = () => {
+      if (readStoredOrganizationId() !== orgId) writeStoredOrganizationId(orgId);
+    };
+    window.addEventListener("hrms-auth-change", pinOpenEntity);
     const current = readUser();
     const active = membershipBySlug(current, urlSlug);
     const scheme = active?.organization.colorScheme || workspaceScheme(current);
@@ -246,6 +251,7 @@ function OrgWorkspacePage() {
         showErrorRef.current(err instanceof Error ? err.message : "Could not load workspace."),
       )
       .finally(() => setWorkspaceLoading(false));
+    return () => window.removeEventListener("hrms-auth-change", pinOpenEntity);
   }, [orgId, urlSlug]);
 
   useEffect(() => {

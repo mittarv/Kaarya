@@ -169,7 +169,7 @@ export default function LeaveByEmailSetupModal({
                   Click <strong>Check mailbox and save</strong>, then ask a{" "}
                   <strong>different</strong> active employee to send a test email (Google Groups
                   does not deliver your own sent email back to your inbox). Kaarya reads the mailbox
-                  when you save, then again every day at 11:00 and 23:00 IST. Check{" "}
+                  when you save, then about once a minute. Check{" "}
                   <strong>Leave &amp; Attendance → Leave by email</strong> after that.
                 </span>
               </li>
