@@ -5,7 +5,7 @@ import { notifyAfter, notifySafely } from "../notification.service.js";
 
 type Target = { targetType: string; targetValue: string };
 
-const ANNOUNCEMENTS_LINK = "announcements";
+const ANNOUNCEMENTS_LINK = "?announcements=1";
 const POLICIES_LINK = "knowledge?tab=policies";
 
 const audienceRecipients = async (
@@ -36,7 +36,7 @@ const excerpt = (text: string, max = 240) => {
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 };
 
-/** Everyone in the announcement's audience hears about it in-app; no email blast. */
+/** Everyone in the announcement's audience receives an in-app notification and email. */
 export const notifyAnnouncementPublished = (
   organizationId: string,
   announcementId: string,
@@ -56,12 +56,13 @@ export const notifyAnnouncementPublished = (
       actorMembershipId,
       entityType: "announcement",
       entityId: announcement.id,
-      linkPath: ANNOUNCEMENTS_LINK,
+      linkPath: `${ANNOUNCEMENTS_LINK}&announcementId=${encodeURIComponent(announcement.id)}`,
       recipients,
-      email: () => false,
+      email: () => true,
       content: () => ({
         title: `New announcement: ${announcement.title}`,
         body: excerpt(announcement.content),
+        ctaLabel: "View announcement",
       }),
     });
   });

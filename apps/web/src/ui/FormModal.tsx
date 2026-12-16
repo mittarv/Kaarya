@@ -17,6 +17,8 @@ type Props = {
   icon?: React.ReactNode;
   /** Extra control rendered beside the title, such as a hint. */
   titleAside?: React.ReactNode;
+  /** Optional actions placed between Cancel and the primary submit action. */
+  footerActions?: React.ReactNode;
   /** Slide in from the right, matching the apply-leave panel. */
   drawer?: boolean;
   /** Hide secondary or header close controls when the primary action is the only close control. */
@@ -26,6 +28,8 @@ type Props = {
   hideSubmit?: boolean;
   /** Extra action buttons rendered beside the submit action. */
   extraActions?: React.ReactNode;
+  /** Hide the default primary action when the footer provides its own controls. */
+  hideSubmitButton?: boolean;
   /** Stay fixed in the viewport with no inner scrollbar. */
   pinned?: boolean;
   /** Render outside a scrolling page so a tall dialog can use the viewport. */
@@ -46,11 +50,13 @@ export default function FormModal({
   className,
   icon,
   titleAside,
+  footerActions,
   drawer = false,
   hideCancel = false,
   hideCloseButton = false,
   hideSubmit = false,
   extraActions,
+  hideSubmitButton = false,
   pinned = false,
   portal = false,
   onClose,
@@ -176,8 +182,9 @@ export default function FormModal({
               Cancel
             </Button>
           )}
+          {footerActions}
           {extraActions}
-          {hideSubmit ? null : submitDanger ? (
+          {hideSubmit || hideSubmitButton ? null : submitDanger ? (
             <button
               type="submit"
               className={`btn-secondary is-danger${busy ? " is-busy" : ""}`}

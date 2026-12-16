@@ -341,6 +341,7 @@ function OrgWorkspacePage() {
     can(permissions, "announcements.view") ||
     can(permissions, "people.read");
   const canOpenAnnouncements = can(permissions, "announcements.view");
+  const canManageAnnouncements = can(permissions, "announcements.create");
   if (section === "knowledge" && !canOpenKnowledge) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -353,6 +354,9 @@ function OrgWorkspacePage() {
   }
   if (section === "announcements" && !canOpenAnnouncements) {
     return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "announcements" && !canManageAnnouncements) {
+    return <Navigate to={`${navTo("")}?announcements=1`} replace />;
   }
   const payrollOn = payrollModuleEnabled(workspace.modules);
   const reimbursementsOn = isModuleEnabled(workspace.modules, "reimbursements");
