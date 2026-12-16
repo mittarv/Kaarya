@@ -826,7 +826,7 @@ export default function OrgShell({
               }))}
               matchTrigger
               // Wider than the sidebar so long legal names wrap to about two lines.
-              menuMinWidth={sidebarCollapsed ? 248 : 320}
+              menuMinWidth={320}
               leadingIcon={entityMark}
               renderLabel={(option) => {
                 const selected = option.value === activeEntityId;
