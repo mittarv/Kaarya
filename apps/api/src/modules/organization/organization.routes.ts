@@ -628,7 +628,7 @@ organizationRouter.put(
       return;
     }
     const settings = await saveLeaveByEmailSettings(organizationId, parsed.data);
-    void pollLeaveByEmailInboxes({ force: true });
+    void pollLeaveByEmailInboxes({ force: true, organizationId });
     res.json({ success: true, data: safeLeaveByEmailSettings(settings) });
   }),
 );

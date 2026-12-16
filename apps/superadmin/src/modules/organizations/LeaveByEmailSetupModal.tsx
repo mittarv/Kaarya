@@ -319,10 +319,10 @@ export default function LeaveByEmailSetupModal({
               <code>Dates: tomorrow</code>
             </p>
             <p>
-              Weekly offs and holidays are never deducted. If no leave type is named, working days
-              are recorded as unpaid leave. When a named balance runs out, the remaining working
-              days become unpaid leave. The employee and people with leave or attendance access are
-              emailed.
+              Weekly offs and holidays are never deducted. The month and the leave type are both
+              required. If either is missing, nothing is added and Kaarya emails the employee to
+              resend it. When a named balance runs out, the remaining working days become unpaid
+              leave, and the employee and people with leave or attendance access are emailed.
             </p>
           </section>
           {error ? (

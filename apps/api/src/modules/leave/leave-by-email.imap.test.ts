@@ -278,4 +278,37 @@ describe("IMAP mailbox leave polling", () => {
       }),
     );
   });
+
+  it("forces a check only for the entity whose mailbox was just saved", async () => {
+    const mailbox = {
+      imapHost: "imap.gmail.com",
+      imapPort: 993,
+      imapFolder: "Leave",
+      imapPasswordCipher: "cipher",
+      imapUidValidity: 100,
+      imapLastUid: 10,
+      entity: { timezone: "Asia/Kolkata", modules: [{ enabled: true }] },
+    };
+    mocks.settingsFindMany.mockResolvedValue([
+      {
+        ...mailbox,
+        entityId: "entity-1",
+        aliasAddress: "leave@example.com",
+        imapUsername: "shared@example.com",
+      },
+      {
+        ...mailbox,
+        entityId: "entity-2",
+        aliasAddress: "other@example.com",
+        imapUsername: "other@example.com",
+      },
+    ]);
+
+    await pollLeaveByEmailInboxes({ force: true, organizationId: "entity-1" });
+
+    expect(mocks.createLeaveImapClient).toHaveBeenCalledTimes(1);
+    expect(mocks.createLeaveImapClient).toHaveBeenCalledWith(
+      expect.objectContaining({ username: "shared@example.com" }),
+    );
+  });
 });

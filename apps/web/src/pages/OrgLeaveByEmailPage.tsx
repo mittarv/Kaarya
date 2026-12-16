@@ -122,21 +122,22 @@ export default function OrgLeaveByEmailPage() {
               </span>
             </li>
             <li>
-              <strong>Mention the dates</strong>
+              <strong>Mention the month and the dates</strong>
               <span>
-                Put the leave dates in the subject or body (today, tomorrow, or an explicit range).
-                If no date is found, Kaarya uses today.
+                Put the leave dates in the subject or body. Today and tomorrow are enough. A range
+                needs a month, such as “17 Dec to 21 Dec” or “17th to 21st December”. A later span
+                can use a month named earlier in the same email. If the month is missing, nothing is
+                added and Kaarya emails you to resend it.
               </span>
             </li>
             <li>
-              <strong>Mention a leave type, if you want a specific one</strong>
+              <strong>Name the leave type</strong>
               <span>
-                Use a subject such as “Leave request” or “OOO”. In the body, write “Leave type:
-                Casual Leave” and “Dates: 21/12/2026 to 23/12/2026”, or “21st December to 23rd
-                December”. Today and tomorrow also work. Your weekly offs and entity holidays are
-                never deducted. If no type is named, the working days are recorded as unpaid leave.
-                If the named type runs out, the remaining working days become unpaid leave. In both
-                cases you and the people with leave or attendance access are emailed.
+                Write the type in the same email, for example “Leave type: Casual Leave”. One type
+                covers every date until you name another. If the type is missing, nothing is added
+                and Kaarya emails you to resend it. Weekly offs and entity holidays are never
+                deducted. If the named balance runs out, the remaining working days become unpaid
+                leave, and you and the people with leave or attendance access are emailed.
               </span>
             </li>
             <li>

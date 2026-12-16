@@ -48,10 +48,15 @@ Accepted date lines:
 - `Dates: tomorrow`
 - `Dates: 21/12/2026` or `Dates: 21/12` (day/month, with or without the year)
 - `Dates: 21st December to 23rd December` or `Dates: 21st December 2026 to 23rd December 2026`
-- `Dates: 21st to 23rd` (day numbers only; the next time those days occur)
+- `Dates: 17th to 21st December` (the month can follow the day numbers)
+- `17-21` or `21st to 23rd` with no month is not submitted. Kaarya emails the employee and asks them to resend it.
 
 Weekly offs for that employee are never deducted, and entity holidays are not deducted either. Only working days are marked, whether the span is 3 days or 9 days.
 
 Name the leave type exactly (`Casual Leave`, `Sick Leave`, and so on). Kaarya deducts that type only. If the balance is not enough, the remaining working days are recorded as unpaid leave. The employee is emailed, and so are people with leave or attendance access.
 
-If the message leaves out the month, or does not name a leave type, nothing is added to the leave record. Kaarya emails that employee and says what was missing. A later date in the same email can still use a month named earlier, such as “16 Dec to 17 Dec and from 18 to 23”.
+If the message leaves out the month, or does not name a leave type, nothing is added to the leave record. Kaarya emails that employee and says what was missing. A later date in the same email can still use a month or leave type named earlier, such as “Casual Leave on 21 Dec and 23 Dec” or “16 Dec to 17 Dec and from 18 to 23”.
+
+## Replacing a direct SMTP receiver
+
+Older setups stored only the inbound address and did not save an IMAP mailbox. This version does not accept mail on port 25. Before deploying it, open each of those entities and save the member mailbox that actually receives the leave address. Until that mailbox is saved, Leave by email shows an error and does not create requests. Kaarya cannot read a group that has no connected inbox.

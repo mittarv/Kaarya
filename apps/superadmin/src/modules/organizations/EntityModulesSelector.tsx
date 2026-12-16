@@ -211,7 +211,9 @@ export default function EntityModulesSelector({
           <div className="entity-modules-subtitle leave-email-guide">
             <p>
               Employees email your leave address or Google Group. Kaarya checks the connected
-              mailbox every minute, verifies the sender, and creates the leave request.
+              mailbox at the one or two times chosen for the entity (11:00 and 23:00 if none are
+              chosen), verifies the sender, and creates the leave request. A missed minute is
+              checked on the next pass.
             </p>
             <ol className="leave-email-guide-steps">
               <li>
@@ -235,8 +237,9 @@ export default function EntityModulesSelector({
                 <span>
                   Subject <code>Leave request</code>; body <code>Leave type: Casual Leave</code> and{" "}
                   <code>Dates: 01/12/2026 to 10/12/2026</code> (<code>today</code> /{" "}
-                  <code>tomorrow</code> also work). Sender must match the employee’s work email. If
-                  no type is named, Sick Leave is used.
+                  <code>tomorrow</code> also work). Sender must match the employee’s work email. The
+                  month and leave type are required. If either is missing, nothing is added and the
+                  employee is asked to resend the email.
                 </span>
               </li>
             </ol>
