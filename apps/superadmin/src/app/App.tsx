@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { getToken, loadMe, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
+import { SESSION_EXPIRED_EVENT } from "@/lib/api";
+import { getToken, loadMe, logout, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
 import { needsOrganizationName } from "@/lib/organization-name";
 import { applyColorScheme } from "@/lib/colors";
 import { applyPublicBranding } from "@/lib/branding";
@@ -37,6 +38,7 @@ export default function App() {
   useEffect(() => {
     const onAuthChange = () => setAuthTick((value) => value + 1);
     window.addEventListener("hrms-auth-change", onAuthChange);
+    window.addEventListener(SESSION_EXPIRED_EVENT, logout);
     const boot = async () => {
       try {
         const statusPromise = fetch("/api/setup/status", {
@@ -59,7 +61,10 @@ export default function App() {
       }
     };
     void boot();
-    return () => window.removeEventListener("hrms-auth-change", onAuthChange);
+    return () => {
+      window.removeEventListener("hrms-auth-change", onAuthChange);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, logout);
+    };
   }, []);
 
   if (!ready) {
