@@ -7,7 +7,6 @@ import {
   googleRedirectUri,
   instanceGoogleRedirectUri,
   organizationGoogleRedirectUri,
-  hashInviteToken,
   readGoogleState,
   signGoogleState,
 } from "../../lib/crypto.js";
@@ -23,9 +22,15 @@ import { serializeSyntheticPlatformMembership } from "../../lib/platform-entity-
 import { organizationStatusMessage } from "../../lib/org-status.js";
 import { activeEmploymentFilter, endedMembershipMessage } from "../../lib/employee-offboard.js";
 import { resolveGoogleCredentials } from "../../lib/google-credentials.js";
+import { sharedRelayReady } from "../../lib/google-oauth-config.js";
 import { getSmtpConfig, sendMail } from "../notifications/mailer.js";
 import { getGoogleOAuthMode } from "../../lib/instance-identity.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
+import {
+  completeEntityGoogleSignIn,
+  GOOGLE_ENTITY_COOKIE,
+  googleEntityCookieOptions,
+} from "./entity-google-login.js";
 import { exchangeGoogleCode, googleAuthorizeUrl } from "./google.js";
 import {
   completeInstanceGoogle,
@@ -130,6 +135,18 @@ const loadUserByEmail = async (email: string) => {
   });
 };
 
+const googleSignInForEntity = async (org: {
+  googleLoginEnabled: boolean;
+  googleClientId: string | null;
+  googleClientSecret: string | null;
+}) => {
+  if (!org.googleLoginEnabled) return { google: false, clientId: null as string | null };
+  const creds = await resolveGoogleCredentials(org);
+  if (creds) return { google: true, clientId: creds.clientId };
+  if (sharedRelayReady()) return { google: true, clientId: null };
+  return { google: false, clientId: null };
+};
+
 const memberAuthPayload = async (org: {
   id: string;
   name: string;
@@ -138,16 +155,15 @@ const memberAuthPayload = async (org: {
   googleClientId: string | null;
   googleClientSecret: string | null;
 }) => {
-  const creds = org.googleLoginEnabled ? await resolveGoogleCredentials(org) : null;
-  const google = Boolean(org.googleLoginEnabled && creds);
+  const access = await googleSignInForEntity(org);
   return {
     role: "member" as const,
     organizationId: org.id,
     organizationName: org.name,
     otp: true,
     password: false,
-    google,
-    googleClientId: google && creds ? creds.clientId : null,
+    google: access.google,
+    googleClientId: access.clientId,
   };
 };
 
@@ -187,15 +203,15 @@ const organizationsAuthPayload = async (
   const googleOrgs: Array<{
     roleSlug: string;
     organization: (typeof live)[number]["organization"];
-    clientId: string;
+    clientId: string | null;
   }> = [];
   for (const row of googleCandidates) {
-    const creds = await resolveGoogleCredentials(row.organization);
-    if (creds) {
+    const access = await googleSignInForEntity(row.organization);
+    if (access.google) {
       googleOrgs.push({
         roleSlug: row.roleSlug,
         organization: row.organization,
-        clientId: creds.clientId,
+        clientId: access.clientId,
       });
     }
   }
@@ -581,6 +597,7 @@ identityRouter.get("/google/start", async (req, res) => {
       });
       return;
     }
+    res.clearCookie(GOOGLE_ENTITY_COOKIE, { path: "/api/auth" });
     res.json({ success: true, data: { url: started.url } });
     return;
   }
@@ -589,16 +606,35 @@ identityRouter.get("/google/start", async (req, res) => {
     typeof req.query.organizationId === "string" ? req.query.organizationId : "";
   const inviteToken = typeof req.query.inviteToken === "string" ? req.query.inviteToken : undefined;
   const org = await prisma.organization.findUnique({ where: { id: organizationId } });
+  const blockedMessage = org ? organizationStatusMessage(org.status) : null;
+  if (blockedMessage) {
+    res.status(403).json({ success: false, message: blockedMessage });
+    return;
+  }
   const googleCreds = org ? await resolveGoogleCredentials(org) : null;
+  if (org?.googleLoginEnabled && !googleCreds && sharedRelayReady()) {
+    const started = await instanceGoogleStartUrl({ source, fallbackRelay: true });
+    if (!started.ok) {
+      res.status(started.status).json({
+        success: false,
+        message: started.message || "Google sign-in is not configured for this entity.",
+      });
+      return;
+    }
+    const relayContext = signGoogleState({
+      audience: "org",
+      orgId: org.id,
+      inviteToken,
+      source,
+    });
+    res.cookie(GOOGLE_ENTITY_COOKIE, relayContext, googleEntityCookieOptions());
+    res.json({ success: true, data: { url: started.url, relayContext } });
+    return;
+  }
   if (!org?.googleLoginEnabled || !googleCreds) {
     res
       .status(400)
       .json({ success: false, message: "Google sign-in is not enabled for this entity." });
-    return;
-  }
-  const blockedMessage = organizationStatusMessage(org.status);
-  if (blockedMessage) {
-    res.status(403).json({ success: false, message: blockedMessage });
     return;
   }
 
@@ -676,121 +712,24 @@ identityRouter.post("/google", async (req, res) => {
     return;
   }
 
-  const explicitInvite = state.inviteToken
-    ? await prisma.invite.findUnique({
-        where: { tokenHash: hashInviteToken(state.inviteToken) },
-        include: { organization: true },
-      })
-    : null;
-
-  if (explicitInvite) {
-    if (
-      explicitInvite.organizationId !== org.id ||
-      explicitInvite.acceptedAt ||
-      explicitInvite.expiresAt.getTime() < Date.now()
-    ) {
-      res.status(400).json({ success: false, message: "Invite is invalid or expired." });
-      return;
-    }
-    if (explicitInvite.email.toLowerCase() !== profile.email) {
-      res.status(403).json({
-        success: false,
-        message: `Sign in with ${explicitInvite.email}. Google returned ${profile.email}.`,
-      });
-      return;
-    }
-  }
-
-  const existing = await loadUserByEmail(profile.email);
-
-  const pendingInvite =
-    explicitInvite ||
-    (existing && !existing.memberships.some((membership) => membership.organizationId === org.id)
-      ? await findOpenInviteForEmail(profile.email, org.id)
-      : null) ||
-    (await findOpenInviteForEmail(profile.email));
-
-  if (
-    existing &&
-    isInstanceAccount(existing) &&
-    existing.memberships.length === 0 &&
-    !pendingInvite
-  ) {
-    res.status(403).json({
-      success: false,
-      message: "Platform administrators sign in with Google at /superadmin.",
-    });
+  const completed = await completeEntityGoogleSignIn({
+    organizationId: org.id,
+    inviteToken: state.inviteToken,
+    profile,
+  });
+  if (completed.status !== 200) {
+    res.status(completed.status).json({ success: false, message: completed.message });
     return;
   }
-
-  if (!existing && !pendingInvite) {
-    res.status(404).json({
-      success: false,
-      message: "No account for that Google email. Ask your admin for an invite.",
-    });
-    return;
-  }
-
-  const userId = await prisma.$transaction(
-    async (tx) => {
-      const account =
-        existing ??
-        (await tx.user.create({
-          data: {
-            email: profile.email,
-            passwordHash: null,
-            firstName: profile.firstName,
-            lastName: profile.lastName,
-            avatarUrl: profile.picture,
-            emailVerified: true,
-          },
-        }));
-
-      if (existing && profile.picture) {
-        await tx.user.update({
-          where: { id: existing.id },
-          data: { avatarUrl: profile.picture, emailVerified: true },
-        });
-      }
-
-      if (pendingInvite) {
-        await provisionMembership(tx, {
-          userId: account.id,
-          organizationId: org.id,
-          roleSlug: pendingInvite.roleSlug,
-          draft: parseDraft(pendingInvite.draft),
-        });
-        await tx.invite.update({
-          where: { id: pendingInvite.id },
-          data: { acceptedAt: new Date() },
-        });
-      }
-
-      return account.id;
-    },
-    { timeout: 15000 },
-  );
-
-  const user = await loadUserWithMemberships(userId);
+  const user = await loadUserWithMemberships(completed.userId);
   if (!user) {
     throw new Error("Account not found after Google sign-in.");
   }
-
-  const inOrg = user.memberships.some((membership) => membership.organizationId === org.id);
-  if (!inOrg) {
-    const ended = await endedMembershipMessage(user.id, org.id);
-    res.status(403).json({
-      success: false,
-      message: ended ?? "That Google account is not in this entity.",
-    });
-    return;
-  }
-
   res.json({
     success: true,
     data: {
       ...(await signInPayload(user)),
-      organizationId: org.id,
+      organizationId: completed.organizationId,
     },
   });
 });
@@ -835,7 +774,12 @@ identityRouter.post("/google/instance/start", async (req, res) => {
 });
 
 identityRouter.post("/complete", async (req, res) => {
-  const parsed = z.object({ token: z.string().min(1) }).safeParse(req.body);
+  const parsed = z
+    .object({
+      token: z.string().min(1),
+      relayContext: z.string().min(1).optional(),
+    })
+    .safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ success: false, message: "Relay token is required." });
     return;
@@ -853,6 +797,47 @@ identityRouter.post("/complete", async (req, res) => {
   }
 
   const names = splitDisplayName(profile.name, profile.email);
+  const cookies = (req as { cookies?: Record<string, unknown> }).cookies;
+  const cookieContext =
+    typeof cookies?.[GOOGLE_ENTITY_COOKIE] === "string" ? cookies[GOOGLE_ENTITY_COOKIE] : "";
+  const relayContext = parsed.data.relayContext || cookieContext;
+  if (relayContext) {
+    res.clearCookie(GOOGLE_ENTITY_COOKIE, { path: "/api/auth" });
+  }
+  if (profile.source === "web" && relayContext) {
+    const state = readGoogleState(relayContext);
+    if (state?.audience !== "org" || state.source !== "web" || !state.orgId) {
+      res.status(400).json({ success: false, message: "Google sign-in expired. Try again." });
+      return;
+    }
+    const completed = await completeEntityGoogleSignIn({
+      organizationId: state.orgId,
+      inviteToken: state.inviteToken,
+      profile: {
+        email: profile.email,
+        firstName: names.firstName,
+        lastName: names.lastName,
+        picture: profile.picture,
+      },
+    });
+    if (completed.status !== 200) {
+      res.status(completed.status).json({ success: false, message: completed.message });
+      return;
+    }
+    const user = await loadUserWithMemberships(completed.userId);
+    if (!user) {
+      throw new Error("Account not found after Google sign-in.");
+    }
+    res.json({
+      success: true,
+      data: {
+        ...(await signInPayload(user)),
+        organizationId: completed.organizationId,
+      },
+    });
+    return;
+  }
+
   const result = await completeOrgAdminGoogleLogin(
     {
       sub: profile.sub,
