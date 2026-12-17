@@ -267,12 +267,6 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
         </p>
       ) : null}
 
-      {slip.extraDays > 0 ? (
-        <p className="payslip-footnote">
-          Paid for {formatDays(slip.extraDays)} extra day(s) worked.
-        </p>
-      ) : null}
-
       {slip.authorizedBy ? (
         <div className="payslip-authorized">
           <strong>Authorized by</strong>
