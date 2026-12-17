@@ -27,6 +27,7 @@ import departmentRouter from "./modules/organization/department.routes.js";
 import platformDepartmentsRouter from "./modules/organization/platform-departments.routes.js";
 import platformStructureRouter from "./modules/organization/platform-structure.routes.js";
 import jobRoleRouter from "./modules/organization/job-role.routes.js";
+import billablesAdminRouter from "./modules/payroll/billables-admin.routes.js";
 import organizationRouter from "./modules/organization/organization.routes.js";
 import setupProgressRouter from "./modules/organization/setup-progress.routes.js";
 import fieldSensitivityRouter from "./modules/organization/field-sensitivity.routes.js";
@@ -228,6 +229,7 @@ export function createApp(): Express {
   app.use("/api/invites", inviteRouter);
   app.use("/api/platform/staff", staffRouter);
   app.use("/api/platform", instanceRouter);
+  app.use("/api/platform/billables", billablesAdminRouter);
   app.use("/api/platform/organizations", organizationRouter);
   app.use("/api/platform/departments", platformDepartmentsRouter);
   app.use("/api/platform/structure", platformStructureRouter);
