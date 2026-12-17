@@ -77,9 +77,15 @@ const clockInZone = (value: Date, timeZone: string) => {
   };
 };
 
+const previousCalendarDay = (day: string) => {
+  const date = new Date(`${day}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() - 1);
+  return date.toISOString().slice(0, 10);
+};
+
 /**
  * True once a configured check time has arrived and that slot has not been completed.
- * A restart or a slow earlier mailbox can miss the exact minute; the next tick still runs it.
+ * A missed minute, including one from the previous local day, still runs on the next tick.
  */
 export const isLeaveEmailPollDue = (
   pollTimes: unknown,
@@ -90,12 +96,13 @@ export const isLeaveEmailPollDue = (
   const times = normalizeLeaveEmailPollTimes(pollTimes);
   const zone = timeZone || "Asia/Kolkata";
   const current = clockInZone(now, zone);
-  const latestDue = times.filter((time) => time <= current.time).at(-1);
-  if (!latestDue) return false;
+  const todaySlot = times.filter((time) => time <= current.time).at(-1);
+  const slotTime = todaySlot ?? times.at(-1);
+  if (!slotTime) return false;
+  const slotDay = todaySlot ? current.day : previousCalendarDay(current.day);
   if (!lastSyncAt) return true;
   const previous = clockInZone(lastSyncAt, zone);
-  if (previous.day !== current.day) return true;
-  return previous.time < latestDue;
+  return slotDay > previous.day || (slotDay === previous.day && slotTime > previous.time);
 };
 const safeMailboxError = () =>
   "Could not connect to the mailbox. Check the IMAP server, username, app password, and access.";
@@ -205,12 +212,15 @@ const alertLeaveExhausted = async (args: {
   }
 };
 
-const missingLeaveEmailReason = (missing: Set<"month" | "leave type">) => {
-  const month = missing.has("month");
-  const leaveType = missing.has("leave type");
-  if (month && leaveType) return "the month and the leave type were not mentioned";
-  if (month) return "the month was not mentioned";
-  return "the leave type was not mentioned";
+const missingLeaveEmailReason = (missing: Set<"date" | "month" | "leave type">) => {
+  const labels = [
+    missing.has("date") ? "the date" : "",
+    missing.has("month") ? "the month" : "",
+    missing.has("leave type") ? "the leave type" : "",
+  ].filter(Boolean);
+  if (labels.length === 1) return `${labels[0]} was not mentioned`;
+  if (labels.length === 2) return `${labels[0]} and ${labels[1]} were not mentioned`;
+  return `${labels.slice(0, -1).join(", ")}, and ${labels.at(-1)} were not mentioned`;
 };
 
 const calendarDateInZone = (value: Date, timeZone: string) => {
@@ -231,9 +241,13 @@ const daysUntil = (fromDate: string, startDate: string) =>
 
 const noticePeriod = (days: number) => `${days} ${days === 1 ? "day" : "days"}`;
 
-const leaveNoticeEmailBody = (
-  rejections: Array<{ leaveTypeName: string; minNoticeDays: number }>,
-) => {
+type NoticeSpan = { startDate: string; endDate: string };
+type NoticeRejection = NoticeSpan & { leaveTypeName: string; minNoticeDays: number };
+
+const formatNoticeSpan = (span: NoticeSpan) =>
+  span.startDate === span.endDate ? span.startDate : `${span.startDate} to ${span.endDate}`;
+
+const leaveNoticeMessage = (rejections: NoticeRejection[], accepted: NoticeSpan[]) => {
   const seen = new Map<string, number>();
   for (const item of rejections) {
     if (!seen.has(item.leaveTypeName)) seen.set(item.leaveTypeName, item.minNoticeDays);
@@ -245,15 +259,27 @@ const leaveNoticeEmailBody = (
     clauses.length <= 1
       ? (clauses[0] ?? "the minimum notice period for this leave type was not met")
       : `${clauses.slice(0, -1).join(", ")}, and ${clauses.at(-1)}`;
-  return `Your leave was not applied because ${because}. Please contact HR if you still need this time off.`;
+  const rejectedDates = rejections.map(formatNoticeSpan).join(", ");
+  const acceptedDates = accepted.map(formatNoticeSpan).join(", ");
+  if (accepted.length) {
+    return {
+      title: "Part of your leave was not applied",
+      body: `Leave for ${acceptedDates} was applied. Leave for ${rejectedDates} was not applied because ${because}. Please contact HR if you still need this time off.`,
+    };
+  }
+  return {
+    title: "Your leave was not applied",
+    body: `Leave for ${rejectedDates} was not applied because ${because}. Please contact HR if you still need this time off.`,
+  };
 };
 
-/** Tells the sender the leave was not filed because it missed the notice period. */
+/** Tells the sender which dates missed the notice period, and which dates were filed. */
 const alertLeaveNotice = async (args: {
   organizationId: string;
   membershipId: string;
   messageIdHash: string;
-  rejections: Array<{ leaveTypeName: string; minNoticeDays: number }>;
+  rejections: NoticeRejection[];
+  accepted: NoticeSpan[];
 }) => {
   const employee = await loadMemberRecipient(
     prisma,
@@ -272,8 +298,7 @@ const alertLeaveNotice = async (args: {
     recipients: [employee],
     email: () => true,
     content: () => ({
-      title: "Your leave was not applied",
-      body: leaveNoticeEmailBody(args.rejections),
+      ...leaveNoticeMessage(args.rejections, args.accepted),
       ctaLabel: "View leave",
     }),
   });
@@ -284,7 +309,7 @@ const alertLeaveIncomplete = async (args: {
   organizationId: string;
   membershipId: string;
   messageIdHash: string;
-  missing: Set<"month" | "leave type">;
+  missing: Set<"date" | "month" | "leave type">;
 }) => {
   const employee = await loadMemberRecipient(
     prisma,
@@ -594,10 +619,17 @@ export const processLeaveEmailMessage = async (args: {
     throw new Error("Sender email authentication is temporarily unavailable.");
   }
   const html = typeof parsed.html === "string" ? cleanHtml(parsed.html) : "";
-  const body = [parsed.text ?? "", html].join("\n");
+  const plain = (parsed.text ?? "")
+    .replace(/\bYou received this message because you are subscribed to[\s\S]*$/i, "")
+    .trim();
+  const htmlText = html
+    .replace(/\bYou received this message because you are subscribed to[\s\S]*$/i, "")
+    .trim();
+  const body = [plain, htmlText].join("\n");
   const content = [parsed.subject ?? "", body]
     .join("\n")
     .replace(/\bYou received this message because you are subscribed to[\s\S]*$/i, "");
+  const noteSource = plain || htmlText;
   const referenceDate =
     parsed.date &&
     Number.isFinite(parsed.date.getTime()) &&
@@ -687,16 +719,18 @@ export const processLeaveEmailMessage = async (args: {
     let coveredDays = 0;
     let totalUnpaidDays = 0;
     let usedTodayFallback = false;
-    const missingParts = new Set<"month" | "leave type">();
+    const missingParts = new Set<"date" | "month" | "leave type">();
     const requestedReason = leaveEmailRequestReason(
       args.aliasAddress,
-      parseLeaveEmailNote(content),
+      parseLeaveEmailNote(noteSource),
     );
-    const noticeRejections: Array<{ leaveTypeName: string; minNoticeDays: number }> = [];
+    const noticeRejections: NoticeRejection[] = [];
+    const acceptedSpans: NoticeSpan[] = [];
     for (const segment of segments) {
       if (segment.resolution.status === "ambiguous" || segment.resolution.status === "inactive") {
         continue;
       }
+      if (segment.dates.usedTodayFallback) missingParts.add("date");
       if (segment.dates.missingMonth) missingParts.add("month");
       if (segment.resolution.status === "unpaid") missingParts.add("leave type");
     }
@@ -708,6 +742,11 @@ export const processLeaveEmailMessage = async (args: {
         missing: missingParts,
       });
       const notes: string[] = [];
+      if (missingParts.has("date")) {
+        notes.push(
+          "The date was not mentioned, so that leave was not submitted. The employee was emailed.",
+        );
+      }
       if (missingParts.has("month")) {
         notes.push(
           "The month was not mentioned, so that leave was not submitted. The employee was emailed.",
@@ -761,9 +800,15 @@ export const processLeaveEmailMessage = async (args: {
       });
       let segmentUnpaidDays = 0;
       for (const range of uncoveredRanges) {
+        const createdBefore = createdIds.length;
         const minNoticeDays = leaveType.minNoticeDays ?? 0;
         if (minNoticeDays > 0 && daysUntil(appliedOn, range.startDate) < minNoticeDays) {
-          noticeRejections.push({ leaveTypeName: leaveType.name, minNoticeDays });
+          noticeRejections.push({
+            leaveTypeName: leaveType.name,
+            minNoticeDays,
+            startDate: range.startDate,
+            endDate: range.endDate,
+          });
           continue;
         }
         try {
@@ -831,6 +876,7 @@ export const processLeaveEmailMessage = async (args: {
           if (!(error instanceof HttpError) || error.status >= 500) throw error;
           failures.push(error.message);
         }
+        if (createdIds.length > createdBefore) acceptedSpans.push(range);
       }
 
       if (segmentUnpaidDays > 0) {
@@ -861,6 +907,7 @@ export const processLeaveEmailMessage = async (args: {
         membershipId: member.id,
         messageIdHash,
         rejections: noticeRejections,
+        accepted: acceptedSpans,
       });
     }
 
@@ -881,7 +928,9 @@ export const processLeaveEmailMessage = async (args: {
       );
     }
     if (noticeRejections.length) {
-      notes.push(`${leaveNoticeEmailBody(noticeRejections)} The employee was emailed.`);
+      notes.push(
+        `${leaveNoticeMessage(noticeRejections, acceptedSpans).body} The employee was emailed.`,
+      );
     }
     if (createdIds.length) {
       notes.push(
@@ -1074,8 +1123,10 @@ export const pollLeaveByEmailInboxes = async (options?: {
   if (pollRunning) return;
   pollRunning = true;
   try {
+    const entityFilter = options?.organizationId ? { entityId: options.organizationId } : {};
     const unconfigured = await prisma.leaveByEmailSettings.findMany({
       where: {
+        ...entityFilter,
         OR: [{ imapHost: "" }, { imapPasswordCipher: "" }],
         entity: { modules: { some: { moduleId: "leave_by_email", enabled: true } } },
       },
@@ -1096,6 +1147,7 @@ export const pollLeaveByEmailInboxes = async (options?: {
     }
     const settings = await prisma.leaveByEmailSettings.findMany({
       where: {
+        ...entityFilter,
         imapHost: { not: "" },
         imapPasswordCipher: { not: "" },
         entity: { modules: { some: { moduleId: "leave_by_email", enabled: true } } },
