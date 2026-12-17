@@ -1050,7 +1050,7 @@ const pollMailbox = async (settings: {
       const mailboxEnd = Math.max(lastUid, mailbox.uidNext - 1);
       const addressedToLeave = await client.search(
         {
-          uid: `${lastUid + 1}:*`,
+          uid: `${lastUid + 1}:${mailboxEnd}`,
           or: [{ to: settings.aliasAddress }, { cc: settings.aliasAddress }],
         },
         { uid: true },
@@ -1134,7 +1134,7 @@ const pollMailbox = async (settings: {
       await prisma.leaveByEmailSettings.updateMany({
         where: { entityId: settings.entityId, syncClaimToken: token },
         data: {
-          imapLastUid: caughtUp ? mailboxEnd : lastUid,
+          imapLastUid: caughtUp ? mailboxEnd : batch[batch.length - 1],
           lastSyncAt: new Date(),
           lastSyncStatus: skipped ? "error" : "success",
           lastSyncError: skipped
