@@ -4,7 +4,7 @@ import { Prisma, prisma } from "../../lib/prisma.js";
 import { decryptSecret, encryptSecret } from "../../lib/crypto.js";
 import { logger } from "../../lib/logger.js";
 import { HttpError } from "../../lib/http.js";
-import { createRequest, holidayDatesInRange, workingDaysForMember } from "./leave.service.js";
+import { createRequest, workingDaysForMember } from "./leave.service.js";
 import { LEAVE_MESSAGES } from "./leave.constants.js";
 import { loadMemberRecipient, resolveSubjectAudience } from "../../lib/notification-recipients.js";
 import { notifySafely } from "../notifications/notification.service.js";
@@ -841,6 +841,7 @@ export const processLeaveEmailMessage = async (args: {
             allowSubmissionDuringPayrollLock: true,
             skipNoticeCheck: true,
             allowUnassignedUnpaid: false,
+            countHolidays: true,
           };
           try {
             const request = await createRequest(requestArgs);
@@ -849,14 +850,11 @@ export const processLeaveEmailMessage = async (args: {
             if (!movesEmailLeaveToUnpaid(error)) {
               throw error;
             }
-            const [workingDays, holidays] = await Promise.all([
-              workingDaysForMember(prisma, args.organizationId, member.id),
-              holidayDatesInRange(prisma, args.organizationId, range.startDate, range.endDate),
-            ]);
+            const workingDays = await workingDaysForMember(prisma, args.organizationId, member.id);
             let unpaidDays = 0;
             for (let day = range.startDate; day <= range.endDate; day = plusDay(day)) {
               const weekday = dateFromKey(day).getUTCDay();
-              if (!workingDays.includes(weekday) || holidays.has(day)) continue;
+              if (!workingDays.includes(weekday)) continue;
               const singleDay = { ...requestArgs, startDate: day, endDate: day };
               try {
                 // A remaining paid balance is spent before switching to unpaid leave.
@@ -945,7 +943,7 @@ export const processLeaveEmailMessage = async (args: {
     if (createdIds.length) {
       notes.push(
         namedTypes.length
-          ? `Used ${namedTypes.join(" and ")}. Weekly offs and holidays were not deducted.`
+          ? `Used ${namedTypes.join(" and ")}. Weekly offs were not deducted.`
           : "Working days were recorded as unpaid leave. Weekly offs were not deducted.",
       );
     }
@@ -1207,10 +1205,15 @@ export const pollLeaveByEmailInboxes = async (options?: {
       take: 100,
       orderBy: { updatedAt: "asc" },
     });
+    const now = new Date();
     for (const setting of settings) {
       if (options?.organizationId && setting.entityId !== options.organizationId) continue;
-      // New mail is read on every tick. Saved check times must not hold an afternoon
-      // email until 11:00 or 23:00.
+      if (
+        !options?.force &&
+        !isLeaveEmailPollDue(setting.pollTimes, setting.entity.timezone, now, setting.lastSyncAt)
+      ) {
+        continue;
+      }
       await pollMailbox(setting);
     }
   } catch {

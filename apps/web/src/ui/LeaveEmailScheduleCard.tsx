@@ -17,7 +17,7 @@ const formatClock = (value: string) => {
 export const leaveEmailCheckLabel = (times: string[]) => {
   const labels = times.map(formatClock);
   if (labels.length === 1) return labels[0];
-  return `${labels[0]} and ${labels[1]}`;
+  return `${labels[0]}, and again at ${labels[1]}`;
 };
 
 export default function LeaveEmailScheduleCard({ canEdit }: { canEdit: boolean }) {
@@ -69,7 +69,7 @@ export default function LeaveEmailScheduleCard({ canEdit }: { canEdit: boolean }
       setTimes(response.data.pollTimes);
       showSuccess(
         "Check times saved",
-        "Check times saved. New leave email is still read about every minute.",
+        "The mailbox opens only at these clock times. Mail in between waits for the next one.",
       );
     } catch (error) {
       showError("Could not save check times", error instanceof Error ? error.message : undefined);
@@ -86,66 +86,73 @@ export default function LeaveEmailScheduleCard({ canEdit }: { canEdit: boolean }
           <h3>Leave email check times</h3>
         </div>
         <p className="leave-auto-approval-desc">
-          Kaarya reads the leave mailbox about every minute, so a new email is applied shortly
-          after it arrives. It does not wait for a holiday calendar or for these check times.
+          The mailbox opens only at the clock times below. Each time is its own check. This is not a
+          from-and-to window. Mail that arrives in between is read at the next check.
         </p>
       </div>
       {loading ? <p>Loading check times…</p> : null}
       {!loading ? (
-        <div className="leave-email-time-row">
-          <label>
-            <span>First check</span>
-            <input
-              type="time"
-              value={times[0] ?? "11:00"}
-              disabled={!canEdit || saving}
-              onChange={(event) =>
-                setTimes((current) => [event.target.value, ...current.slice(1)].slice(0, 2))
-              }
-            />
-          </label>
-          {times.length > 1 ? (
+        <>
+          <div className="leave-email-time-row">
             <label>
-              <span>Second check</span>
+              <span>Check at</span>
               <input
                 type="time"
-                value={times[1] ?? "23:00"}
+                value={times[0] ?? "11:00"}
                 disabled={!canEdit || saving}
                 onChange={(event) =>
-                  setTimes((current) => [current[0] || "11:00", event.target.value])
+                  setTimes((current) => [event.target.value, ...current.slice(1)].slice(0, 2))
                 }
               />
             </label>
-          ) : null}
-          {canEdit ? (
-            <div className="leave-email-time-actions">
-              {times.length > 1 ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={saving}
-                  onClick={() => setTimes((current) => [current[0] || "11:00"])}
-                >
-                  Use one time
+            {times.length > 1 ? (
+              <label>
+                <span>Also check at</span>
+                <input
+                  type="time"
+                  value={times[1] ?? "23:00"}
+                  disabled={!canEdit || saving}
+                  onChange={(event) =>
+                    setTimes((current) => [current[0] || "11:00", event.target.value])
+                  }
+                />
+              </label>
+            ) : null}
+            {canEdit ? (
+              <div className="leave-email-time-actions">
+                {times.length > 1 ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={saving}
+                    onClick={() => setTimes((current) => [current[0] || "11:00"])}
+                  >
+                    Use one time
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={saving}
+                    onClick={() => setTimes((current) => [current[0] || "11:00", "23:00"])}
+                  >
+                    Add another check time
+                  </Button>
+                )}
+                <Button type="button" disabled={saving} onClick={() => void save()}>
+                  {saving ? "Saving…" : "Save times"}
                 </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  disabled={saving}
-                  onClick={() => setTimes((current) => [current[0] || "11:00", "23:00"])}
-                >
-                  Add a second time
-                </Button>
-              )}
-              <Button type="button" disabled={saving} onClick={() => void save()}>
-                {saving ? "Saving…" : "Save times"}
-              </Button>
-            </div>
-          ) : (
-            <p>Checks run at {leaveEmailCheckLabel(times)}.</p>
-          )}
-        </div>
+              </div>
+            ) : (
+              <p>Opens only at {leaveEmailCheckLabel(times)}.</p>
+            )}
+          </div>
+          <p className="leave-email-time-note">
+            {times.length > 1
+              ? "Only at these two clock times. Not from the first time until the second."
+              : "Only at this clock time."}
+          </p>
+        </>
       ) : null}
     </section>
   );
