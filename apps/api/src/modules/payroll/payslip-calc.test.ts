@@ -559,3 +559,131 @@ describe("calculatePayslip", () => {
     });
   });
 });
+
+describe("Gross container lines", () => {
+  const grossSlice = standard({
+    annualCtc: 204_000,
+    lines: [
+      {
+        ...line("Monthly Gross", "earning", 204_000, "monthly", 0),
+        calculationMethod: "fixed",
+      },
+      {
+        ...line("Basic", "earning", 102_000, "monthly", 1),
+        calculationMethod: "percent_of_component",
+        referenceComponentId: "Monthly Gross",
+        percent: 50,
+      },
+      {
+        ...line("HRA", "earning", 81_600, "monthly", 2),
+        calculationMethod: "percent_of_component",
+        referenceComponentId: "Monthly Gross",
+        percent: 40,
+      },
+      {
+        ...line("Allowance", "earning", 20_400, "monthly", 3),
+        calculationMethod: "percent_of_component",
+        referenceComponentId: "Monthly Gross",
+        percent: 10,
+      },
+    ],
+  });
+
+  it("pays the parts of a Gross line and not the Gross line itself", () => {
+    const result = ok(base({ slices: [grossSlice] }));
+    expect(result.grossEarnings).toBe(17_000);
+    expect(amountOf(result, "Monthly Gross")).toBeUndefined();
+  });
+
+  it("keeps paying every line of a version saved without calculation methods", () => {
+    const result = ok(base());
+    expect(result.grossEarnings).toBe(80_000);
+  });
+});
+
+describe("optional components switched off for a month", () => {
+  it("does not pay an excluded line and leaves a note", () => {
+    const result = ok(base({ excludedComponentIds: new Set(["Special"]) }));
+    expect(result.grossEarnings).toBe(50_000);
+    expect(amountOf(result, "Special")).toBeUndefined();
+    expect(result.notes.map((note) => note.code)).toContain("component_excluded");
+  });
+
+  it("stays off across two salary versions in the month", () => {
+    const older = standard({ effectiveTo: "2026-09-15" });
+    const newer = standard({ compensationId: "v2", effectiveFrom: "2026-09-16" });
+    const result = ok(
+      base({ slices: [older, newer], excludedComponentIds: new Set(["Special"]) }),
+    );
+    expect(amountOf(result, "Special")).toBeUndefined();
+  });
+});
+
+describe("extra days worked", () => {
+  it("pays monthly earnings per calendar day for each extra day", () => {
+    const result = ok(base({ extraDays: 2 }));
+    const extra = result.items.find((item) => item.source === "extra_days");
+    expect(extra).toMatchObject({
+      section: "earning",
+      label: "Extra days pay (2 days)",
+      amount: 5_333.33,
+      taxable: true,
+    });
+    expect(result.extraDays).toBe(2);
+    expect(result.extraDaysAmount).toBe(5_333.33);
+    expect(result.grossEarnings).toBe(85_333.33);
+  });
+
+  it("pays the same extra amount when loss-of-pay days are also entered", () => {
+    const result = ok(base({ manualLopDays: 3, extraDays: 2 }));
+    expect(result.items.find((item) => item.source === "extra_days")?.amount).toBe(5_333.33);
+    expect(sum([amountOf(result, "Basic"), amountOf(result, "Special")])).toBe(72_000);
+  });
+
+  it("does not count lines switched off this month", () => {
+    const result = ok(base({ extraDays: 1, excludedComponentIds: new Set(["Special"]) }));
+    expect(result.items.find((item) => item.source === "extra_days")?.amount).toBe(1_666.67);
+  });
+});
+
+describe("reimbursements added by finance", () => {
+  it("puts a reimbursement adjustment in reimbursements, not in gross", () => {
+    const plain = ok(base());
+    const result = ok(
+      base({
+        adjustments: [
+          { id: "a1", kind: "reimbursement", label: "Fuel", amount: 1_200, taxable: false },
+        ],
+      }),
+    );
+    const item = result.items.find((row) => row.label === "Fuel");
+    expect(item?.section).toBe("reimbursement");
+    expect(item?.taxable).toBe(false);
+    expect(result.reimbursementTotal).toBe(1_200);
+    expect(result.grossEarnings).toBe(plain.grossEarnings);
+    expect(result.netPay).toBe(plain.netPay + 1_200);
+  });
+});
+
+describe("payroll-only deductions without proration", () => {
+  const pt = (prorate?: boolean) => ({
+    componentId: "pt",
+    label: "Professional Tax",
+    taxable: false,
+    ...(prorate === undefined ? {} : { prorate }),
+    byCompensationId: [{ compensationId: "v1", annualAmount: 2_400 }],
+  });
+
+  it("deducts the full month when proration is off", () => {
+    const result = ok(base({ manualLopDays: 15, payrollDeductions: [pt(false)] }));
+    expect(amountOf(result, "Professional Tax")).toBe(200);
+  });
+
+  it("splits by paid days by default", () => {
+    const result = ok(base({ manualLopDays: 15, payrollDeductions: [pt()] }));
+    expect(amountOf(result, "Professional Tax")).toBe(100);
+  });
+});
+
+const sum = (values: Array<number | undefined>) =>
+  values.reduce<number>((total, value) => total + (value ?? 0), 0);
