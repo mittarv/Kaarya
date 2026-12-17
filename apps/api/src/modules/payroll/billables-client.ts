@@ -1,0 +1,156 @@
+import { createHash, randomBytes } from "node:crypto";
+import { z } from "zod";
+
+const organization = z.object({ id: z.uuid(), org_name: z.string() });
+const credentials = z.object({ clientId: z.uuid(), apiKey: z.string().regex(/^[\w-]{43}$/) });
+type Credentials = z.infer<typeof credentials>;
+const cursor = z
+  .string()
+  .regex(/^\d{1,19}$/)
+  .refine((value) => BigInt(value) <= 9223372036854775807n);
+const claim = z.object({
+  id: z.uuid(),
+  deleted: z.literal(false),
+  employeeEmail: z.string().nullable(),
+  title: z.string(),
+  description: z.string().nullable(),
+  expenseDate: z.iso.date(),
+  amount: z.number(),
+  currency: z.string(),
+  category: z.string().nullable(),
+  status: z.string(),
+  projectApprovalStatus: z.string().nullable(),
+  financeApprovalStatus: z.string().nullable(),
+  payoutStatus: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+const page = z.object({
+  changes: z.array(
+    z.discriminatedUnion("deleted", [
+      claim,
+      z.object({ id: z.uuid(), deleted: z.literal(true), updatedAt: z.string() }),
+    ]),
+  ),
+  nextCursor: cursor,
+  hasMore: z.boolean(),
+});
+
+export function createBillablesGrant() {
+  const verifier = randomBytes(32).toString("base64url");
+  return {
+    state: randomBytes(32).toString("base64url"),
+    verifier,
+    challenge: createHash("sha256").update(verifier).digest("base64url"),
+  };
+}
+
+export class BillablesHttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly retryAfterMs: number = 0,
+  ) {
+    super(`Billables returned HTTP ${status}.`);
+  }
+}
+
+export class BillablesClient {
+  constructor(private readonly partnerSecret: string) {}
+
+  private async request(
+    path: string,
+    method: "GET" | "POST",
+    auth: string | Credentials,
+    body?: object,
+  ) {
+    const headers: Record<string, string> = { Accept: "application/json" };
+    if (typeof auth === "string") {
+      headers.Authorization = `Bearer ${auth}`;
+    } else {
+      headers.Authorization = `Bearer ${auth.apiKey}`;
+      headers["X-Billables-Client-Id"] = auth.clientId;
+    }
+    if (body) headers["Content-Type"] = "application/json";
+    const response = await fetch(`https://api-stage.travelandpayments.com/integrations/${path}`, {
+      method,
+      headers,
+      redirect: "error",
+      signal: AbortSignal.timeout(35000),
+      ...(body ? { body: JSON.stringify(body) } : {}),
+    });
+    if (!response.ok) {
+      const retry = response.headers.get("Retry-After") ?? "";
+      const delay = /^\d+$/.test(retry) ? Number(retry) * 1000 : Date.parse(retry) - Date.now();
+      throw new BillablesHttpError(
+        response.status,
+        Number.isFinite(delay) ? Math.max(0, delay) : 0,
+      );
+    }
+    return response;
+  }
+
+  async authorize(
+    organizationId: string,
+    organizationName: string,
+    state: string,
+    codeChallenge: string,
+  ) {
+    const response = await this.request("authorize", "POST", this.partnerSecret, {
+      organizationId,
+      organizationName,
+      state,
+      codeChallenge,
+    });
+    return z
+      .object({ authorizationUrl: z.url({ protocol: /^https$/ }) })
+      .parse(await response.json()).authorizationUrl;
+  }
+
+  async exchange(organizationId: string, code: string, codeVerifier: string) {
+    const response = await this.request("token", "POST", this.partnerSecret, {
+      organizationId,
+      code,
+      codeVerifier,
+    });
+    const result = z
+      .object({
+        organization,
+        partnerOrganizationId: z.literal(organizationId),
+        permissions: z.array(z.string()),
+        credentials,
+      })
+      .parse(await response.json());
+    if (!result.permissions.includes("reimbursements.read"))
+      throw new Error("Reimbursement access was not granted.");
+    await this.verify(result.credentials, organizationId, result.organization.id);
+    return result;
+  }
+
+  async verify(auth: Credentials, organizationId: string, billablesOrganizationId: string) {
+    const response = await this.request("connection", "GET", auth);
+    const connection = z
+      .object({
+        organization,
+        partnerOrgId: z.literal(organizationId),
+        permissions: z.array(z.string()),
+      })
+      .parse(await response.json());
+    if (
+      connection.organization.id !== billablesOrganizationId ||
+      !connection.permissions.includes("reimbursements.read")
+    ) {
+      throw new Error("Billables organization or permission mismatch.");
+    }
+  }
+
+  async claims(auth: Credentials, position: string, wait: 0 | 20 = 0) {
+    const query = new URLSearchParams({ cursor: cursor.parse(position), wait: String(wait) });
+    const response = await this.request(`reimbursements/claims?${query}`, "GET", auth);
+    return page.parse(await response.json());
+  }
+
+  async revoke(auth: Credentials) {
+    const response = await this.request("revoke", "POST", auth);
+    if (response.status !== 204) throw new Error("Billables did not confirm disconnection.");
+  }
+}

@@ -1,4 +1,6 @@
 import { useState } from "react";
+import billablesLogo from "../../assets/billables.jpg";
+import { api } from "../../lib/api";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
 
@@ -9,7 +11,20 @@ export type ReimbursementSetup = {
   apiToken: string;
 };
 
+export async function beginBillablesConsent(entityId: string) {
+  const { authorizationUrl } = await api<{ authorizationUrl: string }>(
+    `/api/platform/billables/${entityId}/connect`,
+    { method: "POST" },
+  );
+  window.location.assign(authorizationUrl);
+}
+
 type Props = {
+  connectAfterCreate?: boolean;
+  onConnectAfterCreateChange?: (selected: boolean) => void;
+  entityId?: string;
+  connected?: boolean;
+  onDisconnected?: () => void;
   value: ReimbursementSetup;
   onChange: (value: ReimbursementSetup) => void;
   onClose: () => void;
@@ -27,13 +42,42 @@ const isValidHttpsUrl = (raw: string) => {
 };
 
 export default function ReimbursementSetupModal({
-  value,
+  entityId,
+  connectAfterCreate = false,
+  onConnectAfterCreateChange,
+  connected = false,
+  onDisconnected,
+  value: initialValue,
   onChange,
   onClose,
   formatDocsHref = "https://github.com/mittarv/hrms/blob/dev/docs/integrations/external-reimbursements.md",
 }: Props) {
+  const [value, setValue] = useState(initialValue);
+  const [provider, setProvider] = useState(
+    connected || connectAfterCreate ? "billables" : value.source,
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function connect() {
+    if (!entityId || busy) return;
+    setBusy(true);
+    try {
+      const path = `/api/platform/billables/${entityId}`;
+      if (connected) {
+        await api(path + "/disconnect", { method: "POST" });
+        onDisconnected?.();
+        onClose();
+      } else {
+        await beginBillablesConsent(entityId);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not update Billables.");
+    } finally {
+      setBusy(false);
+    }
+  }
   const [attempted, setAttempted] = useState(false);
-  const update = (patch: Partial<ReimbursementSetup>) => onChange({ ...value, ...patch });
+  const update = (patch: Partial<ReimbursementSetup>) => setValue({ ...value, ...patch });
 
   const externalInvalid =
     value.source === "external" &&
@@ -41,7 +85,9 @@ export default function ReimbursementSetupModal({
 
   const finish = () => {
     setAttempted(true);
-    if (externalInvalid) return;
+    if (provider === "external" && externalInvalid) return;
+    onConnectAfterCreateChange?.(provider === "billables");
+    if (provider !== "billables") onChange(value);
     onClose();
   };
 
@@ -56,7 +102,12 @@ export default function ReimbursementSetupModal({
           <Button type="button" variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="button" className="admin-btn-primary" onClick={finish}>
+          <Button
+            type="button"
+            className="admin-btn-primary"
+            disabled={busy || (provider === "billables" && !connected && Boolean(entityId))}
+            onClick={finish}
+          >
             Done
           </Button>
         </>
@@ -70,11 +121,15 @@ export default function ReimbursementSetupModal({
         <button
           type="button"
           role="radio"
-          aria-checked={value.source === "in_house"}
-          className={`reimbursement-setup-option${value.source === "in_house" ? " is-selected" : ""}`}
-          onClick={() => update({ source: "in_house" })}
+          disabled={connected || busy}
+          aria-checked={provider === "in_house"}
+          className={`reimbursement-setup-option${provider === "in_house" ? " is-selected" : ""}`}
+          onClick={() => {
+            setProvider("in_house");
+            update({ source: "in_house" });
+          }}
         >
-          <span className="reimbursement-setup-option-title">In-house</span>
+          <span className="reimbursement-setup-option-title">Default</span>
           <span className="reimbursement-setup-option-copy">
             Employees submit claims in Kaarya; your team reviews them here.
           </span>
@@ -82,18 +137,54 @@ export default function ReimbursementSetupModal({
         <button
           type="button"
           role="radio"
-          aria-checked={value.source === "external"}
-          className={`reimbursement-setup-option${value.source === "external" ? " is-selected" : ""}`}
-          onClick={() => update({ source: "external" })}
+          disabled={busy}
+          aria-checked={provider === "billables"}
+          className={`reimbursement-setup-option${provider === "billables" ? " is-selected" : ""}`}
+          onClick={() => setProvider("billables")}
         >
-          <span className="reimbursement-setup-option-title">External provider</span>
+          <img src={billablesLogo} alt="" width="36" height="36" />
+          <span className="reimbursement-setup-option-title">Billables</span>
           <span className="reimbursement-setup-option-copy">
-            Claims come from your provider; employees view synced claims in Kaarya (read-only).
+            File in Billables and view claims in Kaarya.
           </span>
         </button>
+        {value.source === "external" && (
+          <button
+            type="button"
+            role="radio"
+            aria-checked={provider === "external"}
+            className={`reimbursement-setup-option${provider === "external" ? " is-selected" : ""}`}
+            onClick={() => setProvider("external")}
+          >
+            <span className="reimbursement-setup-option-title">External provider</span>
+            <span className="reimbursement-setup-option-copy">
+              Claims come from your provider; employees view synced claims in Kaarya (read-only).
+            </span>
+          </button>
+        )}
       </div>
 
-      {value.source === "external" ? (
+      {provider === "billables" ? (
+        <div className="reimbursement-setup-fields">
+          <p>
+            {connected
+              ? "Billables is connected. Disconnect to return to Default and remove synced copies from Kaarya."
+              : entityId
+                ? "Connecting enables reimbursements for this entity."
+                : "After you create this entity, Kaarya will open Billables for authorization."}
+          </p>
+          {entityId && (
+            <Button type="button" disabled={busy} onClick={() => void connect()}>
+              {connected ? "Disconnect" : "Connect"}
+            </Button>
+          )}
+          {error && (
+            <p className="field-error" role="alert">
+              {error}
+            </p>
+          )}
+        </div>
+      ) : provider === "external" ? (
         <div className="reimbursement-setup-fields">
           <label
             className={`admin-field${attempted && !value.provider.trim() ? " is-invalid" : ""}`}

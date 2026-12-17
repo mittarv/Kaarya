@@ -21,6 +21,7 @@ import NotFoundPage from "@/pages/NotFoundPage";
 import OrganizationNamePage from "@/pages/OrganizationNamePage";
 import SetupPage from "@/pages/SetupPage";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
+import BillablesCallbackPage from "@/pages/BillablesCallbackPage";
 import AuthCompletePage from "@/pages/AuthCompletePage";
 import TypingLoader from "@/ui/TypingLoader";
 
@@ -101,6 +102,7 @@ export default function App() {
   return (
     <BrowserRouter basename="/superadmin">
       <Routes>
+        <Route path="/integrations/billables/callback" element={<BillablesCallbackPage />} />
         <Route
           path="/"
           element={
