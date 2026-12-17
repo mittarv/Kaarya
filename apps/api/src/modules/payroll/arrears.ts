@@ -30,6 +30,8 @@ export type PublishedMonth = {
   unpaidLeave: ReadonlyMap<string, number> | null;
   /** Monthly structure earnings less monthly structure deductions, as paid. */
   paidMonthlyNet: number;
+  /** Optional components switched off in that month, so arrears do not pay them. */
+  excludedComponentIds?: ReadonlySet<string> | null;
 };
 
 /** Reads a payslip's stored unpaid leave by day; anything unreadable counts as not stored. */
@@ -99,6 +101,7 @@ export const arrearsDue = (input: {
       slices: input.versions,
       unpaidLeave: month.unpaidLeave ?? input.unpaidLeave,
       manualLopDays: month.manualLopDays,
+      excludedComponentIds: month.excludedComponentIds ?? undefined,
       adjustments: [],
       reimbursements: [],
     });

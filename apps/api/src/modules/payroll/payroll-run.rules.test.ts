@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  blockingNotes,
   canApply,
   earlierStints,
   fiscalStartMonth,
@@ -152,5 +153,17 @@ describe("payStartDate", () => {
     expect(payStartDate({ joinedOn: day("2022-04-01"), rejoinedOn: null })).toBe("2022-04-01");
     expect(payStartDate({ joinedOn: null, rejoinedOn: day("2026-09-15") })).toBe("2026-09-15");
     expect(payStartDate({ joinedOn: null, rejoinedOn: null })).toBeNull();
+  });
+});
+
+describe("blockingNotes", () => {
+  it("returns only the notes that stop a payslip from being finalized", () => {
+    expect(
+      blockingNotes([
+        { code: "payroll_deduction_failed" },
+        { code: "unpaid_leave" },
+        { code: "negative_net_pay" },
+      ]),
+    ).toEqual(["payroll_deduction_failed", "negative_net_pay"]);
   });
 });

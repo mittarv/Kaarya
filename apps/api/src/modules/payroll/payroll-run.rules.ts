@@ -148,3 +148,11 @@ const csvCell = (value: string | number | null | undefined) => {
 
 export const toCsv = (rows: Array<Array<string | number | null | undefined>>) =>
   rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+
+/** Notes that stop a payslip from being finalized until payroll fixes the cause. */
+export const BLOCKING_NOTE_CODES = ["negative_net_pay", "payroll_deduction_failed"] as const;
+
+export const blockingNotes = (notes: ReadonlyArray<{ code: string }>): string[] =>
+  notes
+    .map((note) => note.code)
+    .filter((code) => (BLOCKING_NOTE_CODES as readonly string[]).includes(code));

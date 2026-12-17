@@ -6,13 +6,13 @@ const { tx, db } = vi.hoisted(() => {
     $queryRawUnsafe: vi.fn(),
     payrollRun: { findUniqueOrThrow: vi.fn() },
     payrollPeriodLock: { findFirst: vi.fn() },
-    payslip: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+    payslip: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
     payslipItem: { findMany: vi.fn() },
     payslipAdjustment: { create: vi.fn(), count: vi.fn() },
-    salaryComponent: { findFirst: vi.fn(), delete: vi.fn() },
-    salaryTemplateLine: { count: vi.fn(), deleteMany: vi.fn() },
+    salaryComponent: { findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn(), delete: vi.fn() },
+    salaryTemplateLine: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     employeeCompensation: { findMany: vi.fn(), update: vi.fn(), create: vi.fn(), count: vi.fn() },
-    employeeCompensationLine: { count: vi.fn(), deleteMany: vi.fn() },
+    employeeCompensationLine: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     salaryTemplate: { update: vi.fn(), findFirst: vi.fn(), delete: vi.fn() },
     auditLog: { create: vi.fn() },
   };
@@ -20,7 +20,8 @@ const { tx, db } = vi.hoisted(() => {
     payrollRun: { findFirst: vi.fn(), findMany: vi.fn() },
     organization: { findUniqueOrThrow: vi.fn(), findUnique: vi.fn() },
     payslip: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
-    salaryComponent: { findMany: vi.fn() },
+    salaryComponent: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
+    salaryTemplateLine: { findMany: vi.fn() },
     membership: { findFirst: vi.fn() },
     employeeCompensation: { findFirst: vi.fn() },
     salaryTemplate: { findFirst: vi.fn(), create: vi.fn() },
@@ -42,7 +43,7 @@ import { HttpError } from "../../lib/http.js";
 import salaryComponentRouter from "./salary-component.routes.js";
 import salaryTemplateRouter from "./salary-template.routes.js";
 
-type Method = "get" | "post" | "put" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 
 type Layer = {
   route?: {
@@ -115,6 +116,7 @@ describe("payroll adjustment components", () => {
       where: {
         entityId: "o1",
         status: "active",
+        deletedAt: null,
         componentType: { in: ["earning", "deduction"] },
       },
       select: { name: true, componentType: true },
@@ -194,29 +196,65 @@ describe("payroll adjustment components", () => {
 });
 
 describe("deleting salary components", () => {
+  const now = new Date("2026-11-01");
+  const component = {
+    id: "component",
+    name: "Lunch Allowance",
+    code: "LUNCH",
+    status: "active",
+    createdAt: now,
+    updatedAt: now,
+  };
   beforeEach(() => {
-    const now = new Date("2026-11-01");
-    tx.salaryComponent.findFirst.mockResolvedValue({
-      id: "component",
-      name: "Unused component",
-      status: "active",
-      createdAt: now,
-      updatedAt: now,
-    });
-    tx.salaryTemplateLine.count.mockReset().mockResolvedValue(0);
-    tx.employeeCompensationLine.count.mockReset().mockResolvedValue(0);
+    tx.salaryComponent.findFirst.mockResolvedValue(component);
+    tx.salaryComponent.findMany.mockReset().mockResolvedValue([]);
+    tx.salaryComponent.update.mockImplementation(({ data }) => ({ ...component, ...data }));
+    tx.salaryTemplateLine.findMany.mockReset().mockResolvedValue([]);
+    tx.employeeCompensationLine.findMany.mockReset().mockResolvedValue([]);
+    tx.payslipItem.findMany.mockReset().mockResolvedValue([]);
   });
 
-  it("deletes and audits an unused component in the authenticated entity", async () => {
+  it("refuses while a draft payroll run still pays it, so recalculating cannot drop it", async () => {
+    tx.payslipItem.findMany.mockResolvedValue([
+      { payslip: { run: { id: "r1", periodYear: 2026, periodMonth: 11 } } },
+      { payslip: { run: { id: "r1", periodYear: 2026, periodMonth: 11 } } },
+    ]);
+    const res = await call(salaryComponentRouter, "delete", "/:id", {
+      params: { id: "component" },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({
+      code: "component_in_use",
+      data: { runs: [{ id: "r1", periodYear: 2026, periodMonth: 11 }] },
+    });
+    expect(tx.payslipItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { componentId: "component", payslip: { entityId: "o1", status: "draft" } },
+      }),
+    );
+    expect(tx.salaryComponent.update).not.toHaveBeenCalled();
+  });
+
+  it("soft deletes an unused component and frees its name", async () => {
     const res = await call(salaryComponentRouter, "delete", "/:id", {
       params: { id: "component" },
       body: { entityId: "another-entity" },
     });
     expect(res.body).toMatchObject({ success: true });
     expect(tx.salaryComponent.findFirst).toHaveBeenCalledWith({
-      where: { id: "component", entityId: "o1" },
+      where: { id: "component", entityId: "o1", deletedAt: null },
     });
-    expect(tx.salaryComponent.delete).toHaveBeenCalledWith({ where: { id: "component" } });
+    expect(tx.salaryComponent.update).toHaveBeenCalledWith({
+      where: { id: "component" },
+      data: expect.objectContaining({
+        deletedAt: expect.any(Date),
+        deletedByUserId: "u1",
+        status: "inactive",
+        nameKey: "deleted:component",
+        codeKey: null,
+      }),
+    });
+    expect(tx.salaryComponent.delete).not.toHaveBeenCalled();
     expect(tx.auditLog.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ action: "DELETE", resourceId: "component" }),
@@ -224,24 +262,144 @@ describe("deleting salary components", () => {
     );
   });
 
-  it("reports historical CTC and reference-only dependencies without deleting", async () => {
-    tx.employeeCompensationLine.count.mockResolvedValueOnce(1);
-    tx.salaryTemplateLine.count.mockResolvedValueOnce(0).mockResolvedValueOnce(1);
+  it("history only: soft deletes when only past salaries used it", async () => {
+    const res = await call(salaryComponentRouter, "delete", "/:id", {
+      params: { id: "component" },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(tx.employeeCompensationLine.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          compensation: expect.objectContaining({ status: { in: ["current", "scheduled"] } }),
+        }),
+      }),
+    );
+    expect(tx.salaryComponent.delete).not.toHaveBeenCalled();
+  });
+
+  it("refuses while a template, a current salary or a formula uses it, and lists them", async () => {
+    tx.salaryTemplateLine.findMany
+      .mockResolvedValueOnce([{ template: { id: "t1", name: "Standard" } }])
+      .mockResolvedValueOnce([
+        {
+          formula: "LUNCH * 0.1",
+          component: { name: "Meal top-up" },
+          template: { id: "t2", name: "Sales" },
+        },
+      ]);
+    tx.employeeCompensationLine.findMany.mockResolvedValue([
+      {
+        compensation: {
+          id: "c1",
+          membershipId: "m9",
+          membership: { user: { firstName: "Asha", lastName: "Rao" } },
+        },
+      },
+    ]);
     const res = await call(salaryComponentRouter, "delete", "/:id", {
       params: { id: "component" },
     });
     expect(res.statusCode).toBe(409);
     expect(res.body).toMatchObject({
       code: "component_in_use",
-      message: expect.stringMatching(
-        /employee CTC versions .*including history.*calculation references/,
-      ),
+      data: {
+        templates: [{ id: "t1", name: "Standard" }],
+        employees: [{ membershipId: "m9", compensationId: "c1", name: "Asha Rao" }],
+        formulas: [{ kind: "template", id: "t2", name: "Sales: Meal top-up" }],
+      },
     });
-    expect(tx.salaryTemplateLine.count).toHaveBeenCalledWith({
-      where: { referenceComponentId: "component", template: { entityId: "o1" } },
+    expect(tx.salaryComponent.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("saving salary components", () => {
+  const body = {
+    name: "Meal top-up",
+    componentType: "earning",
+    calculationMethod: "custom_formula",
+  };
+  beforeEach(() => {
+    db.salaryComponent.findMany.mockReset().mockResolvedValue([{ name: "Basic", code: "BASIC" }]);
+    db.salaryComponent.findFirst.mockReset().mockResolvedValue(null);
+    db.salaryComponent.create.mockReset().mockImplementation(({ data }) => ({
+      id: "new",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ...data,
+    }));
+  });
+
+  it("rejects a formula that ends early", async () => {
+    const res = await call(salaryComponentRouter, "post", "/", {
+      body: { ...body, defaultFormula: "BASIC *" },
     });
-    expect(tx.salaryComponent.delete).not.toHaveBeenCalled();
-    expect(tx.auditLog.create).not.toHaveBeenCalled();
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toMatchObject({ code: "formula_syntax" });
+    expect(db.salaryComponent.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a formula naming a component that does not exist", async () => {
+    const res = await call(salaryComponentRouter, "post", "/", {
+      body: { ...body, defaultFormula: "LUNCH * 2" },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toMatchObject({ code: "formula_unknown_ref" });
+  });
+
+  it("saves a formula that names known components", async () => {
+    const res = await call(salaryComponentRouter, "post", "/", {
+      body: { ...body, defaultFormula: "min(BASIC * 0.1, 12000)" },
+    });
+    expect(res.statusCode).toBe(201);
+  });
+
+  it("needs a base component for a payroll-only % of component deduction", async () => {
+    const res = await call(salaryComponentRouter, "post", "/", {
+      body: {
+        name: "Welfare",
+        componentType: "deduction",
+        calculationMethod: "percent_of_component",
+        defaultPercent: 1,
+        appliesIn: "payroll",
+      },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("checks a formula as the user types", async () => {
+    const res = await call(salaryComponentRouter, "post", "/validate-formula", {
+      body: { formula: "LUNCH * 2" },
+    });
+    expect(res.body).toMatchObject({ success: true, data: { ok: false } });
+    const good = await call(salaryComponentRouter, "post", "/validate-formula", {
+      body: { formula: "BASIC * 0.4" },
+    });
+    expect(good.body).toMatchObject({ success: true, data: { ok: true, sample: 400 } });
+  });
+
+  it("rename keeps formulas valid: refuses to rename a component a formula names", async () => {
+    db.salaryComponent.findFirst
+      .mockResolvedValueOnce({ id: "basic", name: "Basic", code: "BASIC", appliesIn: "structure" })
+      .mockResolvedValueOnce(null);
+    db.salaryTemplateLine.findMany.mockResolvedValue([
+      {
+        formula: "BASIC * 0.4",
+        component: { name: "HRA" },
+        template: { id: "t1", name: "Standard" },
+      },
+    ]);
+    const res = await call(salaryComponentRouter, "put", "/:id", {
+      params: { id: "basic" },
+      body: {
+        name: "Basic Pay",
+        code: "BP",
+        componentType: "earning",
+        calculationMethod: "percent_of_ctc",
+      },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({ code: "component_in_use" });
+    expect(db.salaryComponent.update).not.toHaveBeenCalled();
   });
 });
 
@@ -315,6 +473,87 @@ describe("same-date salary corrections", () => {
     tx.salaryTemplate.findFirst.mockResolvedValue({ id: templateId });
   });
 
+  const optionalTemplate = {
+    id: templateId,
+    name: "Monthly salary",
+    status: "active",
+    currency: "INR",
+    version: 1,
+    lines: [
+      {
+        componentId: "basic",
+        component: {
+          name: "Basic",
+          code: "BASIC",
+          componentType: "earning",
+          payFrequency: "monthly",
+          taxable: true,
+          appliesToAll: true,
+        },
+        calculationMethod: "percent_of_ctc",
+        percent: "50",
+        sortOrder: 0,
+      },
+      {
+        componentId: "lunch",
+        component: {
+          name: "Lunch Allowance",
+          code: "LUNCH",
+          componentType: "earning",
+          payFrequency: "monthly",
+          taxable: true,
+          appliesToAll: false,
+        },
+        calculationMethod: "fixed",
+        amount: "24000",
+        sortOrder: 1,
+      },
+      {
+        componentId: "special",
+        component: {
+          name: "Special",
+          code: null,
+          componentType: "earning",
+          payFrequency: "monthly",
+          taxable: true,
+          appliesToAll: true,
+        },
+        calculationMethod: "remaining_of_ctc",
+        sortOrder: 2,
+      },
+    ],
+  };
+
+  it("leaves out an optional component that was not ticked and keeps CTC whole", async () => {
+    db.salaryTemplate.findFirst.mockReset().mockResolvedValue(optionalTemplate);
+    const res = await call(compensationRouter, "post", "/preview", {
+      body: { ...body, optionalComponentIds: [] },
+    });
+    const data = (
+      res.body as {
+        data: {
+          lines: Array<{ componentId: string }>;
+          allocationTotal: number;
+          optionalComponents: unknown[];
+        };
+      }
+    ).data;
+    expect(data.lines.map((line) => line.componentId)).toEqual(["basic", "special"]);
+    expect(data.allocationTotal).toBe(144_000);
+    expect(data.optionalComponents).toEqual([
+      { componentId: "lunch", name: "Lunch Allowance", chosen: false, locked: false },
+    ]);
+  });
+
+  it("pays an optional component that was ticked", async () => {
+    db.salaryTemplate.findFirst.mockReset().mockResolvedValue(optionalTemplate);
+    const res = await call(compensationRouter, "post", "/preview", {
+      body: { ...body, optionalComponentIds: ["lunch"] },
+    });
+    const data = (res.body as { data: { lines: Array<{ componentId: string }> } }).data;
+    expect(data.lines.map((line) => line.componentId)).toContain("lunch");
+  });
+
   it("includes the target id in a same-date preview without writing", async () => {
     const res = await call(compensationRouter, "post", "/preview", { body });
     expect(res.body).toMatchObject({ data: { replacement: { id: previousId } } });
@@ -337,6 +576,15 @@ describe("same-date salary corrections", () => {
           effectiveFrom: date,
           effectiveTo: end,
           supersedesId: previousId,
+        }),
+      }),
+    );
+    expect(tx.employeeCompensation.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          lines: {
+            create: [expect.objectContaining({ componentId: "basic", componentCode: null })],
+          },
         }),
       }),
     );
@@ -701,5 +949,66 @@ describe("closed payroll", () => {
     // Past the lock check, the payslip lookup runs and finds nothing to restore.
     expect(tx.payslip.findMany).toHaveBeenCalled();
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe("draft payslip edits for extra days, reimbursements and optional components", () => {
+  const run = { id: "r1", entityId: "o1", periodYear: 2026, periodMonth: 8, closedAt: null };
+  beforeEach(() => {
+    db.payrollRun.findFirst.mockResolvedValue(run);
+    tx.payrollRun.findUniqueOrThrow.mockResolvedValue(run);
+    tx.payrollPeriodLock.findFirst.mockResolvedValue(null);
+    tx.payslip.findFirst.mockResolvedValue({ id: "p1", membershipId: "m1", status: "draft" });
+    vi.spyOn(payrollService, "calculateRun").mockResolvedValue(undefined as never);
+  });
+
+  it("stores extra days worked on a draft", async () => {
+    await call(payrollRunRouter, "patch", "/:id/payslips/:payslipId", {
+      params: { id: "r1", payslipId: "p1" },
+      body: { extraDays: 2 },
+    });
+    expect(tx.payslip.update).toHaveBeenCalledWith({
+      where: { id: "p1" },
+      data: { extraDays: 2 },
+    });
+  });
+
+  it("refuses extra days on a finalized payslip", async () => {
+    tx.payslip.findFirst.mockResolvedValue({ id: "p1", membershipId: "m1", status: "finalized" });
+    const res = await call(payrollRunRouter, "patch", "/:id/payslips/:payslipId", {
+      params: { id: "r1", payslipId: "p1" },
+      body: { extraDays: 2 },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(tx.payslip.update).not.toHaveBeenCalled();
+  });
+
+  it("adds a finance reimbursement that is not taxable by default", async () => {
+    tx.payslipAdjustment.count.mockResolvedValue(0);
+    tx.payslipAdjustment.create.mockResolvedValue({ id: "a1" });
+    await call(payrollRunRouter, "post", "/:id/payslips/:payslipId/adjustments", {
+      params: { id: "r1", payslipId: "p1" },
+      body: { kind: "reimbursement", label: "Fuel", amount: 1200 },
+    });
+    expect(tx.payslipAdjustment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ kind: "reimbursement", taxable: false }),
+      }),
+    );
+  });
+
+  it("only switches off components marked as not for everyone", async () => {
+    tx.salaryComponent.findFirst.mockResolvedValue({ id: "basic", appliesToAll: true });
+    const res = await call(
+      payrollRunRouter,
+      "patch",
+      "/:id/payslips/:payslipId/components/:componentId",
+      {
+        params: { id: "r1", payslipId: "p1", componentId: "basic" },
+        body: { excluded: true },
+      },
+    );
+    expect(res.statusCode).toBe(409);
+    expect(tx.payslip.update).not.toHaveBeenCalled();
   });
 });

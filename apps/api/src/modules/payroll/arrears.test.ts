@@ -116,3 +116,32 @@ describe("arrearsDue", () => {
     expect(warning.message).toContain("INR 10,000");
   });
 });
+
+describe("arrears and optional components switched off", () => {
+  it("does not pay arrears for a line that was switched off in the published month", () => {
+    const withLunch = (row: ArrearsVersion): ArrearsVersion => ({
+      ...row,
+      lines: [
+        ...row.lines,
+        {
+          componentId: "lunch",
+          name: "Lunch",
+          componentType: "earning",
+          annualAmount: 24_000,
+          taxable: true,
+          payFrequency: "monthly",
+          sortOrder: 1,
+        },
+      ],
+    });
+    const lines = arrearsDue(
+      input({
+        versions: input().versions.map(withLunch),
+        published: [{ ...august, excludedComponentIds: new Set(["lunch"]) }],
+      }),
+    );
+    expect(lines).toEqual([
+      { key: "2026-08", label: "August 2026", currency: "INR", amount: 10_000 },
+    ]);
+  });
+});

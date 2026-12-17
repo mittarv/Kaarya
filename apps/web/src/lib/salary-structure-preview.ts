@@ -192,6 +192,13 @@ export const previewCompensation = (
       }
       for (const ref of formulaReferences(line.formula)) {
         if (ref.toLowerCase() === "ctc" || ref.toLowerCase() === "gross") continue;
+        if (resolveRefToId(ref) === line.componentId) {
+          return {
+            ok: false,
+            code: "template_circular_reference",
+            message: `${line.componentName} cannot use itself in its formula.`,
+          };
+        }
         if (balanceId && resolveRefToId(ref) === balanceId) {
           return {
             ok: false,

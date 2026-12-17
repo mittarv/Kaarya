@@ -23,11 +23,24 @@ export type SalaryComponent = {
   defaultAmount: string | null;
   defaultFormula?: string | null;
   appliesIn?: ComponentAppliesIn;
+  /** False: optional, only for employees whose salary includes it. */
+  appliesToAll?: boolean;
+  /** Payroll-only items: false deducts the full month (PT, TDS). */
+  prorate?: boolean;
+  referenceComponentId?: string | null;
   taxable: boolean;
   payFrequency: PayFrequency;
   status: string;
   sortOrder: number;
   description: string | null;
+};
+
+/** What still uses a component, returned when it cannot be deleted yet. */
+export type ComponentUsage = {
+  templates: Array<{ id: string; name: string }>;
+  employees: Array<{ membershipId: string; compensationId: string; name: string }>;
+  formulas: Array<{ kind: "template" | "component"; id: string; name: string }>;
+  runs: Array<{ id: string; periodYear: number; periodMonth: number }>;
 };
 
 export type TemplateLine = {
@@ -201,16 +214,16 @@ export const METHOD_INFO: Record<CalcMethod, { label: string; hint: string }> = 
 
 export const FORMULA_PRESETS = [
   {
-    id: "pf_12_cap_3000",
-    label: "PF: 12% of Basic, max ₹3,000/month",
-    formula: "min(BASIC * 0.12, 36000)",
-    hint: "Annual = min(12% of Basic, ₹36,000). Rename BASIC to your Basic code/name.",
+    id: "pf_12_cap_1800",
+    label: "PF: 12% of Basic, max ₹1,800/month",
+    formula: "min(BASIC * 0.12, 21600)",
+    hint: "Yearly = min(12% of Basic, ₹21,600), the ₹15,000 wage ceiling. Rename BASIC to your Basic code/name.",
   },
   {
     id: "gratuity_15_26",
-    label: "Gratuity: Basic × 15/26",
-    formula: "BASIC * 15 / 26",
-    hint: "Standard monthly gratuity provision, stored as an annual amount.",
+    label: "Gratuity: Basic × 15/26 a year",
+    formula: "BASIC * 15 / 26 / 12",
+    hint: "Yearly provision ≈ 4.81% of Basic (15 days' Basic for each year of service).",
   },
 ] as const;
 
