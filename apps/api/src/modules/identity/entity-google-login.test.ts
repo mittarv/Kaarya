@@ -96,6 +96,37 @@ describe("relay callback entity sign-in", () => {
     );
   });
 
+  it("only looks up pending invites in the selected entity for a new user", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue(null);
+    vi.mocked(prisma.invite.findFirst).mockResolvedValue(null);
+
+    const result = await completeEntityGoogleSignIn({
+      organizationId: "org-b",
+      profile: { email: "new@example.com", firstName: "New", lastName: "Person" },
+    });
+
+    expect(result.status).toBe(404);
+    expect(prisma.invite.findFirst).toHaveBeenCalledTimes(1);
+    expect(prisma.invite.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ organizationId: "org-b", email: "new@example.com" }),
+      }),
+    );
+    expect(provisionMembership).not.toHaveBeenCalled();
+  });
+
+  it("rejects an unknown explicit invite before looking for another invite", async () => {
+    vi.mocked(prisma.invite.findUnique).mockResolvedValue(null);
+    const result = await completeEntityGoogleSignIn({
+      organizationId: "org-b",
+      inviteToken: "unknown",
+      profile: { email: "new@example.com", firstName: "New", lastName: "Person" },
+    });
+    expect(result.status).toBe(400);
+    expect(prisma.invite.findFirst).not.toHaveBeenCalled();
+    expect(provisionMembership).not.toHaveBeenCalled();
+  });
+
   it("accepts the selected entity invite for someone who already belongs elsewhere", async () => {
     vi.mocked(prisma.invite.findFirst).mockResolvedValue(inviteFor("member@example.com") as never);
     const existing = {
