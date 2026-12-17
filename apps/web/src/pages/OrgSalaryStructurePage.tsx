@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Ban,
   Check,
@@ -366,11 +366,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   // Payroll links here with ?assign=<membershipId> for people who got no payslip.
   const [searchParams, setSearchParams] = useSearchParams();
   const assignParam = searchParams.get("assign");
+  const navigate = useNavigate();
+  // Where to go back to once the Assign CTC form opened from payroll closes.
+  const assignReturnTo = useRef<string | null>(null);
   useEffect(() => {
     if (!assignParam) return;
+    const returnTo = searchParams.get("returnTo");
+    // Same-app paths only, so the link cannot send people to another site.
+    assignReturnTo.current =
+      returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : null;
     setSearchParams(
       (params) => {
         params.delete("assign");
+        params.delete("returnTo");
         return params;
       },
       { replace: true },
@@ -1891,7 +1899,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           compensations={compensations}
           initialMembershipId={assignFor.membershipId}
           reassignment={assignFor.reassignment}
-          onClose={() => setAssignFor(null)}
+          onClose={() => {
+            setAssignFor(null);
+            const returnTo = assignReturnTo.current;
+            assignReturnTo.current = null;
+            if (returnTo) navigate(returnTo);
+          }}
           onAssigned={loadCompensations}
         />
       ) : null}
