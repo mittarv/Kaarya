@@ -20,7 +20,6 @@ import {
   LayoutDashboard,
   Lock,
   LogOut,
-  Mail,
   Menu,
   Network,
   // Moon,
@@ -136,7 +135,6 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   structure: Building2,
   people_ops: Users,
   leave_ops: Timer,
-  leave_by_email: Mail,
   approvals: ClipboardList,
   entity_policies: BookOpen,
   management_policies: BookOpen,
@@ -312,12 +310,6 @@ const buildSidebar = (
     const label =
       attendanceOn && leaveOn ? "Leave & Attendance" : attendanceOn ? "Attendance" : "Leave";
     workforceChildren.push(link("leave_ops", label, path("leave")));
-  }
-  if (
-    isModuleEnabled(modules, "leave_by_email") &&
-    allows(permissions, "policies.configure", "leave.edit")
-  ) {
-    workforceChildren.push(link("leave_by_email", "Leave by email", path("leave-by-email")));
   }
   if (
     (leaveOn && allows(permissions, "leave.approve")) ||
