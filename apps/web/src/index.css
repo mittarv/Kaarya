@@ -83010,6 +83010,9 @@ button.salary-stat-card {
 
 .payrun-adjust-head h3 {
   flex: 1;
+  font-family: var(--heading);
+  font-size: 1rem;
+  font-weight: 600;
 }
 
 .payrun-adjust-chevron {
@@ -83069,11 +83072,21 @@ button.salary-stat-card {
 
 .payrun-adjust-group h4 {
   margin: 0;
-  font-size: 0.85rem;
+  font-family: var(--heading);
+  font-size: 0.95rem;
+  font-weight: 600;
   color: var(--text);
 }
 
-.payrun-adjust-group .payrun-hint {
+.payrun-adjust .payrun-hint {
+  display: block;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.payrun-adjust-group h4 + .payrun-hint {
   margin: -0.3rem 0 0;
 }
 
@@ -83086,12 +83099,15 @@ button.salary-stat-card {
 .payrun-adjust-label {
   flex: 1;
   min-width: 0;
-  font-size: 0.85rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
 }
 
 .payrun-adjust-label small {
   display: block;
-  font-size: 0.72rem;
+  font-size: 0.78rem;
+  font-weight: 400;
   color: var(--muted);
 }
 
@@ -83200,7 +83216,23 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
   padding: 0.45rem 0.6rem;
   border: 1px solid var(--line);
   border-radius: 0.6rem;
-  font-size: 0.85rem;
+  font-size: 0.92rem;
+}
+
+.payrun-adjust-item.is-removed :is(.payrun-adjust-label, strong) {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.payrun-adjust-undo {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
 }
 
 .payrun-adjust-item span.payrun-row-actions {
@@ -83292,4 +83324,10 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
 
 .payrun-adjust-form .payrun-edit-actions {
   grid-column: 1 / -1;
+}
+
+/* Add / Update and Cancel inside the item form are small buttons, not full-height fields. */
+.payrun-adjust-form .payrun-edit-actions .btn.btn-sm {
+  height: auto;
+  min-height: 2.25rem;
 }
