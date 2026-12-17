@@ -77,6 +77,21 @@ describe("parseLeaveEmailDates", () => {
     ]);
   });
 
+  it("moves an omitted end year into the next year when the range crosses New Year", () => {
+    const received = new Date("2026-12-16T10:00:00.000Z");
+    expect(
+      parseLeaveEmailDates("Casual Leave from 30 December to 2 January", received, "Asia/Kolkata")
+        .ranges,
+    ).toEqual([{ startDate: "2026-12-30", endDate: "2027-01-02" }]);
+    expect(
+      parseLeaveEmailDates(
+        "Casual Leave from 30 December 2026 to 2 January 2026",
+        received,
+        "Asia/Kolkata",
+      ).ranges,
+    ).toEqual([{ startDate: "2026-12-30", endDate: "2026-01-02" }]);
+  });
+
   it("keeps non-contiguous dates as separate requests", () => {
     expect(parseLeaveEmailDates("I am away 5 Dec 2026 and 7 Dec 2026", receivedAt, "UTC")).toEqual({
       startDate: "2026-12-05",
