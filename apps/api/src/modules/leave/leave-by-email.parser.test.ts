@@ -127,6 +127,17 @@ describe("structured leave emails", () => {
       missingMonth: false,
       usedTodayFallback: false,
     });
+    expect(
+      parseLeaveEmailDates(
+        "Casual Leave from 17th to 21st December 2027",
+        received,
+        "Asia/Kolkata",
+      ),
+    ).toMatchObject({
+      ranges: [{ startDate: "2027-12-17", endDate: "2027-12-21" }],
+      missingMonth: false,
+      usedTodayFallback: false,
+    });
   });
 
   it("reads a month written on the dates, including a later span in the same email", () => {
