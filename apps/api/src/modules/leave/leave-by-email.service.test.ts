@@ -759,6 +759,162 @@ describe("leave by email message processing and setup", () => {
     expect(db.createRequest.mock.calls.every((call) => call[0].countHolidays === true)).toBe(true);
   });
 
+  it("applies leave for an outside sender when the group rewrites From", async () => {
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+    const message = [
+      "Message-ID: <group-external@example.com>",
+      "Date: Wed, 16 Dec 2026 16:20:00 +0530",
+      "From: Emp One via leaves <leaves@example.com>",
+      "Reply-To: Emp One <employee@example.com>",
+      "X-Original-From: Emp One <employee@example.com>",
+      "X-Original-Sender: employee@example.com",
+      "To: leaves@example.com",
+      "Subject: Sick leave",
+      "Content-Type: text/plain; charset=utf-8",
+      "",
+      "Leave type: Sick Leave",
+      "Dates: 18/12/2026",
+    ].join("\r\n");
+
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes: [
+        {
+          id: "sick-1",
+          name: "Sick Leave",
+          status: "active",
+          compOff: false,
+          code: "SL",
+          minNoticeDays: 0,
+        },
+      ],
+      uidValidity: 10,
+      uid: 41,
+      source: Buffer.from(message),
+      receivedAt: new Date("2026-12-16T10:50:00.000Z"),
+    });
+
+    expect(db.activityCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ senderEmail: "employee@example.com" }),
+      }),
+    );
+    expect(db.createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        membershipId: "member-1",
+        leaveTypeId: "sick-1",
+        startDate: "2026-12-18",
+      }),
+    );
+  });
+
+  it("applies leave when a rewritten message only keeps the employee on Reply-To", async () => {
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+    const message = [
+      "Message-ID: <group-reply-to@example.com>",
+      "Date: Wed, 16 Dec 2026 16:20:00 +0530",
+      "From: leaves <leaves@example.com>",
+      "Reply-To: Emp One <employee@example.com>",
+      "To: leaves@example.com",
+      "Subject: Sick leave",
+      "Content-Type: text/plain; charset=utf-8",
+      "",
+      "Leave type: Sick Leave",
+      "Dates: 18/12/2026",
+    ].join("\r\n");
+
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes: [
+        {
+          id: "sick-1",
+          name: "Sick Leave",
+          status: "active",
+          compOff: false,
+          code: "SL",
+          minNoticeDays: 0,
+        },
+      ],
+      uidValidity: 10,
+      uid: 42,
+      source: Buffer.from(message),
+      receivedAt: new Date("2026-12-16T10:50:00.000Z"),
+    });
+
+    expect(db.createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({ membershipId: "member-1", startDate: "2026-12-18" }),
+    );
+  });
+
+  it("does not let Reply-To choose the employee when From is someone else", async () => {
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+    const message = [
+      "Message-ID: <direct-spoof@example.com>",
+      "Date: Wed, 16 Dec 2026 16:20:00 +0530",
+      "From: Stranger <stranger@example.net>",
+      "Reply-To: Emp One <employee@example.com>",
+      "X-Original-From: Emp One <employee@example.com>",
+      "To: leaves@example.com",
+      "Subject: Sick leave",
+      "Content-Type: text/plain; charset=utf-8",
+      "",
+      "Leave type: Sick Leave",
+      "Dates: 18/12/2026",
+    ].join("\r\n");
+
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes: [
+        {
+          id: "sick-1",
+          name: "Sick Leave",
+          status: "active",
+          compOff: false,
+          code: "SL",
+          minNoticeDays: 0,
+        },
+      ],
+      uidValidity: 10,
+      uid: 43,
+      source: Buffer.from(message),
+      receivedAt: new Date("2026-12-16T10:50:00.000Z"),
+    });
+
+    expect(db.createRequest).not.toHaveBeenCalled();
+    expect(db.activityUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          result: "skipped",
+          detail: "No active employee matches this sender address.",
+        }),
+      }),
+    );
+  });
+
   it("interprets today from the sent date and skips unknown senders", async () => {
     await processLeaveEmailMessage({
       organizationId: "entity-1",
