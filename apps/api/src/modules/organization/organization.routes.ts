@@ -4,7 +4,7 @@ import { env } from "../../config/env.js";
 import { publicOrgAuth, validateAuthMode } from "../../lib/auth-mode.js";
 import { encryptSecret, googleRedirectUri, slugify } from "../../lib/crypto.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
-import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
+import { googleSignInReady, isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
 import { signPlatformEnterToken } from "../../lib/jwt.js";
 import {
   adminUserSelect,
@@ -227,7 +227,7 @@ organizationRouter.get(
   requireSuperadmin,
   requireInstancePanel("organizations"),
   async (_req, res) => {
-    const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+    const instanceGoogleConfigured = await googleSignInReady();
     const organizations = await prisma.organization.findMany({
       orderBy: { createdAt: "desc" },
       include: {
@@ -291,7 +291,8 @@ organizationRouter.post(
     }
 
     const googleLoginEnabled = parsed.data.googleLoginEnabled ?? false;
-    const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+    const ownInstanceClient = await isInstanceGoogleConfigured();
+    const instanceGoogleConfigured = ownInstanceClient || (await googleSignInReady());
     const authError = validateAuthMode(
       {
         googleLoginEnabled,
@@ -377,11 +378,11 @@ organizationRouter.post(
             subdomain,
             googleLoginEnabled,
             googleClientId:
-              googleLoginEnabled && !instanceGoogleConfigured
+              googleLoginEnabled && !ownInstanceClient
                 ? parsed.data.googleClientId?.trim() || null
                 : null,
             googleClientSecret:
-              googleLoginEnabled && !instanceGoogleConfigured && parsed.data.googleClientSecret
+              googleLoginEnabled && !ownInstanceClient && parsed.data.googleClientSecret
                 ? encryptSecret(parsed.data.googleClientSecret.trim())
                 : null,
             modules: {
@@ -655,7 +656,8 @@ organizationRouter.patch(
     }
 
     const googleLoginEnabled = parsed.data.googleLoginEnabled ?? existing.googleLoginEnabled;
-    const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+    const ownInstanceClient = await isInstanceGoogleConfigured();
+    const instanceGoogleConfigured = ownInstanceClient || (await googleSignInReady());
     const googleClientId = parsed.data.googleClientId?.trim() || existing.googleClientId || "";
     const googleClientSecret = parsed.data.googleClientSecret?.trim();
     const authError = validateAuthMode(
@@ -678,9 +680,9 @@ organizationRouter.patch(
       where: { id: existing.id },
       data: {
         googleLoginEnabled,
-        googleClientId: googleLoginEnabled && !instanceGoogleConfigured ? googleClientId : null,
+        googleClientId: googleLoginEnabled && !ownInstanceClient ? googleClientId || null : null,
         googleClientSecret:
-          googleLoginEnabled && !instanceGoogleConfigured
+          googleLoginEnabled && !ownInstanceClient
             ? googleClientSecret
               ? encryptSecret(googleClientSecret)
               : existing.googleClientSecret
@@ -973,7 +975,7 @@ organizationRouter.patch(
         return updatedOrg;
       });
 
-      const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+      const instanceGoogleConfigured = await googleSignInReady();
       res.json({
         success: true,
         message:

@@ -3,9 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   acceptSession,
+  clearGoogleRelayContext,
   completeGoogleLogin,
   completeRelayAuth,
   googleSignInFailureMessage,
+  readGoogleRelayContext,
   readStoredOrganizationId,
   stashInstanceSession,
 } from "../lib/auth";
@@ -38,7 +40,11 @@ export default function GoogleCallbackPage() {
       return;
     }
     exchanging.current = true;
-    const exchange = token ? completeRelayAuth(token) : completeGoogleLogin(code!, state!);
+    const relayContext = token ? (readGoogleRelayContext() ?? undefined) : undefined;
+    if (token) clearGoogleRelayContext();
+    const exchange = token
+      ? completeRelayAuth(token, relayContext)
+      : completeGoogleLogin(code!, state!);
     void exchange
       .then((body) => {
         const memberships = body.data.user.memberships ?? [];

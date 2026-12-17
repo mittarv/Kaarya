@@ -22,7 +22,7 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
 
-  /** Shared MittArv Google auth relay (Org Admin sign-in). Not used for entity Google. */
+  /** Shared MittArv Google auth relay. Entity sign-in uses it when own Google cannot. */
   GOOGLE_AUTH_RELAY_URL: z.url().optional(),
   GOOGLE_AUTH_RELAY_ISSUER_URL: z.url().optional(),
 

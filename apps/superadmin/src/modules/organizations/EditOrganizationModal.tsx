@@ -1114,8 +1114,8 @@ export default function EditOrganizationModal({
                     <div className="signin-method-details">
                       <h3 className="signin-method-title">Google sign-in</h3>
                       <p className="signin-method-subtitle">
-                        Uses your organization's Google connection, set up in Organization admin →
-                        Sign-in.
+                        On for everyone in this entity. Uses the organization Google connection, or
+                        the shared relay when that connection cannot be read.
                       </p>
                     </div>
                     <button

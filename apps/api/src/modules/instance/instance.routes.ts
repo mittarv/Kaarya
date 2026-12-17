@@ -8,8 +8,11 @@ import {
 } from "../../lib/crypto.js";
 import {
   getGoogleOAuthConfig,
+  googleSignInReady,
   isInstanceGoogleConfigured,
   isInstanceGoogleFromEnvironment,
+  ownGoogleOAuthProblem,
+  sharedRelayReady,
 } from "../../lib/google-oauth-config.js";
 import { getGoogleOAuthMode, setGoogleOAuthMode } from "../../lib/instance-identity.js";
 import { env } from "../../config/env.js";
@@ -453,6 +456,8 @@ instanceRouter.get(
     const google = await getGoogleOAuthConfig();
     const fromEnvironment = isInstanceGoogleFromEnvironment();
     const mode = await getGoogleOAuthMode();
+    const problem = await ownGoogleOAuthProblem();
+    const relayConfigured = sharedRelayReady();
     res.json({
       success: true,
       data: {
@@ -462,7 +467,10 @@ instanceRouter.get(
         source: google?.source ?? null,
         isEditable: !fromEnvironment,
         googleOAuthMode: mode,
-        relayConfigured: Boolean(env.googleAuthRelay.url && env.googleAuthRelay.issuer),
+        relayConfigured,
+        fallbackActive: Boolean(problem && relayConfigured),
+        fallbackReason: problem,
+        instanceGoogleConfigured: await googleSignInReady(),
         authCompleteUrl: orgAdminAuthCompleteUrl(),
         instanceRedirectUri: instanceGoogleRedirectUri(),
         organizationRedirectUri: organizationGoogleRedirectUri(),
