@@ -3,6 +3,12 @@ import { z } from "zod";
 
 const organization = z.object({ id: z.uuid(), org_name: z.string() });
 const credentials = z.object({ clientId: z.uuid(), apiKey: z.string().regex(/^[\w-]{43}$/) });
+export const linkedConnection = z.object({
+  organization,
+  partnerOrganizationId: z.string(),
+  permissions: z.array(z.string()),
+  credentials,
+});
 type Credentials = z.infer<typeof credentials>;
 const cursor = z
   .string()
@@ -112,13 +118,8 @@ export class BillablesClient {
       code,
       codeVerifier,
     });
-    const result = z
-      .object({
-        organization,
-        partnerOrganizationId: z.literal(organizationId),
-        permissions: z.array(z.string()),
-        credentials,
-      })
+    const result = linkedConnection
+      .extend({ partnerOrganizationId: z.literal(organizationId) })
       .parse(await response.json());
     if (!result.permissions.includes("reimbursements.read"))
       throw new Error("Reimbursement access was not granted.");

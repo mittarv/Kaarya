@@ -38,10 +38,32 @@ In external mode, employees can view only their imported claims in My Reimbursem
 
 ## Billables
 
-Configure `BILLABLES_PARTNER_SECRET` in the API server environment. Register
-`https://<kaarya-superadmin-host>/superadmin/integrations/billables/callback`
-as the HTTPS callback with Billables for the staging partner credential. This
-integration uses the [Billables staging API](https://api-stage.travelandpayments.com/api-docs/).
+The hosted Kaarya service holds the staging partner credential. Self-hosted
+installations use the service's public HTTPS origin (`BILLABLES_RELAY_ORIGIN`).
+The public release needs the permanent hosted origin as its default before
+fresh installations can connect without any configuration.
+
+### Hosting the connection service
+
+Build `@hrms/api` and run `pnpm --filter @hrms/api start:billables-relay`
+behind HTTPS with `BILLABLES_PARTNER_SECRET` supplied by the hosting secret
+manager. The standalone service uses `PORT` (default 4301) and requires no
+Kaarya database. For a combined deployment, the Kaarya API can serve the
+same routes with `BILLABLES_HOST_RELAY=true` and the partner credential.
+Register `https://<hosted-origin>/api/integrations/billables/callback` once
+with Billables. Configure ingress access logs to omit query strings for that
+callback. Confirm that the issued organization credential permits resource
+requests from the self-hosted installation's egress address.
+
+The browser posts the installation's challenge to the hosted service, which
+binds the browser origin, entity and state in a short-lived encrypted cookie.
+Billables returns to the registered hosted callback after consent. The browser
+carries a short-lived encrypted ticket back to the initiating origin. Only
+the installation's API can supply the original verifier to redeem it. Billables
+enforces single-use code exchange. The installation verifies the organization
+mapping and stores the resulting entity credential encrypted. Keep the public
+origin stable for connected entities. This integration uses the
+[Billables staging API](https://api-stage.travelandpayments.com/api-docs/).
 
 In Superadmin, open the entity's Features, select Reimbursements, and choose
 Billables → Connect. During entity creation, choosing Billables opens consent after the entity is saved. Complete

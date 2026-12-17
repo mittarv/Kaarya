@@ -1,4 +1,8 @@
 import { randomUUID } from "node:crypto";
+import express, { type ErrorRequestHandler } from "express";
+import cookieParser from "cookie-parser";
+import { createBillablesRelay } from "./billables-relay.routes.js";
+import { partnerEntity, relayPath } from "./billables-handoff.js";
 import { once } from "node:events";
 import { expect, it, vi } from "vitest";
 import { createApp } from "../../app.js";
@@ -24,6 +28,19 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
     await once(server, "listening");
     const address = server.address();
     if (!address || typeof address === "string") throw new Error("Missing fixture port");
+    const origin = "https://installation.example";
+    const relayApp = express();
+    relayApp.use(cookieParser(), express.json());
+    relayApp.use(relayPath, createBillablesRelay("host-only-fixture"));
+    const handleError: ErrorRequestHandler = (err, _req, res, _next) => {
+      res.sendStatus(err.status ?? 500);
+    };
+    relayApp.use(handleError);
+    const relayServer = relayApp.listen(0, "127.0.0.1");
+    await once(relayServer, "listening");
+    const relayAddress = relayServer.address();
+    if (!relayAddress || typeof relayAddress === "string") throw new Error("Missing relay port");
+    const relayOrigin = `http://127.0.0.1:${relayAddress.port}`;
     const localFetch = fetch;
     const users: string[] = [];
     async function session(firstName: string, isPlatformSuperadmin: boolean, roleSlug?: string) {
@@ -54,6 +71,7 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
       return localFetch(`http://127.0.0.1:${typeof address === "object" && address?.port}${path}`, {
         method: body ? "POST" : "GET",
         headers: {
+          origin,
           authorization: `Bearer ${token}`,
           "content-type": "application/json",
           "x-organization-id": organizationId,
@@ -99,8 +117,10 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
           hasMore: false,
         },
       ];
-      vi.stubEnv("BILLABLES_PARTNER_SECRET", "partner-fixture");
+      vi.stubEnv("BILLABLES_RELAY_ORIGIN", relayOrigin);
+      vi.stubEnv("BILLABLES_PARTNER_SECRET", "");
       vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
+        if (new URL(input).origin === relayOrigin) return localFetch(input, init);
         const path = new URL(input).pathname;
         if (path.endsWith("/authorize")) {
           state = JSON.parse(String(init.body)).state;
@@ -109,12 +129,16 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
         if (path.endsWith("/token"))
           return Response.json({
             organization: providerOrg,
-            partnerOrganizationId: org.id,
+            partnerOrganizationId: partnerEntity(origin, org.id),
             credentials,
             permissions,
           });
         if (path.endsWith("/connection"))
-          return Response.json({ organization: providerOrg, partnerOrgId: org.id, permissions });
+          return Response.json({
+            organization: providerOrg,
+            partnerOrgId: partnerEntity(origin, org.id),
+            permissions,
+          });
         if (path.endsWith("/claims")) return Response.json(pages.shift());
         if (path.endsWith("/revoke")) return new Response(null, { status: 204 });
         throw new Error("Unexpected fixture request");
@@ -122,12 +146,46 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
       const connect = `/api/platform/billables/${org.id}/connect`;
       const callback = "/api/platform/billables/callback";
       expect((await request(connect, employee.token, {})).status).toBe(403);
-      expect((await request(connect, admin.token, {})).ok).toBe(true);
-      expect((await request(callback, admin.token, { state, error: "access_denied" })).status).toBe(
-        400,
-      );
-      expect((await request(connect, admin.token, {})).ok).toBe(true);
-      const grant = { state, code: "c".repeat(43) };
+      async function consent(denied = false) {
+        const begun = await request(connect, admin.token, {});
+        expect(begun.status).toBe(200);
+        const { action, fields } = await begun.json();
+        const started = await localFetch(action, {
+          method: "POST",
+          headers: { origin },
+          body: new URLSearchParams(fields),
+          redirect: "manual",
+        });
+        expect(started.status).toBe(303);
+        expect(started.headers.get("location")).toBe("https://example.com/consent#link=fixture");
+        const cookie = started.headers.getSetCookie()[0].split(";")[0];
+        const query = new URLSearchParams(
+          denied ? { state, error: "access_denied" } : { state, code: "c".repeat(43) },
+        );
+        const completed = await localFetch(relayOrigin + relayPath + "/callback?" + query, {
+          headers: { cookie },
+          redirect: "manual",
+        });
+        expect(completed.status).toBe(303);
+        const target = new URL(completed.headers.get("location")!);
+        expect(target.origin).toBe(origin);
+        return Object.fromEntries(new URLSearchParams(target.hash.slice(1)));
+      }
+      const denial = await consent(true);
+      expect((await request(callback, admin.token, denial)).status).toBe(400);
+      const grant = await consent();
+      expect(grant.ticket).toBeTruthy();
+      const wrongVerifier = await localFetch(relayOrigin + relayPath + "/redeem", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...grant,
+          origin,
+          organizationId: org.id,
+          verifier: "x".repeat(43),
+        }),
+      });
+      expect(wrongVerifier.status).toBe(400);
       expect((await request(callback, otherAdmin.token, grant)).status).toBe(400);
       expect((await request(callback, admin.token, grant)).status).toBe(200);
       expect((await request(callback, admin.token, grant)).status).toBe(400);
@@ -155,6 +213,8 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
+      relayServer.closeAllConnections();
+      await new Promise<void>((resolve) => relayServer.close(() => resolve()));
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await prisma.organization.deleteMany({ where: { id: { in: [org.id, other.id] } } });

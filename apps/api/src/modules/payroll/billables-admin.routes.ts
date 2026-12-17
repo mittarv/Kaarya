@@ -4,34 +4,48 @@ import { prisma } from "../../lib/prisma.js";
 import { decryptSecret, encryptSecret, hashInviteToken } from "../../lib/crypto.js";
 import { badRequest, conflict, notFound, HttpError } from "../../lib/errors.js";
 import { requireAuth, requireInstancePanel, requireSuperadmin } from "../../middleware/auth.js";
-import { BillablesClient, createBillablesGrant } from "./billables-client.js";
+import { BillablesClient, createBillablesGrant, linkedConnection } from "./billables-client.js";
+import { nonce, webOrigin, partnerEntity, relayPath } from "./billables-handoff.js";
 
 const router = Router();
 router.use(requireAuth, requireSuperadmin, requireInstancePanel("organizations"));
-const partner = () => {
-  const secret = process.env.BILLABLES_PARTNER_SECRET;
-  if (!secret)
+function relayOrigin() {
+  const origin = process.env.BILLABLES_RELAY_ORIGIN;
+  if (!origin)
     throw new HttpError(
       409,
-      "billables_unconfigured",
-      "Configure the Billables partner credential on the Kaarya server.",
+      "billables_relay_unavailable",
+      "The hosted Billables connection service is not available yet.",
     );
-  return new BillablesClient(secret);
-};
+  return webOrigin(origin);
+}
 
 router.post("/:id/connect", async (req, res) => {
-  const client = partner();
+  const relay = relayOrigin();
+  const origin = webOrigin(req.get("Origin"));
   const org = await prisma.organization.findUnique({
     where: { id: req.params.id },
     select: { id: true, name: true, billablesConnection: { select: { clientId: true } } },
   });
   if (!org) throw notFound("Entity not found.");
   if (org.billablesConnection) throw conflict("Billables is already connected.");
+  try {
+    const ready = await fetch(relay + relayPath + "/ready", {
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!ready.ok || !z.object({ ready: z.literal(true) }).safeParse(await ready.json()).success)
+      throw new Error();
+  } catch {
+    throw conflict(
+      "The hosted Billables connection service is unavailable. Try again after the Kaarya host activates it.",
+    );
+  }
   const grant = createBillablesGrant();
   const data = {
     stateHash: hashInviteToken(grant.state),
     sessionHash: hashInviteToken(req.headers.authorization!),
-    verifierCipher: encryptSecret(grant.verifier),
+    verifierCipher: encryptSecret(JSON.stringify({ verifier: grant.verifier, origin, relay })),
     expiresAt: new Date(Date.now() + 600000),
   };
   await prisma.billablesGrant.upsert({
@@ -39,23 +53,22 @@ router.post("/:id/connect", async (req, res) => {
     create: { organizationId: org.id, ...data },
     update: data,
   });
-  const authorizationUrl = await client.authorize(
-    org.id,
-    Array.from(org.name).slice(0, 80).join(""),
-    grant.state,
-    grant.challenge,
-  );
-  res.set("Cache-Control", "no-store").json({ authorizationUrl });
+  res.set("Cache-Control", "no-store").json({
+    action: relay + relayPath + "/start",
+    fields: {
+      organizationId: org.id,
+      organizationName: Array.from(org.name).slice(0, 80).join(""),
+      state: grant.state,
+      challenge: grant.challenge,
+    },
+  });
 });
 
 router.post("/callback", async (req, res) => {
   const input = z
     .object({
       state: z.string().regex(/^[\w-]{43}$/),
-      code: z
-        .string()
-        .regex(/^[\w-]{43}$/)
-        .optional(),
+      ticket: z.string().min(1).max(4096).optional(),
       error: z.literal("access_denied").optional(),
     })
     .safeParse(req.body);
@@ -70,20 +83,53 @@ router.post("/callback", async (req, res) => {
     throw badRequest(
       "This link expired or belongs to another session. Start again from Entity Features.",
     );
-  if (input.data.error || !input.data.code)
+  if (input.data.error || !input.data.ticket)
     throw badRequest("Billables authorization was cancelled.");
   const organizationId = grant.organizationId;
-  const client = partner();
-  const result = await client.exchange(
-    organizationId,
-    input.data.code,
-    decryptSecret(grant.verifierCipher),
+  const binding = z.object({ verifier: nonce, origin: z.string(), relay: z.string() }).safeParse(
+    (() => {
+      try {
+        return JSON.parse(decryptSecret(grant.verifierCipher));
+      } catch {
+        return null;
+      }
+    })(),
   );
+  if (
+    !binding.success ||
+    binding.data.origin !== webOrigin(req.get("Origin")) ||
+    binding.data.relay !== relayOrigin()
+  )
+    throw badRequest("This connection attempt expired. Start again from Entity Features.");
+  const { origin, relay, verifier } = binding.data;
+  const response = await fetch(relay + relayPath + "/redeem", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    redirect: "error",
+    signal: AbortSignal.timeout(45000),
+    body: JSON.stringify({
+      organizationId,
+      origin,
+      verifier,
+      state: input.data.state,
+      ticket: input.data.ticket,
+    }),
+  });
+  if (!response.ok)
+    throw badRequest(
+      "The hosted service could not finish this approval. Start again from Entity Features.",
+    );
+  const result = linkedConnection
+    .extend({ partnerOrganizationId: z.literal(partnerEntity(origin, organizationId)) })
+    .parse(await response.json());
+  const client = new BillablesClient("");
+  await client.verify(result.credentials, result.partnerOrganizationId, result.organization.id);
   try {
     await prisma.$transaction(async (tx) => {
       await tx.billablesConnection.create({
         data: {
           organizationId,
+          partnerEntityId: result.partnerOrganizationId,
           providerOrgId: result.organization.id,
           clientId: result.credentials.clientId,
           apiKeyCipher: encryptSecret(result.credentials.apiKey),
