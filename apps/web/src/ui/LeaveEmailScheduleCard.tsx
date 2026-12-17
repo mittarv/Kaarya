@@ -69,7 +69,7 @@ export default function LeaveEmailScheduleCard({ canEdit }: { canEdit: boolean }
       setTimes(response.data.pollTimes);
       showSuccess(
         "Check times saved",
-        `Kaarya reads the leave mailbox at ${leaveEmailCheckLabel(response.data.pollTimes)}.`,
+        "Check times saved. New leave email is still read about every minute.",
       );
     } catch (error) {
       showError("Could not save check times", error instanceof Error ? error.message : undefined);
@@ -86,8 +86,8 @@ export default function LeaveEmailScheduleCard({ canEdit }: { canEdit: boolean }
           <h3>Leave email check times</h3>
         </div>
         <p className="leave-auto-approval-desc">
-          Kaarya reads the leave mailbox at these times in this entity&apos;s timezone. Choose one
-          time, or add a second. If nothing else is saved, checks run at 11:00 AM and 11:00 PM.
+          Kaarya reads the leave mailbox about every minute, so a new email is applied shortly
+          after it arrives. It does not wait for a holiday calendar or for these check times.
         </p>
       </div>
       {loading ? <p>Loading check times…</p> : null}

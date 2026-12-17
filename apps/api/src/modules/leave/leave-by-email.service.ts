@@ -1207,15 +1207,10 @@ export const pollLeaveByEmailInboxes = async (options?: {
       take: 100,
       orderBy: { updatedAt: "asc" },
     });
-    const now = new Date();
     for (const setting of settings) {
       if (options?.organizationId && setting.entityId !== options.organizationId) continue;
-      if (
-        !options?.force &&
-        !isLeaveEmailPollDue(setting.pollTimes, setting.entity.timezone, now, setting.lastSyncAt)
-      ) {
-        continue;
-      }
+      // New mail is read on every tick. Saved check times must not hold an afternoon
+      // email until 11:00 or 23:00.
       await pollMailbox(setting);
     }
   } catch {
