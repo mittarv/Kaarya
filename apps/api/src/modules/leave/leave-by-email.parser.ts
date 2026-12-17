@@ -1,4 +1,4 @@
-type DateToken = { value: string; index: number; endIndex: number };
+type DateToken = { value: string; index: number; endIndex: number; explicitYear?: boolean };
 
 export type EmailLeaveType = {
   id: string;
@@ -167,7 +167,12 @@ const explicitDates = (text: string): DateToken[] => {
     for (const match of text.matchAll(regex)) {
       const value = parse(match);
       if (value && match.index !== undefined) {
-        found.push({ value, index: match.index, endIndex: match.index + match[0].length });
+        found.push({
+          value,
+          index: match.index,
+          endIndex: match.index + match[0].length,
+          explicitYear: true,
+        });
       }
     }
   }
@@ -269,15 +274,18 @@ export const parseLeaveEmailDates = (
       const token = tokens[index];
       if (token && token.index >= match.index && token.index < spanEnd) tokens.splice(index, 1);
     }
+    const yearWasWritten = Boolean(trailingMonth && trailing?.[2]);
     tokens.push({
       value: start,
       index: startIndex,
       endIndex: startIndex + match[1].length,
+      explicitYear: yearWasWritten,
     });
     tokens.push({
       value: end,
       index: endTokenIndex,
       endIndex: endTokenIndex + match[2].length,
+      explicitYear: yearWasWritten,
     });
   }
   // “17-21” cannot be a day/month date. Without a month name or an earlier month, do not guess.
@@ -373,15 +381,18 @@ export const parseLeaveEmailDates = (
       const token = tokens[index];
       if (token && token.index >= startIndex && token.index < spanEnd) tokens.splice(index, 1);
     }
+    const yearWasWritten = Boolean(trailingMonth && trailing?.[2]);
     tokens.push({
       value: start,
       index: startIndex,
       endIndex: startIndex + match[1].length,
+      explicitYear: yearWasWritten,
     });
     tokens.push({
       value: end,
       index: endTokenIndex,
       endIndex: endTokenIndex + match[2].length,
+      explicitYear: yearWasWritten,
     });
   }
   const relative: DateToken[] = [];
@@ -424,7 +435,17 @@ export const parseLeaveEmailDates = (
     const connector = previousToken ? text.slice(previousToken.endIndex, token.index) : "";
     const isNextDay = current && token.value === addDays(current.endDate, 1);
     const explicitRange = /\b(?:to|through|thru|until|till)\b|[-–—]/i.test(connector);
-    if (current && (isNextDay || explicitRange)) current.endDate = token.value;
+    if (current && explicitRange) {
+      const rolled =
+        !token.explicitYear && token.value < current.startDate
+          ? dateKey(
+              Number(token.value.slice(0, 4)) + 1,
+              Number(token.value.slice(5, 7)),
+              Number(token.value.slice(8, 10)),
+            )
+          : null;
+      current.endDate = rolled ?? token.value;
+    } else if (current && isNextDay) current.endDate = token.value;
     else ranges.push({ startDate: token.value, endDate: token.value });
     previousToken = token;
   }
