@@ -23,11 +23,23 @@ export type SalaryComponent = {
   defaultAmount: string | null;
   defaultFormula?: string | null;
   appliesIn?: ComponentAppliesIn;
+  /** False: optional, only for employees whose salary includes it. */
+  appliesToAll?: boolean;
+  /** Payroll-only items: false deducts the full month (PT, TDS). */
+  prorate?: boolean;
+  referenceComponentId?: string | null;
   taxable: boolean;
   payFrequency: PayFrequency;
   status: string;
   sortOrder: number;
   description: string | null;
+};
+
+/** What still uses a component, returned when it cannot be deleted yet. */
+export type ComponentUsage = {
+  templates: Array<{ id: string; name: string }>;
+  employees: Array<{ membershipId: string; compensationId: string; name: string }>;
+  formulas: Array<{ kind: "template" | "component"; id: string; name: string }>;
 };
 
 export type TemplateLine = {
