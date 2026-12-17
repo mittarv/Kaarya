@@ -41,15 +41,19 @@ const normalizeKey = (value: string) =>
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_|_$/g, "");
 
+const BUILT_IN_NAMES = new Set(["min", "max", "ctc", "gross", "ref"]);
+
 /** Pull component / brace refs out of a formula so the calc engine can order deps. */
 export const formulaReferences = (formula: string): string[] => {
   const refs = new Set<string>();
   for (const match of formula.matchAll(/\{([A-Za-z0-9_-]+)\}/g)) {
     refs.add(match[1]!);
   }
-  for (const match of formula.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g)) {
+  // Braced names are taken whole above, so their parts are not read again as names.
+  const bare = formula.replace(/\{[A-Za-z0-9_-]+\}/g, " ");
+  for (const match of bare.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\b/g)) {
     const name = match[1]!;
-    if (name === "min" || name === "max" || name === "CTC" || name === "GROSS") continue;
+    if (BUILT_IN_NAMES.has(name.toLowerCase())) continue;
     refs.add(name);
   }
   return [...refs];

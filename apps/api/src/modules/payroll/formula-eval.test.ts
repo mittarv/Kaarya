@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evaluateFormula } from "./formula-eval.js";
+import { checkFormula, evaluateFormula, formulaReferences } from "./formula-eval.js";
 
 describe("evaluateFormula", () => {
   it("evaluates a simple arithmetic expression", () => {
@@ -65,5 +65,37 @@ describe("evaluateFormula", () => {
     expect(result.ok).toBe(false);
     if (result.ok) return;
     expect(result.code).toBe("formula_syntax");
+  });
+});
+
+describe("formulaReferences", () => {
+  it("keeps a braced name with a dash as one reference", () => {
+    expect(formulaReferences("{PF-EE} * 2")).toEqual(["PF-EE"]);
+  });
+
+  it("skips CTC, GROSS and REF in any case", () => {
+    expect(formulaReferences("ctc * 0.1 + gross + Ref")).toEqual([]);
+  });
+});
+
+describe("checkFormula", () => {
+  it("rejects a formula that ends early", () => {
+    const result = checkFormula("BASIC *", ["BASIC"]);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("formula_syntax");
+  });
+
+  it("rejects a name that is not a component", () => {
+    const result = checkFormula("LUNCH + 1", ["BASIC"]);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("formula_unknown_ref");
+    expect(result.message).toContain("LUNCH");
+  });
+
+  it("accepts known codes and names", () => {
+    expect(checkFormula("min(BASIC*0.12, 21600)", ["Basic Salary", "BASIC"]).ok).toBe(true);
+    expect(checkFormula("basic_salary * 0.4 + CTC * 0", ["Basic Salary"]).ok).toBe(true);
   });
 });
