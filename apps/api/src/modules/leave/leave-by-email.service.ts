@@ -1062,6 +1062,23 @@ const pollMailbox = async (settings: {
         .filter((uid) => uid > lastUid)
         .toSorted((left, right) => left - right);
       const batch = pending.slice(0, MAX_MESSAGES_PER_SYNC);
+      const alias = normalizeEmail(settings.aliasAddress);
+      const exactUids: number[] = [];
+      if (batch.length) {
+        for await (const message of client.fetch(
+          batch,
+          { uid: true, envelope: true },
+          { uid: true },
+        )) {
+          const lists = [message.envelope?.to, message.envelope?.cc];
+          const recipients = lists
+            .flatMap((list) => list ?? [])
+            .map((address) => normalizeEmail(address.address ?? ""));
+          if (message.uid > lastUid && recipients.includes(alias)) {
+            exactUids.push(message.uid);
+          }
+        }
+      }
 
       let skipped = false;
       const leaveTypes = await prisma.leaveType.findMany({
@@ -1075,9 +1092,9 @@ const pollMailbox = async (settings: {
           minNoticeDays: true,
         },
       });
-      if (batch.length) {
+      if (exactUids.length) {
         for await (const message of client.fetch(
-          batch,
+          exactUids,
           {
             uid: true,
             source: true,
