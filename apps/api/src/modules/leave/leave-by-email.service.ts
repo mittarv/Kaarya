@@ -760,6 +760,16 @@ export const processLeaveEmailMessage = async (args: {
       await finish("skipped", notes.join(" "), []);
       return "skipped" as const;
     }
+    const reversed = segments.some((segment) =>
+      segment.dates.ranges.some((range) => range.endDate < range.startDate),
+    );
+    if (reversed) {
+      await finish(
+        "skipped",
+        "The end date is before the start date, so that leave was not submitted.",
+      );
+      return "skipped" as const;
+    }
 
     for (const segment of segments) {
       if (segment.resolution.status === "ambiguous" || segment.resolution.status === "inactive") {
