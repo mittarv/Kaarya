@@ -233,7 +233,9 @@ export const parseLeaveEmailDates = (
     const prior = tokens
       .filter((token) => token.index < match.index!)
       .toSorted((a, b) => b.index - a.index)[0];
-    const trailing = text.slice(match.index + match[0].length).match(/^\s*([a-z]+)/i);
+    const trailing = text
+      .slice(match.index + match[0].length)
+      .match(/^\s*([a-z]+)\.?,?(?:\s+(20\d{2}))?/i);
     const trailingMonth = trailing ? MONTHS.get(trailing[1].toLowerCase()) : undefined;
     const anchored =
       prior?.value ??
@@ -243,7 +245,9 @@ export const parseLeaveEmailDates = (
       continue;
     }
     const base = trailingMonth ? today : anchored!;
-    const year = trailingMonth ? Number(today.slice(0, 4)) : Number(base.slice(0, 4));
+    const year = trailingMonth
+      ? Number(trailing?.[2] ?? today.slice(0, 4))
+      : Number(base.slice(0, 4));
     const month = trailingMonth ?? Number(base.slice(5, 7));
     const start = dateKey(year, month, startDay);
     let endYear = year;
@@ -259,6 +263,12 @@ export const parseLeaveEmailDates = (
     if (!start || !end) continue;
     const startIndex = match.index + match[0].search(/\d/);
     const endTokenIndex = match.index + match[0].lastIndexOf(match[2]);
+    const spanEnd =
+      match.index + match[0].length + (trailingMonth && trailing ? trailing[0].length : 0);
+    for (let index = tokens.length - 1; index >= 0; index -= 1) {
+      const token = tokens[index];
+      if (token && token.index >= match.index && token.index < spanEnd) tokens.splice(index, 1);
+    }
     tokens.push({
       value: start,
       index: startIndex,
@@ -324,7 +334,9 @@ export const parseLeaveEmailDates = (
     const startDay = Number(match[1]);
     const endDay = Number(match[2]);
     if (startDay < 1 || startDay > 31 || endDay < 1 || endDay > 31) continue;
-    const trailing = text.slice(match.index + match[0].length).match(/^\s*([a-z]+)/i);
+    const trailing = text
+      .slice(match.index + match[0].length)
+      .match(/^\s*([a-z]+)\.?,?(?:\s+(20\d{2}))?/i);
     const trailingMonth = trailing ? MONTHS.get(trailing[1].toLowerCase()) : undefined;
     const prior = tokens
       .filter((token) => token.index < match.index!)
@@ -337,7 +349,9 @@ export const parseLeaveEmailDates = (
       continue;
     }
     const base = trailingMonth ? today : anchored!;
-    const year = trailingMonth ? Number(today.slice(0, 4)) : Number(base.slice(0, 4));
+    const year = trailingMonth
+      ? Number(trailing?.[2] ?? today.slice(0, 4))
+      : Number(base.slice(0, 4));
     const month = trailingMonth ?? Number(base.slice(5, 7));
     const start = dateKey(year, month, startDay);
     let endYear = year;
@@ -353,20 +367,22 @@ export const parseLeaveEmailDates = (
     if (!start || !end) continue;
     const startIndex = match.index + match[0].indexOf(match[1]);
     const endTokenIndex = match.index + match[0].lastIndexOf(match[2]);
-    if (!tokens.some((token) => token.index === startIndex && token.value === start)) {
-      tokens.push({
-        value: start,
-        index: startIndex,
-        endIndex: startIndex + match[1].length,
-      });
+    const spanEnd =
+      match.index + match[0].length + (trailingMonth && trailing ? trailing[0].length : 0);
+    for (let index = tokens.length - 1; index >= 0; index -= 1) {
+      const token = tokens[index];
+      if (token && token.index >= startIndex && token.index < spanEnd) tokens.splice(index, 1);
     }
-    if (!tokens.some((token) => token.index === endTokenIndex && token.value === end)) {
-      tokens.push({
-        value: end,
-        index: endTokenIndex,
-        endIndex: endTokenIndex + match[2].length,
-      });
-    }
+    tokens.push({
+      value: start,
+      index: startIndex,
+      endIndex: startIndex + match[1].length,
+    });
+    tokens.push({
+      value: end,
+      index: endTokenIndex,
+      endIndex: endTokenIndex + match[2].length,
+    });
   }
   const relative: DateToken[] = [];
   for (const match of text.matchAll(/\b(today|tomorrow)\b/gi)) {
