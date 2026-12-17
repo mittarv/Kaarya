@@ -129,6 +129,7 @@ const KNOWN_SECTIONS = new Set([
   "access",
   "audit",
   "leave",
+  "leave-by-email",
   "attendance",
   "my-leave",
   "my-attendance",
@@ -409,6 +410,12 @@ function OrgWorkspacePage() {
   if (section === "leave" && !leaveOn && !attendanceOn) {
     return <Navigate to={navTo("")} replace />;
   }
+  const canOpenLeaveByEmail =
+    isModuleEnabled(workspace.modules, "leave_by_email") &&
+    (can(permissions, "policies.configure") || can(permissions, "leave.edit"));
+  if (section === "leave-by-email" && !canOpenLeaveByEmail) {
+    return <Navigate to={navTo("")} replace />;
+  }
   if (section === "knowledge" && !knowledgeOn) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -605,6 +612,11 @@ function OrgWorkspacePage() {
           attendanceEnabled={attendanceOn}
           modules={workspace.modules}
         />
+      ) : null}
+      {section === "leave-by-email" ? (
+        <div className="org-stack org-stack-compact">
+          <OrgLeaveByEmailPage />
+        </div>
       ) : null}
       {section === "my-leave" ? (
         <Navigate to={`${navTo("time-leave")}?pane=requests`} replace />
@@ -917,10 +929,6 @@ function LeaveSection({
     effectivePermissions.includes("policies.configure") ||
     effectivePermissions.includes("knowledge.configure") ||
     (attendanceEnabled && effectivePermissions.includes("attendance.configure"));
-  const canConfigureLeaveByEmail =
-    (effectivePermissions.includes("policies.configure") ||
-      effectivePermissions.includes("leave.edit")) &&
-    isModuleEnabled(modules, "leave_by_email");
   const canPersonal = Boolean(isEmployed);
   const canRecordLeave = hasRecordLeaveAccess(effectivePermissions, leaveEnabled);
   const [recordOpen, setRecordOpen] = useState(false);
@@ -955,7 +963,7 @@ function LeaveSection({
       setAdjustContext(null);
     }
   }, [canRecordLeave, canAdjust]);
-  type OpsTab = "unified-tracker" | "biometric" | "comp-off" | "configuration" | "leave-by-email";
+  type OpsTab = "unified-tracker" | "biometric" | "comp-off" | "configuration";
   const canUnified = canTeamLeave || canAttendance;
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
     {
@@ -966,7 +974,6 @@ function LeaveSection({
     { id: "biometric", label: "Biometric (eSSL)", show: canBiometric },
     { id: "comp-off", label: "Comp Off", show: canTeamLeave },
     { id: "configuration", label: "Configuration", show: canConfigure },
-    { id: "leave-by-email", label: "Leave by email", show: canConfigureLeaveByEmail },
   ];
   const visible = tabs.filter((item) => item.show);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1181,14 +1188,8 @@ function LeaveSection({
         />
       ) : null}
       {tab === "configuration" && canConfigure ? (
-        <OrgPoliciesPage
-          permissions={effectivePermissions}
-          view="configuration"
-          embedded
-          leaveByEmailEnabled={canConfigureLeaveByEmail}
-        />
+        <OrgPoliciesPage permissions={effectivePermissions} view="configuration" embedded />
       ) : null}
-      {tab === "leave-by-email" && canConfigureLeaveByEmail ? <OrgLeaveByEmailPage /> : null}
     </div>
   );
 }
