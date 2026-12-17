@@ -285,6 +285,8 @@ const updateSchema = z.object({
   departmentId: z.string().optional().nullable(),
   designationId: z.string().optional().nullable(),
   salaryGradeId: z.string().optional().nullable(),
+  businessUnitId: z.string().trim().optional().nullable(),
+  businessUnitCustom: z.string().trim().max(191).optional().nullable(),
   shiftTypeId: z.string().optional().nullable(),
   reportsToMembershipId: z.string().optional().nullable(),
   employmentType: optionalText,
@@ -947,6 +949,7 @@ employeesRouter.get(
       revenueCenters,
       legalEntities,
       shiftTypes,
+      businessUnits,
       eligibleManagerIds,
     ] = await Promise.all([
       employeeDepartments(req.organizationId!),
@@ -998,6 +1001,11 @@ employeesRouter.get(
         select: { id: true, name: true, code: true, startTime: true, endTime: true },
         orderBy: { createdAt: "asc" },
       }),
+      prisma.businessUnit.findMany({
+        where: { organizationId: req.organizationId, status: "active" },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      }),
       eligibleReportingManagerIds(req.organizationId!),
     ]);
     res.json({
@@ -1012,6 +1020,7 @@ employeesRouter.get(
         costCenters,
         revenueCenters,
         legalEntities,
+        businessUnits,
         managers: managers
           .filter((row) => eligibleManagerIds.has(row.id))
           .map((row) => ({
@@ -1042,6 +1051,8 @@ employeesRouter.post(
         designationId: z.string().trim().min(1),
         employmentType: z.string().trim().optional().nullable(),
         salaryGradeId: z.string().trim().optional().nullable(),
+        businessUnitId: z.string().trim().optional().nullable(),
+        businessUnitCustom: z.string().trim().max(191).optional().nullable(),
         shiftTypeId: z.string().trim().optional().nullable(),
         reportsToMembershipId: z.string().trim().optional().nullable(),
         joinedOn: z.string().trim().refine(isValidIsoDate),
@@ -1049,15 +1060,56 @@ employeesRouter.post(
       .safeParse(req.body);
 
     if (!parsed.success) {
+      const hasBusinessUnitCustomError = parsed.error.issues.some(
+        (issue) => issue.path[0] === "businessUnitCustom",
+      );
       res.status(400).json({
         success: false,
         message: parsed.error.issues.some((issue) => issue.path[0] === "joinedOn")
           ? JOINING_DATE_REQUIRED_MESSAGE
-          : "Email, first name, employee ID, department, and job title are required.",
+          : hasBusinessUnitCustomError
+            ? "Custom business unit name must be 191 characters or fewer."
+            : "Email, first name, employee ID, department, and job title are required.",
       });
       return;
     }
     const joinedOn = parsed.data.joinedOn;
+
+    const rawBusinessUnitId = parsed.data.businessUnitId?.trim() || "";
+    const hasCustomField =
+      parsed.data.businessUnitCustom !== undefined && parsed.data.businessUnitCustom !== null;
+    const rawBusinessUnitCustom = parsed.data.businessUnitCustom?.trim() || "";
+    if (hasCustomField && !rawBusinessUnitCustom && !rawBusinessUnitId) {
+      res.status(400).json({ success: false, message: "Enter a custom business unit name." });
+      return;
+    }
+    if (!rawBusinessUnitId && !rawBusinessUnitCustom) {
+      res.status(400).json({ success: false, message: "Business unit is required." });
+      return;
+    }
+    if (rawBusinessUnitId && rawBusinessUnitCustom) {
+      res.status(400).json({
+        success: false,
+        message: "Select a business unit or enter a custom one, not both.",
+      });
+      return;
+    }
+
+    let businessUnitId: string | null = null;
+    let businessUnitCustom: string | null = null;
+    if (rawBusinessUnitId) {
+      const unit = await prisma.businessUnit.findFirst({
+        where: { id: rawBusinessUnitId, organizationId: req.organizationId, status: "active" },
+        select: { id: true },
+      });
+      if (!unit) {
+        res.status(400).json({ success: false, message: "Select a valid active business unit." });
+        return;
+      }
+      businessUnitId = unit.id;
+    } else {
+      businessUnitCustom = rawBusinessUnitCustom;
+    }
 
     const shiftTypeId = parsed.data.shiftTypeId?.trim() || null;
     if (shiftTypeId) {
@@ -1197,6 +1249,8 @@ employeesRouter.post(
             departmentId,
             designationId: structure.designationId,
             salaryGradeId: structure.salaryGradeId ?? null,
+            businessUnitId,
+            businessUnitCustom,
             employmentType,
             employeeNumber,
             reportsToMembershipId,
@@ -1267,6 +1321,8 @@ employeesRouter.post(
       designationId,
       employmentType,
       salaryGradeId: structure.salaryGradeId ?? null,
+      businessUnitId,
+      businessUnitCustom,
       reportsToMembershipId,
       shiftTypeId,
       joinedOn,
@@ -2481,6 +2537,57 @@ employeesRouter.patch(
       }
     }
 
+    let nextBusinessUnitId: string | null | undefined;
+    let nextBusinessUnitCustom: string | null | undefined;
+    const buFieldTouched =
+      parsed.data.businessUnitId !== undefined || parsed.data.businessUnitCustom !== undefined;
+    if (buFieldTouched) {
+      const rawBuId = parsed.data.businessUnitId?.trim() || "";
+      const rawBuCustom = parsed.data.businessUnitCustom?.trim() || "";
+      const customExplicitlyBlank =
+        parsed.data.businessUnitCustom !== undefined &&
+        parsed.data.businessUnitCustom !== null &&
+        !rawBuCustom;
+
+      if (rawBuId && rawBuCustom) {
+        res.status(400).json({
+          success: false,
+          message: "Select a business unit or enter a custom one, not both.",
+        });
+        return;
+      }
+      if (customExplicitlyBlank && !rawBuId) {
+        res.status(400).json({ success: false, message: "Enter a custom business unit name." });
+        return;
+      }
+      if (rawBuId) {
+        if (rawBuId !== membership.businessUnitId) {
+          const unit = await prisma.businessUnit.findFirst({
+            where: { id: rawBuId, organizationId: req.organizationId, status: "active" },
+            select: { id: true },
+          });
+          if (!unit) {
+            res.status(400).json({
+              success: false,
+              message: "Select a valid active business unit.",
+            });
+            return;
+          }
+        }
+        nextBusinessUnitId = rawBuId;
+        nextBusinessUnitCustom = null;
+      } else if (rawBuCustom) {
+        nextBusinessUnitId = null;
+        nextBusinessUnitCustom = rawBuCustom;
+      } else if (membership.businessUnitId || membership.businessUnitCustom) {
+        res.status(400).json({ success: false, message: "Business unit is required." });
+        return;
+      } else {
+        nextBusinessUnitId = null;
+        nextBusinessUnitCustom = null;
+      }
+    }
+
     try {
       const before = {
         roleSlug: membership.roleSlug,
@@ -2488,6 +2595,8 @@ employeesRouter.patch(
         departmentId: membership.departmentId,
         designationId: membership.designationId,
         salaryGradeId: membership.salaryGradeId,
+        businessUnitId: membership.businessUnitId,
+        businessUnitCustom: membership.businessUnitCustom,
         shiftTypeId: membership.shiftTypeId,
         reportsToMembershipId: membership.reportsToMembershipId,
         employmentType: membership.employmentType,
@@ -2520,6 +2629,10 @@ employeesRouter.patch(
             departmentId: structure.departmentId,
             designationId: structure.designationId,
             salaryGradeId: structure.salaryGradeId,
+            ...(nextBusinessUnitId !== undefined ? { businessUnitId: nextBusinessUnitId } : {}),
+            ...(nextBusinessUnitCustom !== undefined
+              ? { businessUnitCustom: nextBusinessUnitCustom }
+              : {}),
             shiftTypeId: nextShiftTypeId,
             reportsToMembershipId: nextReportsToMembershipId,
             employmentType:
@@ -2629,6 +2742,12 @@ employeesRouter.patch(
           departmentId: structure.departmentId ?? membership.departmentId,
           designationId: structure.designationId ?? membership.designationId,
           salaryGradeId: structure.salaryGradeId ?? membership.salaryGradeId,
+          businessUnitId:
+            nextBusinessUnitId !== undefined ? nextBusinessUnitId : membership.businessUnitId,
+          businessUnitCustom:
+            nextBusinessUnitCustom !== undefined
+              ? nextBusinessUnitCustom
+              : membership.businessUnitCustom,
           reportsToMembershipId: nextReportsToMembershipId,
           employmentType:
             parsed.data.employmentType === undefined
