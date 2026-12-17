@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { browserBrandLogoUrl, orgRasterLogoKey } from "./storage/logo-keys.js";
 import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -17,6 +18,28 @@ describe("uploads", () => {
     expect(isInlineLogoUrl("/uploads/orgs/x/logo.png")).toBe(false);
   });
 
+  it("serves older managed logo URLs through the app and keeps PDF logo lookup working", () => {
+    const base = "https://assets.example.test/bucket";
+    vi.stubEnv("S3_PUBLIC_URL_BASE", base);
+    try {
+      expect(browserBrandLogoUrl("org-1", "/uploads/orgs/org-1/logo.png?v=1")).toBe(
+        "/api/branding/orgs/org-1/logo.png?v=1",
+      );
+      const stored = `${base}/orgs/org-1/companies/company-1/logo.jpg?v=2`;
+      const served = browserBrandLogoUrl("org-1", stored);
+      expect(served).toBe("/api/branding/orgs/org-1/companies/company-1/logo.jpg?v=2");
+      expect(orgRasterLogoKey("org-1", served!, base)).toBe(
+        "orgs/org-1/companies/company-1/logo.jpg",
+      );
+      expect(orgRasterLogoKey("org-2", served!, base)).toBeNull();
+      expect(browserBrandLogoUrl("org-1", "https://example.test/logo.png")).toBe(
+        "https://example.test/logo.png",
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("writes org logos under uploads/orgs/{id}", async () => {
     const tempRoot = await fs.mkdtemp(path.join(os.tmpdir(), "hrms-uploads-"));
     process.env.STORAGE_DRIVER = "local";
@@ -26,7 +49,7 @@ describe("uploads", () => {
     const organizationId = "test-org-upload";
     const buffer = Buffer.from("fake-png");
     const logoUrl = await saveOrgLogoBuffer(organizationId, buffer, "image/png");
-    expect(logoUrl.startsWith(`/uploads/orgs/${organizationId}/logo.png?v=`)).toBe(true);
+    expect(logoUrl.startsWith(`/api/branding/orgs/${organizationId}/logo.png?v=`)).toBe(true);
 
     const root = uploadsRoot();
     expect(root).toBeDefined();

@@ -1,3 +1,4 @@
+import path from "node:path";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type Express, Router } from "express";
@@ -6,6 +7,9 @@ import { pinoHttp } from "pino-http";
 import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { getLogoStorage } from "./lib/storage/create-logo-storage.js";
+import { isMissingStorageObject, readStoredUpload } from "./lib/storage/create-blob-storage.js";
+import { BRAND_LOGO_ROUTE, isBrandLogoKey } from "./lib/storage/logo-keys.js";
+import { LOGO_MAX_BYTES } from "./lib/storage/logo-mime.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
 import catalogRouter from "./modules/catalog/catalog.routes.js";
 import employeesRouter from "./modules/employees/employees.routes.js";
@@ -131,6 +135,28 @@ export function createApp(): Express {
   app.use(express.json({ limit: "3mb" }));
   app.use(cookieParser());
   app.use(pinoHttp({ logger }));
+  // Branding images are public. Restrict this route to logo keys before reading storage.
+  app.get(`${BRAND_LOGO_ROUTE}/{*objectKey}`, async (req, res) => {
+    const key = req.params.objectKey?.join("/") ?? "";
+    if (!isBrandLogoKey(key)) {
+      res.sendStatus(404);
+      return;
+    }
+    try {
+      const buffer = await readStoredUpload(key);
+      if (buffer.length > LOGO_MAX_BYTES) {
+        res.sendStatus(404);
+        return;
+      }
+      res.set("Cache-Control", "public, max-age=300");
+      res.set("Content-Security-Policy", "default-src 'none'; sandbox");
+      res.type(path.posix.extname(key)).send(buffer);
+    } catch (error) {
+      if (!isMissingStorageObject(error)) throw error;
+      res.sendStatus(404);
+    }
+  });
+
   const storageConfig = env.storage;
   const logoStorage = getLogoStorage();
   if (
