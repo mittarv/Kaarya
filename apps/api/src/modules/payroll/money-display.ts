@@ -23,3 +23,21 @@ export const formatPayrollMoney = (value: number, currency: string) => {
     return `${code} ${formatPayrollNumber(value, code)}`;
   }
 };
+
+/** Payslip amounts with paise, so every line adds up to its total. */
+export const formatPayrollMoneyExact = (value: number, currency: string) => {
+  const code = currency.trim().toUpperCase() || "INR";
+  const exact = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  const rounded = Math.round(Math.abs(value) * 100) / 100;
+  const signed = value < 0 && rounded !== 0 ? -rounded : rounded;
+  try {
+    return signed.toLocaleString(localeFor(code), {
+      ...exact,
+      style: "currency",
+      currency: code,
+      currencyDisplay: "narrowSymbol",
+    });
+  } catch {
+    return `${code} ${signed.toLocaleString(localeFor(code), exact)}`;
+  }
+};

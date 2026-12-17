@@ -3,7 +3,7 @@ import { Info, X } from "lucide-react";
 import downloadIcon from "../assets/payslip-download.svg";
 import {
   formatDays,
-  formatMoney,
+  formatPayslipMoney as formatMoney,
   formatShortDate,
   STATUS_LABEL,
   type PayslipDetail,
@@ -197,6 +197,7 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
       total: slip.reimbursementTotal,
       totalLabel: "Total Reimbursements",
       optional: true,
+      rowAction,
     },
     {
       title: "Employer contributions (part of CTC)",
@@ -263,6 +264,12 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
         <p className="payslip-footnote">
           Loss of pay for {formatDays(lopDays)} day(s)
           {slip.lopAmount > 0 ? ` · ${money(slip.lopAmount)} deducted from earnings` : ""}.
+        </p>
+      ) : null}
+
+      {slip.extraDays > 0 ? (
+        <p className="payslip-footnote">
+          Paid for {formatDays(slip.extraDays)} extra day(s) worked.
         </p>
       ) : null}
 

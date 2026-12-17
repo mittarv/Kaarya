@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { formatPayrollMoney, roundPayrollAmount } from "./money-display.js";
-import { pdfText, renderPayslipPdf } from "./payslip-pdf.js";
+import {
+  formatPayrollMoney,
+  formatPayrollMoneyExact,
+  roundPayrollAmount,
+} from "./money-display.js";
+import { payslipPageHeight, pdfText, renderPayslipPdf } from "./payslip-pdf.js";
 import { amountInWords } from "./amount-in-words.js";
 import type { PayslipDetail } from "./serialize-payslip.js";
 import { filterPayslipNotes } from "./payslip-notes.js";
@@ -24,6 +28,22 @@ describe("payslip PDF formatting", () => {
     expect(amountInWords(roundPayrollAmount(123456.5), "INR")).toBe(
       "Rupees One Lakh Twenty Three Thousand Four Hundred Fifty Seven Only",
     );
+  });
+});
+
+describe("exact payslip amounts", () => {
+  it("shows paise so the lines add up to the totals", () => {
+    expect(formatPayrollMoneyExact(8333.5, "INR")).toBe("₹8,333.50");
+    expect(formatPayrollMoneyExact(11667, "INR")).toBe("₹11,667.00");
+    expect(formatPayrollMoneyExact(-12.345, "USD")).toBe("-$12.35");
+  });
+});
+
+describe("payslip page height", () => {
+  it("puts the footer right after the content instead of at the bottom of A4", () => {
+    expect(payslipPageHeight(400)).toBe(400 + 12 + 72);
+    expect(payslipPageHeight(100)).toBe(400 + 12 + 72);
+    expect(payslipPageHeight(1200.4)).toBe(1213 + 72);
   });
 });
 
