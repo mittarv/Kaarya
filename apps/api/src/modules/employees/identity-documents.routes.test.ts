@@ -510,9 +510,10 @@ describe("POST /identity-documents error classification", () => {
     expect(mocks.mockPrisma.employeeProfile.upsert).not.toHaveBeenCalled();
   });
 
-  it("streams inline identity document previews for both owner and authorized admin", async () => {
+  it("streams older identity documents with their file type for the owner and authorized admin", async () => {
     mocks.mockPrisma.employeeIdentityDocument.findFirst.mockResolvedValue({
       ...mocks.mockIdentityRow,
+      document: { ...mocks.mockIdentityRow.document, mimeType: "application/octet-stream" },
     });
     const makeDownloadRes = () => {
       const headers = new Map<string, string>();
@@ -552,6 +553,7 @@ describe("POST /identity-documents error classification", () => {
     );
     expect(ownerRes.statusCode).toBe(200);
     expect(ownerRes.headers.get("content-type")).toBe("image/png");
+    expect(ownerRes.headers.get("cache-control")).toBe("private, no-store");
     expect(ownerRes.headers.get("content-disposition")).toBe('inline; filename="Aadhaar.png"');
 
     const adminRes = makeDownloadRes();

@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Response } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import { publicOrgAuth, validateAuthMode } from "../../lib/auth-mode.js";
+import { browserBrandLogoUrl } from "../../lib/storage/logo-keys.js";
 import { encryptSecret, googleRedirectUri, slugify } from "../../lib/crypto.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { googleSignInReady, isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
@@ -153,6 +154,8 @@ const orgAttachmentInclude = {
 
 const exposeOrg = <
   T extends {
+    id: string;
+    logoUrl: string | null;
     googleClientSecret: string | null;
     googleClientId: string | null;
     googleLoginEnabled: boolean;
@@ -198,6 +201,7 @@ const exposeOrg = <
   const parentCompanyName = companies?.[0]?.parentCompanyName?.trim() || null;
   return {
     ...rest,
+    logoUrl: browserBrandLogoUrl(org.id, org.logoUrl),
     parentCompanyName,
     ...publicOrgAuth(org, instanceGoogleConfigured),
     ...(holidayCalendars

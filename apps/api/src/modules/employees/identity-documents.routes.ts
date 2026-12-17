@@ -1,5 +1,6 @@
 import path from "node:path";
 import { Router } from "express";
+import { isMissingStorageObject } from "../../lib/storage/create-blob-storage.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import { isEmployeeSelfProfileComplete } from "../../lib/profile-completion.js";
@@ -8,6 +9,7 @@ import {
   handleDocumentWriteError,
   IDENTITY_FILE_TYPE,
   readEmployeeDocumentFile,
+  employeeDocumentContentType,
   saveEmployeeDocument,
   serializeEmployeeDocument,
 } from "../../lib/employee-documents.js";
@@ -415,12 +417,7 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
       storageKey: row.document.storageKey,
     });
   } catch (err: unknown) {
-    const errorObj = err as { name?: string; code?: string };
-    if (
-      errorObj?.name === "NoSuchKey" ||
-      errorObj?.name === "NotFound" ||
-      errorObj?.code === "ENOENT"
-    ) {
+    if (isMissingStorageObject(err)) {
       res.status(404).json({ success: false, message: "Document file not found on storage." });
       return;
     }
@@ -444,7 +441,8 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
   });
   const safeTitle = row.document.title.replace(/[^\w\s.-]/g, "").trim() || "document";
   const ext = path.extname(row.document.fileName) || "";
-  res.setHeader("Content-Type", row.document.mimeType);
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("Content-Type", employeeDocumentContentType(row.document));
   res.setHeader(
     "Content-Disposition",
     `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,

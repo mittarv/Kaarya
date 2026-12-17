@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { isMissingStorageObject } from "../../lib/storage/create-blob-storage.js";
 import path from "node:path";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import {
@@ -11,6 +12,7 @@ import {
   isRequiredDocumentType,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
+  employeeDocumentContentType,
   recordProfileDocumentDecision,
   replaceEmployeeDocumentFile,
   resolveDocumentBackupOnApprove,
@@ -317,12 +319,7 @@ router.get(
         storageKey: row.storageKey,
       });
     } catch (err: unknown) {
-      const errorObj = err as { name?: string; code?: string; $fault?: string };
-      if (
-        errorObj?.name === "NoSuchKey" ||
-        errorObj?.code === "ENOENT" ||
-        errorObj?.$fault === "client"
-      ) {
+      if (isMissingStorageObject(err)) {
         res.status(404).json({ success: false, message: "Document file not found on storage." });
         return;
       }
@@ -348,7 +345,8 @@ router.get(
       String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
     const safeTitle = row.title.replace(/[^\w\s.-]/g, "").trim() || "document";
     const ext = path.extname(row.fileName) || "";
-    res.setHeader("Content-Type", row.mimeType);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Type", employeeDocumentContentType(row));
     res.setHeader(
       "Content-Disposition",
       `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
