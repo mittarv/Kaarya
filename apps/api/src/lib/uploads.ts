@@ -1,19 +1,25 @@
 import { logger } from "./logger.js";
 import { prisma } from "./prisma.js";
 import { getLogoStorage } from "./storage/create-logo-storage.js";
+import { browserBrandLogoUrl } from "./storage/logo-keys.js";
 import { allowedLogoMime, isInlineLogoUrl, parseInlineLogoDataUrl } from "./storage/logo-mime.js";
 
 export { allowedLogoMime, isInlineLogoUrl };
 
-export const saveOrgLogoBuffer = async (organizationId: string, buffer: Buffer, mime: string) =>
-  getLogoStorage().saveOrgLogo(organizationId, buffer, mime);
+export const saveOrgLogoBuffer = async (organizationId: string, buffer: Buffer, mime: string) => {
+  const url = await getLogoStorage().saveOrgLogo(organizationId, buffer, mime);
+  return browserBrandLogoUrl(organizationId, url) ?? url;
+};
 
 export const saveCompanyLogoBuffer = async (
   organizationId: string,
   companyId: string,
   buffer: Buffer,
   mime: string,
-) => getLogoStorage().saveCompanyLogo(organizationId, companyId, buffer, mime);
+) => {
+  const url = await getLogoStorage().saveCompanyLogo(organizationId, companyId, buffer, mime);
+  return browserBrandLogoUrl(organizationId, url) ?? url;
+};
 
 export const saveUserAvatarBuffer = async (userId: string, buffer: Buffer, mime: string) =>
   getLogoStorage().saveUserAvatar(userId, buffer, mime);

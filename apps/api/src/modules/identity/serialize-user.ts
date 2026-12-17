@@ -5,6 +5,8 @@ import {
 } from "../../lib/instance-panels.js";
 import { getInstanceColorScheme, getInstanceName } from "../../lib/instance-branding.js";
 
+import { browserBrandLogoUrl } from "../../lib/storage/logo-keys.js";
+
 type OrganizationRecord = {
   googleClientSecret?: string | null;
   colorScheme?: unknown;
@@ -66,7 +68,13 @@ export const serializeUser = (
         membershipId: membership.id,
         roleSlug: membership.roleSlug,
         isEmployed: membership.isEmployed !== false,
-        organization: { ...safe, colorScheme },
+        organization: {
+          ...safe,
+          ...(typeof safe.id === "string" && typeof safe.logoUrl === "string"
+            ? { logoUrl: browserBrandLogoUrl(safe.id, safe.logoUrl) }
+            : {}),
+          colorScheme,
+        },
       };
     }),
   };

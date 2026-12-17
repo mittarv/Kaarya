@@ -6,10 +6,10 @@ The API uploads logos server-side. There is no browser-direct upload to the buck
 
 ## Drivers
 
-| Driver  | Best for                                 | API serves `/uploads`?                    |
-| ------- | ---------------------------------------- | ----------------------------------------- |
-| `local` | Docker Compose, single VM, first install | Yes                                       |
-| `s3`    | Production Kubernetes, multi-replica API | No — logos are served from the bucket URL |
+| Driver  | Best for                                 | Entity and company logo route |
+| ------- | ---------------------------------------- | ----------------------------- |
+| `local` | Docker Compose, single VM, first install | `/api/branding`               |
+| `s3`    | Production Kubernetes, multi-replica API | `/api/branding`               |
 
 ## Local disk (default)
 
@@ -29,7 +29,7 @@ Logos are stored as:
 
 Public URLs stay same-origin:
 
-- `/uploads/orgs/{organizationId}/logo.png?v={timestamp}`
+- `/api/branding/orgs/{organizationId}/logo.png?v={timestamp}`
 
 When using local storage on Kubernetes, run **one API replica** unless you use a ReadWriteMany volume. A ReadWriteOnce PVC forces `Recreate` deploys and blocks horizontal scaling.
 
@@ -55,7 +55,7 @@ S3_ENDPOINT=
 S3_FORCE_PATH_STYLE=false
 ```
 
-`S3_PUBLIC_URL_BASE` is the URL prefix returned in `logoUrl` after upload. It should match how browsers reach the object (bucket URL, CDN, or reverse proxy). Do not add a trailing slash.
+`S3_PUBLIC_URL_BASE` identifies existing bucket URLs for entity and company logos and is used for uploaded avatar URLs. Set it to the bucket, CDN, or proxy prefix used by the instance. Entity and company images are served through `/api/branding` using the API’s storage credentials.
 
 Object keys mirror the local layout:
 
@@ -66,7 +66,7 @@ Object keys mirror the local layout:
 
 1. Create a bucket, for example `karya-hrms-uploads`.
 2. In GCS → **Interoperability**, create **HMAC keys** for S3-compatible access.
-3. Grant the bucket public read access for logo objects, or front it with Cloud CDN.
+3. Give the API’s service account read and write access to the bucket.
 4. Configure:
 
 ```env
@@ -108,7 +108,7 @@ S3_PUBLIC_URL_BASE=https://hrms.example.com/hrms-uploads
 S3_FORCE_PATH_STYLE=true
 ```
 
-Put MinIO behind your reverse proxy if logos should be served on the same host.
+Keep the MinIO endpoint reachable by the API. Avatar URLs use the configured public prefix.
 
 ## Reverse proxy
 
@@ -120,14 +120,14 @@ Same-origin routing in production:
 | `/uploads`         | HRMS API (local driver only) |
 | `/`, `/superadmin` | HRMS frontend                |
 
-When `STORAGE_DRIVER=s3`, logo URLs point at the bucket/CDN and `/uploads` is not used.
+Both drivers serve entity and company logos through `/api/branding`. The `/uploads` path is still used by older clients and locally stored avatars.
 
 ## Migrating from local disk to a bucket
 
 1. Configure the `s3` driver in a staging environment.
 2. Copy existing files from the upload volume to the bucket, preserving keys under `orgs/`.
-3. Update stored `logoUrl` values if the public URL prefix changed.
-4. Remove the uploads PVC and scale the API beyond one replica.
+3. Retain the existing public URL prefix or update stored `logoUrl` values if it changed.
+4. Verify existing employee documents and logos with the bucket enabled, then remove the uploads PVC and scale beyond one replica.
 
 ## Limits
 
@@ -143,4 +143,4 @@ Object keys:
 
 - `orgs/{organizationId}/employees/{membershipId}/{uuid}.{ext}`
 
-With `STORAGE_DRIVER=local`, blobs live under the same `UPLOAD_ROOT` tree as logos. With `STORAGE_DRIVER=s3`, the API reads and writes private objects in the configured bucket using the same credentials.
+With `STORAGE_DRIVER=local`, blobs live under the same `UPLOAD_ROOT` tree as logos. With `STORAGE_DRIVER=s3`, the API reads and writes private objects in the configured bucket. If the bucket reports an object missing, the API checks the same key on the mounted `UPLOAD_ROOT`. Older documents can be previewed while the original file is available in either location.

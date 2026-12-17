@@ -1,3 +1,4 @@
+import path from "node:path";
 import { createLocalBlobStorage } from "./local-blob-storage.js";
 import { createS3BlobStorage } from "./s3-blob-storage.js";
 import { parseStorageConfig } from "./storage-env.js";
@@ -39,6 +40,27 @@ export const getBlobStorage = (): BlobStorage => {
     cachedConfigKey = key;
   }
   return cachedStorage;
+};
+
+export const isMissingStorageObject = (error: unknown) => {
+  const details = error as { name?: string; code?: string } | null;
+  return (
+    details?.code === "ENOENT" || details?.name === "NoSuchKey" || details?.name === "NotFound"
+  );
+};
+
+/** Resolve files copied to the bucket and older files still on the mounted upload volume. */
+export const readStoredUpload = async (objectKey: string) => {
+  try {
+    return await getBlobStorage().getObject(objectKey);
+  } catch (error) {
+    if (process.env.STORAGE_DRIVER !== "s3" || !isMissingStorageObject(error)) throw error;
+    const legacyStorage = createLocalBlobStorage({
+      driver: "local",
+      uploadRoot: path.resolve(process.env.UPLOAD_ROOT || "uploads"),
+    });
+    return legacyStorage.getObject(objectKey);
+  }
 };
 
 /** Test helper — reset the module-level singleton between cases. */

@@ -1,9 +1,9 @@
 import Select from "../ui/Select";
 import { formatWorkedMinutes, useAverageHours } from "../ui/AverageWorkingHoursCard";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import {
-  CalendarOff,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock,
@@ -14,6 +14,8 @@ import {
 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import {
+  attendanceSegments,
+  attendanceWorkedMinutes,
   formatAttendanceHours,
   openAttendanceSegment,
   todayInTimeZone,
@@ -152,6 +154,7 @@ const eventsForDay = (
   record: AttendanceRecord | undefined,
   holidayName: string,
   leave: DayLeave | null,
+  isScheduledOff: boolean,
 ) => {
   const status = record?.status;
   const isHoliday = Boolean(holidayName) || status === "holiday";
@@ -162,6 +165,9 @@ const eventsForDay = (
     !isHalfDay &&
     (status === "on_leave" || status === "leave" || (!status && Boolean(leave) && !portion));
   const events: Array<{ label: string; value: string }> = [];
+  if (isScheduledOff || status === "weekly_off") {
+    events.push({ label: "Weekly off", value: "Weekly off" });
+  }
   if (isHoliday) events.push({ label: "Holiday", value: holidayName || "Holiday" });
   if (leave && (isLeave || isHalfDay)) {
     events.push({ label: portion ? "Half day" : "Leave", value: leave.type });
@@ -217,6 +223,7 @@ export default function OrgMyAttendancePage({
     permissions.includes("leave.view") ||
     permissions.includes("leave.approve");
   const user = readUser();
+  const attendanceTimeZone = activeMembership(user)?.organization.timezone;
   const firstName = user?.firstName?.trim() || "there";
   const [applyOpen, setApplyOpen] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
@@ -233,6 +240,7 @@ export default function OrgMyAttendancePage({
   const [todayRecord, setTodayRecord] = useState<AttendanceRecord | null>(null);
   const [historyRecords, setHistoryRecords] = useState<AttendanceRecord[]>([]);
   const [historyPage, setHistoryPage] = useState(1);
+  const [expandedHistoryId, setExpandedHistoryId] = useState<string | null>(null);
   const [historyPagination, setHistoryPagination] = useState({
     page: 1,
     perPage: 10,
@@ -288,6 +296,7 @@ export default function OrgMyAttendancePage({
   });
   useEffect(() => {
     setHistoryPage(1);
+    setExpandedHistoryId(null);
   }, [filters.from, filters.to, filters.status, filters.shiftTypeId]);
   const [initialDone, setInitialDone] = useState(false);
   const initialDoneRef = useRef(false);
@@ -557,9 +566,17 @@ export default function OrgMyAttendancePage({
     );
   }, [assignedShift, shifts]);
   const workingDays = workingDayNumbers(rosterShift?.workingDays);
-  const weeklyOffLabels = workingDays.length
-    ? WEEKDAY_LABELS.filter((_, index) => !workingDays.includes(index))
+  const weeklyOffDays = workingDays.length
+    ? WEEKDAY_LABELS.map((_, day) => day).filter((day) => !workingDays.includes(day))
     : [];
+  const selectedDayFacts = selectedDay
+    ? eventsForDay(
+        monthRecordsByDate.get(selectedDay),
+        holidayByDate.get(selectedDay) ?? "",
+        leaveOnDay(leaveRequests, selectedDay),
+        weeklyOffDays.includes(new Date(`${selectedDay}T00:00:00Z`).getUTCDay()),
+      )
+    : null;
 
   const daysInMonth = new Date(calMonth.year, calMonth.month + 1, 0).getDate();
   const firstWeekday = new Date(calMonth.year, calMonth.month, 1).getDay();
@@ -808,71 +825,8 @@ export default function OrgMyAttendancePage({
                   </strong>
                 </div>
               </article>
-
-              <article className="att-glance-card">
-                <div className="att-glance-icon-box is-amber">
-                  <CalendarOff size={18} />
-                </div>
-                <div className="att-glance-copy">
-                  <span className="att-glance-label">Week off</span>
-                  <strong className="att-glance-value">
-                    {weeklyOffLabels.length ? weeklyOffLabels.join(", ") : "None"}
-                  </strong>
-                </div>
-              </article>
             </div>
           </section>
-
-          {/* Today intervals if recorded */}
-          {todayRecord && todayRecord.segments && todayRecord.segments.length > 1 ? (
-            <div className="card card-compact att-punch-intervals-card">
-              <div className="section-head" style={{ marginBottom: "0.5rem" }}>
-                <div className="section-head-copy">
-                  <h4 style={{ fontSize: "0.95rem", fontWeight: 600, margin: 0 }}>
-                    Today&apos;s Punch Intervals
-                  </h4>
-                </div>
-              </div>
-              <div className="data-table-wrap">
-                <table className="data-table" style={{ fontSize: "0.85rem" }}>
-                  <thead>
-                    <tr>
-                      <th>#</th>
-                      <th>Check In</th>
-                      <th>Check Out</th>
-                      <th>Duration</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {todayRecord.segments.map((seg, idx) => {
-                      const start = new Date(seg.checkIn).getTime();
-                      const end = seg.checkOut ? new Date(seg.checkOut).getTime() : now.getTime();
-                      const diffMins = Math.max(0, Math.floor((end - start) / 60000));
-                      const hrs = Math.floor(diffMins / 60);
-                      const mins = diffMins % 60;
-                      const isOpen = !seg.checkOut;
-                      return (
-                        <tr key={seg.id || idx}>
-                          <td>{idx + 1}</td>
-                          <td className="is-strong">{formatTime(seg.checkIn)}</td>
-                          <td>{seg.checkOut ? formatTime(seg.checkOut) : "—"}</td>
-                          <td>{`${hrs}h ${mins}m`}</td>
-                          <td>
-                            <span
-                              className={`att-badge-pill ${isOpen ? "is-pending" : "is-approved"}`}
-                            >
-                              {isOpen ? "Active" : "Completed"}
-                            </span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          ) : null}
 
           {/* Middle Section: Calendar (Left) + Shift & Roster (Right) */}
           <div className={`att-middle-grid${canLeave ? " is-with-roster" : ""}`}>
@@ -947,14 +901,22 @@ export default function OrgMyAttendancePage({
               </div>
 
               <div className="att-cal-grid-new" onMouseLeave={() => setCalTip(null)}>
-                {/* Weekday column headers */}
-                {["S", "M", "T", "W", "T", "F", "S"].map((dow, idx) => (
+                {weeklyOffDays.map((day) => (
+                  <span
+                    key={day}
+                    className="att-cal-off-column"
+                    style={{ gridColumn: `${day + 1} / span 1` }}
+                    aria-hidden
+                  />
+                ))}
+                {WEEKDAY_LABELS.map((day, index) => (
                   <div
-                    key={`dow-${idx}`}
+                    key={day}
                     className="att-cal-dow"
+                    aria-label={weeklyOffDays.includes(index) ? `${day}, weekly off` : day}
                     onMouseEnter={() => setCalTip(null)}
                   >
-                    {dow}
+                    {day[0]}
                   </div>
                 ))}
 
@@ -964,7 +926,7 @@ export default function OrgMyAttendancePage({
                   return (
                     <div
                       key={`prev-${dayNum}`}
-                      className="att-cal-cell is-other-month"
+                      className={`att-cal-cell is-other-month${weeklyOffDays.includes(i) ? " is-weekly-off" : ""}`}
                       onMouseEnter={() => setCalTip(null)}
                     >
                       <span>{dayNum}</span>
@@ -976,10 +938,12 @@ export default function OrgMyAttendancePage({
                 {Array.from({ length: daysInMonth }).map((_, i) => {
                   const day = i + 1;
                   const iso = `${calMonth.year}-${String(calMonth.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+                  const isScheduledOff = weeklyOffDays.includes((firstWeekday + i) % 7);
                   const facts = eventsForDay(
                     monthRecordsByDate.get(iso),
                     holidayByDate.get(iso) ?? "",
                     leaveOnDay(leaveRequests, iso),
+                    isScheduledOff,
                   );
                   const isToday = iso === todayKey;
                   const selected = iso === selectedDay;
@@ -995,7 +959,8 @@ export default function OrgMyAttendancePage({
                     <button
                       key={iso}
                       type="button"
-                      className={`att-cal-cell${facts.mark ? ` ${facts.mark}` : ""}${isToday ? " is-today" : ""}${selected ? " is-selected" : ""}`}
+                      className={`att-cal-cell${facts.mark ? ` ${facts.mark}` : ""}${isScheduledOff ? " is-weekly-off" : ""}${isToday ? " is-today" : ""}${selected ? " is-selected" : ""}`}
+                      aria-label={isScheduledOff ? `${formatDmy(iso)}, weekly off` : undefined}
                       aria-pressed={selected}
                       onClick={() => setSelectedDay(iso)}
                       onMouseEnter={(event) => {
@@ -1028,7 +993,7 @@ export default function OrgMyAttendancePage({
                 }).map((_, i) => (
                   <div
                     key={`next-${i + 1}`}
-                    className="att-cal-cell is-other-month"
+                    className={`att-cal-cell is-other-month${weeklyOffDays.includes((firstWeekday + daysInMonth + i) % 7) ? " is-weekly-off" : ""}`}
                     onMouseEnter={() => setCalTip(null)}
                   >
                     <span>{i + 1}</span>
@@ -1037,6 +1002,11 @@ export default function OrgMyAttendancePage({
               </div>
 
               <div className="att-cal-legend-row">
+                {weeklyOffDays.length ? (
+                  <span className="att-legend-item">
+                    <span className="att-legend-mark is-weekly-off" /> Weekly off
+                  </span>
+                ) : null}
                 <span className="att-legend-item">
                   <span className="att-legend-mark is-leave" /> Leave
                 </span>
@@ -1051,19 +1021,11 @@ export default function OrgMyAttendancePage({
                 {selectedDay ? (
                   <>
                     <strong>{formatDmy(selectedDay)}</strong>
-                    {eventsForDay(
-                      monthRecordsByDate.get(selectedDay),
-                      holidayByDate.get(selectedDay) ?? "",
-                      leaveOnDay(leaveRequests, selectedDay),
-                    ).events.length ? (
+                    {selectedDayFacts?.events.length ? (
                       <ul>
-                        {eventsForDay(
-                          monthRecordsByDate.get(selectedDay),
-                          holidayByDate.get(selectedDay) ?? "",
-                          leaveOnDay(leaveRequests, selectedDay),
-                        ).events.map((event) => (
+                        {selectedDayFacts.events.map((event) => (
                           <li key={event.label}>
-                            <span>{event.label}</span>
+                            {event.value !== event.label ? <span>{event.label}</span> : null}
                             <strong>{event.value}</strong>
                           </li>
                         ))}
@@ -1073,7 +1035,7 @@ export default function OrgMyAttendancePage({
                     )}
                   </>
                 ) : (
-                  <p>Select a day to see holidays and leave.</p>
+                  <p>Select a day to see weekly offs, holidays, and leave.</p>
                 )}
               </div>
             </div>
@@ -1244,28 +1206,113 @@ export default function OrgMyAttendancePage({
                                   ? "is-off"
                                   : "is-leave";
 
+                      const dateLabel = formatWorkDate(row.workDate);
+                      const segments = attendanceSegments(row);
+                      const hasPunches = segments.length > 0;
+                      const expanded = hasPunches && expandedHistoryId === row.id;
+                      const detailsId = `attendance-punches-${row.id}`;
+                      const togglePunches = () =>
+                        setExpandedHistoryId((current) => (current === row.id ? null : row.id));
+
                       return (
-                        <tr key={row.id}>
-                          <td className="att-td-date">{formatWorkDate(row.workDate)}</td>
-                          <td>{formatTime(row.checkIn)}</td>
-                          <td>{formatTime(row.checkOut)}</td>
-                          <td>
-                            {formatAttendanceHours(
-                              row,
-                              now.getTime(),
-                              activeMembership(readUser())?.organization.timezone,
-                            )}
-                          </td>
-                          <td>
-                            {statusLabel(row.status) ? (
-                              <span className={`att-badge-pill ${statusClass}`}>
-                                {statusLabel(row.status)}
-                              </span>
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                        </tr>
+                        <Fragment key={row.id}>
+                          <tr
+                            className={hasPunches ? "att-history-expandable" : undefined}
+                            onClick={hasPunches ? togglePunches : undefined}
+                          >
+                            <td className="att-td-date">
+                              {hasPunches ? (
+                                <button
+                                  type="button"
+                                  className="text-btn att-history-toggle"
+                                  aria-expanded={expanded}
+                                  aria-controls={expanded ? detailsId : undefined}
+                                  aria-label={`Punch details for ${dateLabel}, ${segments.length} ${segments.length === 1 ? "interval" : "intervals"}`}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    togglePunches();
+                                  }}
+                                >
+                                  <ChevronDown size={14} aria-hidden />
+                                  <span>{dateLabel}</span>
+                                  <small className="muted">
+                                    {segments.length}{" "}
+                                    {segments.length === 1 ? "interval" : "intervals"}
+                                  </small>
+                                </button>
+                              ) : (
+                                <span className="att-history-date">{dateLabel}</span>
+                              )}
+                            </td>
+                            <td>{formatTime(row.checkIn)}</td>
+                            <td>{formatTime(row.checkOut)}</td>
+                            <td>{formatAttendanceHours(row, now.getTime(), attendanceTimeZone)}</td>
+                            <td>
+                              {statusLabel(row.status) ? (
+                                <span className={`att-badge-pill ${statusClass}`}>
+                                  {statusLabel(row.status)}
+                                </span>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                          </tr>
+                          {expanded ? (
+                            <tr id={detailsId} className="att-history-detail">
+                              <td colSpan={5}>
+                                <div className="att-history-punches">
+                                  <table
+                                    className="att-custom-table"
+                                    aria-label={`Punch details for ${dateLabel}`}
+                                  >
+                                    <caption>Punch details</caption>
+                                    <thead>
+                                      <tr>
+                                        <th scope="col">Interval</th>
+                                        <th scope="col">Check-in</th>
+                                        <th scope="col">Check-out</th>
+                                        <th scope="col">Duration</th>
+                                        <th scope="col">Status</th>
+                                      </tr>
+                                    </thead>
+                                    <tbody>
+                                      {segments.map((segment, index) => {
+                                        const minutes = attendanceWorkedMinutes(
+                                          { ...row, segments: [segment] },
+                                          now.getTime(),
+                                          attendanceTimeZone,
+                                        );
+                                        return (
+                                          <tr key={index}>
+                                            <td>{index + 1}</td>
+                                            <td>{formatTime(segment.checkIn)}</td>
+                                            <td>{formatTime(segment.checkOut)}</td>
+                                            <td>
+                                              {minutes === null
+                                                ? "—"
+                                                : formatWorkedMinutes(minutes)}
+                                            </td>
+                                            <td>
+                                              <span
+                                                className={`att-badge-pill ${segment.checkOut ? "is-approved" : "is-pending"}`}
+                                              >
+                                                {segment.checkOut
+                                                  ? "Completed"
+                                                  : minutes === null
+                                                    ? "Missing check-out"
+                                                    : "Active"}
+                                              </span>
+                                            </td>
+                                          </tr>
+                                        );
+                                      })}
+                                    </tbody>
+                                  </table>
+                                </div>
+                              </td>
+                            </tr>
+                          ) : null}
+                        </Fragment>
                       );
                     })}
                   </tbody>
@@ -1286,7 +1333,10 @@ export default function OrgMyAttendancePage({
                 pageSize={historyPagination.perPage}
                 totalItems={historyPagination.total}
                 totalPages={historyPagination.totalPages}
-                onPageChange={setHistoryPage}
+                onPageChange={(page) => {
+                  setHistoryPage(page);
+                  setExpandedHistoryId(null);
+                }}
                 itemLabel="records"
               />
             ) : null}
