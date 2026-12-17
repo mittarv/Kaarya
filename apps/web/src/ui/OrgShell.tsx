@@ -320,9 +320,7 @@ const buildSidebar = (
     isModuleEnabled(modules, "leave_by_email") &&
     allows(permissions, "policies.configure", "leave.edit")
   ) {
-    workforceChildren.push(
-      link("leave_by_email", "Leave by email", `${path("leave")}?tab=leave-by-email`),
-    );
+    workforceChildren.push(link("leave_by_email", "Leave by email", path("leave-by-email")));
   }
   if (
     (leaveOn && allows(permissions, "leave.approve")) ||
@@ -435,9 +433,6 @@ const isItemActive = (to: string, pathname: string, search: string, end?: boolea
     if (path.endsWith("/knowledge")) {
       const view = new URLSearchParams(search).get("view");
       return view !== "admin";
-    }
-    if (path.endsWith("/leave")) {
-      return new URLSearchParams(search).get("tab") !== "leave-by-email";
     }
     return true;
   }
