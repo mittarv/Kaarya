@@ -58,5 +58,49 @@ export const getGoogleOAuthConfig = async (): Promise<GoogleOAuthConfig | null> 
 
 export const isInstanceGoogleConfigured = async () => Boolean(await getGoogleOAuthConfig());
 
+/**
+ * Own Google was saved, but this server cannot use it.
+ * Null means there is nothing saved, or the saved client can be used.
+ */
+export const describeOwnGoogleFailure = (input: {
+  hasEnvironmentClient: boolean;
+  storedClientId: boolean;
+  storedSecret: boolean;
+  secretReadable: boolean;
+}): string | null => {
+  if (input.hasEnvironmentClient) return null;
+  if (!input.storedClientId && !input.storedSecret) return null;
+  if (!input.storedClientId || !input.storedSecret || !input.secretReadable) {
+    return "The Google client saved here cannot be read on this server.";
+  }
+  return null;
+};
+
+export const ownGoogleOAuthProblem = async (): Promise<string | null> => {
+  if (env.google.clientId && env.google.clientSecret) return null;
+  try {
+    const stored = await prisma.googleOAuthSettings.findUnique({ where: { id: 1 } });
+    const secretReadable = stored?.clientSecret ? canDecrypt(stored.clientSecret) : false;
+    return describeOwnGoogleFailure({
+      hasEnvironmentClient: false,
+      storedClientId: Boolean(stored?.clientId),
+      storedSecret: Boolean(stored?.clientSecret),
+      secretReadable,
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2021") {
+      return null;
+    }
+    throw error;
+  }
+};
+
+export const sharedRelayReady = () =>
+  Boolean(env.googleAuthRelay.url && env.googleAuthRelay.issuer);
+
+/** Own Google can be used, or the shared relay can sign people in. */
+export const googleSignInReady = async () =>
+  Boolean(await getGoogleOAuthConfig()) || sharedRelayReady();
+
 export const isInstanceGoogleFromEnvironment = () =>
   Boolean(env.google.clientId && env.google.clientSecret);

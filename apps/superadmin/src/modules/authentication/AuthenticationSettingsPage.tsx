@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import ConfirmModal from "../../ui/ConfirmModal";
+import GuideModal from "../../ui/GuideModal";
 import { IconCheck, IconCopy, IconEye, IconEyeOff, IconInfo } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import type { GoogleForm } from "../admin/utils";
@@ -40,6 +41,7 @@ export default function AuthenticationSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [dismissedFallback, setDismissedFallback] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft(google);
@@ -75,6 +77,8 @@ export default function AuthenticationSettingsPage() {
         isEditable: true,
         googleOAuthMode: "relay",
         relayConfigured: google.relayConfigured,
+        fallbackActive: false,
+        fallbackReason: null,
       });
       setDraft({
         clientId: "",
@@ -83,6 +87,8 @@ export default function AuthenticationSettingsPage() {
         isEditable: true,
         googleOAuthMode: "relay",
         relayConfigured: google.relayConfigured,
+        fallbackActive: false,
+        fallbackReason: null,
       });
       setIsEditingSecret(false);
       setShowSecret(false);
@@ -117,12 +123,16 @@ export default function AuthenticationSettingsPage() {
         clientSecret: "",
         secretSet: true,
         googleOAuthMode: "own",
+        fallbackActive: false,
+        fallbackReason: null,
       });
       setDraft((current) => ({
         ...current,
         clientSecret: "",
         secretSet: true,
         googleOAuthMode: "own",
+        fallbackActive: false,
+        fallbackReason: null,
       }));
       setShowSecret(false);
       setIsEditingSecret(false);
@@ -158,8 +168,29 @@ export default function AuthenticationSettingsPage() {
 
   const requiresSecret = Boolean(draft.clientId.trim()) && !google.secretSet;
 
+  const showFallback =
+    Boolean(google.fallbackReason) && dismissedFallback !== google.fallbackReason;
+
   return (
     <div className="google-auth-page-container">
+      {showFallback ? (
+        <GuideModal
+          title={
+            google.fallbackActive
+              ? "Google sign-in fell back to the shared relay"
+              : "Saved Google sign-in could not be used"
+          }
+          onClose={() => setDismissedFallback(google.fallbackReason)}
+        >
+          <p>{google.fallbackReason}</p>
+          {google.fallbackActive ? (
+            <p>
+              People can still sign in with Google. Save the client secret again to use your own
+              Google client.
+            </p>
+          ) : null}
+        </GuideModal>
+      ) : null}
       {/* Header */}
       <div className="google-auth-header">
         <div>

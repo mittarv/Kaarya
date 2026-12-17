@@ -10,7 +10,7 @@ import {
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { pendingVerificationWhere } from "../../lib/employee-documents.js";
 import { getOrgSetupProgress } from "../../lib/org-setup-progress.js";
-import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
+import { googleSignInReady } from "../../lib/google-oauth-config.js";
 import { employedMembershipFilter } from "../../lib/membership-employment.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import {
@@ -628,7 +628,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   }> = [];
 
   if (canIntegrations) {
-    const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+    const instanceGoogleConfigured = await googleSignInReady();
     if (org?.googleLoginEnabled) {
       const orgGoogleReady =
         Boolean(org.googleClientId && googleSecretReady > 0) || instanceGoogleConfigured;
