@@ -169,7 +169,10 @@ export default function OrgLeaveByEmailPage() {
             </li>
             <li>
               <h3>Include the month and the leave type</h3>
-              <p>Copy this. One day uses Date. More than one day uses From and To.</p>
+              <p>
+                Copy this, then keep only the format you need and delete the other before sending.
+                One day uses Date. More than one day uses From and To.
+              </p>
               <LeaveEmailFormats />
             </li>
             <li>
