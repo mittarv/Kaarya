@@ -134,6 +134,39 @@ describe("structured leave emails", () => {
     );
   });
 
+  it("reads the copyable one-day and from-to formats", () => {
+    const received = new Date("2026-12-16T10:50:00.000Z");
+    const types = [
+      { id: "sick", name: "Sick Leave", code: "SL", status: "active", compOff: false },
+    ];
+    expect(
+      parseLeaveEmailSegments(
+        "Date: 17 Dec\nLeave type: Sick Leave",
+        received,
+        "Asia/Kolkata",
+        types,
+      ),
+    ).toMatchObject([
+      {
+        dates: { ranges: [{ startDate: "2026-12-17", endDate: "2026-12-17" }] },
+        resolution: { status: "selected", leaveType: { id: "sick" } },
+      },
+    ]);
+    expect(
+      parseLeaveEmailSegments(
+        "From: 17 Dec\nTo: 21 Dec\nLeave type: Sick Leave",
+        received,
+        "Asia/Kolkata",
+        types,
+      ),
+    ).toMatchObject([
+      {
+        dates: { ranges: [{ startDate: "2026-12-17", endDate: "2026-12-21" }] },
+        resolution: { status: "selected", leaveType: { id: "sick" } },
+      },
+    ]);
+  });
+
   it("does not invent a month for a day span", () => {
     const received = new Date("2026-12-16T10:50:00.000Z");
     expect(parseLeaveEmailDates("Leave from 17-21, sick", received, "Asia/Kolkata")).toMatchObject({
