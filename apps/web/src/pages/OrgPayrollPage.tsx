@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Link, useParams, useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams, useLocation } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -126,6 +126,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [detailError, setDetailError] = useState<string | null>(null);
   const canEdit = canEditPayroll && !detail?.closed;
   const { orgSlug = "" } = useParams();
+  const location = useLocation();
   const canAssignSalary = can("compensation.assign");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   // Summary card the table is narrowed to; clicking the card again clears it.
@@ -1123,7 +1124,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                       {canAssignSalary ? (
                         <Link
                           className="btn ghost btn-sm"
-                          to={`${orgPath(orgSlug, "payroll")}?assign=${encodeURIComponent(row.membershipId)}`}
+                          to={`${orgPath(orgSlug, "payroll")}?assign=${encodeURIComponent(row.membershipId)}&returnTo=${encodeURIComponent(location.pathname + location.search)}`}
                         >
                           Assign salary
                         </Link>
