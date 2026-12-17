@@ -436,15 +436,16 @@ export const parseLeaveEmailDates = (
     const isNextDay = current && token.value === addDays(current.endDate, 1);
     const explicitRange = /\b(?:to|through|thru|until|till)\b|[-–—]/i.test(connector);
     if (current && explicitRange) {
-      const rolled =
-        !token.explicitYear && token.value < current.startDate
-          ? dateKey(
-              Number(token.value.slice(0, 4)) + 1,
-              Number(token.value.slice(5, 7)),
-              Number(token.value.slice(8, 10)),
-            )
-          : null;
-      current.endDate = rolled ?? token.value;
+      const startYear = Number(current.startDate.slice(0, 4));
+      const startMonth = Number(current.startDate.slice(5, 7));
+      const endMonth = Number(token.value.slice(5, 7));
+      const endDay = Number(token.value.slice(8, 10));
+      // An omitted end year follows the start year. Only a later month that
+      // lands before the start, such as December to January, moves forward.
+      const year = token.explicitYear
+        ? Number(token.value.slice(0, 4))
+        : startYear + (endMonth < startMonth ? 1 : 0);
+      current.endDate = dateKey(year, endMonth, endDay) ?? token.value;
     } else if (current && isNextDay) current.endDate = token.value;
     else ranges.push({ startDate: token.value, endDate: token.value });
     previousToken = token;

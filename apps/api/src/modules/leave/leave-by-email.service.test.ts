@@ -638,6 +638,68 @@ describe("leave by email message processing and setup", () => {
     );
   });
 
+  it("uses the written start year when a December range ends in January", async () => {
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes: [
+        { id: "casual-1", name: "Casual Leave", status: "active", compOff: false, code: "CL" },
+      ],
+      uidValidity: 10,
+      uid: 38,
+      source: source("Leave request", "Casual Leave from 30 December 2027 to 2 January", {
+        date: "Wed, 16 Dec 2026 16:20:00 +0530",
+      }),
+      receivedAt: new Date("2026-12-16T10:50:00.000Z"),
+    });
+
+    expect(db.createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startDate: "2027-12-30",
+        endDate: "2028-01-02",
+      }),
+    );
+  });
+
+  it("does not file a reversed range in the same month", async () => {
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes: [
+        { id: "casual-1", name: "Casual Leave", status: "active", compOff: false, code: "CL" },
+      ],
+      uidValidity: 10,
+      uid: 39,
+      source: source("Leave request", "Casual Leave from 21 December to 17 December", {
+        date: "Wed, 16 Dec 2026 16:20:00 +0530",
+      }),
+      receivedAt: new Date("2026-12-16T10:50:00.000Z"),
+    });
+
+    expect(db.createRequest).not.toHaveBeenCalled();
+    expect(db.activityUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ result: "skipped" }),
+      }),
+    );
+  });
+
   it("skips that employee's weekly offs on short and long ranges", async () => {
     const leaveTypes = [
       { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
