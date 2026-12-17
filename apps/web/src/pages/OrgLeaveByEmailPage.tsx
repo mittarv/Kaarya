@@ -4,7 +4,7 @@ import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import Button from "../ui/Button";
 import GuideModal from "../ui/GuideModal";
-import { leaveEmailCheckLabel } from "../ui/LeaveEmailScheduleCard";
+import LeaveEmailScheduleCard, { leaveEmailCheckLabel } from "../ui/LeaveEmailScheduleCard";
 
 type ActivityItem = {
   id: string;
@@ -156,6 +156,7 @@ export default function OrgLeaveByEmailPage() {
           <p className="leave-email-error-note">{data.lastSyncError}</p>
         ) : null}
       </section>
+      <LeaveEmailScheduleCard canEdit />
       {guideOpen ? (
         <GuideModal title="How leave by email works" onClose={() => setGuideOpen(false)}>
           <ol className="guide-steps">
