@@ -2,17 +2,18 @@ import { Router, type Response } from "express";
 import { z } from "zod";
 import { actorDisplayName, logSensitiveRead, writeAuditLog } from "../../lib/audit.js";
 import { seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
-import { todayInTimeZone } from "../../lib/date-only.js";
+import { toDate, todayInTimeZone } from "../../lib/date-only.js";
 import { HttpError } from "../../lib/http.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { emailFinalPayslips, notifyPayslipsPublished } from "../notifications/events/payroll.js";
-import { decimalToNumber } from "./payroll.helpers.js";
+import { COMPENSATION_TIMELINE_STATUSES, decimalToNumber } from "./payroll.helpers.js";
 import {
   assertRunOpen,
   calculateRun,
   applyPayslipAction,
+  componentIdList,
   deleteRun,
   lockPayrollPeriod,
   lockRun,
@@ -45,7 +46,7 @@ const create = [requireAuth, requirePermission("payroll.create"), payrollOn] as 
 const edit = [requireAuth, requirePermission("payroll.edit"), payrollOn] as const;
 const remove = [requireAuth, requirePermission("payroll.delete"), payrollOn] as const;
 const exportCsv = [requireAuth, requirePermission("payroll.export"), payrollOn] as const;
-const ADJUSTMENT_KINDS = ["earning", "deduction"] as const;
+const ADJUSTMENT_KINDS = ["earning", "deduction", "reimbursement"] as const;
 
 /** Large entities recalculate hundreds of payslips in one go. */
 const RUN_TX = { timeout: 120_000, maxWait: 15_000 } as const;
@@ -412,7 +413,8 @@ router.get("/adjustment-components", ...edit, (req: AuthedRequest, res, next) =>
       where: {
         entityId: req.organizationId!,
         status: "active",
-        componentType: { in: [...ADJUSTMENT_KINDS] },
+        deletedAt: null,
+        componentType: { in: ["earning", "deduction"] },
       },
       select: { name: true, componentType: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
@@ -758,6 +760,47 @@ const auditPayslipRead = (req: AuthedRequest, slip: { id: string; membershipId: 
   });
 };
 
+/**
+ * Optional components ("not for everyone") on the person's salary for the run's month,
+ * with whether payroll switched each one off for this payslip.
+ */
+const withOptionalComponents = async <
+  T extends { membershipId: string; runId: string; excludedComponentIds: string[] },
+>(
+  organizationId: string,
+  slip: T,
+) => {
+  const run = await prisma.payrollRun.findFirst({
+    where: { id: slip.runId, entityId: organizationId },
+    select: { periodYear: true, periodMonth: true },
+  });
+  if (!run) return { ...slip, optionalComponents: [] };
+  const period = payrollPeriod(run.periodYear, run.periodMonth);
+  const lines = await prisma.employeeCompensationLine.findMany({
+    where: {
+      component: { appliesToAll: false },
+      compensation: {
+        entityId: organizationId,
+        membershipId: slip.membershipId,
+        status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
+        effectiveFrom: { lte: toDate(period.end) },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(period.start) } }],
+      },
+    },
+    select: { componentId: true, componentNameSnapshot: true },
+  });
+  const seen = new Map<string, string>();
+  for (const line of lines) seen.set(line.componentId, line.componentNameSnapshot);
+  return {
+    ...slip,
+    optionalComponents: [...seen].map(([componentId, label]) => ({
+      componentId,
+      label,
+      excluded: slip.excludedComponentIds.includes(componentId),
+    })),
+  };
+};
+
 router.get("/:id/payslips/:payslipId", ...view, async (req: AuthedRequest, res) => {
   const slip = await loadPayslipDetail(
     { id: paramId(req.params.payslipId), runId: paramId(req.params.id) },
@@ -774,7 +817,7 @@ router.get("/:id/payslips/:payslipId", ...view, async (req: AuthedRequest, res) 
     return;
   }
   await auditPayslipRead(req, slip);
-  res.json({ success: true, data: slip });
+  res.json({ success: true, data: await withOptionalComponents(req.organizationId!, slip) });
 });
 
 router.get("/:id/payslips/:payslipId/pdf", ...view, async (req: AuthedRequest, res) => {
@@ -862,12 +905,16 @@ const respondWithPayslip = async (req: AuthedRequest, res: Response) => {
     return;
   }
   await auditPayslipRead(req, slip);
-  res.json({ success: true, data: slip });
+  res.json({ success: true, data: await withOptionalComponents(req.organizationId!, slip) });
 };
 
-const lopSchema = z.object({
-  manualLopDays: z.number().min(0).max(31).refine(isHalfDayStep, "Use whole or half days."),
-});
+const dayCount = z.number().min(0).max(31).refine(isHalfDayStep, "Use whole or half days.");
+const lopSchema = z
+  .object({ manualLopDays: dayCount.optional(), extraDays: dayCount.optional() })
+  .refine(
+    (value) => value.manualLopDays !== undefined || value.extraDays !== undefined,
+    "Enter loss-of-pay days or extra days worked.",
+  );
 
 router.patch("/:id/payslips/:payslipId", ...edit, async (req: AuthedRequest, res) => {
   const parsed = lopSchema.safeParse(req.body);
@@ -881,11 +928,20 @@ router.patch("/:id/payslips/:payslipId", ...edit, async (req: AuthedRequest, res
   const done = await editDraft(req, res, async (tx, payslip) => {
     await tx.payslip.update({
       where: { id: payslip.id },
-      data: { manualLopDays: parsed.data.manualLopDays },
+      data: {
+        ...(parsed.data.manualLopDays !== undefined
+          ? { manualLopDays: parsed.data.manualLopDays }
+          : {}),
+        ...(parsed.data.extraDays !== undefined ? { extraDays: parsed.data.extraDays } : {}),
+      },
     });
   });
   if (done) await respondWithPayslip(req, res);
 });
+
+/** Deductions are never taxable; earnings default to taxable, reimbursements to not. */
+const adjustmentTaxable = (kind: (typeof ADJUSTMENT_KINDS)[number], taxable?: boolean) =>
+  kind === "deduction" ? false : (taxable ?? kind === "earning");
 
 const adjustmentSchema = z.object({
   kind: z.enum(ADJUSTMENT_KINDS),
@@ -920,7 +976,7 @@ router.post("/:id/payslips/:payslipId/adjustments", ...edit, async (req: AuthedR
         kind: parsed.data.kind,
         label: parsed.data.label,
         amount: parsed.data.amount,
-        taxable: parsed.data.kind === "earning" ? (parsed.data.taxable ?? true) : false,
+        taxable: adjustmentTaxable(parsed.data.kind, parsed.data.taxable),
         note: parsed.data.note || null,
         createdByUserId: req.user!.id,
       },
@@ -971,12 +1027,51 @@ router.patch(
           kind: parsed.data.kind,
           label: parsed.data.label,
           amount: parsed.data.amount,
-          taxable: parsed.data.kind === "earning" ? (parsed.data.taxable ?? true) : false,
+          taxable: adjustmentTaxable(parsed.data.kind, parsed.data.taxable),
           ...(parsed.data.note !== undefined ? { note: parsed.data.note || null } : {}),
         },
       });
       if (updated.count === 0) throw new HttpError(404, "Adjustment not found.");
       return paramId(req.params.adjustmentId);
+    });
+    if (done) await respondWithPayslip(req, res);
+  },
+);
+
+const optionalSwitchSchema = z.object({ excluded: z.boolean() });
+
+router.patch(
+  "/:id/payslips/:payslipId/components/:componentId",
+  ...edit,
+  async (req: AuthedRequest, res) => {
+    const parsed = optionalSwitchSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: "Say whether to pay it this month." });
+      return;
+    }
+    const componentId = paramId(req.params.componentId);
+    const done = await editDraft(req, res, async (tx, payslip) => {
+      const component = await tx.salaryComponent.findFirst({
+        where: { id: componentId, entityId: req.organizationId! },
+        select: { id: true, appliesToAll: true },
+      });
+      if (!component || component.appliesToAll) {
+        throw new HttpError(
+          409,
+          "Only components marked as not for every employee can be switched off for a month.",
+        );
+      }
+      const current = await tx.payslip.findFirst({
+        where: { id: payslip.id },
+        select: { excludedComponentIds: true },
+      });
+      const ids = new Set(componentIdList(current?.excludedComponentIds));
+      if (parsed.data.excluded) ids.add(component.id);
+      else ids.delete(component.id);
+      await tx.payslip.update({
+        where: { id: payslip.id },
+        data: { excludedComponentIds: [...ids] },
+      });
     });
     if (done) await respondWithPayslip(req, res);
   },

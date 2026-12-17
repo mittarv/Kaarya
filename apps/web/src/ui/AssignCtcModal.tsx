@@ -39,8 +39,17 @@ type PreviewState =
       lines: CompensationLine[];
       currency: string;
       replacement?: { id: string } | null;
+      optionalComponents?: OptionalChoice[];
     }
   | { status: "error"; message: string };
+
+type OptionalChoice = {
+  componentId: string;
+  name: string;
+  chosen: boolean;
+  locked: boolean;
+  reason?: string;
+};
 
 type Props = {
   employees: EmployeeOption[];
@@ -94,6 +103,12 @@ export default function AssignCtcModal({
   const [busy, setBusy] = useState(false);
   const [confirmReplacement, setConfirmReplacement] = useState(false);
   const [previewAttempt, setPreviewAttempt] = useState(0);
+  // Optional components (e.g. lunch allowance) this person gets; starts from their current salary.
+  const optionalDefaultFor = (id: string) =>
+    (currentFor(id)?.lines ?? []).flatMap((line) => (line.componentId ? [line.componentId] : []));
+  const [optionalIds, setOptionalIds] = useState<string[]>(() =>
+    optionalDefaultFor(initialMembershipId ?? ""),
+  );
   const [fixedCtcByTemplate, setFixedCtcByTemplate] = useState<Record<string, number | null>>({});
   const requestId = useRef(0);
 
@@ -133,7 +148,13 @@ export default function AssignCtcModal({
     fixedCtc ??
     (amount.trim() !== "" && Number.isFinite(typed) && typed > 0 ? roundMoney(typed) : 0);
   const canPreview = Boolean(membershipId && templateId && annualCtc > 0 && effectiveFrom);
-  const previewKey = JSON.stringify([membershipId, templateId, annualCtc, effectiveFrom]);
+  const previewKey = JSON.stringify([
+    membershipId,
+    templateId,
+    annualCtc,
+    effectiveFrom,
+    optionalIds,
+  ]);
   const readyPreview = preview.status === "ok" && preview.key === previewKey ? preview : null;
   const replacement = readyPreview?.replacement;
 
@@ -161,10 +182,21 @@ export default function AssignCtcModal({
     const timer = window.setTimeout(() => {
       void api<{
         success: true;
-        data: { currency: string; lines: CompensationLine[]; replacement?: { id: string } | null };
+        data: {
+          currency: string;
+          lines: CompensationLine[];
+          replacement?: { id: string } | null;
+          optionalComponents?: OptionalChoice[];
+        };
       }>("/api/org/payroll/compensations/preview", {
         method: "POST",
-        body: JSON.stringify({ membershipId, templateId, annualCtc, effectiveFrom }),
+        body: JSON.stringify({
+          membershipId,
+          templateId,
+          annualCtc,
+          effectiveFrom,
+          optionalComponentIds: optionalIds,
+        }),
       })
         .then((res) => {
           if (id !== requestId.current) return;
@@ -192,6 +224,7 @@ export default function AssignCtcModal({
 
   const pickEmployee = (value: string) => {
     setMembershipId(value);
+    setOptionalIds(optionalDefaultFor(value));
     setTemplateId(defaultTemplateFor(value));
     setReason((r) => r || (currentFor(value) ? "" : "New joiner"));
   };
@@ -217,6 +250,7 @@ export default function AssignCtcModal({
           effectiveFrom,
           changeReason: reason.trim() || null,
           confirm: true,
+          optionalComponentIds: optionalIds,
           replaceVersionId: replacement?.id,
           reassignVersionId: reassignment?.id,
         }),
@@ -584,6 +618,36 @@ export default function AssignCtcModal({
                     <CheckCircle2 size={16} aria-hidden />
                     <span>Breakup adds up to {formatAmount(annualCtc, currency)}.</span>
                   </div>
+                  {preview.optionalComponents?.length ? (
+                    <fieldset className="sal-breakup-group">
+                      <h4>Optional components</h4>
+                      <p className="sal-field-note">
+                        Tick the ones this employee gets. The balance line absorbs the difference.
+                      </p>
+                      {preview.optionalComponents.map((choice) => (
+                        <label key={choice.componentId} className="check">
+                          <input
+                            type="checkbox"
+                            checked={choice.chosen}
+                            disabled={choice.locked}
+                            onChange={(e) =>
+                              setOptionalIds((ids) =>
+                                e.target.checked
+                                  ? [...ids, choice.componentId]
+                                  : ids.filter((id) => id !== choice.componentId),
+                              )
+                            }
+                          />
+                          <span>
+                            {choice.name}
+                            {choice.reason ? (
+                              <small className="sal-field-note"> {choice.reason}</small>
+                            ) : null}
+                          </span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  ) : null}
                   {COMPONENT_TYPE_ORDER.map((type) => {
                     const group = preview.lines.filter((l) => l.componentType === type);
                     if (!group.length) return null;

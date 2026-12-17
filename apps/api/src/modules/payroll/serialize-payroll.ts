@@ -17,6 +17,9 @@ export const serializeSalaryComponent = (row: {
   defaultAmount: { toString(): string } | null;
   defaultFormula?: string | null;
   appliesIn?: string | null;
+  appliesToAll?: boolean;
+  prorate?: boolean;
+  referenceComponentId?: string | null;
   taxable: boolean;
   payFrequency: string;
   status: string;
@@ -34,6 +37,9 @@ export const serializeSalaryComponent = (row: {
   defaultAmount: decimalToString(row.defaultAmount),
   defaultFormula: row.defaultFormula ?? null,
   appliesIn: row.appliesIn === "payroll" ? "payroll" : "structure",
+  appliesToAll: row.appliesToAll ?? true,
+  prorate: row.prorate ?? true,
+  referenceComponentId: row.referenceComponentId ?? null,
   taxable: row.taxable,
   payFrequency: row.payFrequency,
   status: row.status,

@@ -44,6 +44,7 @@ import {
   type Compensation,
   type ComponentType,
   type EmployeeOption,
+  type ComponentUsage,
   type SalaryComponent,
   type SalaryTemplate,
 } from "../lib/salary-structure";
@@ -130,10 +131,20 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     defaultAmount: "",
     defaultFormula: "",
     appliesIn: "structure" as ComponentAppliesIn,
+    appliesToAll: true,
+    prorate: true,
+    referenceComponentId: "",
     taxable: true,
     payFrequency: "monthly" as PayFrequency,
     description: "",
   });
+  const [formulaCheck, setFormulaCheck] = useState<
+    { state: "idle" } | { state: "ok"; sample: number } | { state: "error"; message: string }
+  >({ state: "idle" });
+  const [componentUsage, setComponentUsage] = useState<{
+    component: SalaryComponent;
+    usage: ComponentUsage;
+  } | null>(null);
   const [componentBusy, setComponentBusy] = useState(false);
   const [componentTypeTab, setComponentTypeTab] = useState<string>("earning");
   const [deleteComponentFor, setDeleteComponentFor] = useState<SalaryComponent | null>(null);
@@ -357,6 +368,46 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     void loadEmployees();
   }, [tab, canAssign]);
 
+  const payrollOnlyForm =
+    componentForm.componentType === "deduction" && componentForm.appliesIn === "payroll";
+  const formulaToCheck =
+    componentModal && componentForm.calculationMethod === "custom_formula"
+      ? componentForm.defaultFormula.trim()
+      : "";
+  const editingComponentId =
+    componentModal && componentModal !== "create" ? componentModal.id : null;
+  useEffect(() => {
+    if (!formulaToCheck) {
+      setFormulaCheck({ state: "idle" });
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void api<{
+        success: true;
+        data: { ok: true; sample: number } | { ok: false; message: string };
+      }>("/api/org/payroll/salary-components/validate-formula", {
+        method: "POST",
+        body: JSON.stringify({ formula: formulaToCheck, componentId: editingComponentId }),
+      })
+        .then((res) => {
+          if (cancelled) return;
+          setFormulaCheck(
+            res.data.ok
+              ? { state: "ok", sample: res.data.sample }
+              : { state: "error", message: res.data.message },
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setFormulaCheck({ state: "idle" });
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [formulaToCheck, editingComponentId]);
+
   if (!canView) {
     return <p className="muted">You do not have permission to view salary structure.</p>;
   }
@@ -381,6 +432,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       defaultAmount: "",
       defaultFormula: "",
       appliesIn: "structure",
+      appliesToAll: true,
+      prorate: true,
+      referenceComponentId: "",
       taxable: type === "earning",
       payFrequency: "monthly",
       description: "",
@@ -398,6 +452,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       defaultAmount: row.defaultAmount ?? "",
       defaultFormula: row.defaultFormula ?? "",
       appliesIn: row.appliesIn ?? "structure",
+      appliesToAll: row.appliesToAll ?? true,
+      prorate: row.prorate ?? true,
+      referenceComponentId: row.referenceComponentId ?? "",
       taxable: row.taxable,
       payFrequency: row.payFrequency ?? "monthly",
       description: row.description ?? "",
@@ -427,6 +484,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           method === "custom_formula" ? componentForm.defaultFormula.trim() || null : null,
         appliesIn:
           componentForm.componentType === "deduction" ? componentForm.appliesIn : "structure",
+        appliesToAll: payrollOnlyForm ? true : componentForm.appliesToAll,
+        prorate: payrollOnlyForm ? componentForm.prorate : true,
+        referenceComponentId:
+          method === "percent_of_component" && componentForm.referenceComponentId
+            ? componentForm.referenceComponentId
+            : null,
         taxable: componentForm.taxable,
         payFrequency: componentForm.payFrequency,
         description: componentForm.description.trim() || null,
@@ -480,7 +543,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       setComponentModal(null);
       await loadComponents();
     } catch (err) {
-      showError(err instanceof ApiError ? err.message : "Could not delete component.");
+      if (err instanceof ApiError && err.code === "component_in_use" && err.data) {
+        setComponentUsage({ component: deleteComponentFor, usage: err.data as ComponentUsage });
+        setDeleteComponentFor(null);
+      } else {
+        showError(err instanceof ApiError ? err.message : "Could not delete component.");
+      }
     } finally {
       setDeleteComponentBusy(false);
     }
@@ -522,6 +590,18 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       }
     } finally {
       setDeleteTemplateBusy(false);
+    }
+  };
+
+  const reassignFromUsage = async (compensationId: string) => {
+    try {
+      const res = await api<{ success: true; data: Compensation }>(
+        `/api/org/payroll/compensations/${encodeURIComponent(compensationId)}`,
+      );
+      setComponentUsage(null);
+      openAssign(res.data.membershipId, res.data);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not open this salary.");
     }
   };
 
@@ -1310,6 +1390,27 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <span className="sal-field-note">
                     Pre-filled when you add this component to a template.
                   </span>
+                  {payrollOnlyForm && componentForm.calculationMethod === "percent_of_component" ? (
+                    <span className="sal-field">
+                      <span className="sal-label">Percentage of</span>
+                      <Select
+                        value={componentForm.referenceComponentId}
+                        aria-label="Percentage of component"
+                        placeholder="Choose a component"
+                        options={(components ?? [])
+                          .filter(
+                            (c) =>
+                              c.status === "active" &&
+                              c.appliesIn !== "payroll" &&
+                              (componentModal === "create" || c.id !== componentModal?.id),
+                          )
+                          .map((c) => ({ value: c.id, label: c.name }))}
+                        onChange={(value) =>
+                          setComponentForm((f) => ({ ...f, referenceComponentId: value }))
+                        }
+                      />
+                    </span>
+                  ) : null}
                 </label>
               ) : componentForm.calculationMethod === "fixed" ? (
                 <label className="sal-field">
@@ -1333,7 +1434,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 </label>
               ) : componentForm.calculationMethod === "custom_formula" ? (
                 <div className="sal-field">
-                  <span className="sal-label">Default formula (optional)</span>
+                  <span className="sal-label">Default formula, yearly amount (optional)</span>
                   <input
                     type="text"
                     className="salary-form-input"
@@ -1344,9 +1445,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     }
                   />
                   <span className="sal-field-note">
-                    Pre-filled when you add this component to a template. Use CTC, GROSS, or a
-                    component code/name.
+                    Gives the yearly amount. Pre-filled when you add this component to a template.
+                    Use CTC, GROSS, or a component code/name.
                   </span>
+                  {formulaCheck.state === "error" ? (
+                    <span className="field-error" role="alert">
+                      {formulaCheck.message}
+                    </span>
+                  ) : formulaCheck.state === "ok" ? (
+                    <span className="sal-field-note">
+                      Looks right. With every component at ₹1,000/year it gives ₹
+                      {formatFinanceNumber(formulaCheck.sample)}/year.
+                    </span>
+                  ) : null}
                   <div className="sal-formula-presets">
                     {FORMULA_PRESETS.map((preset) => (
                       <button
@@ -1394,6 +1505,52 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   </p>
                 </div>
               ) : null}
+
+              {payrollOnlyForm ? (
+                <div className="salary-toggle-field">
+                  <label className="salary-toggle-switch" htmlFor="comp-prorate">
+                    <input
+                      id="comp-prorate"
+                      type="checkbox"
+                      checked={componentForm.prorate}
+                      onChange={(e) =>
+                        setComponentForm((f) => ({ ...f, prorate: e.target.checked }))
+                      }
+                    />
+                    <span className="salary-toggle-slider" />
+                  </label>
+                  <div className="salary-toggle-meta">
+                    <span className="salary-toggle-title">Split by paid days</span>
+                    <span className="salary-toggle-desc">
+                      Off deducts the full monthly amount even with leave without pay (usual for
+                      Professional Tax).
+                    </span>
+                  </div>
+                </div>
+              ) : (
+                <div className="salary-toggle-field">
+                  <label className="salary-toggle-switch" htmlFor="comp-applies-to-all">
+                    <input
+                      id="comp-applies-to-all"
+                      type="checkbox"
+                      checked={componentForm.appliesToAll}
+                      disabled={isRemainingMethod(componentForm.calculationMethod)}
+                      onChange={(e) =>
+                        setComponentForm((f) => ({ ...f, appliesToAll: e.target.checked }))
+                      }
+                    />
+                    <span className="salary-toggle-slider" />
+                  </label>
+                  <div className="salary-toggle-meta">
+                    <span className="salary-toggle-title">Applies to every employee</span>
+                    <span className="salary-toggle-desc">
+                      Turn off for allowances only some people get, like lunch allowance. You choose
+                      who gets it when assigning salary, and can switch it off for a month on the
+                      payslip.
+                    </span>
+                  </div>
+                </div>
+              )}
 
               <div className="salary-toggle-field">
                 <label className="salary-toggle-switch" htmlFor="comp-taxable">
@@ -1454,8 +1611,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         description={
           deleteComponentFor ? (
             <>
-              This permanently removes <strong>{deleteComponentFor.name}</strong>. Components used
-              in salary templates, calculations, or employee CTC history can be deactivated.
+              <strong>{deleteComponentFor.name}</strong> will no longer be offered. Past salaries
+              and payslips keep it. If a template, a current salary or a formula still uses it, you
+              will see where so you can change those first.
             </>
           ) : null
         }
@@ -1486,6 +1644,106 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         onClose={() => {
           if (!deleteTemplateBusy) setDeleteTemplateFor(null);
         }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(componentUsage)}
+        title="Component still in use"
+        confirmLabel="Try delete again"
+        cancelLabel="Close"
+        onClose={() => setComponentUsage(null)}
+        onConfirm={() => {
+          if (!componentUsage) return;
+          setDeleteComponentFor(componentUsage.component);
+          setComponentUsage(null);
+        }}
+        description={
+          componentUsage ? (
+            <>
+              <p>
+                <strong>{componentUsage.component.name}</strong> is still used below. Change these,
+                then delete again.
+              </p>
+              <ul className="sal-reassign-list">
+                {componentUsage.usage.templates.map((row) => {
+                  const template = templates?.find((t) => t.id === row.id);
+                  return (
+                    <li key={`t-${row.id}`}>
+                      <span>
+                        <strong>{row.name}</strong>
+                        <small>Salary template</small>
+                      </span>
+                      <Button
+                        variant="ghost"
+                        disabled={!template}
+                        onClick={() => {
+                          if (!template) return;
+                          setComponentUsage(null);
+                          void openEditTemplate(template);
+                        }}
+                      >
+                        Open template
+                      </Button>
+                    </li>
+                  );
+                })}
+                {componentUsage.usage.employees.map((row) => (
+                  <li key={`e-${row.compensationId}`}>
+                    <span>
+                      <strong>{row.name}</strong>
+                      <small>Current or scheduled salary</small>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      disabled={!canAssign}
+                      onClick={() => void reassignFromUsage(row.compensationId)}
+                    >
+                      Reassign
+                    </Button>
+                  </li>
+                ))}
+                {componentUsage.usage.formulas.map((row) => {
+                  const component =
+                    row.kind === "component" ? components?.find((c) => c.id === row.id) : undefined;
+                  const template =
+                    row.kind === "template" ? templates?.find((t) => t.id === row.id) : undefined;
+                  return (
+                    <li key={`f-${row.kind}-${row.id}-${row.name}`}>
+                      <span>
+                        <strong>{row.name}</strong>
+                        <small>Formula or percentage base</small>
+                      </span>
+                      <Button
+                        variant="ghost"
+                        disabled={!component && !template}
+                        onClick={() => {
+                          setComponentUsage(null);
+                          if (component) openEditComponent(component);
+                          else if (template) void openEditTemplate(template);
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    </li>
+                  );
+                })}
+                {componentUsage.usage.runs.map((row) => (
+                  <li key={`r-${row.id}`}>
+                    <span>
+                      <strong>
+                        {new Date(row.periodYear, row.periodMonth - 1).toLocaleString("en-IN", {
+                          month: "long",
+                          year: "numeric",
+                        })}
+                      </strong>
+                      <small>Draft payroll run: finalize or delete it first</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null
+        }
       />
 
       <ConfirmDialog

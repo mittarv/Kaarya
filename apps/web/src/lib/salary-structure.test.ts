@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   amountInWords,
+  FORMULA_PRESETS,
   breakupTotals,
   describeRule,
   firstOfNextMonthIso,
@@ -172,5 +173,13 @@ describe("salary-structure helpers", () => {
   it("finds the first of next month, including across a year end", () => {
     assert.equal(firstOfNextMonthIso(new Date(2026, 9, 7)), "2026-11-01");
     assert.equal(firstOfNextMonthIso(new Date(2026, 11, 31)), "2027-01-01");
+  });
+});
+
+describe("formula presets", () => {
+  it("caps PF at the ₹1,800 a month statutory limit and spreads gratuity over the year", () => {
+    const formulas = Object.fromEntries(FORMULA_PRESETS.map((p) => [p.id, p.formula]));
+    assert.equal(formulas.pf_12_cap_1800, "min(BASIC * 0.12, 21600)");
+    assert.equal(formulas.gratuity_15_26, "BASIC * 15 / 26 / 12");
   });
 });
