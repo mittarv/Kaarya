@@ -626,6 +626,8 @@ describe("extra days worked", () => {
       label: "Extra days pay (2 days)",
       amount: 5_333.33,
       taxable: true,
+      // A month's pay in the rate column misreads as the rate for these days.
+      monthlyRate: null,
     });
     expect(result.extraDays).toBe(2);
     expect(result.extraDaysAmount).toBe(5_333.33);
