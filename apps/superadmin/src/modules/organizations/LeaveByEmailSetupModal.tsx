@@ -27,48 +27,40 @@ type Props = {
   onSaved: () => void;
 };
 
-const LEAVE_EMAIL_FORMATS = [
-  {
-    id: "one-day",
-    label: "One day",
-    text: "Date: 17 Dec\nLeave type: Sick Leave",
-  },
-  {
-    id: "several-days",
-    label: "More than one day",
-    text: "From: 17 Dec\nTo: 21 Dec\nLeave type: Sick Leave",
-  },
-] as const;
+const LEAVE_EMAIL_FORMAT = `One day
+Date: 17 Dec
+Leave type: Sick Leave
+
+More than one day
+From: 17 Dec
+To: 21 Dec
+Leave type: Sick Leave`;
 
 function LeaveEmailFormats() {
-  const [copied, setCopied] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
 
-  const copy = async (id: string, text: string) => {
-    await navigator.clipboard.writeText(text);
-    setCopied(id);
-    window.setTimeout(() => {
-      setCopied((current) => (current === id ? null : current));
-    }, 2000);
+  const copy = async () => {
+    await navigator.clipboard.writeText(LEAVE_EMAIL_FORMAT);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
   };
 
   return (
     <div className="leave-email-formats">
-      {LEAVE_EMAIL_FORMATS.map((format) => (
-        <div key={format.id} className="leave-email-format">
-          <div className="leave-email-format-head">
-            <span>{format.label}</span>
-            <button
-              type="button"
-              className="leave-email-copy-btn"
-              aria-label={`Copy the ${format.label.toLowerCase()} format`}
-              onClick={() => void copy(format.id, format.text)}
-            >
-              {copied === format.id ? "Copied" : "Copy"}
-            </button>
-          </div>
-          <pre>{format.text}</pre>
+      <div className="leave-email-format">
+        <div className="leave-email-format-head">
+          <span>Format</span>
+          <button
+            type="button"
+            className="leave-email-copy-btn"
+            aria-label="Copy the leave email format"
+            onClick={() => void copy()}
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
         </div>
-      ))}
+        <pre>{LEAVE_EMAIL_FORMAT}</pre>
+      </div>
     </div>
   );
 }
@@ -343,12 +335,8 @@ export default function LeaveByEmailSetupModal({
             </li>
             <li>
               <h3>What employees send</h3>
-              <p>Copy one of these. Keep the month in the date, and name the leave type.</p>
+              <p>Copy this. Keep the month in the date, and name the leave type.</p>
               <LeaveEmailFormats />
-              <p>
-                Ask a different employee to send the test. A group does not deliver your own mail
-                back to you.
-              </p>
             </li>
           </ol>
         </GuideModal>
