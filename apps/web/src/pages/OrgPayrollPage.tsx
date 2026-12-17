@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   ACTION_LABEL,
@@ -93,6 +94,8 @@ const ACTION_COPY: Record<PayslipAction, { title: string; body: string; confirm:
 
 const STATUS_FILTERS: StatusFilter[] = ["all", "draft", "finalized", "published", "skipped"];
 
+type CardFocus = "grossEarnings" | "totalDeductions" | "reimbursementTotal" | "netPay";
+
 function MoneyLines({ lines }: { lines: string[] }) {
   return lines.length === 1 ? (
     <>{lines[0]}</>
@@ -122,7 +125,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [detail, setDetail] = useState<PayrollRunDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const canEdit = canEditPayroll && !detail?.closed;
+  const { orgSlug = "" } = useParams();
+  const canAssignSalary = can("compensation.assign");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  // Summary card the table is narrowed to; clicking the card again clears it.
+  const [cardFocus, setCardFocus] = useState<CardFocus | null>(null);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -621,14 +628,16 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const visibleRows = useMemo(() => {
     if (!detail) return [];
     const term = search.trim().toLowerCase();
-    return detail.payslips.filter((row) => {
+    const rows = detail.payslips.filter((row) => {
       if (statusFilter !== "all" && row.status !== statusFilter) return false;
+      if (cardFocus && (row.status === "skipped" || row[cardFocus] === 0)) return false;
       if (!term) return true;
       return [row.employee.name, row.employee.employeeNumber, row.employee.department]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(term));
     });
-  }, [detail, statusFilter, search]);
+    return cardFocus ? [...rows].sort((a, b) => b[cardFocus] - a[cardFocus]) : rows;
+  }, [detail, statusFilter, cardFocus, search]);
 
   // No column for reimbursements when nobody in this payroll has any.
   const showReimbursements = Boolean(detail?.payslips.some((row) => row.reimbursementTotal !== 0));
@@ -1037,38 +1046,45 @@ export default function OrgPayrollPage({ permissions }: Props) {
       </header>
 
       <section className="payrun-stats">
-        <div>
+        <button
+          type="button"
+          className={statusFilter === "published" ? "is-active" : undefined}
+          aria-pressed={statusFilter === "published"}
+          title="Show published payslips"
+          onClick={() => {
+            setCardFocus(null);
+            setStatusFilter((current) => (current === "published" ? "all" : "published"));
+          }}
+        >
           <span>Employees paid</span>
           <strong>{detail.totals.paid}</strong>
-        </div>
-        <div>
-          <span>Gross earnings</span>
-          <strong>
-            <MoneyLines lines={totalsByCurrency(detail.totals, "grossEarnings", detail.currency)} />
-          </strong>
-        </div>
-        <div>
-          <span>Deductions</span>
-          <strong>
-            <MoneyLines
-              lines={totalsByCurrency(detail.totals, "totalDeductions", detail.currency)}
-            />
-          </strong>
-        </div>
-        <div>
-          <span>Reimbursements</span>
-          <strong>
-            <MoneyLines
-              lines={totalsByCurrency(detail.totals, "reimbursementTotal", detail.currency)}
-            />
-          </strong>
-        </div>
-        <div className="is-highlight">
-          <span>Net pay</span>
-          <strong>
-            <MoneyLines lines={totalsByCurrency(detail.totals, "netPay", detail.currency)} />
-          </strong>
-        </div>
+        </button>
+        {(
+          [
+            ["grossEarnings", "Gross earnings"],
+            ["totalDeductions", "Deductions"],
+            ["reimbursementTotal", "Reimbursements"],
+            ["netPay", "Net pay"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            className={
+              [key === "netPay" ? "is-highlight" : "", cardFocus === key ? "is-active" : ""]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
+            aria-pressed={cardFocus === key}
+            title={`Show who has ${label.toLowerCase()}, largest first`}
+            onClick={() => setCardFocus((current) => (current === key ? null : key))}
+          >
+            <span>{label}</span>
+            <strong>
+              <MoneyLines lines={totalsByCurrency(detail.totals, key, detail.currency)} />
+            </strong>
+          </button>
+        ))}
       </section>
 
       {detail.closedMessage && canEditPayroll ? (
@@ -1090,17 +1106,35 @@ export default function OrgPayrollPage({ permissions }: Props) {
               payslip this month
             </strong>
             <p>
-              Assign a salary in Salary Structure, then recalculate drafts to include them.{" "}
+              Fix each one below, then recalculate drafts to include them.{" "}
               <button type="button" onClick={() => setShowExcluded((open) => !open)}>
                 {showExcluded ? "Hide" : "Show"} who
               </button>
             </p>
             {showExcluded ? (
-              <ul>
+              <ul className="payrun-excluded-list">
                 {detail.excluded.map((row) => (
                   <li key={row.membershipId}>
-                    <strong>{row.name}</strong>
-                    {row.employeeNumber ? ` (${row.employeeNumber})` : ""} — {row.reason}
+                    <span>
+                      <strong>{row.name}</strong>
+                      {row.employeeNumber ? ` (${row.employeeNumber})` : ""} — {row.reason}
+                    </span>
+                    <span className="payrun-excluded-actions">
+                      {canAssignSalary ? (
+                        <Link
+                          className="btn ghost btn-sm"
+                          to={`${orgPath(orgSlug, "payroll")}?assign=${encodeURIComponent(row.membershipId)}`}
+                        >
+                          Assign salary
+                        </Link>
+                      ) : null}
+                      <Link
+                        className="btn ghost btn-sm"
+                        to={orgPath(orgSlug, `people/${row.membershipId}`)}
+                      >
+                        Profile
+                      </Link>
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -1185,7 +1219,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
 
       <PagedTable
         items={visibleRows}
-        resetKey={`${statusFilter}|${search}|${showReimbursements}`}
+        resetKey={`${statusFilter}|${cardFocus}|${search}|${showReimbursements}`}
         itemLabel="payslips"
         className="payrun-table-wrap payrun-breakdown-wrap"
       >
@@ -1549,9 +1583,31 @@ export default function OrgPayrollPage({ permissions }: Props) {
                         </div>
                       ) : null}
                       <p className="payrun-hint">
+                        {adjustment.kind === "reimbursement"
+                          ? "Paying back money the employee spent. Shown under Reimbursements, not taxed, added after deductions."
+                          : adjustment.kind === "deduction"
+                            ? "Taken off this month's pay."
+                            : "Extra pay this month, such as a bonus or arrears. Counted in gross and taxed."}{" "}
                         One-off amounts for this month only. Recurring pay belongs in Salary
                         Structure.
                       </p>
+                      {adjustment.kind === "earning" && /reimburs/i.test(adjustment.label) ? (
+                        <div className="payrun-edit-row">
+                          <p className="payrun-hint payrun-hint-warning" role="status">
+                            This looks like a reimbursement. As an earning it is taxed and counted
+                            in gross.
+                          </p>
+                          <Button
+                            variant="ghost"
+                            disabled={busy}
+                            onClick={() =>
+                              setAdjustment((current) => ({ ...current, kind: "reimbursement" }))
+                            }
+                          >
+                            Add as reimbursement
+                          </Button>
+                        </div>
+                      ) : null}
                       {automaticEmployeePf && adjustment.kind === "deduction" ? (
                         <p className="payrun-hint">
                           Payroll already deducts employee PF for this payslip.

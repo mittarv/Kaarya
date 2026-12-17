@@ -49893,7 +49893,7 @@ html[data-theme="dark"] .people-btn-submit:hover {
 .custom-field-dialog .custom-field-group h3 {
   margin: 0;
   font-family: var(--heading);
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   font-weight: 600;
   color: var(--text);
 }
@@ -55212,7 +55212,8 @@ td.payrun-row-actions {
   gap: 0.75rem;
 }
 
-.payrun-stats > div {
+.payrun-stats > div,
+.payrun-stats > button {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
@@ -55232,6 +55233,21 @@ td.payrun-row-actions {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text, #0f172a);
+}
+
+.payrun-stats > button {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.payrun-stats > button:hover {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--line));
+}
+
+.payrun-stats > button.is-active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
 }
 
 .payrun-stats .is-highlight {
@@ -55275,6 +55291,30 @@ td.payrun-row-actions {
   padding-left: 1.1rem;
   display: grid;
   gap: 0.2rem;
+}
+
+.payrun-callout ul.payrun-excluded-list {
+  padding-left: 0;
+  list-style: none;
+  gap: 0.4rem;
+}
+
+.payrun-excluded-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.payrun-excluded-actions .btn {
+  text-decoration: none;
+}
+
+.payrun-excluded-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex: none;
 }
 
 .payrun-toolbar {
@@ -82869,4 +82909,61 @@ body:has(.workspace) .knowledge-page .announcement-admin-table thead th {
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--text);
+}
+
+.payrun-hint.payrun-hint-warning {
+  color: var(--warning-text);
+  flex: 1;
+}
+
+button.salary-stat-card {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.custom-field-key-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.custom-field-key-info {
+  display: inline-grid;
+  place-items: center;
+  padding: 0.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.custom-field-key-info:hover {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.audit-events-head .audit-retention-desc {
+  margin: 0.2rem 0 0;
+}
+
+.audit-events-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.audit-retention-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.audit-retention-inline .audit-retention-select-wrap {
+  width: 9rem;
 }
