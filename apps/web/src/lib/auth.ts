@@ -233,11 +233,22 @@ export const startGoogleLogin = async (
   if (inviteToken) {
     query.set("inviteToken", inviteToken);
   }
-  const body = await api<{ success: true; data: { url: string } }>(
+  const body = await api<{ success: true; data: { url: string; relayContext?: string } }>(
     `/api/auth/google/start?${query.toString()}`,
   );
+  if (body.data.relayContext) {
+    writeSessionItem(GOOGLE_RELAY_CONTEXT_KEY, body.data.relayContext);
+  } else {
+    removeSessionItem(GOOGLE_RELAY_CONTEXT_KEY);
+  }
   return body.data.url;
 };
+
+export const GOOGLE_RELAY_CONTEXT_KEY = "hrms_google_relay_context";
+
+export const readGoogleRelayContext = () => readSessionItem(GOOGLE_RELAY_CONTEXT_KEY);
+
+export const clearGoogleRelayContext = () => removeSessionItem(GOOGLE_RELAY_CONTEXT_KEY);
 
 export const completeGoogleLogin = (code: string, state: string) =>
   api<AuthResponse>("/api/auth/google", {
@@ -245,10 +256,10 @@ export const completeGoogleLogin = (code: string, state: string) =>
     body: JSON.stringify({ code, state }),
   });
 
-export const completeRelayAuth = (token: string) =>
+export const completeRelayAuth = (token: string, relayContext?: string) =>
   api<AuthResponse>("/api/auth/complete", {
     method: "POST",
-    body: JSON.stringify({ token }),
+    body: JSON.stringify({ token, ...(relayContext ? { relayContext } : {}) }),
   });
 
 export const selectOrganization = (organizationId: string, user: User = readUser()!) => {

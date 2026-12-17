@@ -79088,6 +79088,62 @@ body:has(.workspace) .payrun-table.data-table.employee-payslips-table thead th.n
   min-width: 0;
 }
 
+.leave-email-formats {
+  display: grid;
+  gap: 0.55rem;
+  margin: 0.15rem 0 0.2rem;
+}
+
+.leave-email-format {
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface);
+}
+
+.leave-email-format-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+
+.leave-email-format-head span {
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 650;
+}
+
+.leave-email-format pre {
+  margin: 0;
+  color: var(--text);
+  font-family: var(--sans);
+  font-size: 0.84rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+.leave-email-copy-btn {
+  min-height: 1.75rem;
+  padding: 0.15rem 0.65rem;
+  border: 1px solid var(--line);
+  border-radius: var(--btn-radius);
+  background: var(--surface);
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.leave-email-copy-btn:hover,
+.leave-email-copy-btn:focus-visible {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--line));
+  background: color-mix(in srgb, var(--primary) 8%, var(--surface));
+  outline: none;
+}
+
 .leave-email-time-row {
   display: flex;
   flex-wrap: wrap;

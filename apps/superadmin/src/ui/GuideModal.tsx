@@ -145,9 +145,9 @@ export function GoogleGuide({
       <li>
         <h3>Copy Client ID and Client Secret</h3>
         <p>
-          Paste both on the Authentication page. They are stored encrypted. Org Admin then uses this
-          client instead of the relay. Entity admins/employees use per-entity credentials (or these
-          instance credentials as a fallback) — never the relay.
+          Paste both on the Authentication page. They are stored encrypted. Org Admin and entity
+          sign-in use this client when it can be read. If it cannot, sign-in uses the shared relay
+          and this page says why.
         </p>
       </li>
       <li>

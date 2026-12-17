@@ -1047,7 +1047,39 @@ const pollMailbox = async (settings: {
         return;
       }
 
-      let processed = 0;
+      const mailboxEnd = Math.max(lastUid, mailbox.uidNext - 1);
+      const addressedToLeave = await client.search(
+        {
+          uid: `${lastUid + 1}:${mailboxEnd}`,
+          or: [{ to: settings.aliasAddress }, { cc: settings.aliasAddress }],
+        },
+        { uid: true },
+      );
+      if (!Array.isArray(addressedToLeave)) {
+        throw new Error("The mailbox could not limit the check to the leave address.");
+      }
+      const pending = addressedToLeave
+        .filter((uid) => uid > lastUid)
+        .toSorted((left, right) => left - right);
+      const batch = pending.slice(0, MAX_MESSAGES_PER_SYNC);
+      const alias = normalizeEmail(settings.aliasAddress);
+      const exactUids: number[] = [];
+      if (batch.length) {
+        for await (const message of client.fetch(
+          batch,
+          { uid: true, envelope: true },
+          { uid: true },
+        )) {
+          const lists = [message.envelope?.to, message.envelope?.cc];
+          const recipients = lists
+            .flatMap((list) => list ?? [])
+            .map((address) => normalizeEmail(address.address ?? ""));
+          if (message.uid > lastUid && recipients.includes(alias)) {
+            exactUids.push(message.uid);
+          }
+        }
+      }
+
       let skipped = false;
       const leaveTypes = await prisma.leaveType.findMany({
         where: { organizationId: settings.entityId },
@@ -1060,47 +1092,49 @@ const pollMailbox = async (settings: {
           minNoticeDays: true,
         },
       });
-      for await (const message of client.fetch(
-        `${lastUid + 1}:*`,
-        {
-          uid: true,
-          source: true,
-          internalDate: true,
-        },
-        { uid: true },
-      )) {
-        if (message.uid <= lastUid) continue;
-        if (processed >= MAX_MESSAGES_PER_SYNC) break;
-        if (!message.source) {
-          throw new Error("The mailbox did not return an email message.");
-        }
-        const result = await processLeaveEmailMessage({
-          organizationId: settings.entityId,
-          timezone: settings.entity.timezone || "UTC",
-          aliasAddress: settings.aliasAddress,
-          verifyAuth: true,
-          ignoreUnmatchedRecipient: true,
-          leaveTypes,
-          uidValidity,
-          uid: message.uid,
-          source: message.source,
-          receivedAt: message.internalDate ? new Date(message.internalDate) : new Date(),
-        });
-        if (result === "skipped") skipped = true;
-        lastUid = message.uid;
-        processed += 1;
-        await prisma.leaveByEmailSettings.updateMany({
-          where: { entityId: settings.entityId, syncClaimToken: token },
-          data: {
-            imapUidValidity: uidValidity,
-            imapLastUid: lastUid,
-            syncLockedUntil: new Date(Date.now() + SYNC_LOCK_MS),
+      if (exactUids.length) {
+        for await (const message of client.fetch(
+          exactUids,
+          {
+            uid: true,
+            source: true,
+            internalDate: true,
           },
-        });
+          { uid: true },
+        )) {
+          if (message.uid <= lastUid) continue;
+          if (!message.source) {
+            throw new Error("The mailbox did not return an email message.");
+          }
+          const result = await processLeaveEmailMessage({
+            organizationId: settings.entityId,
+            timezone: settings.entity.timezone || "UTC",
+            aliasAddress: settings.aliasAddress,
+            verifyAuth: true,
+            ignoreUnmatchedRecipient: true,
+            leaveTypes,
+            uidValidity,
+            uid: message.uid,
+            source: message.source,
+            receivedAt: message.internalDate ? new Date(message.internalDate) : new Date(),
+          });
+          if (result === "skipped") skipped = true;
+          lastUid = message.uid;
+          await prisma.leaveByEmailSettings.updateMany({
+            where: { entityId: settings.entityId, syncClaimToken: token },
+            data: {
+              imapUidValidity: uidValidity,
+              imapLastUid: lastUid,
+              syncLockedUntil: new Date(Date.now() + SYNC_LOCK_MS),
+            },
+          });
+        }
       }
+      const caughtUp = pending.length <= MAX_MESSAGES_PER_SYNC;
       await prisma.leaveByEmailSettings.updateMany({
         where: { entityId: settings.entityId, syncClaimToken: token },
         data: {
+          imapLastUid: caughtUp ? mailboxEnd : batch[batch.length - 1],
           lastSyncAt: new Date(),
           lastSyncStatus: skipped ? "error" : "success",
           lastSyncError: skipped
