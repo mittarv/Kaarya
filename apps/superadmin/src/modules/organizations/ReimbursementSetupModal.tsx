@@ -12,11 +12,23 @@ export type ReimbursementSetup = {
 };
 
 export async function beginBillablesConsent(entityId: string) {
-  const { authorizationUrl } = await api<{ authorizationUrl: string }>(
+  const { action, fields } = await api<{ action: string; fields: Record<string, string> }>(
     `/api/platform/billables/${entityId}/connect`,
     { method: "POST" },
   );
-  window.location.assign(authorizationUrl);
+  const form = document.createElement("form");
+  form.method = "POST";
+  form.action = action;
+  for (const [name, value] of Object.entries(fields)) {
+    const field = document.createElement("input");
+    field.type = "hidden";
+    field.name = name;
+    field.value = value;
+    form.append(field);
+  }
+  document.body.append(form);
+  form.submit();
+  form.remove();
 }
 
 type Props = {
