@@ -6,13 +6,36 @@ const logoFilename = (mime: string) => `logo.${logoExtensionForMime(mime)}`;
 export const orgLogoObjectKey = (organizationId: string, mime: string) =>
   path.posix.join("orgs", organizationId, logoFilename(mime));
 
-// PDFKit accepts PNG and JPEG. Resolve only app-managed files for the requested
-// organization so a branding URL cannot cause a network request or path traversal.
-export const orgRasterLogoKey = (organizationId: string, url: string, publicUrlBase: string) => {
-  if (!/^[\w-]+$/.test(organizationId)) return null;
+export const BRAND_LOGO_ROUTE = "/api/branding";
+
+export const isBrandLogoKey = (key: string) =>
+  /^orgs\/[\w-]+\/(?:companies\/[\w-]+\/)?logo\.(?:png|jpg|webp|svg)$/.test(key);
+
+const storedBrandLogoKey = (url: string, publicUrlBase?: string) => {
   const storedUrl = url.split("?")[0];
-  const keys = ["image/png", "image/jpeg"].map((mime) => orgLogoObjectKey(organizationId, mime));
-  return keys.find((key) => joinPublicUrl(publicUrlBase, key) === storedUrl) ?? null;
+  for (const base of [BRAND_LOGO_ROUTE, "/uploads", publicUrlBase]) {
+    if (!base) continue;
+    const prefix = `${base.replace(/\/+$/, "")}/`;
+    if (!storedUrl.startsWith(prefix)) continue;
+    const key = storedUrl.slice(prefix.length);
+    if (isBrandLogoKey(key)) return key;
+  }
+  return null;
+};
+
+export const browserBrandLogoUrl = (organizationId: string, url: string | null) => {
+  if (!url) return null;
+  const key = storedBrandLogoKey(url, process.env.S3_PUBLIC_URL_BASE?.trim());
+  if (!key || key.split("/")[1] !== organizationId) return url;
+  const version = new URLSearchParams(url.split("?")[1]).get("v");
+  return `${BRAND_LOGO_ROUTE}/${key}${version ? `?v=${encodeURIComponent(version)}` : ""}`;
+};
+
+// PDFKit accepts PNG and JPEG. Only read app-managed files within this organization.
+export const orgRasterLogoKey = (organizationId: string, url: string, publicUrlBase: string) => {
+  const key = storedBrandLogoKey(url, publicUrlBase);
+  if (!key || key.split("/")[1] !== organizationId || !/\.(?:png|jpg)$/.test(key)) return null;
+  return key;
 };
 
 export const companyLogoObjectKey = (organizationId: string, companyId: string, mime: string) =>
