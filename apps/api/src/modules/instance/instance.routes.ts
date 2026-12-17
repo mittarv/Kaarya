@@ -8,6 +8,7 @@ import {
 } from "../../lib/crypto.js";
 import {
   getGoogleOAuthConfig,
+  googleSignInReady,
   isInstanceGoogleConfigured,
   isInstanceGoogleFromEnvironment,
   ownGoogleOAuthProblem,
@@ -469,6 +470,7 @@ instanceRouter.get(
         relayConfigured,
         fallbackActive: Boolean(problem && relayConfigured),
         fallbackReason: problem,
+        instanceGoogleConfigured: await googleSignInReady(),
         authCompleteUrl: orgAdminAuthCompleteUrl(),
         instanceRedirectUri: instanceGoogleRedirectUri(),
         organizationRedirectUri: organizationGoogleRedirectUri(),
