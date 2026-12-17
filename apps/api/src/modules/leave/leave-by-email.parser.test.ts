@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { parseLeaveEmailDates, resolveEmailLeaveType } from "./leave-by-email.parser.js";
+import {
+  leaveEmailRequestReason,
+  parseLeaveEmailDates,
+  parseLeaveEmailNote,
+  parseLeaveEmailSegments,
+  resolveEmailLeaveType,
+} from "./leave-by-email.parser.js";
 
 describe("parseLeaveEmailDates", () => {
   const receivedAt = new Date("2026-11-26T19:00:00.000Z");
@@ -12,6 +18,7 @@ describe("parseLeaveEmailDates", () => {
       endDate: "2026-11-28",
       ranges: [{ startDate: "2026-11-27", endDate: "2026-11-28" }],
       usedTodayFallback: false,
+      missingMonth: false,
     });
   });
 
@@ -21,12 +28,14 @@ describe("parseLeaveEmailDates", () => {
       endDate: "2026-12-04",
       ranges: [{ startDate: "2026-12-02", endDate: "2026-12-04" }],
       usedTodayFallback: false,
+      missingMonth: false,
     });
     expect(parseLeaveEmailDates("Leave 03/12/2026 to 05/12/2026", receivedAt, "UTC")).toEqual({
       startDate: "2026-12-03",
       endDate: "2026-12-05",
       ranges: [{ startDate: "2026-12-03", endDate: "2026-12-05" }],
       usedTodayFallback: false,
+      missingMonth: false,
     });
   });
 
@@ -38,12 +47,14 @@ describe("parseLeaveEmailDates", () => {
       endDate: "2026-12-07",
       ranges: [{ startDate: "2026-12-05", endDate: "2026-12-07" }],
       usedTodayFallback: false,
+      missingMonth: false,
     });
     expect(parseLeaveEmailDates("On 31 February 2026", receivedAt, "UTC")).toEqual({
       startDate: "2026-11-26",
       endDate: "2026-11-26",
       ranges: [{ startDate: "2026-11-26", endDate: "2026-11-26" }],
       usedTodayFallback: true,
+      missingMonth: false,
     });
   });
 
@@ -53,7 +64,43 @@ describe("parseLeaveEmailDates", () => {
       endDate: "2026-11-26",
       ranges: [{ startDate: "2026-11-26", endDate: "2026-11-26" }],
       usedTodayFallback: true,
+      missingMonth: false,
     });
+  });
+
+  it("keeps separate ISO dates separate", () => {
+    expect(
+      parseLeaveEmailDates("Casual Leave on 2026-12-17, 2026-12-21", receivedAt, "UTC").ranges,
+    ).toEqual([
+      { startDate: "2026-12-17", endDate: "2026-12-17" },
+      { startDate: "2026-12-21", endDate: "2026-12-21" },
+    ]);
+  });
+
+  it("moves an omitted end year into the next year when the range crosses New Year", () => {
+    const received = new Date("2026-12-16T10:00:00.000Z");
+    expect(
+      parseLeaveEmailDates("Casual Leave from 30 December to 2 January", received, "Asia/Kolkata")
+        .ranges,
+    ).toEqual([{ startDate: "2026-12-30", endDate: "2027-01-02" }]);
+    expect(
+      parseLeaveEmailDates(
+        "Casual Leave from 30 December 2026 to 2 January 2026",
+        received,
+        "Asia/Kolkata",
+      ).ranges,
+    ).toEqual([{ startDate: "2026-12-30", endDate: "2026-01-02" }]);
+    expect(
+      parseLeaveEmailDates(
+        "Casual Leave from 30 December 2027 to 2 January",
+        received,
+        "Asia/Kolkata",
+      ).ranges,
+    ).toEqual([{ startDate: "2027-12-30", endDate: "2028-01-02" }]);
+    expect(
+      parseLeaveEmailDates("Casual Leave from 21 December to 17 December", received, "Asia/Kolkata")
+        .ranges,
+    ).toEqual([{ startDate: "2026-12-21", endDate: "2026-12-17" }]);
   });
 
   it("keeps non-contiguous dates as separate requests", () => {
@@ -65,6 +112,7 @@ describe("parseLeaveEmailDates", () => {
         { startDate: "2026-12-07", endDate: "2026-12-07" },
       ],
       usedTodayFallback: false,
+      missingMonth: false,
     });
   });
 });
@@ -86,14 +134,108 @@ describe("structured leave emails", () => {
     );
   });
 
-  it("uses the next month for an ordinal day range after the 30th", () => {
-    const received = new Date("2026-11-30T12:00:00.000Z");
+  it("does not invent a month for a day span", () => {
+    const received = new Date("2026-12-16T10:50:00.000Z");
+    expect(parseLeaveEmailDates("Leave from 17-21, sick", received, "Asia/Kolkata")).toMatchObject({
+      ranges: [],
+      usedTodayFallback: false,
+      missingMonth: true,
+    });
+    expect(parseLeaveEmailDates("Leave 21st to 23rd", received, "Asia/Kolkata")).toMatchObject({
+      ranges: [],
+      missingMonth: true,
+      usedTodayFallback: false,
+    });
     expect(
-      parseLeaveEmailDates("Dates: from 1st to 10th", received, "Asia/Kolkata").ranges,
-    ).toEqual([{ startDate: "2026-12-01", endDate: "2026-12-10" }]);
+      parseLeaveEmailDates("Casual Leave from 17th to 21st December", received, "Asia/Kolkata"),
+    ).toMatchObject({
+      ranges: [{ startDate: "2026-12-17", endDate: "2026-12-21" }],
+      missingMonth: false,
+      usedTodayFallback: false,
+    });
+    expect(
+      parseLeaveEmailDates(
+        "Casual Leave from 17th to 21st December 2027",
+        received,
+        "Asia/Kolkata",
+      ),
+    ).toMatchObject({
+      ranges: [{ startDate: "2027-12-17", endDate: "2027-12-21" }],
+      missingMonth: false,
+      usedTodayFallback: false,
+    });
   });
 
-  it("selects the named type and defaults only to Sick Leave", () => {
+  it("reads a month written on the dates, including a later span in the same email", () => {
+    expect(
+      parseLeaveEmailDates(
+        "Leave 21 December to 23 December",
+        new Date("2026-12-01T12:00:00.000Z"),
+        "Asia/Kolkata",
+      ).ranges,
+    ).toEqual([{ startDate: "2026-12-21", endDate: "2026-12-23" }]);
+    const segments = parseLeaveEmailSegments(
+      "Casual leave 16 Dec to 17 Dec and sick leave from 18 to 23",
+      new Date("2026-12-16T10:27:00.000Z"),
+      "Asia/Kolkata",
+      types,
+    );
+    expect(
+      segments.map((segment) => ({
+        type: segment.resolution.status === "selected" ? segment.resolution.leaveType.id : null,
+        ranges: segment.dates.ranges,
+      })),
+    ).toEqual([
+      { type: "casual", ranges: [{ startDate: "2026-12-16", endDate: "2026-12-17" }] },
+      { type: "sick", ranges: [{ startDate: "2026-12-18", endDate: "2026-12-23" }] },
+    ]);
+    const continued = parseLeaveEmailSegments(
+      "Casual Leave on 21 Dec and 23 Dec",
+      new Date("2026-12-16T10:27:00.000Z"),
+      "Asia/Kolkata",
+      types,
+    );
+    expect(
+      continued.map((segment) => ({
+        type: segment.resolution.status === "selected" ? segment.resolution.leaveType.id : null,
+        ranges: segment.dates.ranges,
+        missingMonth: segment.dates.missingMonth,
+      })),
+    ).toEqual([
+      {
+        type: "casual",
+        ranges: [{ startDate: "2026-12-21", endDate: "2026-12-21" }],
+        missingMonth: false,
+      },
+      {
+        type: "casual",
+        ranges: [{ startDate: "2026-12-23", endDate: "2026-12-23" }],
+        missingMonth: false,
+      },
+    ]);
+  });
+
+  it("keeps a reason or description for the leave request", () => {
+    const email = [
+      "Leave type: Casual Leave",
+      "Dates: 21/12/2026 to 23/12/2026",
+      "Reason: Family function",
+    ].join("\n");
+    expect(parseLeaveEmailNote(email)).toBe("Family function");
+    expect(parseLeaveEmailNote("Description: Doctor visit\nDates: today")).toBe("Doctor visit");
+    expect(
+      parseLeaveEmailNote("Reason: Family function\nDescription: Out of town for a wedding"),
+    ).toBe("Family function\nOut of town for a wedding");
+    expect(parseLeaveEmailNote("Leave type: Casual Leave\nDates: today")).toBeNull();
+    expect(leaveEmailRequestReason("test@mittarv.com", "Family function")).toBe(
+      "Requested by email sent to test@mittarv.com.\nFamily function",
+    );
+    expect(leaveEmailRequestReason("test@mittarv.com", null)).toBe(
+      "Requested by email sent to test@mittarv.com.",
+    );
+  });
+
+  it("selects the leave type named in the email", () => {
     expect(resolveEmailLeaveType("Leave type: Casual Leave", types)).toMatchObject({
       status: "selected",
       leaveType: { id: "casual" },
@@ -102,15 +244,10 @@ describe("structured leave emails", () => {
       status: "selected",
       leaveType: { id: "optional" },
     });
-    expect(resolveEmailLeaveType("Dates: tomorrow", types)).toMatchObject({
+    expect(resolveEmailLeaveType("Dates: tomorrow", types)).toMatchObject({ status: "unpaid" });
+    expect(resolveEmailLeaveType("Leave type: Sick Leave", types)).toMatchObject({
       status: "selected",
       leaveType: { id: "sick" },
     });
-    expect(
-      resolveEmailLeaveType(
-        "Dates: tomorrow",
-        types.filter((type) => type.id !== "sick"),
-      ),
-    ).toMatchObject({ status: "missing-fallback" });
   });
 });
