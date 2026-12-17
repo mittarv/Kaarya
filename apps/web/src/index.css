@@ -82052,3 +82052,310 @@ button.salary-stat-card {
 .payslip-sheet-table .payrun-remove svg {
   flex: none;
 }
+
+/* Adjust this payslip: folds shut, shows what is applied, one Save. */
+.payrun-adjust {
+  gap: 0;
+  padding: 0;
+}
+
+.payrun-adjust-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.payrun-adjust-head h3 {
+  flex: 1;
+}
+
+.payrun-adjust-chevron {
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.payrun-adjust-head[aria-expanded="true"] .payrun-adjust-chevron {
+  transform: rotate(180deg);
+}
+
+.payrun-adjust-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 1rem 0.9rem;
+}
+
+.payrun-adjust-summary > span {
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 0.75rem;
+  color: var(--text);
+}
+
+.payrun-adjust-summary > span.is-unsaved,
+.payrun-adjust-state.is-unsaved {
+  border-color: var(--warning-line);
+  background: var(--warning-surface);
+  color: var(--warning-text);
+}
+
+.payrun-adjust-summary .payrun-hint {
+  margin: 0;
+}
+
+.payrun-adjust-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0 1rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.payrun-adjust-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.payrun-adjust-group:last-of-type {
+  border-bottom: 0;
+}
+
+.payrun-adjust-group h4 {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--text);
+}
+
+.payrun-adjust-group .payrun-hint {
+  margin: -0.3rem 0 0;
+}
+
+.payrun-adjust-line {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.payrun-adjust-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.85rem;
+}
+
+.payrun-adjust-label small {
+  display: block;
+  font-size: 0.72rem;
+  color: var(--muted);
+}
+
+.payrun-adjust-state {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.payrun-adjust-state.is-saved {
+  border-color: var(--success-line);
+  background: var(--success-surface);
+  color: var(--success-text);
+}
+
+.payrun-adjust-stepper {
+  display: inline-flex;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.payrun-adjust-stepper button {
+  width: 1.9rem;
+  border: 0;
+  background: var(--bg);
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.payrun-adjust-stepper button:disabled {
+  cursor: not-allowed;
+}
+
+/* Matches the global field rule's weight so the day box stays borderless inside the stepper. */
+.payrun-adjust-stepper
+  input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not(
+    .custom-select-search
+  ) {
+  width: 3rem;
+  padding: 0.35rem 0.2rem;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  min-height: 0;
+  border-radius: 0;
+  background: var(--surface);
+  appearance: textfield;
+}
+
+.payrun-adjust-stepper input::-webkit-inner-spin-button,
+.payrun-adjust-stepper input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+input.payrun-adjust-switch[type="checkbox"] {
+  position: relative;
+  flex: none;
+  width: 2.2rem;
+  height: 1.25rem;
+  margin: 0;
+  border-radius: 999px;
+  border: 0;
+  background: var(--primary-disabled);
+  display: inline-block;
+  appearance: none;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+input.payrun-adjust-switch[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  transform: none;
+  transition: transform 0.15s ease;
+}
+
+input.payrun-adjust-switch[type="checkbox"]:checked {
+  background: var(--primary);
+}
+
+input.payrun-adjust-switch[type="checkbox"]:checked::after {
+  width: 0.95rem;
+  height: 0.95rem;
+  border: 0;
+  transform: translateX(0.95rem);
+}
+
+.payrun-adjust-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  font-size: 0.85rem;
+}
+
+.payrun-adjust-item span.payrun-row-actions {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+}
+
+.payrun-adjust-item .payrun-remove {
+  flex: none;
+  padding: 0;
+  margin-left: 0;
+}
+
+.payrun-adjust-kind {
+  flex: none;
+  padding: 0.05rem 0.4rem;
+  border-radius: 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  background: var(--success-surface);
+  color: var(--success-text);
+}
+
+.payrun-adjust-kind.is-earning {
+  background: var(--bg);
+  color: var(--primary);
+}
+
+.payrun-adjust-kind.is-deduction {
+  background: var(--danger-surface);
+  color: var(--danger-text);
+}
+
+.payrun-adjust-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.payrun-adjust-kinds {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.payrun-adjust-kinds button {
+  flex: 1;
+  padding: 0.4rem 0.3rem;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.payrun-adjust-kinds button:last-child {
+  border-right: 0;
+}
+
+.payrun-adjust-kinds button.is-active {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.payrun-adjust-add {
+  align-self: flex-start;
+}
+
+.payrun-adjust-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.payrun-adjust-form .payrun-edit-adjustment-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 8rem);
+}
+
+.payrun-adjust-form .payrun-edit-actions {
+  grid-column: 1 / -1;
+}
