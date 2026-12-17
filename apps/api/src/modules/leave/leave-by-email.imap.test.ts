@@ -140,10 +140,29 @@ describe("IMAP mailbox leave polling", () => {
         })
         .map((message) => message.uid);
     });
-    mocks.fetch.mockImplementation(async function* (range: number[]) {
+    mocks.fetch.mockImplementation(async function* (
+      range: number[],
+      query?: { envelope?: boolean; source?: boolean },
+    ) {
       const wanted = new Set(range);
       for (const message of mocks.messages) {
-        if (wanted.has(message.uid)) yield message;
+        if (!wanted.has(message.uid)) continue;
+        if (query?.envelope && !query.source) {
+          const text = message.source.toString();
+          const read = (header: string) => {
+            const line = text.match(new RegExp(`^${header}: (.+)$`, "im"))?.[1] ?? "";
+            return line.match(/<([^>]+)>/)?.[1] ?? line.match(/[^\s,]+@[^\s,]+/)?.[0] ?? "";
+          };
+          yield {
+            uid: message.uid,
+            envelope: {
+              to: read("To") ? [{ address: read("To") }] : [],
+              cc: read("Cc") ? [{ address: read("Cc") }] : [],
+            },
+          };
+          continue;
+        }
+        yield message;
       }
     });
     mocks.createLeaveImapClient.mockImplementation(async () => ({
@@ -305,6 +324,29 @@ describe("IMAP mailbox leave polling", () => {
         data: expect.objectContaining({ lastSyncStatus: "success", lastSyncError: null }),
       }),
     );
+  });
+
+  it("does not download a body when search only substring-matches the leave address", async () => {
+    mocks.messages = [
+      {
+        uid: 16,
+        source: buildEmail({
+          messageId: "near@example.com",
+          to: "sickleave@example.com",
+          subject: "Not leave",
+          body: "This body must stay on the server.",
+        }),
+      },
+    ];
+    mocks.search.mockResolvedValue([16]);
+
+    await pollLeaveByEmailInboxes({ force: true });
+
+    const sourceFetches = mocks.fetch.mock.calls.filter((call) => call[1]?.source === true);
+    expect(sourceFetches).toHaveLength(0);
+    expect(mocks.fetch).toHaveBeenCalledWith([16], { uid: true, envelope: true }, { uid: true });
+    expect(mocks.createRequest).not.toHaveBeenCalled();
+    expect(mocks.verifyLeaveEmailAuth).not.toHaveBeenCalled();
   });
 
   it("downloads leave-address mail and leaves personal mail in the same inbox unread", async () => {
