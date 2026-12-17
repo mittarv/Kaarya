@@ -443,6 +443,58 @@ describe("same-date salary corrections", () => {
     tx.salaryTemplate.findFirst.mockResolvedValue({ id: templateId });
   });
 
+  const optionalTemplate = {
+    id: templateId,
+    name: "Monthly salary",
+    status: "active",
+    currency: "INR",
+    version: 1,
+    lines: [
+      {
+        componentId: "basic",
+        component: { name: "Basic", code: "BASIC", componentType: "earning", payFrequency: "monthly", taxable: true, appliesToAll: true },
+        calculationMethod: "percent_of_ctc",
+        percent: "50",
+        sortOrder: 0,
+      },
+      {
+        componentId: "lunch",
+        component: { name: "Lunch Allowance", code: "LUNCH", componentType: "earning", payFrequency: "monthly", taxable: true, appliesToAll: false },
+        calculationMethod: "fixed",
+        amount: "24000",
+        sortOrder: 1,
+      },
+      {
+        componentId: "special",
+        component: { name: "Special", code: null, componentType: "earning", payFrequency: "monthly", taxable: true, appliesToAll: true },
+        calculationMethod: "remaining_of_ctc",
+        sortOrder: 2,
+      },
+    ],
+  };
+
+  it("leaves out an optional component that was not ticked and keeps CTC whole", async () => {
+    db.salaryTemplate.findFirst.mockReset().mockResolvedValue(optionalTemplate);
+    const res = await call(compensationRouter, "post", "/preview", {
+      body: { ...body, optionalComponentIds: [] },
+    });
+    const data = (res.body as { data: { lines: Array<{ componentId: string }>; allocationTotal: number; optionalComponents: unknown[] } }).data;
+    expect(data.lines.map((line) => line.componentId)).toEqual(["basic", "special"]);
+    expect(data.allocationTotal).toBe(144_000);
+    expect(data.optionalComponents).toEqual([
+      { componentId: "lunch", name: "Lunch Allowance", chosen: false, locked: false },
+    ]);
+  });
+
+  it("pays an optional component that was ticked", async () => {
+    db.salaryTemplate.findFirst.mockReset().mockResolvedValue(optionalTemplate);
+    const res = await call(compensationRouter, "post", "/preview", {
+      body: { ...body, optionalComponentIds: ["lunch"] },
+    });
+    const data = (res.body as { data: { lines: Array<{ componentId: string }> } }).data;
+    expect(data.lines.map((line) => line.componentId)).toContain("lunch");
+  });
+
   it("includes the target id in a same-date preview without writing", async () => {
     const res = await call(compensationRouter, "post", "/preview", { body });
     expect(res.body).toMatchObject({ data: { replacement: { id: previousId } } });
@@ -465,6 +517,13 @@ describe("same-date salary corrections", () => {
           effectiveFrom: date,
           effectiveTo: end,
           supersedesId: previousId,
+        }),
+      }),
+    );
+    expect(tx.employeeCompensation.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          lines: { create: [expect.objectContaining({ componentId: "basic", componentCode: null })] },
         }),
       }),
     );
