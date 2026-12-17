@@ -505,7 +505,8 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   if (extraDays > 0 && latestPaid) {
     const monthlyEarnings = payableLines(latestPaid, excluded)
       .filter(
-        (line) => line.componentType === "earning" && asPayFrequency(line.payFrequency) === "monthly",
+        (line) =>
+          line.componentType === "earning" && asPayFrequency(line.payFrequency) === "monthly",
       )
       .reduce((total, line) => total + line.annualAmount / 12, 0);
     extraDaysAmount = roundMoney((monthlyEarnings / period.days) * extraDays);

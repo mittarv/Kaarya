@@ -612,9 +612,7 @@ describe("optional components switched off for a month", () => {
   it("stays off across two salary versions in the month", () => {
     const older = standard({ effectiveTo: "2026-09-15" });
     const newer = standard({ compensationId: "v2", effectiveFrom: "2026-09-16" });
-    const result = ok(
-      base({ slices: [older, newer], excludedComponentIds: new Set(["Special"]) }),
-    );
+    const result = ok(base({ slices: [older, newer], excludedComponentIds: new Set(["Special"]) }));
     expect(amountOf(result, "Special")).toBeUndefined();
   });
 });
