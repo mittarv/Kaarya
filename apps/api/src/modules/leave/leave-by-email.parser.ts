@@ -425,8 +425,8 @@ export const parseLeaveEmailDates = (
   };
 };
 
-const NOTE_LABEL = /^(reason|description)\s*[:\-]\s*(.*)$/i;
-const OTHER_LABEL = /^(leave type|dates|date|subject|from|to|cc)\s*[:\-]/i;
+const NOTE_LABEL = /^(reason|description)\s*[:-]\s*(.*)$/i;
+const OTHER_LABEL = /^(leave type|dates|date|subject|from|to|cc)\s*[:-]/i;
 
 /** Text after a Reason or Description line. Continuation lines stay with that field. */
 export const parseLeaveEmailNote = (text: string): string | null => {
