@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { simpleParser } from "mailparser";
+import { parseAddressHeader, simpleParser, type AddressObject } from "mailparser";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { decryptSecret, encryptSecret } from "../../lib/crypto.js";
 import { logger } from "../../lib/logger.js";
@@ -342,6 +342,58 @@ export type LeaveByEmailCredentials = LeaveMailboxConfig & {
 };
 
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
+
+const addressesFromUnknown = (value: unknown): string[] => {
+  if (value == null) return [];
+  if (
+    typeof value === "string" ||
+    (Array.isArray(value) && value.every((item) => typeof item === "string"))
+  ) {
+    return parseAddressHeader(value as string | string[], { flatten: true })
+      .value.map((item) => normalizeEmail(item.address ?? ""))
+      .filter((address) => address.includes("@"));
+  }
+  if (Array.isArray(value)) return value.flatMap((item) => addressesFromUnknown(item));
+  if (
+    typeof value === "object" &&
+    "value" in value &&
+    Array.isArray((value as AddressObject).value)
+  ) {
+    return (value as AddressObject).value.flatMap((item) => {
+      if (item.address)
+        return [normalizeEmail(item.address)].filter((address) => address.includes("@"));
+      return (item.group ?? [])
+        .map((entry) => normalizeEmail(entry.address ?? ""))
+        .filter((address) => address.includes("@"));
+    });
+  }
+  return [];
+};
+
+/**
+ * Internal mail keeps the employee on From. A group rewrites an outside sender so From is the
+ * group address, and the employee is on the original-sender headers. Those headers count only
+ * when From is the group, so a Reply-To on a direct message cannot file leave for someone else.
+ */
+export const leaveEmailSenderCandidates = (
+  parsed: {
+    from?: AddressObject;
+    replyTo?: AddressObject;
+    headers?: { get(name: string): unknown };
+  },
+  aliasAddress: string,
+): string[] => {
+  const alias = normalizeEmail(aliasAddress);
+  const from = addressesFromUnknown(parsed.from).filter((address) => address !== alias);
+  if (from.length) return [...new Set(from)];
+  const original = [
+    ...addressesFromUnknown(parsed.headers?.get("x-original-sender")),
+    ...addressesFromUnknown(parsed.headers?.get("x-original-from")),
+    ...addressesFromUnknown(parsed.replyTo),
+  ].filter((address) => address !== alias);
+  return [...new Set(original)];
+};
+
 const dateToKey = (value: Date) => value.toISOString().slice(0, 10);
 const dateFromKey = (value: string) => new Date(`${value}T00:00:00.000Z`);
 const plusDay = (value: string) => {
@@ -602,7 +654,9 @@ export const processLeaveEmailMessage = async (args: {
 }) => {
   const parsed = await simpleParser(args.source);
   const messageId = parsed.messageId?.trim() || null;
-  const senderEmail = normalizeEmail(parsed.from?.value[0]?.address || "unknown");
+  const fromAddress = normalizeEmail(parsed.from?.value[0]?.address || "");
+  const senderCandidates = leaveEmailSenderCandidates(parsed, args.aliasAddress);
+  let senderEmail = senderCandidates[0] || fromAddress || "unknown";
   const recipientFields = [parsed.to, parsed.cc].flatMap((field) =>
     field ? (Array.isArray(field) ? field : [field]) : [],
   );
@@ -666,7 +720,7 @@ export const processLeaveEmailMessage = async (args: {
       await finish("skipped", "This email was not addressed to the configured leave address.");
       return "skipped" as const;
     }
-    if (!parsed.from?.value[0]?.address) {
+    if (!fromAddress && senderCandidates.length === 0) {
       await finish("skipped", "The sender address is missing.");
       return "skipped" as const;
     }
@@ -691,19 +745,30 @@ export const processLeaveEmailMessage = async (args: {
         user: { select: { email: true, firstName: true, lastName: true } },
       },
     });
-    const matches = matchingMembers.filter(
-      (member) => normalizeEmail(member.user.email) === senderEmail,
-    );
-    if (matches.length !== 1) {
-      await finish(
-        "skipped",
-        matches.length > 1
-          ? "More than one active employee matches this sender address."
-          : "No active employee matches this sender address.",
-      );
+    const pool = senderCandidates.length > 0 ? senderCandidates : [senderEmail];
+    let member: (typeof matchingMembers)[number] | undefined;
+    for (const candidate of pool) {
+      const hits = matchingMembers.filter((item) => normalizeEmail(item.user.email) === candidate);
+      if (hits.length > 1) {
+        await finish("skipped", "More than one active employee matches this sender address.");
+        return "skipped" as const;
+      }
+      if (hits.length === 1) {
+        member = hits[0];
+        if (candidate !== senderEmail) {
+          senderEmail = candidate;
+          await prisma.leaveByEmailMessage.update({
+            where: { id: activity.id },
+            data: { senderEmail },
+          });
+        }
+        break;
+      }
+    }
+    if (!member) {
+      await finish("skipped", "No active employee matches this sender address.");
       return "skipped" as const;
     }
-    const member = matches[0];
     // Anchor the past-date check to the same reference date used to parse relative dates
     // so emails sent before midnight and delivered after midnight are not marked as past.
     const segments = parseLeaveEmailSegments(
