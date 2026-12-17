@@ -677,6 +677,8 @@ export const createRequest = withRequestIndex(
     skipNoticeCheck?: boolean;
     /** Internal Leave-by-Email fallback may record unpaid leave without an assignment. */
     allowUnassignedUnpaid?: boolean;
+    /** Leave-by-email counts a holiday weekday. The platform form still refuses a holiday-only range. */
+    countHolidays?: boolean;
     skipAutoApproval?: boolean;
     forceAutoApproveSelf?: boolean;
     notify?: boolean;
@@ -757,10 +759,11 @@ export const createRequest = withRequestIndex(
       endHalfDay: args.endHalfDay,
     });
 
-    const [excludeDates, workingDays] = await Promise.all([
+    const [holidayDates, workingDays] = await Promise.all([
       holidayDatesInRange(prisma, args.organizationId, args.startDate, args.endDate),
       workingDaysForMember(prisma, args.organizationId, args.membershipId),
     ]);
+    const excludeDates = args.countHolidays ? new Set<string>() : holidayDates;
     const dayCount = computeDayCount(
       {
         startDate: args.startDate,
