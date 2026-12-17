@@ -30,12 +30,6 @@ const MASK_OPTIONS = [
   { value: "firstN", label: "First N visible" },
 ];
 
-const LEVEL_OPTIONS = [
-  { value: "standard", label: "Standard" },
-  { value: "sensitive", label: "Sensitive" },
-  { value: "highly_sensitive", label: "Highly sensitive" },
-];
-
 const labelFor = (options: Array<{ value: string; label: string }>, value: string) =>
   options.find((opt) => opt.value === value)?.label ?? value;
 
@@ -178,6 +172,7 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
   const [customModal, setCustomModal] = useState(false);
   const [infoModalOpen, setInfoModalOpen] = useState(false);
   const [customForm, setCustomForm] = useState(EMPTY_CUSTOM_FORM);
+  const [showKeyHelp, setShowKeyHelp] = useState(false);
   const [customSubmitted, setCustomSubmitted] = useState(false);
   const [pendingDeleteFieldId, setPendingDeleteFieldId] = useState<string | null>(null);
   const [deletingField, setDeletingField] = useState(false);
@@ -456,7 +451,6 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               <colgroup>
                 <col className="col-field" />
                 <col className="col-sensitive" />
-                <col className="col-level" />
                 <col className="col-pattern" />
                 <col className="col-firstn" />
                 <col className="col-preview" />
@@ -465,7 +459,6 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                 <tr>
                   <th scope="col">Field</th>
                   <th scope="col">Sensitive</th>
-                  <th scope="col">Level</th>
                   <th scope="col">Mask pattern</th>
                   <th scope="col">First N</th>
                   <th scope="col">Preview</th>
@@ -498,26 +491,6 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                             <span className={`settings-flag${row.sensitive ? " is-on" : ""}`}>
                               {row.sensitive ? "Yes" : "No"}
                             </span>
-                          )}
-                        </span>
-                      </td>
-                      <td>
-                        <span className="settings-cell">
-                          {editable ? (
-                            <Select
-                              className="settings-select"
-                              value={row.sensitivityLevel}
-                              disabled={!row.sensitive}
-                              onChange={(nextValue) =>
-                                setRow(row.key, { sensitivityLevel: nextValue })
-                              }
-                              aria-label={`${row.label} sensitivity level`}
-                              options={LEVEL_OPTIONS}
-                            />
-                          ) : row.sensitive ? (
-                            labelFor(LEVEL_OPTIONS, row.sensitivityLevel)
-                          ) : (
-                            <span className="settings-muted">—</span>
                           )}
                         </span>
                       </td>
@@ -746,7 +719,22 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               </span>
             </label>
             <label className="field">
-              Field key
+              <span className="custom-field-key-label">
+                Field key
+                <button
+                  type="button"
+                  className="custom-field-key-info"
+                  aria-label="What is a field key?"
+                  aria-expanded={showKeyHelp}
+                  aria-controls="custom-field-key-about"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setShowKeyHelp((open) => !open);
+                  }}
+                >
+                  <Info size={15} aria-hidden />
+                </button>
+              </span>
               <TextInput
                 value={customForm.fieldKey}
                 onChange={(event) =>
@@ -774,12 +762,16 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
               </span>
             </label>
           </div>
-          <Callout tone="info" title="What is a field key?" dismissible={false}>
-            The field key is the permanent system name for this field. Reports, exports and
-            integrations use it to identify the data. Employees never see it, and it cannot be
-            changed after the field is created. Use lowercase letters, numbers and underscores, for
-            example passport_number.
-          </Callout>
+          {showKeyHelp ? (
+            <div id="custom-field-key-about">
+              <Callout tone="info" title="What is a field key?" dismissible={false}>
+                The field key is the permanent system name for this field. Reports, exports and
+                integrations use it to identify the data. Employees never see it, and it cannot be
+                changed after the field is created. Use lowercase letters, numbers and underscores,
+                for example passport_number.
+              </Callout>
+            </div>
+          ) : null}
         </section>
 
         <section className="custom-field-group" aria-labelledby="cf-placement">
@@ -939,28 +931,16 @@ export default function OrgFieldSensitivityPanel({ canManage }: { canManage: boo
                   }
                 />
                 <span>
-                  Treat as sensitive data
+                  Hide this value from other people
                   <small>
-                    Values are masked for everyone except the employee, entity administrators and
-                    platform superadmins. Authorised users can reveal a value, and every reveal is
-                    recorded in the Activity Log.
+                    Only the employee, entity administrators and platform superadmins see the full
+                    value. Everyone else sees it masked, in the format you choose below.
                   </small>
                 </span>
               </label>
               {customForm.defaultSensitive ? (
                 <>
                   <div className="grid-2">
-                    <div className="field">
-                      <span>Sensitivity level</span>
-                      <Select
-                        aria-label="Sensitivity level"
-                        value={customForm.sensitivityLevel}
-                        onChange={(next) =>
-                          setCustomForm((current) => ({ ...current, sensitivityLevel: next }))
-                        }
-                        options={LEVEL_OPTIONS}
-                      />
-                    </div>
                     {customForm.maskPattern === "firstN" ? (
                       <label className="field">
                         Visible characters

@@ -56,7 +56,6 @@ import AdjustLeaveBalanceModal from "../ui/AdjustLeaveBalanceModal";
 import BulkOnboardModal from "../ui/BulkOnboardModal";
 import RecordLeaveModal from "../ui/RecordLeaveModal";
 import OrgBulkCenterAssignModal from "../ui/OrgBulkCenterAssignModal";
-import EmployeeOffboardDialog from "../ui/EmployeeOffboardDialog";
 import BiometricAttendancePanel from "../ui/BiometricAttendancePanel";
 import OrgCenterReportsPage from "./OrgCenterReportsPage";
 import OrgAccessPage from "./OrgAccessPage";
@@ -1218,7 +1217,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const canAssignCenters = permissions.includes("centers.assign");
   const canViewExit = EXIT_UI_ENABLED && permissions.includes("exit.view");
   const canCreateOffboard = EXIT_UI_ENABLED && permissions.includes("exit.create_offboarding");
-  const canOffboardImmediately = permissions.includes("exit.bypass_offboarding");
   const canManageRoster = canInvite || canBulkOnboard || permissions.includes("people.edit");
   const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(() => new Set());
   const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
@@ -1272,11 +1270,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       : parsePeopleRoster(searchParams.get("roster")),
   );
   const canOpenExit = canViewExit || canCreateOffboard || canManageRoster;
-  const showOffboardColumn = canCreateOffboard && !employeeDirectory && roster === "onboarded";
-  const [employeeToOffboard, setEmployeeToOffboard] = useState<{
-    membershipId: string;
-    name: string;
-  } | null>(null);
   const [moduleTab, setModuleTab] = useState<PeopleModuleTab>(() => {
     if (employeeDirectory || !canOpenExit) return "employees";
     return searchParams.get("tab") === "exit" || searchParams.get("action") === "offboard"
@@ -2227,13 +2220,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 {canManagePeople && !employeeDirectory ? (
                                   <th className="people-manager-col">Reporting manager</th>
                                 ) : null}
-                                {showOffboardColumn ? (
-                                  <th
-                                    scope="col"
-                                    className="people-offboard-col"
-                                    aria-label="Offboarding"
-                                  />
-                                ) : null}
                               </tr>
                             </thead>
                             <tbody>
@@ -2242,12 +2228,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                   [member.firstName, member.lastName].filter(Boolean).join(" ") ||
                                   member.email;
                                 const canOpenProfile = canViewEmployeeDetail && !employeeDirectory;
-                                const membershipId = member.membershipId;
-                                const canOffboardEmployee =
-                                  membershipId &&
-                                  member.isEmployed !== false &&
-                                  member.employmentStatus !== "exited" &&
-                                  !member.openExitCase;
                                 const employeePath = `${orgPath(orgSlug, `people/${member.id}`)}?roster=${roster}`;
                                 return (
                                   <tr
@@ -2364,28 +2344,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                         )}
                                       </td>
                                     ) : null}
-                                    {showOffboardColumn ? (
-                                      <td
-                                        className="people-offboard-col"
-                                        onClick={(event) => event.stopPropagation()}
-                                      >
-                                        {canOffboardEmployee ? (
-                                          <button
-                                            type="button"
-                                            className="btn-primary"
-                                            aria-label={"Offboard " + personName}
-                                            onClick={() =>
-                                              setEmployeeToOffboard({
-                                                membershipId,
-                                                name: personName,
-                                              })
-                                            }
-                                          >
-                                            Offboard
-                                          </button>
-                                        ) : null}
-                                      </td>
-                                    ) : null}
                                   </tr>
                                 );
                               })}
@@ -2410,26 +2368,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           </section>
         </>
       )}
-
-      {showOffboardColumn && employeeToOffboard ? (
-        <EmployeeOffboardDialog
-          employee={employeeToOffboard}
-          canOffboardImmediately={canOffboardImmediately}
-          onClose={() => setEmployeeToOffboard(null)}
-          onOpenCase={() => {
-            const membershipId = employeeToOffboard.membershipId;
-            setEmployeeToOffboard(null);
-            openExitTab(undefined, true, membershipId);
-          }}
-          onOffboarded={(caseId, message) => {
-            setEmployeeToOffboard(null);
-            setDirectoryRetry((current) => current + 1);
-            showSuccess(message);
-            if (canViewExit || canInvite || permissions.includes("people.edit"))
-              openExitTab(caseId);
-          }}
-        />
-      ) : null}
 
       {inviteOpen && canOpenInvite ? (
         <div className="guide-overlay" role="presentation">
