@@ -1,3 +1,5 @@
+import { browserBrandLogoUrl } from "../../lib/storage/logo-keys.js";
+
 type AddressRecord = {
   addressType: "REGISTERED_OFFICE" | "HEADQUARTERS" | "CORPORATE";
   addressLine: string;
@@ -38,7 +40,7 @@ export const serializeCompany = (company: CompanyRecord) => {
     id: company.id,
     organizationId: company.organizationId,
     name: company.name,
-    logoUrl: company.logoUrl,
+    logoUrl: browserBrandLogoUrl(company.organizationId, company.logoUrl),
     status: company.status,
     parentCompanyName: company.parentCompanyName,
     registeredOffice: serializeAddress(byType.get("REGISTERED_OFFICE")),

@@ -22,6 +22,14 @@ describe("public /uploads static serving and private document protection", () =>
     await fs.mkdir(publicLogoDir, { recursive: true });
     await fs.writeFile(path.join(publicLogoDir, "logo.png"), "public-logo-content");
 
+    const companyLogoDir = path.join(publicLogoDir, "companies", "company-1");
+    await fs.mkdir(companyLogoDir, { recursive: true });
+    await fs.writeFile(path.join(companyLogoDir, "logo.jpg"), "company-logo-content");
+
+    const employeeDir = path.join(publicLogoDir, "employees", "employee-1");
+    await fs.mkdir(employeeDir, { recursive: true });
+    await fs.writeFile(path.join(employeeDir, "logo.png"), "private-employee-upload");
+
     // Create a private tax document
     const privateTaxDir = path.join(tempRoot, "orgs", "org-1", "tax-documents");
     await fs.mkdir(privateTaxDir, { recursive: true });
@@ -52,6 +60,23 @@ describe("public /uploads static serving and private document protection", () =>
     const res = await fetch(`${baseUrl}/uploads/orgs/org-1/logo.png`);
     expect(res.status).toBe(200);
     expect(await res.text()).toBe("public-logo-content");
+  });
+
+  it("serves entity and company branding images without an admin session", async () => {
+    const logo = await fetch(`${baseUrl}/api/branding/orgs/org-1/logo.png?v=1`);
+    expect(logo.status).toBe(200);
+    expect(logo.headers.get("content-type")).toBe("image/png");
+    expect(await logo.text()).toBe("public-logo-content");
+
+    const company = await fetch(`${baseUrl}/api/branding/orgs/org-1/companies/company-1/logo.jpg`);
+    expect(company.status).toBe(200);
+    expect(company.headers.get("content-type")).toBe("image/jpeg");
+    expect(await company.text()).toBe("company-logo-content");
+  });
+
+  it("blocks an employee upload from the public branding route, even if named like a logo", async () => {
+    const blocked = await fetch(`${baseUrl}/api/branding/orgs/org-1/employees/employee-1/logo.png`);
+    expect(blocked.status).toBe(404);
   });
 
   it("blocks tax documents and returns 404", async () => {

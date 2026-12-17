@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { badRequest, HttpError, notFound } from "./errors.js";
-import { getBlobStorage } from "./storage/create-blob-storage.js";
+import { getBlobStorage, readStoredUpload } from "./storage/create-blob-storage.js";
 import { employeeDocumentObjectKey } from "./storage/document-keys.js";
 import { prisma } from "./prisma.js";
 import { reindexRequestSource, withRequestIndex } from "../modules/employees/request-index.js";
@@ -13,6 +13,15 @@ const DOC_TYPES: Record<string, string> = {
 };
 
 export const allowedDocumentMime = (mime: string) => Object.hasOwn(DOC_TYPES, mime.toLowerCase());
+
+export const employeeDocumentContentType = (row: { mimeType: string; storageKey: string }) => {
+  const mime = row.mimeType.trim().toLowerCase();
+  if (allowedDocumentMime(mime)) return mime;
+  // Older rows can have a generic MIME type. The stored file extension is assigned by the uploader.
+  const extension = row.storageKey.split(".").at(-1)?.toLowerCase();
+  const known = Object.entries(DOC_TYPES).find(([, ext]) => ext === extension);
+  return known?.[0] ?? "application/octet-stream";
+};
 
 export const minDocumentBytes = 1024;
 export const maxDocumentBytes = 10 * 1024 * 1024;
@@ -352,7 +361,7 @@ export const readEmployeeDocumentFile = async (input: {
   membershipId: string;
   storageKey: string;
 }) =>
-  getBlobStorage().getObject(
+  readStoredUpload(
     employeeDocumentObjectKey(input.organizationId, input.membershipId, input.storageKey),
   );
 
