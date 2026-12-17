@@ -1,4 +1,4 @@
-type DateToken = { value: string; index: number };
+type DateToken = { value: string; index: number; endIndex: number; explicitYear?: boolean };
 
 export type EmailLeaveType = {
   id: string;
@@ -6,6 +6,7 @@ export type EmailLeaveType = {
   status: string;
   compOff: boolean;
   code?: string;
+  minNoticeDays?: number;
 };
 
 const normalizeWords = (value: string) =>
@@ -22,12 +23,12 @@ const mentionsPhrase = (text: string, phrase: string) => {
 };
 
 export type EmailLeaveTypeResolution =
-  | { status: "selected"; leaveType: EmailLeaveType; usedFallback: boolean }
+  | { status: "selected"; leaveType: EmailLeaveType }
+  | { status: "unpaid" }
   | { status: "ambiguous" }
-  | { status: "inactive"; leaveTypeName: string }
-  | { status: "missing-fallback" };
+  | { status: "inactive"; leaveTypeName: string };
 
-/** Match a named active type; use Sick Leave only when no type is named. */
+/** Match a named active type. No named type stays unresolved so the message is not filed. */
 export const resolveEmailLeaveType = (
   text: string,
   leaveTypes: EmailLeaveType[],
@@ -69,20 +70,13 @@ export const resolveEmailLeaveType = (
     if (requestableTypes.length > 1) return { status: "ambiguous" };
     const requestableType = requestableTypes[0];
     if (requestableType) {
-      return { status: "selected", leaveType: requestableType, usedFallback: false };
+      return { status: "selected", leaveType: requestableType };
     }
     return { status: "inactive", leaveTypeName: firstMatch.name };
   }
 
   if (named.length) return { status: "inactive", leaveTypeName: named[0] };
-  const fallback = availableTypes.find(
-    (leaveType) =>
-      normalizeWords(leaveType.name) === "sick leave" ||
-      normalizeWords(leaveType.code ?? "") === "sick",
-  );
-  return fallback
-    ? { status: "selected", leaveType: fallback, usedFallback: true }
-    : { status: "missing-fallback" };
+  return { status: "unpaid" };
 };
 
 const MONTHS = new Map([
@@ -172,7 +166,14 @@ const explicitDates = (text: string): DateToken[] => {
   for (const { regex, parse } of patterns) {
     for (const match of text.matchAll(regex)) {
       const value = parse(match);
-      if (value && match.index !== undefined) found.push({ value, index: match.index });
+      if (value && match.index !== undefined) {
+        found.push({
+          value,
+          index: match.index,
+          endIndex: match.index + match[0].length,
+          explicitYear: true,
+        });
+      }
     }
   }
   return found;
@@ -182,32 +183,217 @@ export const parseLeaveEmailDates = (
   text: string,
   receivedAt: Date,
   timeZone: string,
+  inheritedMonth?: { year: number; month: number } | null,
 ): {
   startDate: string;
   endDate: string;
   ranges: Array<{ startDate: string; endDate: string }>;
   usedTodayFallback: boolean;
+  /** A day span such as “17-21” or “17 to 21” had no month, and none was inherited. */
+  missingMonth: boolean;
 } => {
   const tokens = explicitDates(text);
+  let missingMonth = false;
   const today = dateInZone(receivedAt, timeZone);
-  // A concise “from 1st to 10th” means the next occurrence of day 1 in the
-  // entity's local calendar, including a month or year rollover.
+  const inEmailYear = (month: number, day: number) =>
+    dateKey(Number(today.slice(0, 4)), month, day);
+  // A month name or day/month without a year uses the year of the email, including days already passed.
   for (const match of text.matchAll(
-    /\bfrom\s+(\d{1,2})(?:st|nd|rd|th)?\s+(?:to|through|until)\s+(\d{1,2})(?:st|nd|rd|th)?\b/gi,
+    /\b(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]+)\.?(?!\s*,?\s*20\d{2}\b)/gi,
+  )) {
+    const month = MONTHS.get(match[2].toLowerCase());
+    if (!month || match.index === undefined) continue;
+    const value = inEmailYear(month, Number(match[1]));
+    if (value) {
+      tokens.push({ value, index: match.index, endIndex: match.index + match[0].length });
+    }
+  }
+  for (const match of text.matchAll(
+    /\b([a-z]+)\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?!\d)(?!\s*,?\s*20\d{2}\b)/gi,
+  )) {
+    const month = MONTHS.get(match[1].toLowerCase());
+    if (!month || match.index === undefined) continue;
+    const value = inEmailYear(month, Number(match[2]));
+    if (value) {
+      tokens.push({ value, index: match.index, endIndex: match.index + match[0].length });
+    }
+  }
+  for (const match of text.matchAll(
+    /(?<!\d)(?<!\d[./-])(\d{1,2})[./-](\d{1,2})(?!\d)(?![./-]\d)/g,
+  )) {
+    if (match.index === undefined) continue;
+    const value = inEmailYear(Number(match[2]), Number(match[1]));
+    if (value) {
+      tokens.push({ value, index: match.index, endIndex: match.index + match[0].length });
+    }
+  }
+  // “from 18 to 23” keeps the month of an earlier date. With no month anywhere, it is not guessed.
+  for (const match of text.matchAll(
+    /\bfrom\s+(\d{1,2})(?:st|nd|rd|th)?\s*(?:-|–|—|to|through|until|till)\s*(\d{1,2})(?:st|nd|rd|th)?\b/gi,
   )) {
     if (match.index === undefined) continue;
     const startDay = Number(match[1]);
     const endDay = Number(match[2]);
-    const current = new Date(`${today}T00:00:00.000Z`);
-    if (startDay < current.getUTCDate()) current.setUTCMonth(current.getUTCMonth() + 1, 1);
-    const start = dateKey(current.getUTCFullYear(), current.getUTCMonth() + 1, startDay);
-    const endBase = new Date(current);
-    if (endDay < startDay) endBase.setUTCMonth(endBase.getUTCMonth() + 1, 1);
-    const end = dateKey(endBase.getUTCFullYear(), endBase.getUTCMonth() + 1, endDay);
-    if (start && end) {
-      tokens.push({ value: start, index: match.index + match[0].indexOf(match[1]) });
-      tokens.push({ value: end, index: match.index + match[0].lastIndexOf(match[2]) });
+    if (startDay < 1 || startDay > 31 || endDay < 1 || endDay > 31) continue;
+    const prior = tokens
+      .filter((token) => token.index < match.index!)
+      .toSorted((a, b) => b.index - a.index)[0];
+    const trailing = text
+      .slice(match.index + match[0].length)
+      .match(/^\s*([a-z]+)\.?,?(?:\s+(20\d{2}))?/i);
+    const trailingMonth = trailing ? MONTHS.get(trailing[1].toLowerCase()) : undefined;
+    const anchored =
+      prior?.value ??
+      (inheritedMonth ? dateKey(inheritedMonth.year, inheritedMonth.month, 1) : null);
+    if (!trailingMonth && !anchored) {
+      missingMonth = true;
+      continue;
     }
+    const base = trailingMonth ? today : anchored!;
+    const year = trailingMonth
+      ? Number(trailing?.[2] ?? today.slice(0, 4))
+      : Number(base.slice(0, 4));
+    const month = trailingMonth ?? Number(base.slice(5, 7));
+    const start = dateKey(year, month, startDay);
+    let endYear = year;
+    let endMonth = month;
+    if (endDay < startDay) {
+      endMonth += 1;
+      if (endMonth === 13) {
+        endMonth = 1;
+        endYear += 1;
+      }
+    }
+    const end = dateKey(endYear, endMonth, endDay);
+    if (!start || !end) continue;
+    const startIndex = match.index + match[0].search(/\d/);
+    const endTokenIndex = match.index + match[0].lastIndexOf(match[2]);
+    const spanEnd =
+      match.index + match[0].length + (trailingMonth && trailing ? trailing[0].length : 0);
+    for (let index = tokens.length - 1; index >= 0; index -= 1) {
+      const token = tokens[index];
+      if (token && token.index >= match.index && token.index < spanEnd) tokens.splice(index, 1);
+    }
+    const yearWasWritten = Boolean(trailingMonth && trailing?.[2]);
+    tokens.push({
+      value: start,
+      index: startIndex,
+      endIndex: startIndex + match[1].length,
+      explicitYear: yearWasWritten,
+    });
+    tokens.push({
+      value: end,
+      index: endTokenIndex,
+      endIndex: endTokenIndex + match[2].length,
+      explicitYear: yearWasWritten,
+    });
+  }
+  // “17-21” cannot be a day/month date. Without a month name or an earlier month, do not guess.
+  for (const match of text.matchAll(/\b(\d{1,2})\s*[-–—]\s*(\d{1,2})\b(?!\s*[./-]\d)/g)) {
+    if (match.index === undefined) continue;
+    if (tokens.some((token) => match.index! >= token.index && match.index! < token.endIndex)) {
+      continue;
+    }
+    if (/\bfrom\s*$/i.test(text.slice(Math.max(0, match.index - 6), match.index))) continue;
+    const startDay = Number(match[1]);
+    const endDay = Number(match[2]);
+    if (startDay < 1 || startDay > 31 || endDay < 13 || endDay > 31) continue;
+    const prior = tokens
+      .filter((token) => token.index < match.index!)
+      .toSorted((a, b) => b.index - a.index)[0];
+    const base =
+      prior?.value ??
+      (inheritedMonth ? dateKey(inheritedMonth.year, inheritedMonth.month, 1) : null);
+    if (!base) {
+      missingMonth = true;
+      continue;
+    }
+    const year = Number(base.slice(0, 4));
+    const month = Number(base.slice(5, 7));
+    const start = dateKey(year, month, startDay);
+    let endYear = year;
+    let endMonth = month;
+    if (endDay < startDay) {
+      endMonth += 1;
+      if (endMonth === 13) {
+        endMonth = 1;
+        endYear += 1;
+      }
+    }
+    const end = dateKey(endYear, endMonth, endDay);
+    if (!start || !end) continue;
+    const endTokenIndex = match.index + match[0].lastIndexOf(match[2]);
+    tokens.push({
+      value: start,
+      index: match.index,
+      endIndex: match.index + match[1].length,
+    });
+    tokens.push({
+      value: end,
+      index: endTokenIndex,
+      endIndex: endTokenIndex + match[2].length,
+    });
+  }
+  // “1st to 10th” uses a month written after the span, or a month already named in this email.
+  for (const match of text.matchAll(
+    /\b(?:from\s+)?(\d{1,2})(?:st|nd|rd|th)\s+(?:to|through|until|till)\s+(\d{1,2})(?:st|nd|rd|th)\b/gi,
+  )) {
+    if (match.index === undefined) continue;
+    const startDay = Number(match[1]);
+    const endDay = Number(match[2]);
+    if (startDay < 1 || startDay > 31 || endDay < 1 || endDay > 31) continue;
+    const trailing = text
+      .slice(match.index + match[0].length)
+      .match(/^\s*([a-z]+)\.?,?(?:\s+(20\d{2}))?/i);
+    const trailingMonth = trailing ? MONTHS.get(trailing[1].toLowerCase()) : undefined;
+    const prior = tokens
+      .filter((token) => token.index < match.index!)
+      .toSorted((a, b) => b.index - a.index)[0];
+    const anchored =
+      prior?.value ??
+      (inheritedMonth ? dateKey(inheritedMonth.year, inheritedMonth.month, 1) : null);
+    if (!trailingMonth && !anchored) {
+      missingMonth = true;
+      continue;
+    }
+    const base = trailingMonth ? today : anchored!;
+    const year = trailingMonth
+      ? Number(trailing?.[2] ?? today.slice(0, 4))
+      : Number(base.slice(0, 4));
+    const month = trailingMonth ?? Number(base.slice(5, 7));
+    const start = dateKey(year, month, startDay);
+    let endYear = year;
+    let endMonth = month;
+    if (endDay < startDay) {
+      endMonth += 1;
+      if (endMonth === 13) {
+        endMonth = 1;
+        endYear += 1;
+      }
+    }
+    const end = dateKey(endYear, endMonth, endDay);
+    if (!start || !end) continue;
+    const startIndex = match.index + match[0].indexOf(match[1]);
+    const endTokenIndex = match.index + match[0].lastIndexOf(match[2]);
+    const spanEnd =
+      match.index + match[0].length + (trailingMonth && trailing ? trailing[0].length : 0);
+    for (let index = tokens.length - 1; index >= 0; index -= 1) {
+      const token = tokens[index];
+      if (token && token.index >= startIndex && token.index < spanEnd) tokens.splice(index, 1);
+    }
+    const yearWasWritten = Boolean(trailingMonth && trailing?.[2]);
+    tokens.push({
+      value: start,
+      index: startIndex,
+      endIndex: startIndex + match[1].length,
+      explicitYear: yearWasWritten,
+    });
+    tokens.push({
+      value: end,
+      index: endTokenIndex,
+      endIndex: endTokenIndex + match[2].length,
+      explicitYear: yearWasWritten,
+    });
   }
   const relative: DateToken[] = [];
   for (const match of text.matchAll(/\b(today|tomorrow)\b/gi)) {
@@ -215,6 +401,7 @@ export const parseLeaveEmailDates = (
     relative.push({
       value: addDays(today, match[1].toLowerCase() === "tomorrow" ? 1 : 0),
       index: match.index,
+      endIndex: match.index + match[0].length,
     });
   }
 
@@ -227,8 +414,9 @@ export const parseLeaveEmailDates = (
     return {
       startDate: today,
       endDate: today,
-      ranges: [{ startDate: today, endDate: today }],
-      usedTodayFallback: true,
+      ranges: missingMonth ? [] : [{ startDate: today, endDate: today }],
+      usedTodayFallback: !missingMonth,
+      missingMonth,
     };
   }
 
@@ -244,10 +432,21 @@ export const parseLeaveEmailDates = (
   let previousToken: DateToken | undefined;
   for (const token of ordered) {
     const current = ranges.at(-1);
-    const connector = previousToken ? text.slice(previousToken.index, token.index) : "";
+    const connector = previousToken ? text.slice(previousToken.endIndex, token.index) : "";
     const isNextDay = current && token.value === addDays(current.endDate, 1);
-    const explicitRange = /\b(?:to|through|thru|until|till)\b/i.test(connector);
-    if (current && (isNextDay || explicitRange)) current.endDate = token.value;
+    const explicitRange = /\b(?:to|through|thru|until|till)\b|[-–—]/i.test(connector);
+    if (current && explicitRange) {
+      const startYear = Number(current.startDate.slice(0, 4));
+      const startMonth = Number(current.startDate.slice(5, 7));
+      const endMonth = Number(token.value.slice(5, 7));
+      const endDay = Number(token.value.slice(8, 10));
+      // An omitted end year follows the start year. Only a later month that
+      // lands before the start, such as December to January, moves forward.
+      const year = token.explicitYear
+        ? Number(token.value.slice(0, 4))
+        : startYear + (endMonth < startMonth ? 1 : 0);
+      current.endDate = dateKey(year, endMonth, endDay) ?? token.value;
+    } else if (current && isNextDay) current.endDate = token.value;
     else ranges.push({ startDate: token.value, endDate: token.value });
     previousToken = token;
   }
@@ -260,5 +459,89 @@ export const parseLeaveEmailDates = (
       .at(-1)!,
     ranges,
     usedTodayFallback: false,
+    missingMonth,
   };
+};
+
+const NOTE_LABEL = /^(reason|description)\s*[:-]\s*(.*)$/i;
+const OTHER_LABEL = /^(leave type|dates|date|subject|from|to|cc)\s*[:-]/i;
+
+/** Text after a Reason or Description line. Continuation lines stay with that field. */
+export const parseLeaveEmailNote = (text: string): string | null => {
+  const buckets = { reason: [] as string[], description: [] as string[] };
+  let capture: "reason" | "description" | null = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const labeled = NOTE_LABEL.exec(line);
+    if (labeled) {
+      capture = labeled[1].toLowerCase() === "description" ? "description" : "reason";
+      if (labeled[2].trim()) buckets[capture].push(labeled[2].trim());
+      continue;
+    }
+    if (OTHER_LABEL.test(line)) {
+      capture = null;
+      continue;
+    }
+    if (capture && line) buckets[capture].push(line);
+    else if (capture && !line) capture = null;
+  }
+  const reason = buckets.reason.join(" ").replace(/\s+/g, " ").trim();
+  const description = buckets.description.join(" ").replace(/\s+/g, " ").trim();
+  if (reason && description && reason.toLowerCase() !== description.toLowerCase()) {
+    return `${reason}\n${description}`;
+  }
+  return reason || description || null;
+};
+
+/** Stored on the leave request and shown in the reason box. */
+export const leaveEmailRequestReason = (aliasAddress: string, note: string | null) => {
+  const lead = `Requested by email sent to ${aliasAddress}.`;
+  const extra = note?.trim() ?? "";
+  if (!extra) return lead;
+  const clipped = extra.slice(0, Math.max(2000 - lead.length - 1, 0)).trim();
+  return clipped ? `${lead}\n${clipped}` : lead;
+};
+
+export type LeaveEmailSegment = {
+  dates: ReturnType<typeof parseLeaveEmailDates>;
+  resolution: EmailLeaveTypeResolution;
+};
+
+/** One email can name a type for each date range, split on “and”. */
+export const parseLeaveEmailSegments = (
+  text: string,
+  receivedAt: Date,
+  timeZone: string,
+  leaveTypes: EmailLeaveType[],
+): LeaveEmailSegment[] => {
+  const pieces = text
+    .split(/\s+\band\b\s+/i)
+    .map((piece) => piece.trim())
+    .filter(Boolean);
+  const chunks = pieces.length ? pieces : [text];
+  let inherited: { year: number; month: number } | null = null;
+  let inheritedType: EmailLeaveType | null = null;
+  const segments: LeaveEmailSegment[] = [];
+  for (const chunk of chunks) {
+    const dates = parseLeaveEmailDates(chunk, receivedAt, timeZone, inherited);
+    if (!dates.usedTodayFallback && !dates.missingMonth && dates.ranges.length) {
+      const last = dates.ranges.at(-1)!.endDate;
+      inherited = { year: Number(last.slice(0, 4)), month: Number(last.slice(5, 7)) };
+    }
+    if (dates.usedTodayFallback && chunks.length > 1) continue;
+    let resolution = resolveEmailLeaveType(chunk, leaveTypes);
+    if (resolution.status === "unpaid" && inheritedType) {
+      resolution = { status: "selected", leaveType: inheritedType };
+    } else if (resolution.status === "selected") {
+      inheritedType = resolution.leaveType;
+    }
+    segments.push({ dates, resolution });
+  }
+  if (!segments.length) {
+    segments.push({
+      dates: parseLeaveEmailDates(text, receivedAt, timeZone),
+      resolution: resolveEmailLeaveType(text, leaveTypes),
+    });
+  }
+  return segments;
 };

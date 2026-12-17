@@ -920,6 +920,13 @@ export default function OrgLeaveOpsPage({
       .finally(() => setLoading(false));
   }, [load, showApprovals, showError]);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void load().catch(() => undefined);
+    }, 20_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+
   const closeDocumentPreview = useCallback(() => {
     setViewingDocument(null);
     setDocumentPreviewError(null);

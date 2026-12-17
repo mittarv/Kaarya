@@ -7,7 +7,13 @@ import {
   type AuthedRequest,
 } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
-import { safeLeaveByEmailSettings } from "./leave-by-email.service.js";
+import { z } from "zod";
+import { HttpError } from "../../lib/http.js";
+import {
+  DEFAULT_LEAVE_EMAIL_POLL_TIMES,
+  safeLeaveByEmailSettings,
+  updateLeaveEmailPollTimes,
+} from "./leave-by-email.service.js";
 
 const router = Router();
 router.use(requireAuth, requireOrgMember, requireModuleEnabled("leave_by_email"));
@@ -49,7 +55,9 @@ router.get(
     res.json({
       success: true,
       data: {
-        ...(settings ? safeLeaveByEmailSettings(settings) : { configured: false }),
+        ...(settings
+          ? safeLeaveByEmailSettings(settings)
+          : { configured: false, pollTimes: [...DEFAULT_LEAVE_EMAIL_POLL_TIMES] }),
         activity: activity.map((row) => ({
           id: row.id,
           senderEmail: row.senderEmail,
@@ -62,6 +70,30 @@ router.get(
         leaveTypes: leaveTypes.map((leaveType) => ({ id: leaveType.id, name: leaveType.name })),
       },
     });
+  }),
+);
+
+router.patch(
+  "/schedule",
+  requireConfigurationAccess,
+  runAsync(async (req, res) => {
+    const parsed = z
+      .object({ pollTimes: z.array(z.string().trim()).min(1).max(2) })
+      .safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ success: false, message: "Choose one or two check times." });
+      return;
+    }
+    try {
+      const pollTimes = await updateLeaveEmailPollTimes(req.organizationId!, parsed.data.pollTimes);
+      res.json({ success: true, data: { pollTimes } });
+    } catch (error) {
+      if (error instanceof HttpError) {
+        res.status(error.status).json({ success: false, message: error.message });
+        return;
+      }
+      throw error;
+    }
   }),
 );
 

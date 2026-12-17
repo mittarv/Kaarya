@@ -3,6 +3,7 @@ import { CheckCircle2, CircleAlert, Mail, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import Button from "../ui/Button";
+import { leaveEmailCheckLabel } from "../ui/LeaveEmailScheduleCard";
 
 type ActivityItem = {
   id: string;
@@ -17,11 +18,11 @@ type ActivityItem = {
 type SettingsResponse = {
   configured: boolean;
   aliasAddress?: string;
-  sourceMode?: "group" | "mailbox" | "smtp";
   lastSyncAt?: string | null;
   lastSyncStatus?: "never" | "success" | "error";
   lastSyncError?: string | null;
   activity: ActivityItem[];
+  pollTimes?: string[];
 };
 
 const activityResult = (result: ActivityItem["result"]) => {
@@ -78,7 +79,9 @@ export default function OrgLeaveByEmailPage() {
             <h2>Leave by email</h2>
             <p>
               Employees email your group or mailbox; Kaarya turns matching messages into leave
-              requests.
+              requests. The mailbox is checked at{" "}
+              {leaveEmailCheckLabel(data?.pollTimes?.length ? data.pollTimes : ["11:00", "23:00"])}.
+              Change the times under Configuration.
             </p>
           </div>
         </div>
@@ -86,16 +89,16 @@ export default function OrgLeaveByEmailPage() {
           <div className="leave-email-actions">
             <strong>{data.aliasAddress}</strong>
             <span className={`leave-email-sync-status is-${data.lastSyncStatus ?? "never"}`}>
-              {data.lastSyncStatus === "error" || data.lastSyncStatus === "never" ? (
+              {data.lastSyncStatus === "error" ? (
                 <CircleAlert size={15} />
               ) : (
                 <CheckCircle2 size={15} />
               )}
               {data.lastSyncStatus === "error"
-                ? `Latest email needs attention · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
+                ? `Last sync failed · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
                 : data.lastSyncAt
-                  ? `Last received · ${formatDmy(data.lastSyncAt)}`
-                  : "Waiting for the first email"}
+                  ? `Last checked · ${formatDmy(data.lastSyncAt)}`
+                  : "Waiting for first mailbox check"}
             </span>
           </div>
         ) : (
@@ -119,20 +122,22 @@ export default function OrgLeaveByEmailPage() {
               </span>
             </li>
             <li>
-              <strong>Mention the dates</strong>
+              <strong>Mention the month and the dates</strong>
               <span>
-                Put the leave dates in the subject or body (today, tomorrow, or an explicit range).
-                If no date is found, Kaarya uses today.
+                Put the leave dates in the subject or body. Today and tomorrow are enough. A range
+                needs a month, such as “17 Dec to 21 Dec” or “17th to 21st December”. A later span
+                can use a month named earlier in the same email. If the month is missing, nothing is
+                added and Kaarya emails you to resend it.
               </span>
             </li>
             <li>
-              <strong>Mention a leave type, if you want a specific one</strong>
+              <strong>Name the leave type</strong>
               <span>
-                Use a subject such as “Leave request” or “OOO”. In the body, write “Leave type:
-                Casual Leave” and “Dates: 01/12/2026 to 10/12/2026”. Today and tomorrow also work.
-                If no type is named, Kaarya uses Sick Leave. Nonworking days follow your assigned
-                shift. If a balance runs out, remaining working days become unpaid leave and admins
-                are alerted.
+                Write the type in the same email, for example “Leave type: Casual Leave”. One type
+                covers every date until you name another. If the type is missing, nothing is added
+                and Kaarya emails you to resend it. Weekly offs and entity holidays are never
+                deducted. If the named balance runs out, the remaining working days become unpaid
+                leave, and you and the people with leave or attendance access are emailed.
               </span>
             </li>
             <li>

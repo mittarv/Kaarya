@@ -11,7 +11,6 @@ import {
   startAnnouncementScheduler,
   stopAnnouncementScheduler,
 } from "./modules/knowledge/knowledge.service.js";
-import { startLeaveEmailSmtp, stopLeaveEmailSmtp } from "./modules/leave/leave-by-email.smtp.js";
 import {
   startLeaveByEmailPoller,
   stopLeaveByEmailPoller,
@@ -25,7 +24,6 @@ const server = app.listen(env.port, () => {
   });
   startNotificationDispatcher();
   startAnnouncementScheduler();
-  startLeaveEmailSmtp();
   startLeaveByEmailPoller();
 });
 
@@ -33,7 +31,6 @@ async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, "Shutting down");
   stopNotificationDispatcher();
   stopAnnouncementScheduler();
-  stopLeaveEmailSmtp();
   stopLeaveByEmailPoller();
   server.close();
   await prisma.$disconnect();
