@@ -15168,6 +15168,11 @@ body.is-instance-admin .instance-admin-main.figma-main,
   box-shadow: 0 0 0 3px rgba(66, 85, 203, 0.25) !important;
 }
 
+.signin-method-toggle:disabled {
+  cursor: not-allowed !important;
+  opacity: 0.6 !important;
+}
+
 .signin-method-toggle.is-checked {
   background: var(--admin-primary, var(--primary, #4255cb)) !important;
 }
