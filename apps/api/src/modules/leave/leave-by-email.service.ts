@@ -625,11 +625,11 @@ export const processLeaveEmailMessage = async (args: {
   const htmlText = html
     .replace(/\bYou received this message because you are subscribed to[\s\S]*$/i, "")
     .trim();
-  const body = [plain, htmlText].join("\n");
-  const content = [parsed.subject ?? "", body]
+  const canonicalBody = plain || htmlText;
+  const content = [parsed.subject ?? "", canonicalBody]
     .join("\n")
     .replace(/\bYou received this message because you are subscribed to[\s\S]*$/i, "");
-  const noteSource = plain || htmlText;
+  const noteSource = canonicalBody;
   const referenceDate =
     parsed.date &&
     Number.isFinite(parsed.date.getTime()) &&

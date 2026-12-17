@@ -538,6 +538,106 @@ describe("leave by email message processing and setup", () => {
     );
   });
 
+  it("files each leave type once when the same email is sent as text and HTML", async () => {
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+    const boundary = "leave-boundary";
+    const sentence = "Casual Leave on 21 Dec and Sick Leave on 23 Dec";
+    const message = [
+      "Message-ID: <multi-types@example.com>",
+      "Date: Wed, 16 Dec 2026 16:20:00 +0530",
+      "From: Employee <employee@example.com>",
+      "To: leaves@example.com",
+      "Subject: Leave request",
+      `Content-Type: multipart/alternative; boundary="${boundary}"`,
+      "",
+      `--${boundary}`,
+      "Content-Type: text/plain; charset=utf-8",
+      "",
+      sentence,
+      `--${boundary}`,
+      "Content-Type: text/html; charset=utf-8",
+      "",
+      `<p>${sentence}</p>`,
+      `--${boundary}--`,
+      "",
+    ].join("\r\n");
+
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes: [
+        { id: "casual-1", name: "Casual Leave", status: "active", compOff: false, code: "CL" },
+        { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
+      ],
+      uidValidity: 10,
+      uid: 36,
+      source: Buffer.from(message),
+      receivedAt: new Date("2026-12-16T10:50:00.000Z"),
+    });
+
+    expect(db.createRequest).toHaveBeenCalledTimes(2);
+    expect(db.createRequest).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        leaveTypeId: "casual-1",
+        startDate: "2026-12-21",
+        endDate: "2026-12-21",
+      }),
+    );
+    expect(db.createRequest).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        leaveTypeId: "sick-1",
+        startDate: "2026-12-23",
+        endDate: "2026-12-23",
+      }),
+    );
+    expect(db.activityUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ result: "processed" }),
+      }),
+    );
+  });
+
+  it("files a December to January range in the next year when the year is omitted", async () => {
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes: [
+        { id: "casual-1", name: "Casual Leave", status: "active", compOff: false, code: "CL" },
+      ],
+      uidValidity: 10,
+      uid: 37,
+      source: source("Leave request", "Casual Leave from 30 December to 2 January", {
+        date: "Wed, 16 Dec 2026 16:20:00 +0530",
+      }),
+      receivedAt: new Date("2026-12-16T10:50:00.000Z"),
+    });
+
+    expect(db.createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        leaveTypeId: "casual-1",
+        startDate: "2026-12-30",
+        endDate: "2027-01-02",
+      }),
+    );
+  });
+
   it("skips that employee's weekly offs on short and long ranges", async () => {
     const leaveTypes = [
       { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
