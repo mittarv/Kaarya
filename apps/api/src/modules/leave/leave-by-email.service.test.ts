@@ -752,9 +752,11 @@ describe("leave by email message processing and setup", () => {
       "2026-12-22",
       "2026-12-23",
       "2026-12-24",
+      "2026-12-25",
       "2026-12-28",
       "2026-12-29",
     ]);
+    expect(db.createRequest.mock.calls.every((call) => call[0].countHolidays === true)).toBe(true);
   });
 
   it("interprets today from the sent date and skips unknown senders", async () => {
