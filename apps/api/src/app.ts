@@ -27,6 +27,8 @@ import departmentRouter from "./modules/organization/department.routes.js";
 import platformDepartmentsRouter from "./modules/organization/platform-departments.routes.js";
 import platformStructureRouter from "./modules/organization/platform-structure.routes.js";
 import jobRoleRouter from "./modules/organization/job-role.routes.js";
+import { createBillablesRelay } from "./modules/payroll/billables-relay.routes.js";
+import { relayPath } from "./modules/payroll/billables-handoff.js";
 import billablesAdminRouter from "./modules/payroll/billables-admin.routes.js";
 import organizationRouter from "./modules/organization/organization.routes.js";
 import setupProgressRouter from "./modules/organization/setup-progress.routes.js";
@@ -135,6 +137,18 @@ export function createApp(): Express {
 
   app.use(express.json({ limit: "3mb" }));
   app.use(cookieParser());
+  // Callback URLs contain single-use provider codes. Keep relay traffic out of request logs.
+  if (process.env.BILLABLES_HOST_RELAY === "true") {
+    const secret = process.env.BILLABLES_PARTNER_SECRET;
+    if (secret) app.use(relayPath, createBillablesRelay(secret));
+    else
+      app.use(relayPath, (_req, res) =>
+        res
+          .set("Cache-Control", "no-store")
+          .status(503)
+          .send("Hosted Billables authorization is awaiting activation."),
+      );
+  }
   app.use(pinoHttp({ logger }));
   // Branding images are public. Restrict this route to logo keys before reading storage.
   app.get(`${BRAND_LOGO_ROUTE}/{*objectKey}`, async (req, res) => {

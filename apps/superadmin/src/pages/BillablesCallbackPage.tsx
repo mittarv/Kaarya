@@ -9,7 +9,7 @@ export default function BillablesCallbackPage() {
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    const params = new URLSearchParams(location.search);
+    const params = new URLSearchParams(location.hash.slice(1));
     history.replaceState(history.state, "", location.pathname);
     void api<{ organizationId: string }>("/api/platform/billables/callback", {
       method: "POST",

@@ -27,7 +27,7 @@ export async function pollBillables(organizationId: string, drain = false) {
   const locked = { ...owner, nextPoll: lease };
   try {
     const auth = { clientId: row.clientId, apiKey: decryptSecret(row.apiKeyCipher) };
-    await client.verify(auth, organizationId, row.providerOrgId);
+    await client.verify(auth, row.partnerEntityId ?? organizationId, row.providerOrgId);
     const page = await client.claims(auth, row.cursor, row.lastSync && !drain ? 20 : 0);
     if (
       BigInt(page.nextCursor) < BigInt(row.cursor) ||

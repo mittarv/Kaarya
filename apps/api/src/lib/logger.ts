@@ -16,6 +16,8 @@ export const logger = pino({
     "*.verifierCipher",
     "*.codeVerifier",
     "req.body.state",
+    "req.body.ticket",
+    "req.body.verifier",
     "*.password",
     "*.passwordHash",
     "*.otp",
