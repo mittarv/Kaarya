@@ -24,20 +24,20 @@ This work succeeds when:
 
 ### A. Correct money (audit must-fix and should-fix)
 
-| # | Fix |
-|---|-----|
-| 1 | Payroll skips "reference-only" earning lines, for example a Monthly Gross whose parts are paid. It uses the same rule as the CTC engine (`isReferenceOnlyBase`), worked out from the lines stored on each salary version. This needs no new column. |
-| 2 | A payroll-only deduction can use "% of a component". The catalog stores `referenceComponentId`, and the form asks for it. |
-| 3 | If a payroll-only deduction fails to calculate, finalize is blocked, the same way negative net pay blocks it. |
-| 4 | The PF preset becomes `min(BASIC * 0.12, 21600)` (₹1,800 a month). The gratuity preset becomes `BASIC * 15 / 26 / 12`. Their tests are corrected. |
-| 7 | A formula that names its own component is rejected as circular. |
-| 9 | Payroll-only components get a "Split by paid days" setting, on by default. PT and TDS turn it off, so they deduct the full month. |
-| 12 | Payslip amounts are shown with 2 decimals. Lines then add up to the totals, and net pay matches what is stored and paid. |
-| 14 | The payroll table hides the Reimbursements column when no payslip in the run has a reimbursement. |
-| 15 | The PDF footer follows the content instead of sitting at the bottom of the A4 page. This removes the blank band. |
-| 17 | Salary-version lines store the component code at assignment. Payroll formulas use that stored code, so renaming a code does not break old months. |
-| 20 | Finalize recalculates the selected drafts first, then finalizes them. Stale numbers are never locked. |
-| 21 | The formula parser treats `{PF-EE}` as one name. |
+| #   | Fix                                                                                                                                                                                                                                                 |
+| --- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Payroll skips "reference-only" earning lines, for example a Monthly Gross whose parts are paid. It uses the same rule as the CTC engine (`isReferenceOnlyBase`), worked out from the lines stored on each salary version. This needs no new column. |
+| 2   | A payroll-only deduction can use "% of a component". The catalog stores `referenceComponentId`, and the form asks for it.                                                                                                                           |
+| 3   | If a payroll-only deduction fails to calculate, finalize is blocked, the same way negative net pay blocks it.                                                                                                                                       |
+| 4   | The PF preset becomes `min(BASIC * 0.12, 21600)` (₹1,800 a month). The gratuity preset becomes `BASIC * 15 / 26 / 12`. Their tests are corrected.                                                                                                   |
+| 7   | A formula that names its own component is rejected as circular.                                                                                                                                                                                     |
+| 9   | Payroll-only components get a "Split by paid days" setting, on by default. PT and TDS turn it off, so they deduct the full month.                                                                                                                   |
+| 12  | Payslip amounts are shown with 2 decimals. Lines then add up to the totals, and net pay matches what is stored and paid.                                                                                                                            |
+| 14  | The payroll table hides the Reimbursements column when no payslip in the run has a reimbursement.                                                                                                                                                   |
+| 15  | The PDF footer follows the content instead of sitting at the bottom of the A4 page. This removes the blank band.                                                                                                                                    |
+| 17  | Salary-version lines store the component code at assignment. Payroll formulas use that stored code, so renaming a code does not break old months.                                                                                                   |
+| 20  | Finalize recalculates the selected drafts first, then finalizes them. Stale numbers are never locked.                                                                                                                                               |
+| 21  | The formula parser treats `{PF-EE}` as one name.                                                                                                                                                                                                    |
 
 ### B. Custom formulas that work
 
@@ -47,7 +47,7 @@ This work succeeds when:
 
 ### C. Optional components ("only for selected employees")
 
-1. A component gets an **"Applies to every employee"** setting, on by default. With it off, the component is *optional*.
+1. A component gets an **"Applies to every employee"** setting, on by default. With it off, the component is _optional_.
 2. Templates can include optional components like any other line.
 3. When finance **assigns or revises a salary**, the dialog lists the template's optional components with checkboxes. They are unticked by default.
 4. Unticked components are removed before the CTC is calculated. The balance line (special allowance or remaining CTC) takes up the difference, so CTC still adds up.
