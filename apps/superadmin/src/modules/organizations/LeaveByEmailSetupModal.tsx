@@ -27,6 +27,52 @@ type Props = {
   onSaved: () => void;
 };
 
+const LEAVE_EMAIL_FORMATS = [
+  {
+    id: "one-day",
+    label: "One day",
+    text: "Date: 17 Dec\nLeave type: Sick Leave",
+  },
+  {
+    id: "several-days",
+    label: "More than one day",
+    text: "From: 17 Dec\nTo: 21 Dec\nLeave type: Sick Leave",
+  },
+] as const;
+
+function LeaveEmailFormats() {
+  const [copied, setCopied] = useState<string | null>(null);
+
+  const copy = async (id: string, text: string) => {
+    await navigator.clipboard.writeText(text);
+    setCopied(id);
+    window.setTimeout(() => {
+      setCopied((current) => (current === id ? null : current));
+    }, 2000);
+  };
+
+  return (
+    <div className="leave-email-formats">
+      {LEAVE_EMAIL_FORMATS.map((format) => (
+        <div key={format.id} className="leave-email-format">
+          <div className="leave-email-format-head">
+            <span>{format.label}</span>
+            <button
+              type="button"
+              className="leave-email-copy-btn"
+              aria-label={`Copy the ${format.label.toLowerCase()} format`}
+              onClick={() => void copy(format.id, format.text)}
+            >
+              {copied === format.id ? "Copied" : "Copy"}
+            </button>
+          </div>
+          <pre>{format.text}</pre>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export default function LeaveByEmailSetupModal({
   organizationId,
   organizationName,
@@ -297,10 +343,11 @@ export default function LeaveByEmailSetupModal({
             </li>
             <li>
               <h3>What employees send</h3>
+              <p>Copy one of these. Keep the month in the date, and name the leave type.</p>
+              <LeaveEmailFormats />
               <p>
-                <code>I am on leave from 17 Dec to 21 Dec. Leave type: Sick Leave.</code> The month
-                and the leave type are required. Ask a different employee to send the test, because
-                a group does not deliver your own mail back to you.
+                Ask a different employee to send the test. A group does not deliver your own mail
+                back to you.
               </p>
             </li>
           </ol>
