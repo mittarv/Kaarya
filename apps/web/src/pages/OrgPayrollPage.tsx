@@ -25,6 +25,7 @@ import {
   downloadFromApi,
   formatDays,
   formatMoney,
+  formatPayslipMoney,
   formatShortDate,
   monthHasEnded,
   openPayrollMonths,
@@ -161,6 +162,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [slip, setSlip] = useState<PayslipDetail | null>(null);
   const [slipLoadingId, setSlipLoadingId] = useState<string | null>(null);
   const [lopDraft, setLopDraft] = useState("");
+  const [extraDaysDraft, setExtraDaysDraft] = useState("");
   const [adjustment, setAdjustment] = useState(emptyAdjustment);
   const [editingAdjustment, setEditingAdjustment] = useState<Pick<
     PayslipAdjustment,
@@ -218,9 +220,12 @@ export default function OrgPayrollPage({ permissions }: Props) {
         Boolean(slip?.adjustments.find((item) => item.id === editingAdjustment.id)?.employeePf),
     });
   }
-  const selectedAdjustment = adjustmentNameOptions.find(
-    (option) => option.value === adjustment.label,
-  );
+  const isReimbursement = adjustment.kind === "reimbursement";
+  const selectedAdjustment = isReimbursement
+    ? adjustment.label.trim()
+      ? { value: adjustment.label, label: adjustment.label, disabled: false }
+      : undefined
+    : adjustmentNameOptions.find((option) => option.value === adjustment.label);
 
   const loadRuns = useCallback(async () => {
     try {
@@ -465,6 +470,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
       if (ticket !== slipTicket.current) return;
       setSlip(res.data);
       setLopDraft(String(res.data.manualLopDays || ""));
+      setExtraDaysDraft(String(res.data.extraDays || ""));
       if (!keepOpen) {
         setAdjustment(emptyAdjustment);
         setEditingAdjustment(null);
@@ -493,6 +499,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
       );
       setSlip(res.data);
       setLopDraft(String(res.data.manualLopDays || ""));
+      setExtraDaysDraft(String(res.data.extraDays || ""));
       showSuccess(success);
       void loadDetail(detail.id);
       return true;
@@ -506,6 +513,27 @@ export default function OrgPayrollPage({ permissions }: Props) {
     } finally {
       setBusy(false);
     }
+  };
+
+  const saveExtraDays = () => {
+    const value = extraDaysDraft.trim() === "" ? 0 : Number(extraDaysDraft);
+    if (!Number.isFinite(value) || value < 0 || value > 31 || Math.round(value * 2) !== value * 2) {
+      showError("Enter extra days in whole or half days, between 0 and 31.");
+      return;
+    }
+    void editSlip(
+      "",
+      { method: "PATCH", body: JSON.stringify({ extraDays: value }) },
+      "Extra days updated.",
+    );
+  };
+
+  const toggleOptionalComponent = (componentId: string, excluded: boolean) => {
+    void editSlip(
+      `/components/${componentId}`,
+      { method: "PATCH", body: JSON.stringify({ excluded }) },
+      excluded ? "Switched off for this month." : "Paid this month.",
+    );
   };
 
   const saveLop = () => {
@@ -527,7 +555,9 @@ export default function OrgPayrollPage({ permissions }: Props) {
       showError(
         selectedAdjustment?.disabled
           ? "Payroll already deducts employee PF for this payslip."
-          : "Select a salary component.",
+          : isReimbursement
+            ? "Name the reimbursement."
+            : "Select a salary component.",
       );
       return;
     }
@@ -554,7 +584,13 @@ export default function OrgPayrollPage({ permissions }: Props) {
   };
 
   const editAdjustment = (item: PayslipItem) => {
-    if (!item.sourceId || (item.section !== "earning" && item.section !== "deduction")) return;
+    if (
+      !item.sourceId ||
+      (item.section !== "earning" &&
+        item.section !== "deduction" &&
+        item.section !== "reimbursement")
+    )
+      return;
     setAdjustment({ kind: item.section, label: item.label, amount: String(item.amount) });
     setEditingAdjustment({ id: item.sourceId, kind: item.section, label: item.label });
   };
@@ -594,6 +630,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
     });
   }, [detail, statusFilter, search]);
 
+  // No column for reimbursements when nobody in this payroll has any.
+  const showReimbursements = Boolean(detail?.payslips.some((row) => row.reimbursementTotal !== 0));
   const selectedRows = detail ? detail.payslips.filter((row) => selected.has(row.id)) : [];
   const selectionActions = canEdit
     ? actionsForSelection(selectedRows.map((row) => row.status))
@@ -1147,7 +1185,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
 
       <PagedTable
         items={visibleRows}
-        resetKey={`${statusFilter}|${search}`}
+        resetKey={`${statusFilter}|${search}|${showReimbursements}`}
         itemLabel="payslips"
         className="payrun-table-wrap payrun-breakdown-wrap"
       >
@@ -1170,9 +1208,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
                 <th className="num payrun-breakdown-secondary">Paid days</th>
                 <th className="num payrun-breakdown-secondary">Gross</th>
                 <th className="num payrun-breakdown-secondary">Deductions</th>
-                <th className="num payrun-breakdown-secondary payrun-breakdown-reimbursements">
-                  Reimbursements
-                </th>
+                {showReimbursements ? (
+                  <th className="num payrun-breakdown-secondary payrun-breakdown-reimbursements">
+                    Reimbursements
+                  </th>
+                ) : null}
                 <th className="num payrun-breakdown-net">Net pay</th>
                 <th className="payrun-breakdown-status">Status</th>
                 <th className="payrun-chevron" aria-label="Open" />
@@ -1181,7 +1221,10 @@ export default function OrgPayrollPage({ permissions }: Props) {
             <tbody>
               {visibleRows.length === 0 ? (
                 <tr>
-                  <td colSpan={canSelect ? 9 : 8} className="payrun-none">
+                  <td
+                    colSpan={(canSelect ? 9 : 8) - (showReimbursements ? 0 : 1)}
+                    className="payrun-none"
+                  >
                     {detail.payslips.length === 0
                       ? "Nobody has a payslip in this payroll yet."
                       : "No payslips match these filters."}
@@ -1190,18 +1233,24 @@ export default function OrgPayrollPage({ permissions }: Props) {
               ) : (
                 pageRows.map((row) => {
                   const lop = row.unpaidLeaveDays + row.manualLopDays;
-                  const warn = row.notes.some((note) => note.code === "negative_net_pay");
+                  const warn = row.notes.some(
+                    (note) =>
+                      note.code === "negative_net_pay" || note.code === "payroll_deduction_failed",
+                  );
                   const paidDays = (
                     <>
                       {formatDays(row.paidDays)}
                       <span className="payrun-of"> / {row.daysInPeriod}</span>
                       {lop > 0 ? <span className="payrun-lop">{formatDays(lop)} LOP</span> : null}
+                      {row.extraDays > 0 ? (
+                        <span className="payrun-lop">+{formatDays(row.extraDays)} extra</span>
+                      ) : null}
                     </>
                   );
-                  const gross = formatMoney(row.grossEarnings, row.currency);
-                  const deductions = formatMoney(row.totalDeductions, row.currency);
+                  const gross = formatPayslipMoney(row.grossEarnings, row.currency);
+                  const deductions = formatPayslipMoney(row.totalDeductions, row.currency);
                   const reimbursements = row.reimbursementTotal
-                    ? formatMoney(row.reimbursementTotal, row.currency)
+                    ? formatPayslipMoney(row.reimbursementTotal, row.currency)
                     : "—";
                   const status = (
                     <div className="payrun-breakdown-status-content">
@@ -1249,7 +1298,9 @@ export default function OrgPayrollPage({ permissions }: Props) {
                             { label: "Paid days", value: paidDays },
                             { label: "Gross pay", value: gross },
                             { label: "Deductions", value: deductions },
-                            { label: "Reimbursements", value: reimbursements },
+                            ...(showReimbursements
+                              ? [{ label: "Reimbursements", value: reimbursements }]
+                              : []),
                             {
                               label: "Status",
                               value: status,
@@ -1261,11 +1312,13 @@ export default function OrgPayrollPage({ permissions }: Props) {
                       <td className="num payrun-breakdown-secondary">{paidDays}</td>
                       <td className="num payrun-breakdown-secondary">{gross}</td>
                       <td className="num payrun-breakdown-secondary">{deductions}</td>
-                      <td className="num payrun-breakdown-secondary">{reimbursements}</td>
+                      {showReimbursements ? (
+                        <td className="num payrun-breakdown-secondary">{reimbursements}</td>
+                      ) : null}
                       <td
                         className={`num payrun-breakdown-net payrun-strong${warn ? " payrun-negative" : ""}`}
                       >
-                        {formatMoney(row.netPay, row.currency)}
+                        {formatPayslipMoney(row.netPay, row.currency)}
                       </td>
                       <td className="payrun-breakdown-status">{status}</td>
                       <td className="payrun-chevron">
@@ -1341,13 +1394,55 @@ export default function OrgPayrollPage({ permissions }: Props) {
                         {formatDays(slip.unpaidLeaveDays)} day
                         {slip.unpaidLeaveDays === 1 ? "" : "s"}) is already counted.
                       </p>
+                      <div className="payrun-edit-row payrun-edit-lop-row">
+                        <label className="payrun-field">
+                          <span>Extra days worked</span>
+                          <input
+                            type="number"
+                            min={0}
+                            max={31}
+                            step={0.5}
+                            value={extraDaysDraft}
+                            onChange={(event) => setExtraDaysDraft(event.target.value)}
+                            placeholder="0"
+                          />
+                        </label>
+                        <Button variant="ghost" onClick={saveExtraDays} disabled={busy}>
+                          Apply
+                        </Button>
+                      </div>
+                      <p className="payrun-hint">
+                        Paid at this month&apos;s day rate (monthly pay ÷ {slip.daysInPeriod} days)
+                        as &ldquo;Extra days pay&rdquo;.
+                      </p>
+                      {slip.optionalComponents?.length ? (
+                        <fieldset className="payrun-edit-optional">
+                          <legend>Optional components this month</legend>
+                          {slip.optionalComponents.map((option) => (
+                            <label key={option.componentId} className="check">
+                              <input
+                                type="checkbox"
+                                checked={!option.excluded}
+                                disabled={busy}
+                                onChange={(event) =>
+                                  toggleOptionalComponent(option.componentId, !event.target.checked)
+                                }
+                              />
+                              <span>Pay {option.label} this month</span>
+                            </label>
+                          ))}
+                        </fieldset>
+                      ) : null}
                       <div className="payrun-edit-row payrun-edit-adjustment-row">
                         <label className="payrun-field payrun-field-kind">
                           <span>Type</span>
                           <Select
                             value={adjustment.kind}
                             onChange={(value) => {
-                              const kind = value === "deduction" ? "deduction" : "earning";
+                              const kind =
+                                value === "deduction" || value === "reimbursement"
+                                  ? value
+                                  : "earning";
                               setAdjustment((current) =>
                                 current.kind === kind ? current : { ...current, kind, label: "" },
                               );
@@ -1355,6 +1450,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                             options={[
                               { value: "earning", label: "Earning" },
                               { value: "deduction", label: "Deduction" },
+                              { value: "reimbursement", label: "Reimbursement" },
                             ]}
                             aria-label="Adjustment type"
                             disabled={busy}
@@ -1365,24 +1461,41 @@ export default function OrgPayrollPage({ permissions }: Props) {
                           htmlFor="payrun-adjustment-name"
                         >
                           <span>Name</span>
-                          <Select
-                            id="payrun-adjustment-name"
-                            value={adjustment.label}
-                            onChange={(label) =>
-                              setAdjustment((current) => ({ ...current, label }))
-                            }
-                            options={adjustmentNameOptions}
-                            disabled={busy || adjustmentNameOptions.length === 0}
-                            placeholder={
-                              adjustmentComponents === null
-                                ? "Loading components…"
-                                : adjustmentComponents === "unavailable"
-                                  ? "Components unavailable"
-                                  : adjustmentNameOptions.length
-                                    ? "Select salary component"
-                                    : `No active ${adjustment.kind} components`
-                            }
-                          />
+                          {isReimbursement ? (
+                            <input
+                              id="payrun-adjustment-name"
+                              type="text"
+                              maxLength={120}
+                              value={adjustment.label}
+                              disabled={busy}
+                              placeholder="e.g. Travel to client site"
+                              onChange={(event) =>
+                                setAdjustment((current) => ({
+                                  ...current,
+                                  label: event.target.value,
+                                }))
+                              }
+                            />
+                          ) : (
+                            <Select
+                              id="payrun-adjustment-name"
+                              value={adjustment.label}
+                              onChange={(label) =>
+                                setAdjustment((current) => ({ ...current, label }))
+                              }
+                              options={adjustmentNameOptions}
+                              disabled={busy || adjustmentNameOptions.length === 0}
+                              placeholder={
+                                adjustmentComponents === null
+                                  ? "Loading components…"
+                                  : adjustmentComponents === "unavailable"
+                                    ? "Components unavailable"
+                                    : adjustmentNameOptions.length
+                                      ? "Select salary component"
+                                      : `No active ${adjustment.kind} components`
+                              }
+                            />
+                          )}
                         </label>
                         <label className="payrun-field payrun-field-amount">
                           <span>Amount</span>

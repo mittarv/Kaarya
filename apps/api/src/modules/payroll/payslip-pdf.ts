@@ -3,7 +3,7 @@ import PDFDocument from "pdfkit";
 import { getLogoStorage } from "../../lib/storage/create-logo-storage.js";
 import { isInlineLogoUrl, parseInlineLogoDataUrl } from "../../lib/storage/logo-mime.js";
 import { amountInWords } from "./amount-in-words.js";
-import { formatPayrollMoney, roundPayrollAmount } from "./money-display.js";
+import { formatPayrollMoneyExact } from "./money-display.js";
 import type { PayslipDetail } from "./serialize-payslip.js";
 
 const NAVY = "#18284c";
@@ -11,7 +11,11 @@ const BLUE = "#294379";
 const MUTED = "#66718b";
 const LINE = "#dce2ed";
 const SOFT = "#f3f6fc";
-const PAGE = { width: 595.28, height: 841.89, margin: 28, footerHeight: 72 };
+const PAGE = { width: 595.28, margin: 28, footerHeight: 72, minBody: 400 };
+
+/** The footer follows the content, so a short payslip has no empty band above it. */
+export const payslipPageHeight = (bodyHeight: number) =>
+  Math.ceil(Math.max(bodyHeight, PAGE.minBody) + 12) + PAGE.footerHeight;
 const CONTENT = PAGE.width - PAGE.margin * 2;
 const LEFT = PAGE.margin;
 const NORMAL = "Poppins";
@@ -77,7 +81,7 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
     timeStyle: "short",
     timeZone: "UTC",
   }).format(new Date());
-  const money = (value: number) => formatPayrollMoney(value, slip.currency);
+  const money = (value: number) => formatPayrollMoneyExact(value, slip.currency);
   const section = (name: string) => slip.items.filter((item) => item.section === name);
   const reimbursements = slip.reimbursementTotal !== 0 ? section("reimbursement") : [];
   const employer = section("employer_contribution");
@@ -118,12 +122,13 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
       ? [{ label: "ESIC Number", value: slip.identity.esicNumber, icon: TAX_ICON }]
       : []),
   ];
-  const words = pdfText(amountInWords(roundPayrollAmount(slip.netPay), slip.currency));
+  const words = pdfText(amountInWords(slip.netPay, slip.currency));
   const periodCaption = "Payroll for the month of " + slip.period.label;
   const attendance = [
     `Paid days: ${formatDays(slip.paidDays)} / ${slip.daysInPeriod}`,
     `Employed days: ${formatDays(slip.employedDays)}`,
     `Loss-of-pay days: ${formatDays(slip.unpaidLeaveDays + slip.manualLopDays)}`,
+    ...(slip.extraDays > 0 ? [`Extra days: ${formatDays(slip.extraDays)}`] : []),
   ].join("  |  ");
 
   return new Promise((resolve, reject) => {
@@ -202,8 +207,8 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
       measuredPayment.reduce((sum, row) => sum + row.height, 0) +
       4 +
       heightOf(NORMAL, 8, attendance);
-    // Keep the A4 width and extend the page only when the full content cannot fit.
-    const footerTop = Math.max(PAGE.height - PAGE.footerHeight, Math.ceil(bodyHeight + 12));
+    // Keep the A4 width; the page grows or shrinks with the content.
+    const footerTop = payslipPageHeight(bodyHeight) - PAGE.footerHeight;
     doc.addPage({
       size: [PAGE.width, footerTop + PAGE.footerHeight],
       margins: { top: PAGE.margin, left: PAGE.margin, right: PAGE.margin, bottom: 12 },

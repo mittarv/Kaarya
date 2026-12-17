@@ -1,5 +1,8 @@
 import { getToken } from "./api";
-import { formatFinanceMoney as formatMoney } from "./finance-money";
+import {
+  formatFinanceMoney as formatMoney,
+  formatFinanceMoneyExact as formatPayslipMoney,
+} from "./finance-money";
 import { readRequestOrganizationId } from "./org-routes";
 
 export type PayslipStatus = "draft" | "finalized" | "published" | "skipped";
@@ -32,6 +35,10 @@ export type PayslipSummary = {
   employedDays: number;
   unpaidLeaveDays: number;
   manualLopDays: number;
+  /** Extra days worked this month, paid at the day rate. */
+  extraDays: number;
+  /** Optional components switched off for this month. */
+  excludedComponentIds?: string[];
   unassignedDays: number;
   paidDays: number;
   monthlyCtc: number;
@@ -51,7 +58,7 @@ export type PayslipSummary = {
 export type PayslipItem = {
   id: string;
   section: "earning" | "deduction" | "employer_contribution" | "reimbursement";
-  source: "structure" | "adjustment" | "reimbursement";
+  source: "structure" | "adjustment" | "reimbursement" | "payroll" | "extra_days";
   label: string;
   componentId: string | null;
   sourceId: string | null;
@@ -63,7 +70,7 @@ export type PayslipItem = {
 
 export type PayslipAdjustment = {
   id: string;
-  kind: "earning" | "deduction";
+  kind: "earning" | "deduction" | "reimbursement";
   label: string;
   amount: number;
   taxable: boolean;
@@ -80,6 +87,8 @@ export type PayslipDetail = PayslipSummary & {
   items: PayslipItem[];
   adjustments: PayslipAdjustment[];
   automaticEmployeePf?: boolean;
+  /** Optional components on this person's salary; switch them off for one month. */
+  optionalComponents?: Array<{ componentId: string; label: string; excluded: boolean }>;
   identity: {
     taxIdentifier: string | null;
     uan: string | null;
@@ -278,7 +287,7 @@ export const hasPayslipRangeChanged = (
   defaultRange: { from: string; to: string },
 ) => fromMonth !== defaultRange.from || toMonth !== defaultRange.to;
 
-export { formatMoney };
+export { formatMoney, formatPayslipMoney };
 
 export const formatDays = (value: number) =>
   Number.isInteger(value) ? String(value) : value.toFixed(1);
