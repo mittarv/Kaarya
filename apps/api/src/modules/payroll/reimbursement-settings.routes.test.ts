@@ -15,6 +15,7 @@ vi.mock("../../lib/prisma.js", () => ({ prisma: db }));
 vi.mock("../../lib/audit.js", () => ({ actorDisplayName: () => "Admin", writeAuditLog: vi.fn() }));
 vi.mock("../../lib/google-oauth-config.js", () => ({
   isInstanceGoogleConfigured: vi.fn().mockResolvedValue(false),
+  googleSignInReady: vi.fn().mockResolvedValue(false),
 }));
 
 import organizationRouter from "../organization/organization.routes.js";

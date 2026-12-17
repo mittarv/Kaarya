@@ -23,6 +23,7 @@ import { serializeSyntheticPlatformMembership } from "../../lib/platform-entity-
 import { organizationStatusMessage } from "../../lib/org-status.js";
 import { activeEmploymentFilter, endedMembershipMessage } from "../../lib/employee-offboard.js";
 import { resolveGoogleCredentials } from "../../lib/google-credentials.js";
+import { sharedRelayReady } from "../../lib/google-oauth-config.js";
 import { getSmtpConfig, sendMail } from "../notifications/mailer.js";
 import { getGoogleOAuthMode } from "../../lib/instance-identity.js";
 import { parseDraft, provisionMembership } from "../employees/provision.js";
@@ -130,6 +131,18 @@ const loadUserByEmail = async (email: string) => {
   });
 };
 
+const googleSignInForEntity = async (org: {
+  googleLoginEnabled: boolean;
+  googleClientId: string | null;
+  googleClientSecret: string | null;
+}) => {
+  if (!org.googleLoginEnabled) return { google: false, clientId: null as string | null };
+  const creds = await resolveGoogleCredentials(org);
+  if (creds) return { google: true, clientId: creds.clientId };
+  if (sharedRelayReady()) return { google: true, clientId: null };
+  return { google: false, clientId: null };
+};
+
 const memberAuthPayload = async (org: {
   id: string;
   name: string;
@@ -138,16 +151,15 @@ const memberAuthPayload = async (org: {
   googleClientId: string | null;
   googleClientSecret: string | null;
 }) => {
-  const creds = org.googleLoginEnabled ? await resolveGoogleCredentials(org) : null;
-  const google = Boolean(org.googleLoginEnabled && creds);
+  const access = await googleSignInForEntity(org);
   return {
     role: "member" as const,
     organizationId: org.id,
     organizationName: org.name,
     otp: true,
     password: false,
-    google,
-    googleClientId: google && creds ? creds.clientId : null,
+    google: access.google,
+    googleClientId: access.clientId,
   };
 };
 
@@ -187,15 +199,15 @@ const organizationsAuthPayload = async (
   const googleOrgs: Array<{
     roleSlug: string;
     organization: (typeof live)[number]["organization"];
-    clientId: string;
+    clientId: string | null;
   }> = [];
   for (const row of googleCandidates) {
-    const creds = await resolveGoogleCredentials(row.organization);
-    if (creds) {
+    const access = await googleSignInForEntity(row.organization);
+    if (access.google) {
       googleOrgs.push({
         roleSlug: row.roleSlug,
         organization: row.organization,
-        clientId: creds.clientId,
+        clientId: access.clientId,
       });
     }
   }
@@ -589,16 +601,28 @@ identityRouter.get("/google/start", async (req, res) => {
     typeof req.query.organizationId === "string" ? req.query.organizationId : "";
   const inviteToken = typeof req.query.inviteToken === "string" ? req.query.inviteToken : undefined;
   const org = await prisma.organization.findUnique({ where: { id: organizationId } });
+  const blockedMessage = org ? organizationStatusMessage(org.status) : null;
+  if (blockedMessage) {
+    res.status(403).json({ success: false, message: blockedMessage });
+    return;
+  }
   const googleCreds = org ? await resolveGoogleCredentials(org) : null;
+  if (org?.googleLoginEnabled && !googleCreds && sharedRelayReady()) {
+    const started = await instanceGoogleStartUrl({ source, fallbackRelay: true });
+    if (!started.ok) {
+      res.status(started.status).json({
+        success: false,
+        message: started.message || "Google sign-in is not configured for this entity.",
+      });
+      return;
+    }
+    res.json({ success: true, data: { url: started.url } });
+    return;
+  }
   if (!org?.googleLoginEnabled || !googleCreds) {
     res
       .status(400)
       .json({ success: false, message: "Google sign-in is not enabled for this entity." });
-    return;
-  }
-  const blockedMessage = organizationStatusMessage(org.status);
-  if (blockedMessage) {
-    res.status(403).json({ success: false, message: blockedMessage });
     return;
   }
 

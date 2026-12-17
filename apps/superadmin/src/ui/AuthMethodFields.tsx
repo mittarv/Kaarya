@@ -63,7 +63,7 @@ export default function AuthMethodFields({
               <strong>Google</strong>
               <small>
                 {useInstanceGoogle
-                  ? "Optional. Uses organization-level Google credentials."
+                  ? "Optional. On for everyone in this entity, through organization Google sign-in."
                   : googleDisabled
                     ? "Configure Google OAuth before enabling this for entities."
                     : "Optional for this entity."}
