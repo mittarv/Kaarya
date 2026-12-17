@@ -131,8 +131,8 @@ export const totalsByCurrency = (
   fallbackCurrency: string,
 ): string[] =>
   totals.byCurrency.length === 0
-    ? [formatMoney(0, fallbackCurrency)]
-    : totals.byCurrency.map((row) => formatMoney(row[key], row.currency));
+    ? [formatPayslipMoney(0, fallbackCurrency)]
+    : totals.byCurrency.map((row) => formatPayslipMoney(row[key], row.currency));
 
 export type ExcludedMember = {
   membershipId: string;

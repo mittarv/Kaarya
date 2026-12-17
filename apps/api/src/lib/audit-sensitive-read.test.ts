@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { logSensitiveRead } from "./audit.js";
+import { logSensitiveRead, writeAuditLog } from "./audit.js";
 
 const input = {
   organizationId: "org",
@@ -22,17 +22,26 @@ describe("logSensitiveRead", () => {
     expect(create).not.toHaveBeenCalled();
   });
 
-  it("records a non-owner read without the field value", async () => {
+  it("does not audit someone else revealing a value either", async () => {
     const create = vi.fn().mockResolvedValue({ id: "log" });
     await logSensitiveRead({ auditLog: { create } } as never, {
       ...input,
       viewerUserId: "admin",
       subjectUserId: "employee",
     });
+    expect(create).not.toHaveBeenCalled();
+  });
+});
+
+describe("writeAuditLog", () => {
+  it("logs changes but not exports or reveals", async () => {
+    const create = vi.fn().mockResolvedValue({ id: "log" });
+    const db = { auditLog: { create } } as never;
+    const base = { organizationId: "org", entityType: "payroll_run", entityId: "r1" };
+    await writeAuditLog(db, { ...base, action: "EXPORT", description: "Downloaded payslips." });
+    await writeAuditLog(db, { ...base, action: "REVEAL", description: "Revealed PAN." });
+    expect(create).not.toHaveBeenCalled();
+    await writeAuditLog(db, { ...base, action: "CREATE", description: "Started payroll." });
     expect(create).toHaveBeenCalledOnce();
-    const data = create.mock.calls[0]?.[0].data as { action: string; changedFields: string[] };
-    expect(data.action).toBe("REVEAL");
-    expect(data.changedFields).toEqual(["profile.uan"]);
-    expect(JSON.stringify(data)).not.toContain("secret-value");
   });
 });

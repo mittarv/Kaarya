@@ -223,7 +223,7 @@ export default function RequestTypesCatalogPanel(_props: { onClose?: () => void 
       {/* Header */}
       <div className="rtc-head">
         <div>
-          <h2 className="rtc-title">Request Types Catalog</h2>
+          <h2 className="rtc-title">Request Type Configuration</h2>
           <p className="muted rtc-subtitle">
             Configure request types, required fields, and reviewer routing for employee service
             requests.
