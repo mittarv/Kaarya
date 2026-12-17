@@ -90,6 +90,17 @@ describe("parseLeaveEmailDates", () => {
         "Asia/Kolkata",
       ).ranges,
     ).toEqual([{ startDate: "2026-12-30", endDate: "2026-01-02" }]);
+    expect(
+      parseLeaveEmailDates(
+        "Casual Leave from 30 December 2027 to 2 January",
+        received,
+        "Asia/Kolkata",
+      ).ranges,
+    ).toEqual([{ startDate: "2027-12-30", endDate: "2028-01-02" }]);
+    expect(
+      parseLeaveEmailDates("Casual Leave from 21 December to 17 December", received, "Asia/Kolkata")
+        .ranges,
+    ).toEqual([{ startDate: "2026-12-21", endDate: "2026-12-17" }]);
   });
 
   it("keeps non-contiguous dates as separate requests", () => {
