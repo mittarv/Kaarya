@@ -1123,13 +1123,14 @@ export default function EditOrganizationModal({
                       role="switch"
                       aria-checked={auth.googleLoginEnabled}
                       className={`signin-method-toggle ${auth.googleLoginEnabled ? "is-checked" : ""}`}
-                      disabled={!editingSignIn || saving}
-                      onClick={() =>
+                      disabled={saving}
+                      onClick={() => {
+                        setEditingSignIn(true);
                         setAuth((prev) => ({
                           ...prev,
                           googleLoginEnabled: !prev.googleLoginEnabled,
-                        }))
-                      }
+                        }));
+                      }}
                     >
                       <span className="signin-method-toggle-thumb" />
                     </button>
