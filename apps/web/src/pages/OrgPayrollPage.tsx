@@ -172,6 +172,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [lopDraft, setLopDraft] = useState("");
   const [extraDaysDraft, setExtraDaysDraft] = useState("");
   const [adjustment, setAdjustment] = useState(emptyAdjustment);
+  const adjustmentAmountRef = useRef<HTMLInputElement>(null);
   const [editingAdjustment, setEditingAdjustment] = useState<Pick<
     PayslipAdjustment,
     "id" | "kind" | "label"
@@ -601,6 +602,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
       return;
     setAdjustment({ kind: item.section, label: item.label, amount: String(item.amount) });
     setEditingAdjustment({ id: item.sourceId, kind: item.section, label: item.label });
+    // The form sits above the payslip lines, often scrolled out of view.
+    requestAnimationFrame(() => {
+      adjustmentAmountRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      adjustmentAmountRef.current?.focus({ preventScroll: true });
+    });
   };
 
   const cancelEditAdjustment = () => {
@@ -1535,6 +1541,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                         <label className="payrun-field payrun-field-amount">
                           <span>Amount</span>
                           <input
+                            ref={adjustmentAmountRef}
                             type="number"
                             min={0}
                             step="0.01"
