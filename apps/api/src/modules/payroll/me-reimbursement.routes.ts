@@ -43,7 +43,7 @@ router.use(async (req: AuthedRequest, res, next) => {
     where: { entityId: req.organizationId! },
     select: { source: true },
   });
-  if (settings?.source === "external") {
+  if (settings?.source === "external" || settings?.source === "billables") {
     res.status(409).json({
       success: false,
       code: "external_reimbursement_read_only",
@@ -104,7 +104,7 @@ const isExternalReimbursementSource = async (entityId: string) => {
     where: { entityId },
     select: { source: true },
   });
-  return settings?.source === "external";
+  return settings?.source === "external" || settings?.source === "billables";
 };
 
 router.get("/", ...view, async (req: AuthedRequest, res) => {

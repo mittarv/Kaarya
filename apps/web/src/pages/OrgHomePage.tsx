@@ -94,6 +94,7 @@ const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
 const OrgEntityStructurePage = lazy(() => import("./OrgEntityStructurePage"));
 const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
 const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
+const BillablesReimbursements = lazy(() => import("./BillablesReimbursements"));
 const OrgReimbursementPage = lazy(() => import("./OrgReimbursementPage"));
 const OrgExternalReimbursementFormatPage = lazy(
   () => import("./OrgExternalReimbursementFormatPage"),
@@ -566,7 +567,9 @@ function OrgWorkspacePage() {
       {section === "my-reimbursement" ? (
         workspace.isEmployed !== false ? (
           <Suspense fallback={<LoadingMark label="Loading reimbursement" />}>
-            <OrgMyReimbursementPage />
+            <BillablesReimbursements key={slug}>
+              <OrgMyReimbursementPage />
+            </BillablesReimbursements>
           </Suspense>
         ) : (
           <OnboardAsEmployee
@@ -683,7 +686,9 @@ function OrgWorkspacePage() {
       ) : null}
       {section === "reimbursement" ? (
         <Suspense fallback={<LoadingMark label="Loading reimbursement" />}>
-          <OrgReimbursementPage permissions={permissions} payrollEnabled={payrollOn} />
+          <BillablesReimbursements key={slug} finance>
+            <OrgReimbursementPage permissions={permissions} payrollEnabled={payrollOn} />
+          </BillablesReimbursements>
         </Suspense>
       ) : null}
       {section === "reimbursement-provider-format" ? (

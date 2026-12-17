@@ -212,7 +212,7 @@ const exposeOrg = <
       : {}),
     reimbursementSettings: reimbursementSettings
       ? {
-          source: reimbursementSettings.source === "external" ? "external" : "in_house",
+          source: reimbursementSettings.source,
           externalProvider: reimbursementSettings.externalProvider,
           externalApiUrl: reimbursementSettings.externalApiUrl,
           externalApiTokenConfigured: Boolean(reimbursementSettings.externalApiTokenCipher),
@@ -897,6 +897,10 @@ organizationRouter.patch(
               externalApiTokenCipher?: string | null;
             } = {};
             if (parsed.data.reimbursementSource) {
+              if (await tx.billablesConnection.count({ where: { organizationId: existing.id } }))
+                throw Object.assign(new Error("Disconnect Billables before changing providers."), {
+                  status: 409,
+                });
               reimbursementUpdate.source = source;
               reimbursementUpdate.externalProvider = source === "external" ? provider : null;
               reimbursementUpdate.externalApiUrl = source === "external" ? apiUrl : null;
