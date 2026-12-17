@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { useAppSnackbar } from "@hrms/snackbar";
 import { api } from "../../lib/api";
+import { IconInfo } from "../admin/icons";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
+import GuideModal from "../../ui/GuideModal";
 
 type SetupResponse = {
   configured: boolean;
@@ -42,6 +44,7 @@ export default function LeaveByEmailSetupModal({
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [helpOpen, setHelpOpen] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -123,8 +126,8 @@ export default function LeaveByEmailSetupModal({
   return (
     <AdminModal
       title="Set up Leave by email"
-      subtitle={`Connect the inbox where ${organizationName} receives employee leave emails.`}
-      onClose={() => !saving && onClose()}
+      subtitle={`${organizationName} reads only mail sent to the leave address.`}
+      onClose={() => !saving && !helpOpen && onClose()}
       size="md"
       footer={
         <>
@@ -145,50 +148,17 @@ export default function LeaveByEmailSetupModal({
       {loading ? <p>Loading leave email setup…</p> : null}
       {!loading ? (
         <div className="reimbursement-setup-fields leave-email-setup">
-          <section className="leave-email-guide" aria-label="Step-by-step setup guide">
-            <h3>How to connect (works for Google Groups, aliases, or a shared inbox)</h3>
-            <ol className="leave-email-guide-steps">
-              <li>
-                <strong>1. Pick the mailbox Kaarya will read</strong>
-                <span>
-                  Use an existing HR/ops mailbox, or a team member’s Gmail/Workspace inbox that
-                  receives leave mail. Turn on <strong>2-Step Verification</strong> on that account
-                  and create an <strong>App Password</strong> (for Gmail/Google Workspace, IMAP
-                  server is <code>imap.gmail.com</code>).
-                </span>
-              </li>
-              <li>
-                <strong>2. If employees email a Google Group (e.g. leaves@company.com)</strong>
-                <span>
-                  Add that mailbox — or a group it belongs to, such as <code>hr@company.com</code> —
-                  as a member of <code>leaves@company.com</code>. Set delivery to{" "}
-                  <strong>Each email</strong>, default sender to <strong>Author’s address</strong>,
-                  and turn <strong>Subject prefix</strong> and <strong>Email footer</strong> off so
-                  DKIM passes. If using a nested group (HR inside Leaves), allow the leave group to
-                  post to the HR group.
-                </span>
-              </li>
-              <li>
-                <strong>3. Optional: keep your inbox clean with a label/folder</strong>
-                <span>
-                  In Gmail or Outlook, create a filter rule (for example{" "}
-                  <code>To: leaves@company.com</code> → Apply label <code>Leave</code>) and type{" "}
-                  <code>Leave</code> in <strong>Folder or label</strong> below. Otherwise keep{" "}
-                  <code>INBOX</code> — Kaarya skips unrelated emails automatically.
-                </span>
-              </li>
-              <li>
-                <strong>4. Save and test from a different employee email</strong>
-                <span>
-                  Click <strong>Check mailbox and save</strong>, then ask a{" "}
-                  <strong>different</strong> active employee to send a test email (Google Groups
-                  does not deliver your own sent email back to your inbox). Kaarya reads the mailbox
-                  when you save, then at the check times below. Check{" "}
-                  <strong>Leave &amp; Attendance → Leave by email</strong> after that.
-                </span>
-              </li>
-            </ol>
-          </section>
+          <div className="leave-email-setup-help">
+            <p>Personal mail in the connected inbox is not read.</p>
+            <button
+              type="button"
+              className="leave-email-info-btn"
+              aria-label="How to connect leave by email"
+              onClick={() => setHelpOpen(true)}
+            >
+              <IconInfo width={16} height={16} />
+            </button>
+          </div>
 
           <label className="admin-field is-required">
             <span>Address employees send leave emails to</span>
@@ -199,10 +169,7 @@ export default function LeaveByEmailSetupModal({
               placeholder="leaves@company.com"
               autoComplete="off"
             />
-            <small>
-              The address employees write to. For one mailbox this is the same as the login email
-              below. For a group, this is the group address.
-            </small>
+            <small>The group or mailbox employees write to, such as leaves@company.com.</small>
           </label>
           <label className="admin-field is-required">
             <span>IMAP server</span>
@@ -223,8 +190,8 @@ export default function LeaveByEmailSetupModal({
               autoComplete="username"
             />
             <small>
-              Same as the address above when employees email that mailbox directly. For a group, use
-              one member who receives the group mail, and that member&apos;s app password.
+              For a group, use one member who receives that group&apos;s mail, and that
+              member&apos;s app password.
             </small>
           </label>
           <label className="admin-field">
@@ -235,10 +202,7 @@ export default function LeaveByEmailSetupModal({
               placeholder="INBOX"
               autoComplete="off"
             />
-            <small>
-              Leave as <code>INBOX</code>, or enter a dedicated folder/Gmail label (for example{" "}
-              <code>Leave</code>) when sharing an existing inbox.
-            </small>
+            <small>Leave this as INBOX unless leave mail is filed into a label.</small>
           </label>
           <div className="admin-field is-required">
             <span>When to check the mailbox</span>
@@ -288,8 +252,7 @@ export default function LeaveByEmailSetupModal({
               )}
             </div>
             <small>
-              Up to two times, in the entity timezone. Leave both as they are for 11:00 AM and 11:00
-              PM. The same times can be changed later under Leave &amp; Attendance → Configuration.
+              One or two times in the entity timezone. 11:00 and 23:00 are the usual pair.
             </small>
           </div>
           <label className={`admin-field${setup?.isPasswordConfigured ? "" : " is-required"}`}>
@@ -303,34 +266,45 @@ export default function LeaveByEmailSetupModal({
               onChange={(event) => setPassword(event.target.value)}
               autoComplete="new-password"
             />
-            <small>
-              Kaarya encrypts this password, connects over TLS port 993, and verifies DKIM/DMARC
-              before creating leave.
-            </small>
+            <small>An app password for the mailbox login. It is stored encrypted.</small>
           </label>
-
-          <section className="leave-email-guide" aria-label="Example leave email">
-            <h3>Example email for employees</h3>
-            <p>
-              Subject: <code>Leave request</code>
-              <br />
-              Body: <code>Leave type: Casual Leave</code>
-              <br />
-              <code>Dates: tomorrow</code>
-            </p>
-            <p>
-              Weekly offs and holidays are never deducted. The month and the leave type are both
-              required. If either is missing, nothing is added and Kaarya emails the employee to
-              resend it. When a named balance runs out, the remaining working days become unpaid
-              leave, and the employee and people with leave or attendance access are emailed.
-            </p>
-          </section>
           {error ? (
             <p className="field-error" role="alert">
               {error}
             </p>
           ) : null}
         </div>
+      ) : null}
+      {helpOpen ? (
+        <GuideModal title="How to connect leave by email" onClose={() => setHelpOpen(false)}>
+          <ol className="guide-steps">
+            <li>
+              <h3>Leave address</h3>
+              <p>
+                This is the address employees write to, usually a Google Group such as
+                leaves@company.com. Kaarya reads only mail sent to that address. Other mail in the
+                inbox stays unread.
+              </p>
+            </li>
+            <li>
+              <h3>Mailbox login</h3>
+              <p>
+                A group has no password of its own. Use one member who receives the group mail, and
+                that member&apos;s app password. For Gmail the server is imap.gmail.com. If
+                employees write straight to one mailbox, the leave address and the login are the
+                same email.
+              </p>
+            </li>
+            <li>
+              <h3>What employees send</h3>
+              <p>
+                <code>I am on leave from 17 Dec to 21 Dec. Leave type: Sick Leave.</code> The month
+                and the leave type are required. Ask a different employee to send the test, because
+                a group does not deliver your own mail back to you.
+              </p>
+            </li>
+          </ol>
+        </GuideModal>
       ) : null}
     </AdminModal>
   );

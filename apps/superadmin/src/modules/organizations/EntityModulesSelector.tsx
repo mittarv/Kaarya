@@ -187,7 +187,7 @@ export default function EntityModulesSelector({
       {pendingSelection ? (
         <AdminModal
           title="Before enabling Leave by email"
-          subtitle="After enabling, connect the mailbox (or group-member inbox) that receives leave requests."
+          subtitle="Next, connect the inbox that receives the leave address."
           onClose={() => setPendingSelection(null)}
           size="md"
           footer={
@@ -208,41 +208,12 @@ export default function EntityModulesSelector({
             </>
           }
         >
-          <div className="entity-modules-subtitle leave-email-guide">
+          <div className="entity-modules-subtitle">
             <p>
-              Employees email your leave address or Google Group. Kaarya checks the connected
-              mailbox at the one or two times chosen for the entity (11:00 and 23:00 if none are
-              chosen), verifies the sender, and creates the leave request. A missed minute is
-              checked on the next pass.
+              Employees mail the leave address. Kaarya reads only that mail, not the rest of the
+              inbox. After enabling, open Configure Leave by email. The info button there explains
+              the group mailbox and the email employees should send.
             </p>
-            <ol className="leave-email-guide-steps">
-              <li>
-                <strong>Use an existing mailbox + App Password</strong>
-                <span>
-                  If employees email a Google Group (like <code>leaves@company.com</code>), make
-                  sure an existing inbox (or HR group) receives a copy, then generate an App
-                  Password for that inbox. No DNS or server changes are needed.
-                </span>
-              </li>
-              <li>
-                <strong>Open Configure Leave by email</strong>
-                <span>
-                  Enter the address employees write to, the IMAP server (e.g.{" "}
-                  <code>imap.gmail.com</code>), mailbox login, optional folder/label, and App
-                  Password. Kaarya tests the connection before saving.
-                </span>
-              </li>
-              <li>
-                <strong>Share the format with employees</strong>
-                <span>
-                  Subject <code>Leave request</code>; body <code>Leave type: Casual Leave</code> and{" "}
-                  <code>Dates: 01/12/2026 to 10/12/2026</code> (<code>today</code> /{" "}
-                  <code>tomorrow</code> also work). Sender must match the employee’s work email. The
-                  month and leave type are required. If either is missing, nothing is added and the
-                  employee is asked to resend the email.
-                </span>
-              </li>
-            </ol>
           </div>
         </AdminModal>
       ) : null}

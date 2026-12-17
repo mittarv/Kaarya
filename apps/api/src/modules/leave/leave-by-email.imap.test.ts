@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
   lockRelease: vi.fn(),
   getMailboxLock: vi.fn(),
   logout: vi.fn(),
+  search: vi.fn(),
+  fetch: vi.fn(),
 }));
 
 vi.mock("../../config/env.js", () => ({ env: {} }));
@@ -124,14 +126,33 @@ describe("IMAP mailbox leave polling", () => {
       },
     ]);
 
+    mocks.search.mockImplementation(async (query: { or?: Array<{ to?: string; cc?: string }> }) => {
+      const addresses = (query.or ?? [])
+        .flatMap((part) => [part.to, part.cc])
+        .filter((address): address is string => Boolean(address))
+        .map((address) => address.toLowerCase());
+      return mocks.messages
+        .filter((message) => {
+          const header = message.source.toString().toLowerCase();
+          return addresses.some(
+            (address) => header.includes(`to: ${address}`) || header.includes(`cc: ${address}`),
+          );
+        })
+        .map((message) => message.uid);
+    });
+    mocks.fetch.mockImplementation(async function* (range: number[]) {
+      const wanted = new Set(range);
+      for (const message of mocks.messages) {
+        if (wanted.has(message.uid)) yield message;
+      }
+    });
     mocks.createLeaveImapClient.mockImplementation(async () => ({
       usable: true,
       connect: vi.fn().mockResolvedValue(undefined),
       getMailboxLock: mocks.getMailboxLock,
       mailbox: { uidValidity: 100, uidNext: 20 },
-      fetch: async function* () {
-        for (const msg of mocks.messages) yield msg;
-      },
+      search: mocks.search,
+      fetch: mocks.fetch,
       logout: mocks.logout,
     }));
   });
@@ -264,12 +285,19 @@ describe("IMAP mailbox leave polling", () => {
 
     await pollLeaveByEmailInboxes({ force: true });
 
+    expect(mocks.search).toHaveBeenCalledWith(
+      expect.objectContaining({
+        or: [{ to: "leave@example.com" }, { cc: "leave@example.com" }],
+      }),
+      { uid: true },
+    );
+    expect(mocks.fetch).not.toHaveBeenCalled();
     expect(mocks.verifyLeaveEmailAuth).not.toHaveBeenCalled();
     expect(mocks.activityCreate).not.toHaveBeenCalled();
     expect(mocks.createRequest).not.toHaveBeenCalled();
     expect(mocks.settingsUpdateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ imapLastUid: 14 }),
+        data: expect.objectContaining({ imapLastUid: 19 }),
       }),
     );
     expect(mocks.settingsUpdateMany).toHaveBeenCalledWith(
@@ -277,6 +305,35 @@ describe("IMAP mailbox leave polling", () => {
         data: expect.objectContaining({ lastSyncStatus: "success", lastSyncError: null }),
       }),
     );
+  });
+
+  it("downloads leave-address mail and leaves personal mail in the same inbox unread", async () => {
+    mocks.verifyLeaveEmailAuth.mockResolvedValue({ ok: true });
+    mocks.messages = [
+      {
+        uid: 14,
+        source: buildEmail({
+          messageId: "personal@example.com",
+          to: "shared@example.com",
+          subject: "Personal note",
+          body: "Please ignore this.",
+        }),
+      },
+      {
+        uid: 15,
+        source: buildEmail({
+          messageId: "group@example.com",
+          to: "leave@example.com",
+          subject: "Sick leave today",
+          body: "Taking leave today.",
+        }),
+      },
+    ];
+
+    await pollLeaveByEmailInboxes({ force: true });
+
+    expect(mocks.fetch).toHaveBeenCalledWith([15], expect.any(Object), { uid: true });
+    expect(mocks.createRequest).toHaveBeenCalledTimes(1);
   });
 
   it("forces a check only for the entity whose mailbox was just saved", async () => {
