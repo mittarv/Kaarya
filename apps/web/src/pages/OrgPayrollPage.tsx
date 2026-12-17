@@ -63,6 +63,10 @@ type AdjustmentComponent = Pick<SalaryComponent, "name" | "componentType"> & {
 };
 type AdjustmentDraft = Pick<PayslipAdjustment, "kind" | "label"> & { amount: string };
 const emptyAdjustment: AdjustmentDraft = { kind: "earning", label: "", amount: "" };
+type ItemDraft = Pick<PayslipAdjustment, "kind" | "label" | "amount">;
+const parseDays = (draft: string) => (draft.trim() === "" ? 0 : Number(draft));
+const validDays = (value: number) =>
+  Number.isFinite(value) && value >= 0 && value <= 31 && Math.round(value * 2) === value * 2;
 
 const ACTION_COPY: Record<PayslipAction, { title: string; body: string; confirm: string }> = {
   finalize: {
@@ -177,6 +181,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [itemFormOpen, setItemFormOpen] = useState(false);
   // Optional components switched on or off but not saved yet: componentId -> excluded.
   const [optionalDraft, setOptionalDraft] = useState<Record<string, boolean>>({});
+  // One-off items added, changed or removed but not saved yet. New items get ids "new-N".
+  const [itemAdds, setItemAdds] = useState<Array<ItemDraft & { id: string }>>([]);
+  const [itemEdits, setItemEdits] = useState<Record<string, ItemDraft>>({});
+  const [itemRemovals, setItemRemovals] = useState<string[]>([]);
+  const newItemSeq = useRef(0);
   const [editingAdjustment, setEditingAdjustment] = useState<Pick<
     PayslipAdjustment,
     "id" | "kind" | "label"
@@ -490,6 +499,9 @@ export default function OrgPayrollPage({ permissions }: Props) {
         setAdjustOpen(false);
         setItemFormOpen(false);
         setOptionalDraft({});
+        setItemAdds([]);
+        setItemEdits({});
+        setItemRemovals([]);
       }
     } catch (err) {
       if (ticket === slipTicket.current) {
@@ -531,16 +543,15 @@ export default function OrgPayrollPage({ permissions }: Props) {
     }
   };
 
-  const parseDays = (draft: string) => (draft.trim() === "" ? 0 : Number(draft));
-  const validDays = (value: number) =>
-    Number.isFinite(value) && value >= 0 && value <= 31 && Math.round(value * 2) === value * 2;
   const lopDirty = slip ? parseDays(lopDraft) !== slip.manualLopDays : false;
   const extraDaysDirty = slip ? parseDays(extraDaysDraft) !== slip.extraDays : false;
   const optionalDirty = Object.entries(optionalDraft).filter(
     ([id, excluded]) =>
       slip?.optionalComponents?.find((option) => option.componentId === id)?.excluded !== excluded,
   );
-  const adjustDirty = lopDirty || extraDaysDirty || optionalDirty.length > 0;
+  const itemsDirty =
+    itemAdds.length > 0 || itemRemovals.length > 0 || Object.keys(itemEdits).length > 0;
+  const adjustDirty = lopDirty || extraDaysDirty || optionalDirty.length > 0 || itemsDirty;
 
   const stepDays = (draft: string, set: (value: string) => void, delta: number) => {
     const current = parseDays(draft);
@@ -553,9 +564,17 @@ export default function OrgPayrollPage({ permissions }: Props) {
     setLopDraft(String(slip.manualLopDays || ""));
     setExtraDaysDraft(String(slip.extraDays || ""));
     setOptionalDraft({});
+    setItemAdds([]);
+    setItemEdits({});
+    setItemRemovals([]);
+    cancelEditAdjustment();
   };
 
   const saveAdjustChanges = async () => {
+    if (itemFormOpen && (adjustment.label.trim() || adjustment.amount.trim())) {
+      showError("Add or cancel the one-off item first.");
+      return;
+    }
     const lop = parseDays(lopDraft);
     const extra = parseDays(extraDaysDraft);
     if (!validDays(lop) || !validDays(extra)) {
@@ -573,6 +592,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
       if (!ok) return;
     }
     for (const [componentId, excluded] of optionalDirty) {
+      // oxlint-disable-next-line no-await-in-loop -- saves must run in order
       const ok = await editSlip(`/components/${componentId}`, {
         method: "PATCH",
         body: JSON.stringify({ excluded }),
@@ -580,10 +600,35 @@ export default function OrgPayrollPage({ permissions }: Props) {
       if (!ok) return;
     }
     setOptionalDraft({});
+    // Saved one at a time: each reply is the updated payslip, so they cannot run in
+    // parallel. Whatever is left after a failure stays pending.
+    for (const id of itemRemovals) {
+      // oxlint-disable-next-line no-await-in-loop -- saves must run in order
+      const ok = await editSlip(`/adjustments/${id}`, { method: "DELETE" });
+      if (!ok) return;
+      setItemRemovals((current) => current.filter((entry) => entry !== id));
+      setItemEdits(({ [id]: _removed, ...rest }) => rest);
+    }
+    for (const [id, item] of Object.entries(itemEdits)) {
+      if (itemRemovals.includes(id)) continue;
+      // oxlint-disable-next-line no-await-in-loop -- saves must run in order
+      const ok = await editSlip(`/adjustments/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(item),
+      });
+      if (!ok) return;
+      setItemEdits(({ [id]: _saved, ...rest }) => rest);
+    }
+    for (const { id, ...item } of itemAdds) {
+      // oxlint-disable-next-line no-await-in-loop -- saves must run in order
+      const ok = await editSlip("/adjustments", { method: "POST", body: JSON.stringify(item) });
+      if (!ok) return;
+      setItemAdds((current) => current.filter((entry) => entry.id !== id));
+    }
     showSuccess("Payslip updated.");
   };
 
-  const addAdjustment = async () => {
+  const stageAdjustment = () => {
     const amount = Number(adjustment.amount);
     if (!selectedAdjustment || selectedAdjustment.disabled) {
       showError(
@@ -599,23 +644,33 @@ export default function OrgPayrollPage({ permissions }: Props) {
       showError("Enter an amount greater than zero.");
       return;
     }
-    const ok = await editSlip(
-      editingAdjustment ? `/adjustments/${editingAdjustment.id}` : "/adjustments",
-      {
-        method: editingAdjustment ? "PATCH" : "POST",
-        body: JSON.stringify({
-          kind: adjustment.kind,
-          label: adjustment.label,
-          amount: Math.round(amount * 100) / 100,
-        }),
-      },
-      editingAdjustment ? "Adjustment updated." : "Adjustment added.",
-    );
-    if (ok) {
-      setAdjustment({ kind: adjustment.kind, label: "", amount: "" });
-      setEditingAdjustment(null);
-      setItemFormOpen(false);
+    const item: ItemDraft = {
+      kind: adjustment.kind,
+      label: adjustment.label.trim(),
+      amount: Math.round(amount * 100) / 100,
+    };
+    const editingId = editingAdjustment?.id;
+    if (!editingId) {
+      newItemSeq.current += 1;
+      setItemAdds((current) => [...current, { ...item, id: `new-${newItemSeq.current}` }]);
+    } else if (editingId.startsWith("new-")) {
+      setItemAdds((current) =>
+        current.map((entry) => (entry.id === editingId ? { ...item, id: editingId } : entry)),
+      );
+    } else {
+      const saved = slip?.adjustments.find((entry) => entry.id === editingId);
+      const unchanged =
+        saved &&
+        saved.kind === item.kind &&
+        saved.label === item.label &&
+        saved.amount === item.amount;
+      setItemEdits(({ [editingId]: _previous, ...rest }) =>
+        unchanged ? rest : { ...rest, [editingId]: item },
+      );
     }
+    setAdjustment({ kind: adjustment.kind, label: "", amount: "" });
+    setEditingAdjustment(null);
+    setItemFormOpen(false);
   };
 
   const editAdjustment = (item: Pick<PayslipAdjustment, "id" | "kind" | "label" | "amount">) => {
@@ -636,11 +691,18 @@ export default function OrgPayrollPage({ permissions }: Props) {
     setItemFormOpen(false);
   };
 
-  const removeAdjustment = (id: string | null) => {
-    if (!id) return;
+  const stageRemoval = (id: string) => {
     if (id === editingAdjustment?.id) cancelEditAdjustment();
-    void editSlip(`/adjustments/${id}`, { method: "DELETE" }, "Adjustment removed.");
+    if (id.startsWith("new-")) {
+      setItemAdds((current) => current.filter((entry) => entry.id !== id));
+      return;
+    }
+    setItemRemovals((current) => (current.includes(id) ? current : [...current, id]));
+    setAdjustOpen(true);
   };
+
+  const undoRemoval = (id: string) =>
+    setItemRemovals((current) => current.filter((entry) => entry !== id));
 
   const downloadSlip = async (id: string) => {
     if (!detail || downloading) return;
@@ -1591,19 +1653,48 @@ export default function OrgPayrollPage({ permissions }: Props) {
                             <p className="payrun-hint">
                               For this month only. Regular pay belongs in Salary Structure.
                             </p>
-                            {slip.adjustments
-                              .filter((entry) => !excludedPfAdjustments.includes(entry))
-                              .map((entry) => (
-                                <div className="payrun-adjust-item" key={entry.id}>
-                                  <span className={`payrun-adjust-kind is-${entry.kind}`}>
-                                    {entry.kind === "earning"
-                                      ? "Extra pay"
-                                      : entry.kind === "deduction"
-                                        ? "Deduction"
-                                        : "Reimbursement"}
+                            {[
+                              ...slip.adjustments
+                                .filter((entry) => !excludedPfAdjustments.includes(entry))
+                                .map((entry) => ({
+                                  ...entry,
+                                  ...itemEdits[entry.id],
+                                  pending: itemRemovals.includes(entry.id)
+                                    ? ("removed" as const)
+                                    : itemEdits[entry.id]
+                                      ? ("changed" as const)
+                                      : null,
+                                })),
+                              ...itemAdds.map((entry) => ({ ...entry, pending: "new" as const })),
+                            ].map((entry) => (
+                              <div
+                                className={`payrun-adjust-item${entry.pending === "removed" ? " is-removed" : ""}`}
+                                key={entry.id}
+                              >
+                                <span className={`payrun-adjust-kind is-${entry.kind}`}>
+                                  {entry.kind === "earning"
+                                    ? "Extra pay"
+                                    : entry.kind === "deduction"
+                                      ? "Deduction"
+                                      : "Reimbursement"}
+                                </span>
+                                <span className="payrun-adjust-label">{entry.label}</span>
+                                {entry.pending ? (
+                                  <span className="payrun-adjust-state is-unsaved">
+                                    {entry.pending === "removed" ? "Will be removed" : "Not saved"}
                                   </span>
-                                  <span className="payrun-adjust-label">{entry.label}</span>
-                                  <strong>{formatMoney(entry.amount, slip.currency)}</strong>
+                                ) : null}
+                                <strong>{formatMoney(entry.amount, slip.currency)}</strong>
+                                {entry.pending === "removed" ? (
+                                  <button
+                                    type="button"
+                                    className="payrun-adjust-undo"
+                                    onClick={() => undoRemoval(entry.id)}
+                                    disabled={busy}
+                                  >
+                                    Undo
+                                  </button>
+                                ) : (
                                   <span className="payrun-row-actions">
                                     <button
                                       type="button"
@@ -1617,15 +1708,16 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                     <button
                                       type="button"
                                       className="payrun-remove"
-                                      onClick={() => removeAdjustment(entry.id)}
+                                      onClick={() => stageRemoval(entry.id)}
                                       disabled={busy}
                                       aria-label={`Remove ${entry.label}`}
                                     >
                                       <X size={13} />
                                     </button>
                                   </span>
-                                </div>
-                              ))}
+                                )}
+                              </div>
+                            ))}
                             {itemFormOpen ? (
                               <div className="payrun-adjust-form">
                                 <div
@@ -1721,16 +1813,17 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                   </label>
                                   <div className="payrun-edit-actions">
                                     <Button
-                                      variant="ghost"
-                                      onClick={() => void addAdjustment()}
+                                      className="btn-sm"
+                                      onClick={stageAdjustment}
                                       disabled={
                                         busy || !selectedAdjustment || selectedAdjustment.disabled
                                       }
                                     >
-                                      {editingAdjustment ? "Save" : "Add"}
+                                      {editingAdjustment ? "Update" : "Add"}
                                     </Button>
                                     <Button
                                       variant="ghost"
+                                      className="btn-sm"
                                       onClick={cancelEditAdjustment}
                                       disabled={busy}
                                     >
@@ -1809,13 +1902,25 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                   Excluded one-off: {entry.label} (
                                   {formatMoney(entry.amount, slip.currency)})
                                 </p>
-                                <Button
-                                  variant="ghost"
-                                  disabled={busy}
-                                  onClick={() => removeAdjustment(entry.id)}
-                                >
-                                  Remove excluded adjustment
-                                </Button>
+                                {itemRemovals.includes(entry.id) ? (
+                                  <button
+                                    type="button"
+                                    className="payrun-adjust-undo"
+                                    onClick={() => undoRemoval(entry.id)}
+                                    disabled={busy}
+                                  >
+                                    Will be removed · Undo
+                                  </button>
+                                ) : (
+                                  <Button
+                                    variant="ghost"
+                                    className="btn-sm"
+                                    disabled={busy}
+                                    onClick={() => stageRemoval(entry.id)}
+                                  >
+                                    Remove excluded adjustment
+                                  </Button>
+                                )}
                               </div>
                             ))}
                           </div>
@@ -1871,7 +1976,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                 <button
                                   type="button"
                                   className="payrun-remove"
-                                  onClick={() => removeAdjustment(item.sourceId)}
+                                  onClick={() => item.sourceId && stageRemoval(item.sourceId)}
                                   disabled={busy}
                                   aria-label={`Remove ${item.label}`}
                                 >
