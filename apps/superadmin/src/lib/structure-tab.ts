@@ -5,6 +5,7 @@ export const STRUCTURE_TABS = [
   "employeeTypes",
   "costCenters",
   "revenueCenters",
+  "businessUnits",
 ] as const;
 
 export type StructureTab = (typeof STRUCTURE_TABS)[number];

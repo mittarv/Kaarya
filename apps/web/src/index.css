@@ -47877,9 +47877,13 @@ html[data-theme="dark"] .people-modal-close-btn {
 
 .people-form-row-2 {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.25rem;
   align-items: start;
+}
+
+.people-form-row-2 > * {
+  min-width: 0;
 }
 
 .people-form-row-1 {
@@ -60474,6 +60478,28 @@ body:has(.workspace) .att-pending-card .att-custom-table tbody td {
   .people-form-row-2 {
     grid-template-columns: 1fr;
   }
+}
+
+.profile-bu-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.75rem;
+  min-width: 0;
+}
+
+.profile-bu-split > * {
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .profile-bu-split {
+    grid-template-columns: 1fr;
+  }
+}
+
+.entity-catalog-table .entity-name-text {
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* Welcome and check-in share one dashboard header row. */

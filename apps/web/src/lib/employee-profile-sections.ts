@@ -47,6 +47,7 @@ const JOB_FIELDS = [
   "Work email",
   "Job title",
   "Department",
+  "Business unit",
   "Level / Grade",
   "Shift",
   "Legal entity",
@@ -121,6 +122,8 @@ const JOB_KEYS_EMPLOYED = [
   "employeeNumber",
   "departmentId",
   "designationId",
+  "businessUnitId",
+  "businessUnitCustom",
   "salaryGradeId",
   "shiftTypeId",
   "legalEntityId",
@@ -407,6 +410,15 @@ export const validateProfileSection = (
     if (ctx.pending && form.email && !form.email.includes("@")) return "Enter a valid work email.";
     if (!ctx.isAdmin && !form.designationId) return "Job title is required.";
     if (!form.departmentId) return "Department is required.";
+    if (form.businessUnitId === "__other__" && !form.businessUnitCustom?.trim()) {
+      return "Enter a custom business unit name.";
+    }
+    if (form.businessUnitCustom && form.businessUnitCustom.trim().length > 191) {
+      return "Custom business unit name must be 191 characters or fewer.";
+    }
+    if ((snapshot.businessUnitId || snapshot.businessUnitCustom) && !form.businessUnitId) {
+      return "Business unit is required.";
+    }
     if (ctx.joiningDateRequired && !form.joinedOn?.trim()) return "Joining date is required.";
     if (!ctx.pending && !form.workType?.trim()) return "Work type is required.";
   }
@@ -480,6 +492,13 @@ export const buildSectionPatch = (
     body.employeeNumber = textOrNull(form.employeeNumber);
     body.departmentId = form.departmentId || null;
     body.designationId = form.designationId || null;
+    if (form.businessUnitId === "__other__") {
+      body.businessUnitId = null;
+      body.businessUnitCustom = form.businessUnitCustom?.trim() || null;
+    } else if (form.businessUnitId) {
+      body.businessUnitId = form.businessUnitId;
+      body.businessUnitCustom = null;
+    }
     if (ctx.pending) {
       body.firstName = form.firstName?.trim() ?? "";
       body.lastName = form.lastName?.trim() ?? "";
