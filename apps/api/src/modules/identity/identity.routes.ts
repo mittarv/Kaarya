@@ -800,13 +800,13 @@ identityRouter.post("/complete", async (req, res) => {
   const cookies = (req as { cookies?: Record<string, unknown> }).cookies;
   const cookieContext =
     typeof cookies?.[GOOGLE_ENTITY_COOKIE] === "string" ? cookies[GOOGLE_ENTITY_COOKIE] : "";
-  const relayContext = cookieContext || parsed.data.relayContext || "";
+  const relayContext = parsed.data.relayContext || cookieContext;
   if (relayContext) {
     res.clearCookie(GOOGLE_ENTITY_COOKIE, { path: "/api/auth" });
   }
   if (profile.source === "web" && relayContext) {
     const state = readGoogleState(relayContext);
-    if (!state?.orgId) {
+    if (state?.audience !== "org" || state.source !== "web" || !state.orgId) {
       res.status(400).json({ success: false, message: "Google sign-in expired. Try again." });
       return;
     }

@@ -169,7 +169,7 @@ describe("IMAP mailbox leave polling", () => {
       usable: true,
       connect: vi.fn().mockResolvedValue(undefined),
       getMailboxLock: mocks.getMailboxLock,
-      mailbox: { uidValidity: 100, uidNext: 20 },
+      mailbox: { uidValidity: 100, uidNext: Math.max(20, ...mocks.messages.map((m) => m.uid + 1)) },
       search: mocks.search,
       fetch: mocks.fetch,
       logout: mocks.logout,
@@ -347,6 +347,24 @@ describe("IMAP mailbox leave polling", () => {
     expect(mocks.fetch).toHaveBeenCalledWith([16], { uid: true, envelope: true }, { uid: true });
     expect(mocks.createRequest).not.toHaveBeenCalled();
     expect(mocks.verifyLeaveEmailAuth).not.toHaveBeenCalled();
+  });
+
+  it("advances past a full batch of partial matches with more mail waiting", async () => {
+    const source = buildEmail({
+      messageId: "unrelated@example.com",
+      to: "sickleave@example.com",
+      subject: "Unrelated mail",
+      body: "Private",
+    });
+    mocks.messages = Array.from({ length: 26 }, (_, index) => ({ uid: 11 + index, source }));
+    mocks.search.mockResolvedValue(mocks.messages.map((message) => message.uid));
+
+    await pollLeaveByEmailInboxes({ force: true });
+
+    expect(mocks.fetch.mock.calls.some(([, query]) => query.source)).toBe(false);
+    expect(mocks.settingsUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ imapLastUid: 35 }) }),
+    );
   });
 
   it("downloads leave-address mail and leaves personal mail in the same inbox unread", async () => {

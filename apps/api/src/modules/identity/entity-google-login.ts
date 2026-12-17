@@ -38,14 +38,14 @@ const isInstanceAccount = (user: {
   instanceStaff?: { id: string } | null;
 }) => user.isPlatformSuperadmin || Boolean(user.instanceStaff);
 
-const findOpenInviteForEmail = async (email: string, organizationId?: string) => {
+const findOpenInviteForEmail = async (email: string, organizationId: string) => {
   const normalized = email.toLowerCase().trim();
   return await prisma.invite.findFirst({
     where: {
       email: normalized,
       acceptedAt: null,
       expiresAt: { gt: new Date() },
-      ...(organizationId ? { organizationId } : {}),
+      organizationId,
     },
     include: { organization: true },
     orderBy: { createdAt: "desc" },
@@ -86,8 +86,9 @@ export const completeEntityGoogleSignIn = async (input: {
       })
     : null;
 
-  if (explicitInvite) {
+  if (input.inviteToken) {
     if (
+      !explicitInvite ||
       explicitInvite.organizationId !== org.id ||
       explicitInvite.acceptedAt ||
       explicitInvite.expiresAt.getTime() < Date.now()
@@ -111,8 +112,7 @@ export const completeEntityGoogleSignIn = async (input: {
   );
   const pendingInvite =
     explicitInvite ||
-    (existing && !inSelectedEntity ? await findOpenInviteForEmail(profile.email, org.id) : null) ||
-    (await findOpenInviteForEmail(profile.email));
+    (inSelectedEntity ? null : await findOpenInviteForEmail(profile.email, org.id));
 
   if (
     existing &&
