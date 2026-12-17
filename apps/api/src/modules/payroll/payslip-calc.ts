@@ -518,7 +518,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
         componentId: null,
         sourceId: null,
         payFrequency: null,
-        monthlyRate: roundMoney(monthlyEarnings),
+        monthlyRate: null,
         amount: extraDaysAmount,
         taxable: true,
         sortOrder: 8_000,
