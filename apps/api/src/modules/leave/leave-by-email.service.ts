@@ -9,7 +9,9 @@ import { LEAVE_MESSAGES } from "./leave.constants.js";
 import { loadMemberRecipient, resolveSubjectAudience } from "../../lib/notification-recipients.js";
 import { notifySafely } from "../notifications/notification.service.js";
 import {
+  leaveEmailRequestReason,
   parseLeaveEmailDates,
+  parseLeaveEmailNote,
   parseLeaveEmailSegments,
   type EmailLeaveType,
 } from "./leave-by-email.parser.js";
@@ -209,6 +211,72 @@ const missingLeaveEmailReason = (missing: Set<"month" | "leave type">) => {
   if (month && leaveType) return "the month and the leave type were not mentioned";
   if (month) return "the month was not mentioned";
   return "the leave type was not mentioned";
+};
+
+const calendarDateInZone = (value: Date, timeZone: string) => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(value);
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("year")}-${get("month")}-${get("day")}`;
+};
+
+const daysUntil = (fromDate: string, startDate: string) =>
+  Math.round(
+    (Date.parse(`${startDate}T00:00:00Z`) - Date.parse(`${fromDate}T00:00:00Z`)) / 86_400_000,
+  );
+
+const noticePeriod = (days: number) => `${days} ${days === 1 ? "day" : "days"}`;
+
+const leaveNoticeEmailBody = (
+  rejections: Array<{ leaveTypeName: string; minNoticeDays: number }>,
+) => {
+  const seen = new Map<string, number>();
+  for (const item of rejections) {
+    if (!seen.has(item.leaveTypeName)) seen.set(item.leaveTypeName, item.minNoticeDays);
+  }
+  const clauses = [...seen.entries()].map(
+    ([name, days]) => `the minimum notice period for ${name} is ${noticePeriod(days)}`,
+  );
+  const because =
+    clauses.length <= 1
+      ? (clauses[0] ?? "the minimum notice period for this leave type was not met")
+      : `${clauses.slice(0, -1).join(", ")}, and ${clauses.at(-1)}`;
+  return `Your leave was not applied because ${because}. Please contact HR if you still need this time off.`;
+};
+
+/** Tells the sender the leave was not filed because it missed the notice period. */
+const alertLeaveNotice = async (args: {
+  organizationId: string;
+  membershipId: string;
+  messageIdHash: string;
+  rejections: Array<{ leaveTypeName: string; minNoticeDays: number }>;
+}) => {
+  const employee = await loadMemberRecipient(
+    prisma,
+    args.organizationId,
+    args.membershipId,
+    "employee",
+  );
+  if (!employee || !args.rejections.length) return;
+  await notifySafely({
+    organizationId: args.organizationId,
+    type: "leave.email_notice",
+    eventKey: `leave.email_notice:${args.messageIdHash}`,
+    actorMembershipId: null,
+    entityType: "leave_request",
+    linkPath: "leave",
+    recipients: [employee],
+    email: () => true,
+    content: () => ({
+      title: "Your leave was not applied",
+      body: leaveNoticeEmailBody(args.rejections),
+      ctaLabel: "View leave",
+    }),
+  });
 };
 
 /** Tells the sender the leave was not filed, and what to include when they resend it. */
@@ -537,6 +605,7 @@ export const processLeaveEmailMessage = async (args: {
     parsed.date.getTime() >= args.receivedAt.getTime() - 7 * 86_400_000
       ? parsed.date
       : args.receivedAt;
+  const appliedOn = calendarDateInZone(referenceDate, args.timezone || "UTC");
   const dates = parseLeaveEmailDates(content, referenceDate, args.timezone || "UTC");
   const messageIdHash = idempotencyKey(messageId, args.uidValidity, args.uid, args.source);
   const activity = await createActivity({
@@ -619,6 +688,11 @@ export const processLeaveEmailMessage = async (args: {
     let totalUnpaidDays = 0;
     let usedTodayFallback = false;
     const missingParts = new Set<"month" | "leave type">();
+    const requestedReason = leaveEmailRequestReason(
+      args.aliasAddress,
+      parseLeaveEmailNote(content),
+    );
+    const noticeRejections: Array<{ leaveTypeName: string; minNoticeDays: number }> = [];
     for (const segment of segments) {
       if (segment.resolution.status === "ambiguous" || segment.resolution.status === "inactive") {
         continue;
@@ -687,6 +761,11 @@ export const processLeaveEmailMessage = async (args: {
       });
       let segmentUnpaidDays = 0;
       for (const range of uncoveredRanges) {
+        const minNoticeDays = leaveType.minNoticeDays ?? 0;
+        if (minNoticeDays > 0 && daysUntil(appliedOn, range.startDate) < minNoticeDays) {
+          noticeRejections.push({ leaveTypeName: leaveType.name, minNoticeDays });
+          continue;
+        }
         try {
           // Keep range requests sequential so overlap checks see earlier requests from this email.
           // eslint-disable-next-line no-await-in-loop
@@ -702,7 +781,7 @@ export const processLeaveEmailMessage = async (args: {
             startHalfDay: null,
             endHalfDay: null,
             dayCount: "0.00",
-            reason: `Requested by email sent to ${args.aliasAddress}.`,
+            reason: requestedReason,
             allowPastDates: true,
             allowSubmissionDuringPayrollLock: true,
             skipNoticeCheck: true,
@@ -776,6 +855,14 @@ export const processLeaveEmailMessage = async (args: {
         missing: missingParts,
       });
     }
+    if (noticeRejections.length) {
+      await alertLeaveNotice({
+        organizationId: args.organizationId,
+        membershipId: member.id,
+        messageIdHash,
+        rejections: noticeRejections,
+      });
+    }
 
     const namedTypes = [...new Set(usedTypeNames.filter((name) => name !== "unpaid"))];
     const notes: string[] = [];
@@ -792,6 +879,9 @@ export const processLeaveEmailMessage = async (args: {
       notes.push(
         "The leave type was not mentioned, so that leave was not submitted. The employee was emailed.",
       );
+    }
+    if (noticeRejections.length) {
+      notes.push(`${leaveNoticeEmailBody(noticeRejections)} The employee was emailed.`);
     }
     if (createdIds.length) {
       notes.push(
@@ -902,7 +992,14 @@ const pollMailbox = async (settings: {
       let skipped = false;
       const leaveTypes = await prisma.leaveType.findMany({
         where: { organizationId: settings.entityId },
-        select: { id: true, name: true, status: true, compOff: true, code: true },
+        select: {
+          id: true,
+          name: true,
+          status: true,
+          compOff: true,
+          code: true,
+          minNoticeDays: true,
+        },
       });
       for await (const message of client.fetch(
         `${lastUid + 1}:*`,

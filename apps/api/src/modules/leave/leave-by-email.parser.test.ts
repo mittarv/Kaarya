@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  leaveEmailRequestReason,
   parseLeaveEmailDates,
+  parseLeaveEmailNote,
   parseLeaveEmailSegments,
   resolveEmailLeaveType,
 } from "./leave-by-email.parser.js";
@@ -174,6 +176,26 @@ describe("structured leave emails", () => {
         missingMonth: false,
       },
     ]);
+  });
+
+  it("keeps a reason or description for the leave request", () => {
+    const email = [
+      "Leave type: Casual Leave",
+      "Dates: 21/12/2026 to 23/12/2026",
+      "Reason: Family function",
+    ].join("\n");
+    expect(parseLeaveEmailNote(email)).toBe("Family function");
+    expect(parseLeaveEmailNote("Description: Doctor visit\nDates: today")).toBe("Doctor visit");
+    expect(
+      parseLeaveEmailNote("Reason: Family function\nDescription: Out of town for a wedding"),
+    ).toBe("Family function\nOut of town for a wedding");
+    expect(parseLeaveEmailNote("Leave type: Casual Leave\nDates: today")).toBeNull();
+    expect(leaveEmailRequestReason("test@mittarv.com", "Family function")).toBe(
+      "Requested by email sent to test@mittarv.com.\nFamily function",
+    );
+    expect(leaveEmailRequestReason("test@mittarv.com", null)).toBe(
+      "Requested by email sent to test@mittarv.com.",
+    );
   });
 
   it("selects the leave type named in the email", () => {

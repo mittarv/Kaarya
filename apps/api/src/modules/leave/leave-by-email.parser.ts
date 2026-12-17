@@ -6,6 +6,7 @@ export type EmailLeaveType = {
   status: string;
   compOff: boolean;
   code?: string;
+  minNoticeDays?: number;
 };
 
 const normalizeWords = (value: string) =>
@@ -422,6 +423,45 @@ export const parseLeaveEmailDates = (
     usedTodayFallback: false,
     missingMonth,
   };
+};
+
+const NOTE_LABEL = /^(reason|description)\s*[:\-]\s*(.*)$/i;
+const OTHER_LABEL = /^(leave type|dates|date|subject|from|to|cc)\s*[:\-]/i;
+
+/** Text after a Reason or Description line. Continuation lines stay with that field. */
+export const parseLeaveEmailNote = (text: string): string | null => {
+  const buckets = { reason: [] as string[], description: [] as string[] };
+  let capture: "reason" | "description" | null = null;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    const labeled = NOTE_LABEL.exec(line);
+    if (labeled) {
+      capture = labeled[1].toLowerCase() === "description" ? "description" : "reason";
+      if (labeled[2].trim()) buckets[capture].push(labeled[2].trim());
+      continue;
+    }
+    if (OTHER_LABEL.test(line)) {
+      capture = null;
+      continue;
+    }
+    if (capture && line) buckets[capture].push(line);
+    else if (capture && !line) capture = null;
+  }
+  const reason = buckets.reason.join(" ").replace(/\s+/g, " ").trim();
+  const description = buckets.description.join(" ").replace(/\s+/g, " ").trim();
+  if (reason && description && reason.toLowerCase() !== description.toLowerCase()) {
+    return `${reason}\n${description}`;
+  }
+  return reason || description || null;
+};
+
+/** Stored on the leave request and shown in the reason box. */
+export const leaveEmailRequestReason = (aliasAddress: string, note: string | null) => {
+  const lead = `Requested by email sent to ${aliasAddress}.`;
+  const extra = note?.trim() ?? "";
+  if (!extra) return lead;
+  const clipped = extra.slice(0, Math.max(2000 - lead.length - 1, 0)).trim();
+  return clipped ? `${lead}\n${clipped}` : lead;
 };
 
 export type LeaveEmailSegment = {

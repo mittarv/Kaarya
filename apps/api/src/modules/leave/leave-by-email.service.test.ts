@@ -312,6 +312,86 @@ describe("leave by email message processing and setup", () => {
     expect(typeContent?.({} as never).body).toContain("the leave type was not mentioned");
   });
 
+  it("does not apply leave that misses the minimum notice period, and applies leave that meets it", async () => {
+    const leaveTypes = [
+      {
+        id: "casual-1",
+        name: "Casual Leave",
+        status: "active",
+        compOff: false,
+        code: "CL",
+        minNoticeDays: 10,
+      },
+    ];
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes,
+      uidValidity: 10,
+      uid: 31,
+      source: source("Leave request", "Leave type: Casual Leave\nDates: 23/12/2026 to 24/12/2026", {
+        date: "Wed, 16 Dec 2026 16:20:00 +0530",
+      }),
+      receivedAt: new Date("2026-12-16T10:50:00.000Z"),
+    });
+
+    expect(db.createRequest).not.toHaveBeenCalled();
+    expect(db.activityUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          result: "skipped",
+          detail: expect.stringContaining("minimum notice period for Casual Leave is 10 days"),
+          leaveRequestIds: [],
+        }),
+      }),
+    );
+    expect(notifySafely).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "leave.email_notice",
+        recipients: [expect.objectContaining({ membershipId: "member-1" })],
+      }),
+    );
+    const rejected = vi.mocked(notifySafely).mock.calls[0]?.[0].content;
+    expect(rejected?.({} as never).title).toBe("Your leave was not applied");
+    expect(rejected?.({} as never).body).toBe(
+      "Your leave was not applied because the minimum notice period for Casual Leave is 10 days. Please contact HR if you still need this time off.",
+    );
+
+    vi.mocked(notifySafely).mockClear();
+    db.createRequest.mockClear();
+    db.activityUpdate.mockClear();
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes,
+      uidValidity: 10,
+      uid: 32,
+      source: source("Leave request", "Leave type: Casual Leave\nDates: 26/12/2026 to 27/12/2026", {
+        date: "Wed, 16 Dec 2026 16:20:00 +0530",
+      }),
+      receivedAt: new Date("2026-12-16T10:50:00.000Z"),
+    });
+
+    expect(db.createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        leaveTypeId: "casual-1",
+        startDate: "2026-12-26",
+        endDate: "2026-12-27",
+      }),
+    );
+    expect(notifySafely).not.toHaveBeenCalled();
+  });
+
   it("skips that employee's weekly offs on short and long ranges", async () => {
     const leaveTypes = [
       { id: "sick-1", name: "Sick Leave", status: "active", compOff: false, code: "SL" },
