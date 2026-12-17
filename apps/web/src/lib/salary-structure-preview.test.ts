@@ -399,3 +399,30 @@ describe("salary-structure-preview", () => {
     );
   });
 });
+
+describe("formula self-reference", () => {
+  it("rejects a formula that names its own component", () => {
+    const result = previewCompensation(1_200_000, [
+      {
+        componentId: "basic",
+        componentName: "Basic",
+        code: "BASIC",
+        componentType: "earning",
+        calculationMethod: "percent_of_ctc",
+        percent: 50,
+        sortOrder: 1,
+      },
+      {
+        componentId: "special",
+        componentName: "Special",
+        code: "SPECIAL",
+        componentType: "earning",
+        calculationMethod: "custom_formula",
+        formula: "CTC - BASIC - SPECIAL",
+        sortOrder: 2,
+      },
+    ]);
+    assert.equal(result.ok, false);
+    assert.equal(!result.ok && result.code, "template_circular_reference");
+  });
+});

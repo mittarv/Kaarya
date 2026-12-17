@@ -23,9 +23,13 @@ import { planCompensationRevision, reviewCompensation } from "./compensation-rev
 import { estimateArrears } from "./payroll-run.service.js";
 import {
   asPayFrequency,
+  lineRefResolver,
+  selectOptionalLines,
+  type CalcLineInput,
   type CalculationMethod,
   type ComponentType,
 } from "./calculation-engine.js";
+import { formulaReferences } from "./formula-eval.js";
 import {
   addDays,
   COMPENSATION_TIMELINE_STATUSES,
@@ -51,6 +55,8 @@ const assignSchema = z.object({
   replaceVersionId: z.string().uuid().optional(),
   reassignVersionId: z.string().uuid().optional(),
   confirm: z.boolean().optional(),
+  /** Optional components this person gets. Omitted keeps every template line. */
+  optionalComponentIds: z.array(z.string().min(1).max(64)).max(50).optional(),
 });
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
@@ -109,6 +115,7 @@ const buildCalcFromTemplate = async (entityId: string, templateId: string) => {
     where: { id: templateId, entityId },
     include: {
       lines: {
+        where: { component: { deletedAt: null } },
         include: {
           component: true,
         },
@@ -136,6 +143,50 @@ const calcLinesFromTemplate = (
     payFrequency: asPayFrequency(line.component.payFrequency),
     sortOrder: line.sortOrder,
   }));
+
+/**
+ * Template lines for this person: optional components they were not given are left
+ * out, and each optional component is listed for the assign dialog.
+ */
+const linesForAssignment = (
+  template: NonNullable<Awaited<ReturnType<typeof buildCalcFromTemplate>>>,
+  chosen: string[] | undefined,
+) => {
+  const all = calcLinesFromTemplate(template);
+  const optionalIds = new Set(
+    template.lines
+      .filter((line) => line.component.appliesToAll === false)
+      .map((l) => l.componentId),
+  );
+  // A line kept for everyone that is based on an optional one forces it on.
+  const resolve = lineRefResolver(all);
+  const neededBy = new Map<string, string>();
+  for (const line of all) {
+    if (optionalIds.has(line.componentId)) continue;
+    const refs: Array<string | null> = [
+      line.referenceComponentId ?? null,
+      ...(line.calculationMethod === "custom_formula" && line.formula
+        ? formulaReferences(line.formula).map(resolve)
+        : []),
+    ];
+    for (const ref of refs) if (ref && optionalIds.has(ref)) neededBy.set(ref, line.componentName);
+  }
+  const chosenIds = new Set(chosen ?? [...optionalIds]);
+  for (const id of neededBy.keys()) chosenIds.add(id);
+  const picked = selectOptionalLines(all, optionalIds, chosenIds);
+  const optionalComponents = all
+    .filter((line: CalcLineInput) => optionalIds.has(line.componentId))
+    .map((line) => ({
+      componentId: line.componentId,
+      name: line.componentName,
+      chosen: chosenIds.has(line.componentId),
+      locked: neededBy.has(line.componentId),
+      ...(neededBy.has(line.componentId)
+        ? { reason: `${neededBy.get(line.componentId)} is based on it.` }
+        : {}),
+    }));
+  return { picked, optionalComponents };
+};
 
 router.get("/", ...view, async (req: AuthedRequest, res) => {
   const status = typeof req.query.status === "string" ? req.query.status : "current";
@@ -394,7 +445,15 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     return;
   }
 
-  const calc = reviewCompensation(parsed.data.annualCtc, calcLinesFromTemplate(template));
+  const { picked, optionalComponents } = linesForAssignment(
+    template,
+    parsed.data.optionalComponentIds,
+  );
+  if (!picked.ok) {
+    res.status(400).json({ success: false, code: picked.code, message: picked.message });
+    return;
+  }
+  const calc = reviewCompensation(parsed.data.annualCtc, picked.lines);
   if (!calc.ok) {
     res.status(400).json({ success: false, code: calc.code, message: calc.message });
     return;
@@ -425,6 +484,7 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
       effectiveFrom: parsed.data.effectiveFrom,
       allocationTotal: calc.allocationTotal,
       lines: calc.lines,
+      optionalComponents,
       replacement,
     },
   });
@@ -472,7 +532,12 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
     return;
   }
 
-  const calc = reviewCompensation(parsed.data.annualCtc, calcLinesFromTemplate(template));
+  const { picked } = linesForAssignment(template, parsed.data.optionalComponentIds);
+  if (!picked.ok) {
+    res.status(400).json({ success: false, code: picked.code, message: picked.message });
+    return;
+  }
+  const calc = reviewCompensation(parsed.data.annualCtc, picked.lines);
   if (!calc.ok) {
     res.status(400).json({ success: false, code: calc.code, message: calc.message });
     return;
@@ -629,6 +694,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
             create: calc.lines.map((line) => ({
               componentId: line.componentId,
               componentNameSnapshot: line.componentName,
+              componentCode: line.code ?? null,
               componentType: line.componentType,
               calculationMethod: line.calculationMethod,
               percent: line.percent,

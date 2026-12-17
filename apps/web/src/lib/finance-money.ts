@@ -33,3 +33,24 @@ export const formatFinanceMoney = (value: Amount, currency = "INR") => {
     return `${code} ${formatFinanceNumber(rounded, code)}`;
   }
 };
+
+/** Payslip amounts with paise, so every line adds up to its total. */
+export const formatFinanceMoneyExact = (value: Amount, currency = "INR") => {
+  if (value === null || value === undefined || value === "") return "—";
+  const amount = Number(value);
+  if (!Number.isFinite(amount)) return String(value);
+  const code = currency.trim().toUpperCase() || "INR";
+  const exact = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+  const rounded = Math.round(Math.abs(amount) * 100) / 100;
+  const signed = amount < 0 && rounded !== 0 ? -rounded : rounded;
+  try {
+    return signed.toLocaleString(localeFor(code), {
+      ...exact,
+      style: "currency",
+      currency: code,
+      currencyDisplay: "narrowSymbol",
+    });
+  } catch {
+    return `${code} ${signed.toLocaleString(localeFor(code), exact)}`;
+  }
+};

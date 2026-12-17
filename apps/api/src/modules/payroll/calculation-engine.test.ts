@@ -4,6 +4,8 @@ import {
   calculateCompensation,
   evaluatePayrollDeduction,
   roundMoney,
+  selectOptionalLines,
+  type CalcLineInput,
 } from "./calculation-engine.js";
 import { validateTemplateLines } from "./template-validation.js";
 
@@ -343,7 +345,7 @@ describe("template-validation", () => {
 });
 
 describe("custom_formula components", () => {
-  it("PF: min(BASIC*0.12, 36000) is capped at 36000 when Basic is large", () => {
+  it("PF: min(BASIC*0.12, 21600) is capped at the ₹1,800/month statutory limit", () => {
     const result = calculateCompensation(2_000_000, [
       {
         componentId: "basic",
@@ -359,7 +361,7 @@ describe("custom_formula components", () => {
         componentName: "Employee PF",
         componentType: "deduction",
         calculationMethod: "custom_formula",
-        formula: "min(BASIC * 0.12, 36000)",
+        formula: "min(BASIC * 0.12, 21600)",
         taxable: false,
         sortOrder: 2,
       },
@@ -375,11 +377,11 @@ describe("custom_formula components", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const byId = new Map(result.lines.map((l) => [l.componentId, l.annualAmount]));
-    // Basic = 1,000,000; PF = min(1,000,000 * 0.12, 36,000) = 36,000 (capped)
-    expect(byId.get("pf")).toBe(36_000);
+    // Basic = 1,000,000; PF = min(120,000, 21,600) = 21,600 (₹1,800 a month)
+    expect(byId.get("pf")).toBe(21_600);
   });
 
-  it("Gratuity: BASIC * 15 / 26", () => {
+  it("Gratuity: BASIC * 15 / 26 / 12 is about 4.81% of yearly Basic", () => {
     const result = calculateCompensation(600_000, [
       {
         componentId: "basic",
@@ -395,7 +397,7 @@ describe("custom_formula components", () => {
         componentName: "Gratuity",
         componentType: "employer_contribution",
         calculationMethod: "custom_formula",
-        formula: "BASIC * 15 / 26",
+        formula: "BASIC * 15 / 26 / 12",
         taxable: false,
         sortOrder: 2,
       },
@@ -411,8 +413,8 @@ describe("custom_formula components", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     const byId = new Map(result.lines.map((l) => [l.componentId, l.annualAmount]));
-    // Basic = 300,000; Gratuity = 300,000 * 15 / 26 ≈ 173,076.92
-    expect(byId.get("gratuity")).toBeCloseTo(173_076.92, 1);
+    // Basic = 300,000; Gratuity = 300,000 * 15 / 26 / 12 ≈ 14,423.08
+    expect(byId.get("gratuity")).toBe(14_423.08);
   });
 
   it("remaining_of_gross equals remaining_of_ctc when no employer contributions present", () => {
@@ -521,5 +523,126 @@ describe("evaluatePayrollDeduction", () => {
       structureLines: [],
     });
     expect(result.ok).toBe(false);
+  });
+});
+
+describe("formula self-reference", () => {
+  it("rejects a formula that names its own component", () => {
+    const result = calculateCompensation(1_200_000, [
+      {
+        componentId: "basic",
+        componentName: "Basic",
+        code: "BASIC",
+        componentType: "earning",
+        calculationMethod: "percent_of_ctc",
+        percent: 50,
+        taxable: true,
+        sortOrder: 1,
+      },
+      {
+        componentId: "special",
+        componentName: "Special",
+        code: "SPECIAL",
+        componentType: "earning",
+        calculationMethod: "custom_formula",
+        formula: "CTC - BASIC - SPECIAL",
+        taxable: true,
+        sortOrder: 2,
+      },
+    ]);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.code).toBe("template_circular_reference");
+  });
+});
+
+describe("selectOptionalLines", () => {
+  const lines = (): CalcLineInput[] => [
+    {
+      componentId: "basic",
+      componentName: "Basic",
+      code: "BASIC",
+      componentType: "earning",
+      calculationMethod: "percent_of_ctc",
+      percent: 50,
+      taxable: true,
+      sortOrder: 1,
+    },
+    {
+      componentId: "lunch",
+      componentName: "Lunch Allowance",
+      code: "LUNCH",
+      componentType: "earning",
+      calculationMethod: "fixed",
+      amount: 24_000,
+      taxable: true,
+      sortOrder: 2,
+    },
+    {
+      componentId: "special",
+      componentName: "Special",
+      componentType: "earning",
+      calculationMethod: "remaining_of_ctc",
+      taxable: true,
+      sortOrder: 3,
+    },
+  ];
+
+  it("leaves out an optional line that was not chosen and keeps CTC whole", () => {
+    const picked = selectOptionalLines(lines(), new Set(["lunch"]), new Set());
+    expect(picked.ok).toBe(true);
+    if (!picked.ok) return;
+    expect(picked.lines.map((l) => l.componentId)).toEqual(["basic", "special"]);
+    const calc = calculateCompensation(1_200_000, picked.lines);
+    expect(calc.ok && calc.allocationTotal).toBe(1_200_000);
+  });
+
+  it("keeps an optional line that was chosen", () => {
+    const picked = selectOptionalLines(lines(), new Set(["lunch"]), new Set(["lunch"]));
+    expect(picked.ok && picked.lines.length).toBe(3);
+  });
+
+  it("refuses an optional balance line", () => {
+    const picked = selectOptionalLines(lines(), new Set(["special"]), new Set(["special"]));
+    expect(picked.ok).toBe(false);
+    if (picked.ok) return;
+    expect(picked.code).toBe("optional_component_is_balance");
+  });
+
+  it("refuses to leave out an optional line another line is based on", () => {
+    const withRef = [
+      ...lines(),
+      {
+        componentId: "meal_tax",
+        componentName: "Meal Top-up",
+        componentType: "earning" as const,
+        calculationMethod: "percent_of_component" as const,
+        percent: 10,
+        referenceComponentId: "lunch",
+        taxable: true,
+        sortOrder: 4,
+      },
+    ];
+    const picked = selectOptionalLines(withRef, new Set(["lunch"]), new Set());
+    expect(picked.ok).toBe(false);
+    if (picked.ok) return;
+    expect(picked.code).toBe("optional_component_referenced");
+  });
+
+  it("refuses to leave out an optional line a formula names", () => {
+    const withFormula = [
+      ...lines(),
+      {
+        componentId: "meal_tax",
+        componentName: "Meal Top-up",
+        componentType: "earning" as const,
+        calculationMethod: "custom_formula" as const,
+        formula: "LUNCH * 0.1",
+        taxable: true,
+        sortOrder: 4,
+      },
+    ];
+    const picked = selectOptionalLines(withFormula, new Set(["lunch"]), new Set());
+    expect(picked.ok).toBe(false);
   });
 });

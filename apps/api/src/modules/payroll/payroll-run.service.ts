@@ -41,6 +41,7 @@ import {
   stintForPeriod,
   unpaidLeaveByDate,
   type PayslipAction,
+  blockingNotes,
 } from "./payroll-run.rules.js";
 import { payslipCompany } from "./serialize-payslip.js";
 
@@ -271,6 +272,10 @@ const EXITED_WITHOUT_LAST_DAY = "Marked exited without a last working day.";
 const asStructureType = (value: string): StructureComponentType | null =>
   value === "earning" || value === "deduction" || value === "employer_contribution" ? value : null;
 
+/** Component ids stored as JSON on a payslip; anything unreadable counts as none. */
+export const componentIdList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
+
 const compensationSlice = (row: {
   id: string;
   createdAt: Date;
@@ -281,7 +286,11 @@ const compensationSlice = (row: {
   lines: Array<{
     componentId: string;
     componentNameSnapshot: string;
+    componentCode?: string | null;
     componentType: string;
+    calculationMethod?: string | null;
+    referenceComponentId?: string | null;
+    percent?: { toString(): string } | number | null;
     annualAmount: { toString(): string } | number | null;
     taxable: boolean;
     payFrequency: string;
@@ -303,11 +312,14 @@ const compensationSlice = (row: {
         componentId: line.componentId,
         name: line.componentNameSnapshot,
         componentType,
-        code: line.component?.code ?? null,
+        code: line.componentCode ?? line.component?.code ?? null,
         annualAmount: decimalToNumber(line.annualAmount) ?? 0,
         taxable: line.taxable,
         payFrequency: line.payFrequency,
         sortOrder: line.sortOrder,
+        calculationMethod: line.calculationMethod ?? null,
+        referenceComponentId: line.referenceComponentId ?? null,
+        percent: line.percent === undefined ? null : decimalToNumber(line.percent),
       },
     ];
   }),
@@ -340,7 +352,14 @@ export const calculateRun = async (
     rosterForPeriod(tx, run.entityId, period, scope),
     tx.payslip.findMany({
       where: { runId: run.id, ...(scope ? { membershipId: { in: scope } } : {}) },
-      select: { id: true, membershipId: true, status: true, manualLopDays: true },
+      select: {
+        id: true,
+        membershipId: true,
+        status: true,
+        manualLopDays: true,
+        extraDays: true,
+        excludedComponentIds: true,
+      },
     }),
     tx.membership.findMany({
       where: {
@@ -461,6 +480,7 @@ export const calculateRun = async (
         publishedAt: true,
         manualLopDays: true,
         unpaidLeaveDates: true,
+        excludedComponentIds: true,
         run: { select: { periodYear: true, periodMonth: true } },
         items: {
           where: { source: "structure", payFrequency: "monthly" },
@@ -491,6 +511,7 @@ export const calculateRun = async (
         appliesIn: "payroll",
         componentType: "deduction",
         status: "active",
+        deletedAt: null,
       },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
@@ -587,6 +608,7 @@ export const calculateRun = async (
         manualLopDays: decimalToNumber(row.manualLopDays) ?? 0,
         unpaidLeave: storedUnpaidLeave(row.unpaidLeaveDates),
         paidMonthlyNet: monthlyStructureNet(row.items),
+        excludedComponentIds: new Set(componentIdList(row.excludedComponentIds)),
       })),
       alreadyPaid: arrearsPaid.get(member.id) ?? new Map(),
     })
@@ -617,7 +639,7 @@ export const calculateRun = async (
           percent: decimalToNumber(component.defaultPercent),
           amount: decimalToNumber(component.defaultAmount),
           formula: component.defaultFormula,
-          referenceComponentId: null,
+          referenceComponentId: component.referenceComponentId,
           structureLines: slice.lines.map((line) => ({
             componentId: line.componentId,
             componentName: line.name,
@@ -644,6 +666,7 @@ export const calculateRun = async (
           componentId: component.id,
           label: component.name,
           taxable: component.taxable,
+          prorate: component.prorate,
           byCompensationId,
         },
       ];
@@ -659,13 +682,20 @@ export const calculateRun = async (
       slices,
       unpaidLeave,
       manualLopDays: slip ? (decimalToNumber(slip.manualLopDays) ?? 0) : 0,
+      extraDays: slip ? (decimalToNumber(slip.extraDays) ?? 0) : 0,
+      excludedComponentIds: new Set(componentIdList(slip?.excludedComponentIds)),
       payrollDeductions,
       paidOnceComponentIds: paidOnceByMember.get(member.id),
       adjustments: slipAdjustments
         .filter((row) => (decimalToNumber(row.amount) ?? 0) > 0)
         .map((row) => ({
           id: row.id,
-          kind: row.kind === "deduction" ? ("deduction" as const) : ("earning" as const),
+          kind:
+            row.kind === "deduction"
+              ? ("deduction" as const)
+              : row.kind === "reimbursement"
+                ? ("reimbursement" as const)
+                : ("earning" as const),
           label: row.label,
           amount: decimalToNumber(row.amount) ?? 0,
           taxable: row.taxable,
@@ -729,6 +759,7 @@ export const calculateRun = async (
       unpaidLeaveDays: result.unpaidLeaveDays,
       unpaidLeaveDates: result.unpaidLeaveByDay,
       manualLopDays: result.manualLopDays,
+      extraDays: result.extraDays,
       unassignedDays: result.unassignedDays,
       paidDays: result.paidDays,
       monthlyCtc: result.monthlyCtc,
@@ -905,7 +936,7 @@ export const applyPayslipAction = async (
     await calculateRun(tx, run, { actorUserId: input.actorUserId, membershipIds: memberIds });
     const fresh = await tx.payslip.findMany({
       where: { runId: run.id, id: { in: ids }, status: "draft" },
-      select: { id: true, netPay: true },
+      select: { id: true, netPay: true, notes: true },
     });
     if (fresh.length !== ids.length) {
       throw new HttpError(
@@ -913,11 +944,16 @@ export const applyPayslipAction = async (
         "Some selected people no longer qualify for this payroll. Recalculate and review the list.",
       );
     }
-    const negative = fresh.filter((slip) => (decimalToNumber(slip.netPay) ?? 0) < 0);
-    if (negative.length > 0) {
+    const blocked = fresh.filter(
+      (slip) =>
+        (decimalToNumber(slip.netPay) ?? 0) < 0 ||
+        blockingNotes(Array.isArray(slip.notes) ? (slip.notes as Array<{ code: string }>) : [])
+          .length > 0,
+    );
+    if (blocked.length > 0) {
       throw new HttpError(
         409,
-        `${negative.length} payslip(s) have a negative net pay. Fix their deductions before finalizing.`,
+        `${blocked.length} payslip(s) need attention: a payroll deduction could not be calculated or net pay is negative.`,
       );
     }
     await tx.payslip.updateMany({

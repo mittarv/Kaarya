@@ -96,7 +96,7 @@ const loadValidationLines = async (entityId: string, lines: z.infer<typeof lineS
     ...new Set(lines.map((l) => l.referenceComponentId).filter((id): id is string => Boolean(id))),
   ];
   const components = await prisma.salaryComponent.findMany({
-    where: { entityId, id: { in: [...ids, ...refIds] } },
+    where: { entityId, id: { in: [...ids, ...refIds] }, deletedAt: null },
   });
   const byId = new Map(components.map((c) => [c.id, c]));
   return lines.map((line, index) => {
@@ -171,7 +171,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
     // ensure all component ids exist
     for (const line of lines) {
       const found = await prisma.salaryComponent.findFirst({
-        where: { id: line.componentId, entityId: req.organizationId! },
+        where: { id: line.componentId, entityId: req.organizationId!, deletedAt: null },
       });
       if (!found) {
         res
@@ -284,7 +284,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
   if (lines) {
     for (const line of lines) {
       const found = await prisma.salaryComponent.findFirst({
-        where: { id: line.componentId, entityId: req.organizationId! },
+        where: { id: line.componentId, entityId: req.organizationId!, deletedAt: null },
       });
       if (!found) {
         res
