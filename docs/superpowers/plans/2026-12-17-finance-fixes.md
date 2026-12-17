@@ -34,10 +34,12 @@
 ### Task 1: Schema and migration
 
 **Files:**
+
 - Modify: `apps/api/prisma/schema.prisma`
 - Create: `apps/api/prisma/migrations/20261217120000_finance_fixes/migration.sql`
 
 **Interfaces:**
+
 - Produces:
   - `SalaryComponent`: `appliesToAll Boolean @default(true)`, `prorate Boolean @default(true)`, `referenceComponentId String?` (self relation `ComponentReference`, `onDelete: SetNull`), `deletedAt DateTime?`, `deletedByUserId String?`, plus `@@index([entityId, deletedAt])`.
   - `EmployeeCompensationLine`: `componentCode String? @db.VarChar(64)`.
@@ -51,10 +53,12 @@
 ### Task 2: Formula parsing and checking on save
 
 **Files:**
+
 - Modify: `apps/api/src/modules/payroll/formula-eval.ts`, `apps/web/src/lib/formula-eval.ts` (the same change)
 - Test: `apps/api/src/modules/payroll/formula-eval.test.ts`
 
 **Interfaces:**
+
 - Produces: `checkFormula(formula: string, knownNames: string[]): FormulaResult`. Unknown names are an error. When every name is known, it evaluates with every name = 1000, and `CTC`/`GROSS` = 1200000, and returns that value.
 
 - [ ] **Step 1: Write the failing tests**
@@ -71,10 +75,12 @@
 ### Task 3: Engine self-reference, optional-line selection and presets
 
 **Files:**
+
 - Modify: `apps/api/src/modules/payroll/calculation-engine.ts`, `apps/web/src/lib/salary-structure-preview.ts` (the same self-reference rule), `apps/web/src/lib/salary-structure.ts` (presets)
 - Test: `apps/api/src/modules/payroll/calculation-engine.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `selectOptionalLines(lines: CalcLineInput[], optionalIds: ReadonlySet<string>, chosenIds: ReadonlySet<string>): { ok: true; lines: CalcLineInput[] } | CalcFailure`
   - Failure codes:
@@ -98,10 +104,12 @@
 ### Task 4: Payslip maths
 
 **Files:**
+
 - Modify: `apps/api/src/modules/payroll/payslip-calc.ts`
 - Test: `apps/api/src/modules/payroll/payslip-calc.test.ts`
 
 **Interfaces:**
+
 - Consumes: `isReferenceOnlyBase` from `calculation-engine.ts`.
 - Produces:
   - `CompensationSliceLine` gains optional `calculationMethod?: string`, `referenceComponentId?: string | null` and `percent?: number | null`.
@@ -134,10 +142,12 @@
 ### Task 5: Payroll run service
 
 **Files:**
+
 - Modify: `apps/api/src/modules/payroll/payroll-run.service.ts`, `apps/api/src/modules/payroll/payroll-run.rules.ts`
 - Test: `apps/api/src/modules/payroll/payroll-run.rules.test.ts`
 
 **Interfaces:**
+
 - Consumes: Task 4 inputs, and Task 1 columns.
 - Produces:
   - `BLOCKING_NOTE_CODES = ["negative_net_pay", "payroll_deduction_failed"] as const`
@@ -157,10 +167,12 @@
 ### Task 6: Payroll routes for extra days, reimbursement adjustments and optional switch-off
 
 **Files:**
+
 - Modify: `apps/api/src/modules/payroll/payroll-run.routes.ts`, `apps/api/src/modules/payroll/payslip-read.ts`, `apps/api/src/modules/payroll/serialize-payslip.ts`
 - Test: `apps/api/src/modules/payroll/payroll-routes.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `PATCH /:id/payslips/:payslipId` accepts `{ manualLopDays?, extraDays? }`. Each is 0–31 in half-day steps, and at least one is required.
   - `ADJUSTMENT_KINDS = ["earning","deduction","reimbursement"]`. A reimbursement's `taxable` defaults to false.
@@ -179,10 +191,12 @@
 ### Task 7: Component routes for new fields, formula checks and soft delete
 
 **Files:**
+
 - Modify: `apps/api/src/modules/payroll/salary-component.routes.ts`, `apps/api/src/modules/payroll/serialize-payroll.ts`, `apps/api/src/modules/payroll/salary-template.routes.ts` (add `deletedAt: null` to the component reads at about lines 98, 173 and 286)
 - Test: `apps/api/src/modules/payroll/payroll-routes.test.ts` (mount `salary-component.routes` the same way the other routers are mounted)
 
 **Interfaces:**
+
 - Consumes: `checkFormula` (Task 2).
 - Produces:
   - The body gains `appliesToAll?: boolean`, `prorate?: boolean` and `referenceComponentId?: string | null`.
@@ -216,10 +230,12 @@
 ### Task 8: Salary assignment with optional components
 
 **Files:**
+
 - Modify: `apps/api/src/modules/payroll/employee-compensation.routes.ts`
 - Test: `apps/api/src/modules/payroll/payroll-routes.test.ts`
 
 **Interfaces:**
+
 - Consumes: `selectOptionalLines` (Task 3).
 - Produces:
   - `assignSchema` and the preview body gain `optionalComponentIds?: string[]` (uuid, at most 50).
@@ -238,6 +254,7 @@
 ### Task 9: Web salary structure (component form, delete dialog, assign dialog)
 
 **Files:**
+
 - Modify: `apps/web/src/pages/OrgSalaryStructurePage.tsx`, `apps/web/src/lib/salary-structure.ts` (types), `apps/web/src/ui/AssignCtcModal.tsx`
 
 - [ ] **Step 1: Component form.**
@@ -262,10 +279,12 @@
 ### Task 10: Web payroll drawer, table and PDF
 
 **Files:**
+
 - Modify: `apps/web/src/pages/OrgPayrollPage.tsx`, `apps/web/src/ui/PayslipView.tsx`, `apps/web/src/lib/payroll.ts`, `apps/api/src/modules/payroll/payslip-pdf.ts`, `apps/api/src/modules/payroll/money-display.ts`
 - Test: `apps/api/src/modules/payroll/payslip-pdf.test.ts`, `apps/web/src/lib/payroll.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `formatPayrollMoneyExact(value:number, currency:string)` in `money-display.ts`, which always shows 2 decimals.
   - `formatPayslipMoney` in `lib/payroll.ts`, which always shows 2 decimals.
