@@ -832,29 +832,39 @@ model SalaryGrade {
 }
 
 model SalaryComponent {
-  id                String   @id @default(uuid())
-  entityId          String
-  name              String   @db.VarChar(120)
-  nameKey           String   @db.VarChar(120)
-  code              String?  @db.VarChar(64)
-  codeKey           String?  @db.VarChar(64)
-  componentType     String   @db.VarChar(32)
-  calculationMethod String   @db.VarChar(32)
-  defaultPercent    Decimal? @db.Decimal(9, 4)
-  defaultAmount     Decimal? @db.Decimal(18, 2)
+  id                   String    @id @default(uuid())
+  entityId             String
+  name                 String    @db.VarChar(120)
+  nameKey              String    @db.VarChar(120)
+  code                 String?   @db.VarChar(64)
+  codeKey              String?   @db.VarChar(64)
+  componentType        String    @db.VarChar(32)
+  calculationMethod    String    @db.VarChar(32)
+  defaultPercent       Decimal?  @db.Decimal(9, 4)
+  defaultAmount        Decimal?  @db.Decimal(18, 2)
   /// Safe expression for custom_formula defaults, e.g. min(BASIC * 0.12, 36000).
-  defaultFormula    String?  @db.VarChar(500)
+  defaultFormula       String?   @db.VarChar(500)
   /// structure = CTC templates; payroll = PT/TDS-style deductions applied only on payslips.
-  appliesIn         String   @default("structure") @db.VarChar(16)
-  taxable           Boolean  @default(true)
-  payFrequency      String   @default("monthly") @db.VarChar(16)
-  status            String   @default("active") @db.VarChar(16)
-  sortOrder         Int      @default(0)
-  description       String?  @db.VarChar(500)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  appliesIn            String    @default("structure") @db.VarChar(16)
+  taxable              Boolean   @default(true)
+  payFrequency         String    @default("monthly") @db.VarChar(16)
+  status               String    @default("active") @db.VarChar(16)
+  sortOrder            Int       @default(0)
+  description          String?   @db.VarChar(500)
+  /// false = optional: only employees whose salary includes it get it.
+  appliesToAll         Boolean   @default(true)
+  /// Payroll-only items: false pays the full month amount (PT, TDS) instead of splitting by paid days.
+  prorate              Boolean   @default(true)
+  /// Base for percent_of_component defaults and payroll-only items.
+  referenceComponentId String?
+  deletedAt            DateTime?
+  deletedByUserId      String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   entity                     Organization               @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  referenceComponent         SalaryComponent?           @relation("ComponentReference", fields: [referenceComponentId], references: [id], onDelete: SetNull)
+  referencedBy               SalaryComponent[]          @relation("ComponentReference")
   templateLines              SalaryTemplateLine[]       @relation("TemplateLineComponent")
   templateLineReferences     SalaryTemplateLine[]       @relation("TemplateLineReference")
   compensationLines          EmployeeCompensationLine[] @relation("CompensationLineComponent")
@@ -863,6 +873,8 @@ model SalaryComponent {
   @@unique([entityId, nameKey])
   @@index([entityId, status, sortOrder])
   @@index([entityId, componentType])
+  @@index([entityId, deletedAt])
+  @@index([referenceComponentId])
   @@map("hrms_ce_salary_components")
 }
 
@@ -948,6 +960,8 @@ model EmployeeCompensationLine {
   compensationId        String
   componentId           String
   componentNameSnapshot String   @db.VarChar(120)
+  /// Catalog code at assignment, so payroll formulas keep working after a rename.
+  componentCode         String?  @db.VarChar(64)
   componentType         String   @db.VarChar(32)
   calculationMethod     String   @db.VarChar(32)
   percent               Decimal? @db.Decimal(9, 4)
@@ -1325,11 +1339,11 @@ model LeaveType {
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
-  organization      Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  leaveRequests     LeaveRequest[]
-  balanceLedgerRows LeaveBalanceLedger[]
-  compOffCredits    CompOffCredit[]
-  compOffRequests   CompOffRequest[]
+  organization       Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leaveRequests      LeaveRequest[]
+  balanceLedgerRows  LeaveBalanceLedger[]
+  compOffCredits     CompOffCredit[]
+  compOffRequests    CompOffRequest[]
   allowanceOverrides LeaveAllowanceOverride[]
 
   @@unique([organizationId, code])
@@ -1706,6 +1720,10 @@ model Payslip {
   employedDays          Decimal   @db.Decimal(6, 2)
   unpaidLeaveDays       Decimal   @db.Decimal(6, 2)
   manualLopDays         Decimal   @default(0) @db.Decimal(6, 2)
+  /// Extra days worked, paid at the monthly earnings rate.
+  extraDays             Decimal   @default(0) @db.Decimal(6, 2)
+  /// Optional components switched off for this month only.
+  excludedComponentIds  Json?
   unassignedDays        Decimal   @default(0) @db.Decimal(6, 2)
   paidDays              Decimal   @db.Decimal(6, 2)
   monthlyCtc            Decimal   @db.Decimal(18, 2)
@@ -2165,7 +2183,7 @@ model Announcement {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   targets      AnnouncementTarget[]
   reads        AnnouncementRead[]
   exposures    AnnouncementExposure[]
