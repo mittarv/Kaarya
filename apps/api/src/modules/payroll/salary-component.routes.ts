@@ -219,7 +219,7 @@ const findFormulaUsers = async (
 
 /** Everything that would break if this component went away. History does not count. */
 const findComponentUsage = async (db: Db, entityId: string, target: UsageTarget) => {
-  const [templateLines, compensationLines, formulas] = await Promise.all([
+  const [templateLines, compensationLines, formulas, draftItems] = await Promise.all([
     db.salaryTemplateLine.findMany({
       where: {
         template: { entityId, status: { not: DELETED_TEMPLATE_STATUS } },
@@ -243,7 +243,17 @@ const findComponentUsage = async (db: Db, entityId: string, target: UsageTarget)
       },
     }),
     findFormulaUsers(db, entityId, target),
+    // Draft payslips recalculate from live components, so deleting would drop this pay or deduction.
+    db.payslipItem.findMany({
+      where: { componentId: target.id, payslip: { entityId, status: "draft" } },
+      select: {
+        payslip: { select: { run: { select: { id: true, periodYear: true, periodMonth: true } } } },
+      },
+    }),
   ]);
+  const runs = [
+    ...new Map(draftItems.map(({ payslip }) => [payslip.run.id, payslip.run])).values(),
+  ];
   const templates = [
     ...new Map(templateLines.map((line) => [line.template.id, line.template])).values(),
   ];
@@ -262,18 +272,20 @@ const findComponentUsage = async (db: Db, entityId: string, target: UsageTarget)
       ]),
     ).values(),
   ];
-  return { templates, employees, formulas };
+  return { templates, employees, formulas, runs };
 };
 
 const usageMessage = (usage: {
   templates: unknown[];
   employees: unknown[];
   formulas: unknown[];
+  runs: unknown[];
 }) => {
   const parts = [
     usage.templates.length ? `${usage.templates.length} template(s)` : null,
     usage.employees.length ? `${usage.employees.length} current or scheduled salary(ies)` : null,
     usage.formulas.length ? `${usage.formulas.length} formula(s) or base(s)` : null,
+    usage.runs.length ? `${usage.runs.length} draft payroll run(s)` : null,
   ].filter(Boolean);
   return `This component is used by ${parts.join(", ")}. Remove it from these, then delete again. Past salaries and payslips keep it.`;
 };
@@ -560,7 +572,12 @@ router.delete("/:id", ...manage, async (req: AuthedRequest, res) => {
     if (!existing) return null;
 
     const usage = await findComponentUsage(tx, entityId, existing);
-    if (usage.templates.length || usage.employees.length || usage.formulas.length) {
+    if (
+      usage.templates.length ||
+      usage.employees.length ||
+      usage.formulas.length ||
+      usage.runs.length
+    ) {
       return { usage };
     }
 
