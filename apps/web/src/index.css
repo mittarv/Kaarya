@@ -79088,6 +79088,37 @@ body:has(.workspace) .payrun-table.data-table.employee-payslips-table thead th.n
   min-width: 0;
 }
 
+.leave-email-time-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem 1rem;
+  margin-top: 0.9rem;
+}
+
+.leave-email-time-row label {
+  display: grid;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  color: var(--muted, #667085);
+}
+
+.leave-email-time-row input[type="time"] {
+  min-height: 2.4rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+
+.leave-email-time-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .leave-email-card {
   min-width: 0;
   padding: clamp(1rem, 2vw, 1.35rem);
