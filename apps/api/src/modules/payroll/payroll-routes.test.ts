@@ -259,7 +259,11 @@ describe("deleting salary components", () => {
     tx.salaryTemplateLine.findMany
       .mockResolvedValueOnce([{ template: { id: "t1", name: "Standard" } }])
       .mockResolvedValueOnce([
-        { formula: "LUNCH * 0.1", component: { name: "Meal top-up" }, template: { id: "t2", name: "Sales" } },
+        {
+          formula: "LUNCH * 0.1",
+          component: { name: "Meal top-up" },
+          template: { id: "t2", name: "Sales" },
+        },
       ]);
     tx.employeeCompensationLine.findMany.mockResolvedValue([
       {
@@ -356,7 +360,11 @@ describe("saving salary components", () => {
       .mockResolvedValueOnce({ id: "basic", name: "Basic", code: "BASIC", appliesIn: "structure" })
       .mockResolvedValueOnce(null);
     db.salaryTemplateLine.findMany.mockResolvedValue([
-      { formula: "BASIC * 0.4", component: { name: "HRA" }, template: { id: "t1", name: "Standard" } },
+      {
+        formula: "BASIC * 0.4",
+        component: { name: "HRA" },
+        template: { id: "t1", name: "Standard" },
+      },
     ]);
     const res = await call(salaryComponentRouter, "put", "/:id", {
       params: { id: "basic" },
@@ -452,21 +460,42 @@ describe("same-date salary corrections", () => {
     lines: [
       {
         componentId: "basic",
-        component: { name: "Basic", code: "BASIC", componentType: "earning", payFrequency: "monthly", taxable: true, appliesToAll: true },
+        component: {
+          name: "Basic",
+          code: "BASIC",
+          componentType: "earning",
+          payFrequency: "monthly",
+          taxable: true,
+          appliesToAll: true,
+        },
         calculationMethod: "percent_of_ctc",
         percent: "50",
         sortOrder: 0,
       },
       {
         componentId: "lunch",
-        component: { name: "Lunch Allowance", code: "LUNCH", componentType: "earning", payFrequency: "monthly", taxable: true, appliesToAll: false },
+        component: {
+          name: "Lunch Allowance",
+          code: "LUNCH",
+          componentType: "earning",
+          payFrequency: "monthly",
+          taxable: true,
+          appliesToAll: false,
+        },
         calculationMethod: "fixed",
         amount: "24000",
         sortOrder: 1,
       },
       {
         componentId: "special",
-        component: { name: "Special", code: null, componentType: "earning", payFrequency: "monthly", taxable: true, appliesToAll: true },
+        component: {
+          name: "Special",
+          code: null,
+          componentType: "earning",
+          payFrequency: "monthly",
+          taxable: true,
+          appliesToAll: true,
+        },
         calculationMethod: "remaining_of_ctc",
         sortOrder: 2,
       },
@@ -478,7 +507,15 @@ describe("same-date salary corrections", () => {
     const res = await call(compensationRouter, "post", "/preview", {
       body: { ...body, optionalComponentIds: [] },
     });
-    const data = (res.body as { data: { lines: Array<{ componentId: string }>; allocationTotal: number; optionalComponents: unknown[] } }).data;
+    const data = (
+      res.body as {
+        data: {
+          lines: Array<{ componentId: string }>;
+          allocationTotal: number;
+          optionalComponents: unknown[];
+        };
+      }
+    ).data;
     expect(data.lines.map((line) => line.componentId)).toEqual(["basic", "special"]);
     expect(data.allocationTotal).toBe(144_000);
     expect(data.optionalComponents).toEqual([
@@ -523,7 +560,9 @@ describe("same-date salary corrections", () => {
     expect(tx.employeeCompensation.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          lines: { create: [expect.objectContaining({ componentId: "basic", componentCode: null })] },
+          lines: {
+            create: [expect.objectContaining({ componentId: "basic", componentCode: null })],
+          },
         }),
       }),
     );
@@ -938,10 +977,15 @@ describe("draft payslip edits for extra days, reimbursements and optional compon
 
   it("only switches off components marked as not for everyone", async () => {
     tx.salaryComponent.findFirst.mockResolvedValue({ id: "basic", appliesToAll: true });
-    const res = await call(payrollRunRouter, "patch", "/:id/payslips/:payslipId/components/:componentId", {
-      params: { id: "r1", payslipId: "p1", componentId: "basic" },
-      body: { excluded: true },
-    });
+    const res = await call(
+      payrollRunRouter,
+      "patch",
+      "/:id/payslips/:payslipId/components/:componentId",
+      {
+        params: { id: "r1", payslipId: "p1", componentId: "basic" },
+        body: { excluded: true },
+      },
+    );
     expect(res.statusCode).toBe(409);
     expect(tx.payslip.update).not.toHaveBeenCalled();
   });

@@ -18,11 +18,7 @@ import {
   lineRefResolver,
 } from "./calculation-engine.js";
 import { checkFormula, formulaReferences } from "./formula-eval.js";
-import {
-  COMPONENT_STATUSES,
-  DELETED_TEMPLATE_STATUS,
-  decimalToNumber,
-} from "./payroll.helpers.js";
+import { COMPONENT_STATUSES, DELETED_TEMPLATE_STATUS, decimalToNumber } from "./payroll.helpers.js";
 import { serializeSalaryComponent } from "./serialize-payroll.js";
 
 const router = Router();
@@ -214,7 +210,8 @@ const findFormulaUsers = async (
       })),
     ...components
       .filter(
-        (row) => row.referenceComponentId === target.id || namesComponent(row.defaultFormula, target),
+        (row) =>
+          row.referenceComponentId === target.id || namesComponent(row.defaultFormula, target),
       )
       .map((row) => ({ kind: "component" as const, id: row.id, name: row.name })),
   ];

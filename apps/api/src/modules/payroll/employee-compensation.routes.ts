@@ -154,7 +154,9 @@ const linesForAssignment = (
 ) => {
   const all = calcLinesFromTemplate(template);
   const optionalIds = new Set(
-    template.lines.filter((line) => line.component.appliesToAll === false).map((l) => l.componentId),
+    template.lines
+      .filter((line) => line.component.appliesToAll === false)
+      .map((l) => l.componentId),
   );
   // A line kept for everyone that is based on an optional one forces it on.
   const resolve = lineRefResolver(all);
@@ -530,10 +532,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
     return;
   }
 
-  const { picked } = linesForAssignment(
-    template,
-    parsed.data.optionalComponentIds,
-  );
+  const { picked } = linesForAssignment(template, parsed.data.optionalComponentIds);
   if (!picked.ok) {
     res.status(400).json({ success: false, code: picked.code, message: picked.message });
     return;
