@@ -1,4 +1,4 @@
-import { roundMoney } from "./calculation-engine.js";
+import { isReferenceOnlyBase, roundMoney, type CalculationMethod } from "./calculation-engine.js";
 import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
 
 /**
@@ -42,6 +42,10 @@ export type CompensationSliceLine = {
   taxable: boolean;
   payFrequency: string;
   sortOrder: number;
+  /** How the line was calculated, so a Gross line whose parts are paid is not paid too. */
+  calculationMethod?: string | null;
+  referenceComponentId?: string | null;
+  percent?: number | null;
 };
 
 export type CompensationSlice = {
@@ -55,7 +59,7 @@ export type CompensationSlice = {
 
 export type PayslipAdjustmentInput = {
   id: string;
-  kind: "earning" | "deduction";
+  kind: "earning" | "deduction" | "reimbursement";
   label: string;
   amount: number;
   taxable: boolean;
@@ -66,6 +70,8 @@ export type PayslipPayrollDeductionInput = {
   componentId: string;
   label: string;
   taxable: boolean;
+  /** False for PT/TDS: the full month is deducted whatever the paid days. Default true. */
+  prorate?: boolean;
   /** Annual amount for each compensation version that overlaps the month. */
   byCompensationId: Array<{ compensationId: string; annualAmount: number }>;
 };
@@ -100,6 +106,10 @@ export type PayslipCalcInput = {
   payrollDeductions?: PayslipPayrollDeductionInput[];
   /** Settled payslips that already paid these one-time components. */
   paidOnceComponentIds?: ReadonlySet<string>;
+  /** Extra days worked, paid at the newest version's monthly earnings rate. */
+  extraDays?: number;
+  /** Optional components switched off for this month only. */
+  excludedComponentIds?: ReadonlySet<string>;
 };
 
 export const PAYSLIP_SECTIONS = [
@@ -113,7 +123,7 @@ export type PayslipSection = (typeof PAYSLIP_SECTIONS)[number];
 
 export type PayslipItemDraft = {
   section: PayslipSection;
-  source: "structure" | "adjustment" | "reimbursement" | "payroll";
+  source: "structure" | "adjustment" | "reimbursement" | "payroll" | "extra_days";
   label: string;
   componentId: string | null;
   sourceId: string | null;
@@ -146,6 +156,8 @@ export type PayslipCalcResult =
       reimbursementTotal: number;
       employerContributions: number;
       lopAmount: number;
+      extraDays: number;
+      extraDaysAmount: number;
       netPay: number;
       items: PayslipItemDraft[];
       notes: PayslipNote[];
@@ -231,6 +243,23 @@ const sliceCovering = (slices: CompensationSlice[], date: string) => {
 /** Sum money in paise so a long list of two-decimal amounts never drifts. */
 const sumMoney = (values: number[]) =>
   values.reduce((total, value) => total + Math.round(value * 100), 0) / 100;
+
+/** Lines a slice pays: no Gross container whose parts are paid, nothing switched off. */
+const payableLines = (slice: CompensationSlice, excluded: ReadonlySet<string>) => {
+  const asCalc = slice.lines.map((line) => ({
+    componentId: line.componentId,
+    componentName: line.name,
+    componentType: line.componentType,
+    calculationMethod: (line.calculationMethod ?? "fixed") as CalculationMethod,
+    referenceComponentId: line.referenceComponentId ?? null,
+    percent: line.percent ?? null,
+  }));
+  return slice.lines.filter(
+    (line, index) =>
+      !excluded.has(line.componentId) &&
+      !(line.calculationMethod && isReferenceOnlyBase(asCalc[index]!, asCalc)),
+  );
+};
 
 const formatDays = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
 
@@ -376,13 +405,22 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     }
   };
 
+  const excluded = input.excludedComponentIds ?? new Set<string>();
+  const excludedNames: string[] = [];
+  for (const slice of input.slices) {
+    for (const line of slice.lines) {
+      if (excluded.has(line.componentId) && !excludedNames.includes(line.name)) {
+        excludedNames.push(line.name);
+      }
+    }
+  }
   let lopAmount = 0;
   for (const slice of monthSlices) {
     const days = daysBySlice.get(slice.compensationId);
     if (!days) continue;
     const paid = days.covered - days.lop - days.manual;
     const lost = days.lop + days.manual;
-    for (const line of slice.lines) {
+    for (const line of payableLines(slice, excluded)) {
       if (asPayFrequency(line.payFrequency) !== "monthly") continue;
       const rate = line.annualAmount / 12;
       accumulate(slice, line, "monthly", rate, (rate * paid) / period.days);
@@ -393,7 +431,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   const paidOnce = new Set(input.paidOnceComponentIds);
   for (const slice of newestFirst) {
     if (!daysBySlice.get(slice.compensationId)?.covered) continue;
-    for (const line of slice.lines) {
+    for (const line of payableLines(slice, excluded)) {
       if (
         line.componentType !== "earning" ||
         asPayFrequency(line.payFrequency) !== "once" ||
@@ -438,7 +476,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     for (const slice of sameCurrency) {
       const days = coveredDays.get(slice) ?? 0;
       if (days === 0) continue;
-      for (const line of slice.lines) {
+      for (const line of payableLines(slice, excluded)) {
         if (asPayFrequency(line.payFrequency) !== frequency) continue;
         const rate = line.annualAmount / perYear;
         accumulate(slice, line, frequency, rate, (rate * days) / bucketDays);
@@ -461,10 +499,37 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     sortOrder: line.sortOrder,
   }));
 
+  const extraDays = Math.max(0, input.extraDays ?? 0);
+  const latestPaid = newestFirst.find((slice) => daysBySlice.get(slice.compensationId)?.covered);
+  let extraDaysAmount = 0;
+  if (extraDays > 0 && latestPaid) {
+    const monthlyEarnings = payableLines(latestPaid, excluded)
+      .filter(
+        (line) => line.componentType === "earning" && asPayFrequency(line.payFrequency) === "monthly",
+      )
+      .reduce((total, line) => total + line.annualAmount / 12, 0);
+    extraDaysAmount = roundMoney((monthlyEarnings / period.days) * extraDays);
+    if (extraDaysAmount > 0) {
+      items.push({
+        section: "earning",
+        source: "extra_days",
+        label: `Extra days pay (${formatDays(extraDays)} day${extraDays === 1 ? "" : "s"})`,
+        componentId: null,
+        sourceId: null,
+        payFrequency: null,
+        monthlyRate: roundMoney(monthlyEarnings),
+        amount: extraDaysAmount,
+        taxable: true,
+        sortOrder: 8_000,
+      });
+    }
+  }
+
   (input.payrollDeductions ?? []).forEach((deduction, index) => {
     let amount = 0;
     let monthlyRate = 0;
     let rateFrom = "";
+    const prorate = deduction.prorate !== false;
     for (const part of deduction.byCompensationId) {
       if (part.annualAmount <= 0) continue;
       const slice = monthSlices.find((row) => row.compensationId === part.compensationId);
@@ -473,12 +538,14 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       const paid = days.covered - days.lop - days.manual;
       if (paid <= 0) continue;
       const rate = part.annualAmount / 12;
-      amount += (rate * paid) / period.days;
+      if (prorate) amount += (rate * paid) / period.days;
       if (slice.effectiveFrom >= rateFrom) {
         monthlyRate = rate;
         rateFrom = slice.effectiveFrom;
       }
     }
+    // Unprorated items (PT, TDS) deduct the newest paid version's full monthly amount once.
+    if (!prorate) amount = monthlyRate;
     amount = roundMoney(amount);
     if (amount <= 0) return;
     items.push({
@@ -516,7 +583,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       payFrequency: null,
       monthlyRate: null,
       amount: roundMoney(adjustment.amount),
-      taxable: adjustment.kind === "earning" ? adjustment.taxable : false,
+      taxable: adjustment.kind === "deduction" ? false : adjustment.taxable,
       sortOrder: 10_000 + index,
     });
   });
@@ -576,6 +643,18 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       message: `${formatDays(unassignedDays)} day(s) had no salary assigned and are unpaid.`,
     });
   }
+  if (excludedNames.length > 0) {
+    notes.push({
+      code: "component_excluded",
+      message: `Not paid this month: ${excludedNames.join(", ")}.`,
+    });
+  }
+  if (extraDaysAmount > 0) {
+    notes.push({
+      code: "extra_days",
+      message: `${formatDays(extraDays)} extra day(s) worked are paid.`,
+    });
+  }
   if (unpaidLeaveDays > 0) {
     notes.push({
       code: "unpaid_leave",
@@ -630,6 +709,8 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     reimbursementTotal,
     employerContributions,
     lopAmount: roundMoney(lopAmount),
+    extraDays,
+    extraDaysAmount,
     netPay,
     items,
     notes,
