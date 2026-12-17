@@ -335,8 +335,15 @@ export default function LeaveByEmailSetupModal({
             </li>
             <li>
               <h3>What employees send</h3>
-              <p>Copy this. Keep the month in the date, and name the leave type.</p>
+              <p>
+                Copy this, then keep only the format you need and delete the other before sending.
+                Keep the month in the date, and name the leave type.
+              </p>
               <LeaveEmailFormats />
+              <p>
+                If you test it, ask someone else to send the mail. A group does not send your own
+                mail back to you.
+              </p>
             </li>
           </ol>
         </GuideModal>
