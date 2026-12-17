@@ -82,6 +82,8 @@ type PayslipRow = {
   employedDays: Money;
   unpaidLeaveDays: Money;
   manualLopDays: Money;
+  extraDays?: Money;
+  excludedComponentIds?: unknown;
   unassignedDays: Money;
   paidDays: Money;
   monthlyCtc: Money;
@@ -181,6 +183,10 @@ export const serializePayslipSummary = (row: PayslipRow) => {
     employedDays: money(row.employedDays),
     unpaidLeaveDays: money(row.unpaidLeaveDays),
     manualLopDays: money(row.manualLopDays),
+    extraDays: money(row.extraDays ?? 0),
+    excludedComponentIds: Array.isArray(row.excludedComponentIds)
+      ? row.excludedComponentIds.filter((id): id is string => typeof id === "string")
+      : [],
     unassignedDays: money(row.unassignedDays),
     paidDays: money(row.paidDays),
     monthlyCtc: money(row.monthlyCtc),

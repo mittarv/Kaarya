@@ -6,7 +6,7 @@ const { tx, db } = vi.hoisted(() => {
     $queryRawUnsafe: vi.fn(),
     payrollRun: { findUniqueOrThrow: vi.fn() },
     payrollPeriodLock: { findFirst: vi.fn() },
-    payslip: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
+    payslip: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
     payslipItem: { findMany: vi.fn() },
     payslipAdjustment: { create: vi.fn(), count: vi.fn() },
     salaryComponent: { findFirst: vi.fn(), delete: vi.fn() },
@@ -42,7 +42,7 @@ import { HttpError } from "../../lib/http.js";
 import salaryComponentRouter from "./salary-component.routes.js";
 import salaryTemplateRouter from "./salary-template.routes.js";
 
-type Method = "get" | "post" | "put" | "delete";
+type Method = "get" | "post" | "put" | "patch" | "delete";
 
 type Layer = {
   route?: {
@@ -115,6 +115,7 @@ describe("payroll adjustment components", () => {
       where: {
         entityId: "o1",
         status: "active",
+        deletedAt: null,
         componentType: { in: ["earning", "deduction"] },
       },
       select: { name: true, componentType: true },
@@ -701,5 +702,61 @@ describe("closed payroll", () => {
     // Past the lock check, the payslip lookup runs and finds nothing to restore.
     expect(tx.payslip.findMany).toHaveBeenCalled();
     expect(res.statusCode).toBe(404);
+  });
+});
+
+describe("draft payslip edits for extra days, reimbursements and optional components", () => {
+  const run = { id: "r1", entityId: "o1", periodYear: 2026, periodMonth: 8, closedAt: null };
+  beforeEach(() => {
+    db.payrollRun.findFirst.mockResolvedValue(run);
+    tx.payrollRun.findUniqueOrThrow.mockResolvedValue(run);
+    tx.payrollPeriodLock.findFirst.mockResolvedValue(null);
+    tx.payslip.findFirst.mockResolvedValue({ id: "p1", membershipId: "m1", status: "draft" });
+    vi.spyOn(payrollService, "calculateRun").mockResolvedValue(undefined as never);
+  });
+
+  it("stores extra days worked on a draft", async () => {
+    await call(payrollRunRouter, "patch", "/:id/payslips/:payslipId", {
+      params: { id: "r1", payslipId: "p1" },
+      body: { extraDays: 2 },
+    });
+    expect(tx.payslip.update).toHaveBeenCalledWith({
+      where: { id: "p1" },
+      data: { extraDays: 2 },
+    });
+  });
+
+  it("refuses extra days on a finalized payslip", async () => {
+    tx.payslip.findFirst.mockResolvedValue({ id: "p1", membershipId: "m1", status: "finalized" });
+    const res = await call(payrollRunRouter, "patch", "/:id/payslips/:payslipId", {
+      params: { id: "r1", payslipId: "p1" },
+      body: { extraDays: 2 },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(tx.payslip.update).not.toHaveBeenCalled();
+  });
+
+  it("adds a finance reimbursement that is not taxable by default", async () => {
+    tx.payslipAdjustment.count.mockResolvedValue(0);
+    tx.payslipAdjustment.create.mockResolvedValue({ id: "a1" });
+    await call(payrollRunRouter, "post", "/:id/payslips/:payslipId/adjustments", {
+      params: { id: "r1", payslipId: "p1" },
+      body: { kind: "reimbursement", label: "Fuel", amount: 1200 },
+    });
+    expect(tx.payslipAdjustment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ kind: "reimbursement", taxable: false }),
+      }),
+    );
+  });
+
+  it("only switches off components marked as not for everyone", async () => {
+    tx.salaryComponent.findFirst.mockResolvedValue({ id: "basic", appliesToAll: true });
+    const res = await call(payrollRunRouter, "patch", "/:id/payslips/:payslipId/components/:componentId", {
+      params: { id: "r1", payslipId: "p1", componentId: "basic" },
+      body: { excluded: true },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(tx.payslip.update).not.toHaveBeenCalled();
   });
 });
