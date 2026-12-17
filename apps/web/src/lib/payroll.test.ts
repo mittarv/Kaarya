@@ -6,6 +6,7 @@ import {
   filterPayslipsByMonthRange,
   formatDays,
   formatMoney,
+  formatPayslipMoney,
   hasPayslipRangeChanged,
   monthHasEnded,
   openPayrollMonths,
@@ -96,5 +97,13 @@ describe("filterPayslipsByMonthRange", () => {
     assert.equal(hasPayslipRangeChanged("2026-01", "2026-12", initial), false);
     assert.equal(hasPayslipRangeChanged("2026-05", "2026-12", initial), true);
     assert.equal(hasPayslipRangeChanged("2026-01", "2026-10", initial), true);
+  });
+});
+
+describe("formatPayslipMoney", () => {
+  it("shows paise on payslip lines", () => {
+    assert.equal(formatPayslipMoney(11667, "INR"), "₹11,667.00");
+    assert.equal(formatPayslipMoney(8333.5, "INR"), "₹8,333.50");
+    assert.equal(formatPayslipMoney(null, "INR"), "—");
   });
 });

@@ -82701,3 +82701,18 @@ body:has(.workspace) .knowledge-page .announcement-admin-table thead th {
     justify-content: center;
   }
 }
+
+.payrun-edit-optional {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.25rem 0 0.75rem;
+  padding: 0;
+  border: 0;
+}
+
+.payrun-edit-optional legend {
+  margin-bottom: 0.35rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text);
+}
