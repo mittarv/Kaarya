@@ -21,6 +21,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatShiftTime, validateShiftFormInput } from "../lib/shift-time";
 import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
+import LeaveEmailScheduleCard from "../ui/LeaveEmailScheduleCard";
 import PagedTable from "../ui/PagedTable";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
@@ -413,12 +414,14 @@ export default function OrgPoliciesPage({
   view = "leaves",
   employeeHolidaysOnly = false,
   embedded = false,
+  leaveByEmailEnabled = false,
 }: {
   permissions: string[];
   view?: PoliciesView;
   employeeHolidaysOnly?: boolean;
   /** Hide page hero when nested under another screen (e.g. Leave & Attendance Overview). */
   embedded?: boolean;
+  leaveByEmailEnabled?: boolean;
 }) {
   const location = useLocation();
   const entityName =
@@ -959,6 +962,10 @@ export default function OrgPoliciesPage({
             <p>Manage leave types and shift definitions for your organisation.</p>
           </div>
         </header>
+      ) : null}
+
+      {embedded && view === "configuration" && leaveByEmailEnabled ? (
+        <LeaveEmailScheduleCard canEdit={canEdit} />
       ) : null}
 
       {employeeHolidaysOnly ? null : embedded && view === "configuration" ? (
