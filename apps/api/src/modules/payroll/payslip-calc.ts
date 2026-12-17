@@ -503,25 +503,29 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   const latestPaid = newestFirst.find((slice) => daysBySlice.get(slice.compensationId)?.covered);
   let extraDaysAmount = 0;
   if (extraDays > 0 && latestPaid) {
-    const monthlyEarnings = payableLines(latestPaid, excluded)
-      .filter(
-        (line) =>
-          line.componentType === "earning" && asPayFrequency(line.payFrequency) === "monthly",
-      )
-      .reduce((total, line) => total + line.annualAmount / 12, 0);
-    extraDaysAmount = roundMoney((monthlyEarnings / period.days) * extraDays);
-    if (extraDaysAmount > 0) {
+    const monthly = payableLines(latestPaid, excluded).filter(
+      (line) => line.componentType === "earning" && asPayFrequency(line.payFrequency) === "monthly",
+    );
+    const label = `Extra days pay (${formatDays(extraDays)} day${extraDays === 1 ? "" : "s"})`;
+    // One line per tax treatment, so non-taxable earnings stay non-taxable on extra days.
+    for (const taxable of [true, false]) {
+      const monthlyEarnings = monthly
+        .filter((line) => line.taxable === taxable)
+        .reduce((total, line) => total + line.annualAmount / 12, 0);
+      const amount = roundMoney((monthlyEarnings / period.days) * extraDays);
+      if (amount <= 0) continue;
+      extraDaysAmount = roundMoney(extraDaysAmount + amount);
       items.push({
         section: "earning",
         source: "extra_days",
-        label: `Extra days pay (${formatDays(extraDays)} day${extraDays === 1 ? "" : "s"})`,
+        label: taxable ? label : `${label}, non-taxable`,
         componentId: null,
         sourceId: null,
         payFrequency: null,
         monthlyRate: null,
-        amount: extraDaysAmount,
-        taxable: true,
-        sortOrder: 8_000,
+        amount,
+        taxable,
+        sortOrder: taxable ? 8_000 : 8_001,
       });
     }
   }

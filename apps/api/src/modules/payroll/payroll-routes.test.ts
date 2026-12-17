@@ -211,6 +211,28 @@ describe("deleting salary components", () => {
     tx.salaryComponent.update.mockImplementation(({ data }) => ({ ...component, ...data }));
     tx.salaryTemplateLine.findMany.mockReset().mockResolvedValue([]);
     tx.employeeCompensationLine.findMany.mockReset().mockResolvedValue([]);
+    tx.payslipItem.findMany.mockReset().mockResolvedValue([]);
+  });
+
+  it("refuses while a draft payroll run still pays it, so recalculating cannot drop it", async () => {
+    tx.payslipItem.findMany.mockResolvedValue([
+      { payslip: { run: { id: "r1", periodYear: 2026, periodMonth: 11 } } },
+      { payslip: { run: { id: "r1", periodYear: 2026, periodMonth: 11 } } },
+    ]);
+    const res = await call(salaryComponentRouter, "delete", "/:id", {
+      params: { id: "component" },
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toMatchObject({
+      code: "component_in_use",
+      data: { runs: [{ id: "r1", periodYear: 2026, periodMonth: 11 }] },
+    });
+    expect(tx.payslipItem.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { componentId: "component", payslip: { entityId: "o1", status: "draft" } },
+      }),
+    );
+    expect(tx.salaryComponent.update).not.toHaveBeenCalled();
   });
 
   it("soft deletes an unused component and frees its name", async () => {

@@ -40,6 +40,7 @@ export type ComponentUsage = {
   templates: Array<{ id: string; name: string }>;
   employees: Array<{ membershipId: string; compensationId: string; name: string }>;
   formulas: Array<{ kind: "template" | "component"; id: string; name: string }>;
+  runs: Array<{ id: string; periodYear: number; periodMonth: number }>;
 };
 
 export type TemplateLine = {
