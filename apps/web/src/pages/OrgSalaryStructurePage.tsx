@@ -1727,6 +1727,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     </li>
                   );
                 })}
+                {componentUsage.usage.runs.map((row) => (
+                  <li key={`r-${row.id}`}>
+                    <span>
+                      <strong>
+                        {new Date(row.periodYear, row.periodMonth - 1).toLocaleString("en-IN", {
+                          month: "long",
+                          year: "numeric",
+                        })}
+                      </strong>
+                      <small>Draft payroll run: finalize or delete it first</small>
+                    </span>
+                  </li>
+                ))}
               </ul>
             </>
           ) : null

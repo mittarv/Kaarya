@@ -640,6 +640,20 @@ describe("extra days worked", () => {
     expect(sum([amountOf(result, "Basic"), amountOf(result, "Special")])).toBe(72_000);
   });
 
+  it("keeps a non-taxable earning's share of extra days non-taxable", () => {
+    const special = { ...line("Special", "earning", 360_000, "monthly", 1), taxable: false };
+    const slice = standard({
+      lines: standard().lines.map((row) => (row.componentId === "Special" ? special : row)),
+    });
+    const result = ok(base({ slices: [slice], extraDays: 2 }));
+    const extra = result.items.filter((item) => item.source === "extra_days");
+    expect(extra.map((item) => [item.amount, item.taxable])).toEqual([
+      [3_333.33, true],
+      [2_000, false],
+    ]);
+    expect(result.extraDaysAmount).toBe(5_333.33);
+  });
+
   it("does not count lines switched off this month", () => {
     const result = ok(base({ extraDays: 1, excludedComponentIds: new Set(["Special"]) }));
     expect(result.items.find((item) => item.source === "extra_days")?.amount).toBe(1_666.67);
