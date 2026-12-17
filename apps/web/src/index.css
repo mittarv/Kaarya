@@ -27925,6 +27925,7 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 }
 
 .att-cal-grid-new {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 0.45rem;
@@ -27936,7 +27937,20 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   box-sizing: border-box;
 }
 
+.att-cal-off-column,
+.att-legend-mark.is-weekly-off {
+  background: color-mix(in srgb, var(--text) 8%, var(--surface));
+}
+
+.att-cal-off-column {
+  position: absolute;
+  inset: 0.4rem 0;
+  border-radius: 0.55rem;
+  pointer-events: none;
+}
+
 .att-cal-dow {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -28045,6 +28059,19 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
 .att-cal-cell.is-half-pm > .att-cal-num {
   position: relative;
   z-index: 1;
+}
+
+.att-cal-cell.is-weekly-off:where(
+    :not(.is-today, .is-leave, .is-holiday, .is-half-am, .is-half-pm)
+  ) {
+  border-color: transparent;
+  background: transparent;
+}
+
+.att-cal-cell.is-weekly-off:where(
+    :not(.is-today, .is-leave, .is-holiday, .is-half-am, .is-half-pm, .is-selected)
+  ) {
+  box-shadow: none;
 }
 
 .att-cal-cell.is-holiday {
@@ -28589,6 +28616,51 @@ select.att-filter-dropdown,
 .att-td-date {
   font-weight: 800;
   color: #0f172a !important;
+}
+
+.att-history-expandable {
+  cursor: pointer;
+}
+
+.att-history-toggle.text-btn {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.att-history-toggle svg {
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+.att-history-toggle[aria-expanded="true"] svg {
+  transform: none;
+}
+
+.att-history-date {
+  padding-inline-start: calc(14px + 0.35rem);
+}
+
+.att-history-detail > td {
+  background: color-mix(in srgb, var(--primary) 4%, var(--surface));
+}
+
+.att-history-punches {
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.att-history-punches > table > caption {
+  padding: 0.5rem 0.75rem;
+  text-align: start;
+  font-weight: 600;
+}
+
+.att-history-punches > table > :is(thead, tbody) > tr > :is(th, td) {
+  padding: 0.5rem 0.75rem;
 }
 
 .att-badge-pill {
@@ -71223,18 +71295,7 @@ html[data-theme="dark"] .oc-drawer-footer {
   margin-top: 0.5rem;
 }
 
-/* Attendance: spacing between Today at a glance and Today's Punch Intervals */
-.att-punch-intervals-card {
-  margin-top: 1.25rem;
-  margin-bottom: 1.25rem;
-}
-
 @media (max-width: 640px) {
-  .att-punch-intervals-card {
-    margin-top: 1rem;
-    margin-bottom: 1rem;
-  }
-
   .mr-modal-form {
     padding: 1.1rem;
   }

@@ -1,3 +1,4 @@
+import { toDate, todayInTimeZone } from "../../lib/date-only.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { audienceApplies } from "../knowledge/applicability.js";
@@ -38,7 +39,6 @@ const weekOf = (today: Date) => {
       const date = addUtcDays(monday, index);
       return { name, date: isoDate(date) };
     }),
-    monday,
     sunday,
   };
 };
@@ -81,8 +81,24 @@ export const buildMeDashboard = async (
   userId: string,
   options?: { anniversaryMonth?: number; permissions?: readonly string[] },
 ) => {
-  const today = new Date();
-  const todayUtc = utcDate(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  const now = new Date();
+  const [organization, viewer] = await Promise.all([
+    prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { timezone: true },
+    }),
+    prisma.membership.findFirst({
+      where: { organizationId, userId },
+      select: {
+        id: true,
+        roleSlug: true,
+        departmentId: true,
+        designationId: true,
+        workLocation: true,
+      },
+    }),
+  ]);
+  const todayUtc = toDate(todayInTimeZone(organization?.timezone?.trim() || "Asia/Kolkata", now));
   const week = weekOf(todayUtc);
   const monthName = todayUtc.toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   const birthdayMonth = todayUtc.getUTCMonth() + 1;
@@ -90,17 +106,6 @@ export const buildMeDashboard = async (
     options?.anniversaryMonth && options.anniversaryMonth >= 1 && options.anniversaryMonth <= 12
       ? options.anniversaryMonth
       : birthdayMonth;
-
-  const viewer = await prisma.membership.findFirst({
-    where: { organizationId, userId },
-    select: {
-      id: true,
-      roleSlug: true,
-      departmentId: true,
-      designationId: true,
-      workLocation: true,
-    },
-  });
 
   const canReadPeople = (options?.permissions ?? []).includes("people.read");
   const leaveMembership: Prisma.MembershipWhereInput = await (async () => {
@@ -157,7 +162,7 @@ export const buildMeDashboard = async (
           organizationId,
           status: "approved",
           startDate: { lte: week.sunday },
-          endDate: { gte: week.monday },
+          endDate: { gte: todayUtc },
           membership: { organizationId, ...leaveMembership },
         },
         select: {
@@ -201,7 +206,7 @@ export const buildMeDashboard = async (
 
   const onLeave: Array<{ date: string; name: string; membershipId: string }> = [];
   for (const row of leaveRows) {
-    const start = row.startDate.getTime() < week.monday.getTime() ? week.monday : row.startDate;
+    const start = row.startDate < todayUtc ? todayUtc : row.startDate;
     const end = row.endDate.getTime() > week.sunday.getTime() ? week.sunday : row.endDate;
     for (const day of eachDate(start, end)) {
       onLeave.push({

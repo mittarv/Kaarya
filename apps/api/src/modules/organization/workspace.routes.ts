@@ -14,6 +14,8 @@ import { notifyDocumentUploaded } from "../notifications/events/documents.js";
 import { notifyProfileChangeSubmitted } from "../notifications/events/profile-changes.js";
 import identityDocumentsRouter from "../employees/identity-documents.routes.js";
 import { buildMeDashboard } from "./me-dashboard.js";
+import { browserBrandLogoUrl } from "../../lib/storage/logo-keys.js";
+import { isMissingStorageObject } from "../../lib/storage/create-blob-storage.js";
 import {
   isEmployeeProfileComplete,
   isEmployeeSelfProfileComplete,
@@ -58,6 +60,7 @@ import {
   isRequiredDocumentType,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
+  employeeDocumentContentType,
   replaceEmployeeDocumentFile,
   resolveDocumentBackupOnApprove,
   saveCommittedDocumentBackupIfNeeded,
@@ -171,9 +174,13 @@ const profileSchema = z.object({
   onboardingComplete: z.boolean().optional(),
 });
 
-const publicOrg = <T extends { googleClientSecret?: string | null }>(organization: T) => {
+const publicOrg = <
+  T extends { id: string; logoUrl: string | null; googleClientSecret?: string | null },
+>(
+  organization: T,
+) => {
   const { googleClientSecret: _secret, ...safe } = organization;
-  return safe;
+  return { ...safe, logoUrl: browserBrandLogoUrl(organization.id, organization.logoUrl) };
 };
 
 const withCatalog = (
@@ -349,7 +356,8 @@ workspaceRouter.get("/workspace", ...member, async (req: AuthedRequest, res) => 
         ...safeOrg,
         colorScheme,
         name: organization.name || primaryCompany?.name || safeOrg.name,
-        logoUrl: organization.logoUrl || primaryCompany?.logoUrl || null,
+        logoUrl:
+          safeOrg.logoUrl ?? browserBrandLogoUrl(organizationId, primaryCompany?.logoUrl ?? null),
       },
       modules: catalog,
       catalog,
@@ -1726,12 +1734,7 @@ workspaceRouter.get(
         storageKey: row.storageKey,
       });
     } catch (err: unknown) {
-      const errorObj = err as { name?: string; code?: string; $fault?: string };
-      if (
-        errorObj?.name === "NoSuchKey" ||
-        errorObj?.code === "ENOENT" ||
-        errorObj?.$fault === "client"
-      ) {
+      if (isMissingStorageObject(err)) {
         res.status(404).json({ success: false, message: "Document file not found on storage." });
         return;
       }
@@ -1758,7 +1761,8 @@ workspaceRouter.get(
     });
     const safeTitle = row.title.replace(/[^\w\s.-]/g, "").trim() || "document";
     const ext = path.extname(row.fileName) || "";
-    res.setHeader("Content-Type", row.mimeType);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Type", employeeDocumentContentType(row));
     res.setHeader(
       "Content-Disposition",
       `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
