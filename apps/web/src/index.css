@@ -78853,6 +78853,12 @@ body:has(.workspace) .payrun-table.data-table.employee-payslips-table thead th.n
   gap: 0.5rem;
 }
 
+.leave-email-time-note {
+  margin: 0.65rem 0 0;
+  font-size: 0.82rem;
+  color: var(--muted, #667085);
+}
+
 .leave-email-card {
   min-width: 0;
   padding: clamp(1rem, 2vw, 1.35rem);
