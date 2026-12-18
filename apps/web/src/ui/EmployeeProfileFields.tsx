@@ -299,29 +299,6 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
     editor.options?.salaryGrades?.find((row) => row.id === editor.form.salaryGradeId)?.name ||
     editor.person.salaryGrade?.name ||
     "";
-  const OTHER_BUSINESS_UNIT = "__other__";
-  const businessUnitDisplay =
-    editor.person.businessUnit?.name || editor.person.businessUnitCustom?.trim() || "Not assigned";
-  const businessUnitInactive = Boolean(
-    editor.person.businessUnit &&
-    (editor.person.businessUnit.status === "inactive" ||
-      (editor.options?.businessUnits &&
-        !editor.options.businessUnits.some((row) => row.id === editor.person.businessUnit?.id))),
-  );
-  const businessUnitOptions = [
-    ...(editor.form.businessUnitId ? [] : [{ value: "", label: "Not assigned" }]),
-    ...(editor.options?.businessUnits ?? []).map((row) => ({ value: row.id, label: row.name })),
-    ...(editor.person.businessUnit &&
-    !(editor.options?.businessUnits ?? []).some((row) => row.id === editor.person.businessUnit?.id)
-      ? [
-          {
-            value: editor.person.businessUnit.id,
-            label: `${editor.person.businessUnit.name} (Inactive)`,
-          },
-        ]
-      : []),
-    { value: OTHER_BUSINESS_UNIT, label: "Other" },
-  ];
 
   return (
     <div className="employee-profile-grid">
@@ -370,56 +347,6 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
           ...(editor.options?.departments ?? []).map((row) => ({ value: row.id, label: row.name })),
         ]}
       />
-      {editor.pending ? null : (
-        <EmployeeProfileField
-          label="Business Unit"
-          required={Boolean(editor.form.businessUnitId)}
-          changeStatus={highlightFor(editor, "businessUnitId")}
-        >
-          {editor.editing && !editor.selfView ? (
-            <div
-              className={
-                editor.form.businessUnitId === OTHER_BUSINESS_UNIT
-                  ? "employee-profile-control profile-bu-split"
-                  : "employee-profile-control"
-              }
-            >
-              <Select
-                value={editor.form.businessUnitId ?? ""}
-                onChange={(next) => {
-                  editor.set("businessUnitId", next);
-                  if (next !== OTHER_BUSINESS_UNIT) {
-                    editor.set("businessUnitCustom", "");
-                  }
-                }}
-                placeholder="Select business unit"
-                aria-label="Business Unit"
-                className="profile-select"
-                menuClassName="profile-select-menu"
-                options={businessUnitOptions}
-              />
-              {editor.form.businessUnitId === OTHER_BUSINESS_UNIT ? (
-                <input
-                  type="text"
-                  className={PROFILE_INPUT_CLASS}
-                  placeholder="Enter business unit *"
-                  aria-label="Custom business unit"
-                  maxLength={191}
-                  value={editor.form.businessUnitCustom ?? ""}
-                  onChange={(e) => editor.set("businessUnitCustom", e.target.value)}
-                />
-              ) : null}
-            </div>
-          ) : (
-            <ReadOnlyProfileInput
-              label="Business Unit"
-              value={
-                businessUnitInactive ? `${businessUnitDisplay} (Inactive)` : businessUnitDisplay
-              }
-            />
-          )}
-        </EmployeeProfileField>
-      )}
       {editor.pending ? null : (
         <>
           {editor.selfView ? null : (

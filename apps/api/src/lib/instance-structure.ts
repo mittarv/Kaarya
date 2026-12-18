@@ -18,7 +18,6 @@ export const provisionInstanceStructureForOrganization = async (
   await provisionEmployeeTypes(tx, organizationId);
   await provisionCostCenters(tx, organizationId);
   await provisionRevenueCenters(tx, organizationId);
-  await provisionBusinessUnits(tx, organizationId, actorUserId);
 };
 
 export const provisionJobTitles = async (
@@ -368,69 +367,6 @@ export const provisionRevenueCenters = async (
   }
 };
 
-export const provisionBusinessUnits = async (
-  tx: Db,
-  organizationId: string | null,
-  actorUserId?: string | null,
-  instanceBusinessUnitId?: string | null,
-) => {
-  const units = await tx.instanceBusinessUnit.findMany({
-    where: instanceBusinessUnitId ? { id: instanceBusinessUnitId } : undefined,
-  });
-  if (!units.length) return;
-  const organizations = organizationId ? [{ id: organizationId }] : await orgs(tx);
-  if (!organizations.length) return;
-  const orgIds = organizations.map((o) => o.id);
-
-  for (const unit of units) {
-    const data = {
-      name: unit.name,
-      nameKey: unit.nameKey,
-      status: unit.status,
-      updatedByUserId: actorUserId ?? null,
-    };
-    const linked = await tx.businessUnit.findMany({
-      where: { organizationId: { in: orgIds }, instanceBusinessUnitId: unit.id },
-      select: { id: true, organizationId: true },
-    });
-    const linkedOrgIds = new Set(linked.map((r) => r.organizationId));
-    if (linked.length > 0) {
-      await tx.businessUnit.updateMany({
-        where: { id: { in: linked.map((r) => r.id) } },
-        data,
-      });
-    }
-    const remainingOrgIds = orgIds.filter((id) => !linkedOrgIds.has(id));
-    if (!remainingOrgIds.length) continue;
-
-    const named = await tx.businessUnit.findMany({
-      where: { organizationId: { in: remainingOrgIds }, nameKey: unit.nameKey },
-      select: { id: true, organizationId: true },
-    });
-    const namedOrgIds = new Set(named.map((r) => r.organizationId));
-    if (named.length > 0) {
-      await tx.businessUnit.updateMany({
-        where: { id: { in: named.map((r) => r.id) } },
-        data: { ...data, instanceBusinessUnitId: unit.id },
-      });
-    }
-    const toCreateOrgIds = remainingOrgIds.filter((id) => !namedOrgIds.has(id));
-    if (toCreateOrgIds.length > 0) {
-      await tx.businessUnit.createMany({
-        data: toCreateOrgIds.map((orgId) => ({
-          organizationId: orgId,
-          instanceBusinessUnitId: unit.id,
-          name: unit.name,
-          nameKey: unit.nameKey,
-          status: unit.status,
-          createdByUserId: actorUserId ?? null,
-          updatedByUserId: actorUserId ?? null,
-        })),
-      });
-    }
-  }
-};
-
 export const syncJobTitleReplicas = async (
   tx: Db,
   instanceJobTitleId?: string | null,
@@ -449,19 +385,12 @@ export const syncCostCenterReplicas = async (tx: Db, instanceCostCenterId?: stri
 export const syncRevenueCenterReplicas = async (tx: Db, instanceRevenueCenterId?: string | null) =>
   provisionRevenueCenters(tx, null, instanceRevenueCenterId);
 
-export const syncBusinessUnitReplicas = async (
-  tx: Db,
-  instanceBusinessUnitId?: string | null,
-  actorUserId?: string | null,
-) => provisionBusinessUnits(tx, null, actorUserId, instanceBusinessUnitId);
-
 export const syncAllStructureReplicas = async (tx: Prisma.TransactionClient) => {
   await provisionJobTitles(tx, null);
   await provisionLevels(tx, null);
   await provisionEmployeeTypes(tx, null);
   await provisionCostCenters(tx, null);
   await provisionRevenueCenters(tx, null);
-  await provisionBusinessUnits(tx, null);
 };
 
 export const catalogNameKey = (name: string) => normalizeNameKey(name);

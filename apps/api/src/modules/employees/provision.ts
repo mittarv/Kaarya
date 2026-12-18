@@ -64,8 +64,6 @@ export type InviteDraft = {
   departmentId?: string | null;
   designationId?: string | null;
   salaryGradeId?: string | null;
-  businessUnitId?: string | null;
-  businessUnitCustom?: string | null;
   employmentType?: string | null;
   employmentStatus?: string | null;
   shiftTypeId?: string | null;
@@ -103,9 +101,6 @@ export const parseDraft = (raw: unknown): InviteDraft => {
     departmentId: text(raw.departmentId),
     designationId: text(raw.designationId),
     salaryGradeId: text(raw.salaryGradeId),
-    businessUnitId: raw.businessUnitId === undefined ? undefined : text(raw.businessUnitId),
-    businessUnitCustom:
-      raw.businessUnitCustom === undefined ? undefined : text(raw.businessUnitCustom),
     employmentType: text(raw.employmentType),
     employmentStatus: text(raw.employmentStatus),
     shiftTypeId: text(raw.shiftTypeId),
@@ -220,12 +215,6 @@ export const provisionMembership = async (
           departmentId,
           designationId,
           salaryGradeId,
-          ...(draft.businessUnitId !== undefined
-            ? { businessUnitId: draft.businessUnitId || null }
-            : {}),
-          ...(draft.businessUnitCustom !== undefined
-            ? { businessUnitCustom: draft.businessUnitCustom || null }
-            : {}),
           employmentType,
           employmentStatus,
           shiftTypeId:
@@ -247,8 +236,6 @@ export const provisionMembership = async (
           departmentId,
           designationId,
           salaryGradeId,
-          businessUnitId: draft.businessUnitId || null,
-          businessUnitCustom: draft.businessUnitCustom || null,
           shiftTypeId: draft.shiftTypeId || null,
           reportsToMembershipId: draft.reportsToMembershipId || null,
           employmentType,
