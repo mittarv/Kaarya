@@ -361,6 +361,40 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
         </section>
       ) : null}
 
+      {canManage && data.formerDrafts.length > 0 ? (
+        <section className="payrun-callout">
+          <AlertTriangle size={17} aria-hidden />
+          <div>
+            <strong>
+              {data.formerDrafts.length} former employee
+              {data.formerDrafts.length === 1 ? " has" : "s have"} a Form 16 draft to publish
+            </strong>
+            <p>
+              They can no longer sign in and are not notified. Open each one to publish it, then
+              download the PDF and send it to them.
+            </p>
+            <ul className="payrun-excluded-list">
+              {data.formerDrafts.map((row) => (
+                <li key={row.membershipId}>
+                  <span>
+                    <strong>{row.name}</strong>
+                    {row.employeeNumber ? ` (${row.employeeNumber})` : ""} ·{" "}
+                    {row.documentIds.length} draft{row.documentIds.length === 1 ? "" : "s"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOpenMember(row.membershipId)}
+                    aria-label={`Open Form 16 for ${row.name}`}
+                  >
+                    Open
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      ) : null}
+
       <div className="payrun-toolbar">
         <div className="payrun-filters" role="tablist" aria-label="Form 16 status">
           {STATUS_FILTERS.map((filter) => (
