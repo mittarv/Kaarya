@@ -760,7 +760,7 @@ describe("biometric.service", () => {
       );
     });
 
-    it("keeps a toggle re-check-in ~1 minute after checkout (outside the 15s bounce floor)", async () => {
+    it("opens a new toggle interval one second after checkout", async () => {
       (prisma.biometricSettings.findUnique as any).mockResolvedValue({
         pairingMode: "toggle",
         duplicateWindowMinutes: 2,
@@ -769,7 +769,7 @@ describe("biometric.service", () => {
         {
           id: "punch-re-in",
           deviceUserId: "183TBP",
-          punchedAt: new Date("2026-11-23T07:17:35Z"),
+          punchedAt: new Date("2026-11-23T07:16:35Z"),
           inOutMode: 1,
           membershipId: null,
           device: { timezone: "Asia/Kolkata" },
@@ -827,7 +827,7 @@ describe("biometric.service", () => {
               },
               {
                 id: "punch-re-in",
-                punchedAt: new Date("2026-11-23T07:17:35Z"),
+                punchedAt: new Date("2026-11-23T07:16:35Z"),
                 inOutMode: 1,
                 membershipId: "mem-183",
               },
@@ -844,7 +844,7 @@ describe("biometric.service", () => {
         expect.objectContaining({
           data: [
             expect.objectContaining({
-              checkIn: new Date("2026-11-23T07:17:35Z"),
+              checkIn: new Date("2026-11-23T07:16:35Z"),
               checkOut: null,
             }),
           ],
@@ -860,9 +860,9 @@ describe("biometric.service", () => {
       );
     });
 
-    it("drops a toggle double-tap within 15s so it does not close the session", async () => {
+    it("suppresses repeated same-direction device punches within the configured window", async () => {
       (prisma.biometricSettings.findUnique as any).mockResolvedValue({
-        pairingMode: "toggle",
+        pairingMode: "device",
         duplicateWindowMinutes: 2,
       });
       (prisma.biometricPunch.findMany as any).mockResolvedValueOnce([]).mockResolvedValueOnce([
