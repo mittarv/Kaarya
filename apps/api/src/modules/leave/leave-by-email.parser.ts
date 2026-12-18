@@ -493,13 +493,11 @@ export const parseLeaveEmailNote = (text: string): string | null => {
   return reason || description || null;
 };
 
-/** Stored on the leave request and shown in the reason box. */
-export const leaveEmailRequestReason = (aliasAddress: string, note: string | null) => {
-  const lead = `Requested by email sent to ${aliasAddress}.`;
-  const extra = note?.trim() ?? "";
-  if (!extra) return lead;
-  const clipped = extra.slice(0, Math.max(2000 - lead.length - 1, 0)).trim();
-  return clipped ? `${lead}\n${clipped}` : lead;
+/** Stored on the leave request. Only the reason or description written in the email. */
+export const leaveEmailRequestReason = (note: string | null) => {
+  const text = note?.trim() ?? "";
+  if (!text) return null;
+  return text.slice(0, 2000);
 };
 
 export type LeaveEmailSegment = {
