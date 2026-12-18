@@ -515,11 +515,16 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
 
   const member = await prisma.membership.findFirst({
     where: { id: parsed.data.membershipId, organizationId: req.organizationId! },
+    include: { user: { select: { firstName: true, lastName: true } } },
   });
   if (!member) {
     res.status(404).json({ success: false, message: "Employee not found." });
     return;
   }
+  const memberName =
+    [member.user?.firstName, member.user?.lastName].filter(Boolean).join(" ") ||
+    member.employeeNumber ||
+    "an employee";
   if (!(await ensureMemberAccessible(req, res, member, "compensation.assign"))) return;
 
   const template = await buildCalcFromTemplate(req.organizationId!, parsed.data.templateId);
@@ -719,8 +724,8 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         module: "payroll",
         feature: "salary_structure",
         description: replacement
-          ? `Corrected compensation effective ${parsed.data.effectiveFrom} for membership ${parsed.data.membershipId}.`
-          : `Assigned compensation version for membership ${parsed.data.membershipId}.`,
+          ? `Corrected the salary of ${memberName} effective ${parsed.data.effectiveFrom}.`
+          : `Assigned a salary to ${memberName} from ${parsed.data.effectiveFrom}.`,
         ...snapshotDiff(
           replacement
             ? {

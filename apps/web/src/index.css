@@ -49510,7 +49510,7 @@ html[data-theme="dark"] .people-btn-submit:hover {
 .custom-field-dialog .custom-field-group h3 {
   margin: 0;
   font-family: var(--heading);
-  font-size: 0.95rem;
+  font-size: 1.05rem;
   font-weight: 600;
   color: var(--text);
 }
@@ -54829,7 +54829,8 @@ td.payrun-row-actions {
   gap: 0.75rem;
 }
 
-.payrun-stats > div {
+.payrun-stats > div,
+.payrun-stats > button {
   display: flex;
   flex-direction: column;
   gap: 0.3rem;
@@ -54849,6 +54850,21 @@ td.payrun-row-actions {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text, #0f172a);
+}
+
+.payrun-stats > button {
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.payrun-stats > button:hover {
+  border-color: color-mix(in srgb, var(--primary) 35%, var(--line));
+}
+
+.payrun-stats > button.is-active {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary);
 }
 
 .payrun-stats .is-highlight {
@@ -54892,6 +54908,30 @@ td.payrun-row-actions {
   padding-left: 1.1rem;
   display: grid;
   gap: 0.2rem;
+}
+
+.payrun-callout ul.payrun-excluded-list {
+  padding-left: 0;
+  list-style: none;
+  gap: 0.4rem;
+}
+
+.payrun-excluded-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.payrun-excluded-actions .btn {
+  text-decoration: none;
+}
+
+.payrun-excluded-actions {
+  display: flex;
+  gap: 0.4rem;
+  flex: none;
 }
 
 .payrun-toolbar {
@@ -76373,6 +76413,7 @@ body:has(.workspace)
     .exit-fields-table-wrap,
     .settings-table-wrap,
     .hol-table-container,
+    .mr-table-container,
     .rr-winner-table-wrap,
     .entity-policy-table-wrap,
     [data-paginated-table]
@@ -81935,4 +81976,425 @@ body:has(.workspace) table.reim-table.reim-review-table .reim-actions-row {
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--text);
+}
+
+.payrun-hint.payrun-hint-warning {
+  color: var(--warning-text);
+  flex: 1;
+}
+
+button.salary-stat-card {
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.custom-field-key-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.custom-field-key-info {
+  display: inline-grid;
+  place-items: center;
+  padding: 0.1rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.custom-field-key-info:hover {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+}
+
+.audit-events-head .audit-retention-desc {
+  margin: 0.2rem 0 0;
+}
+
+.audit-events-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.audit-retention-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--muted);
+}
+
+.audit-retention-inline .audit-retention-select-wrap {
+  width: 9rem;
+}
+
+/* Edit and remove buttons on a payslip line: not the payroll table's fixed-width action cell. */
+.payslip-sheet-table span.payrun-row-actions {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+  margin-left: 0.4rem;
+}
+
+.payslip-sheet-table .payrun-remove {
+  flex: none;
+  padding: 0;
+  margin-left: 0;
+}
+
+.payslip-sheet-table .payrun-remove svg {
+  flex: none;
+}
+
+/* Adjust this payslip: folds shut, shows what is applied, one Save. */
+.payrun-adjust {
+  gap: 0;
+  padding: 0;
+}
+
+.payrun-adjust-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border: 0;
+  border-radius: 0.75rem;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.payrun-adjust-head h3 {
+  flex: 1;
+  font-family: var(--heading);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.payrun-adjust-chevron {
+  color: var(--muted);
+  transition: transform 0.15s ease;
+}
+
+.payrun-adjust-head[aria-expanded="true"] .payrun-adjust-chevron {
+  transform: rotate(180deg);
+}
+
+.payrun-adjust-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0 1rem 0.9rem;
+}
+
+.payrun-adjust-summary > span {
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  font-size: 0.75rem;
+  color: var(--text);
+}
+
+.payrun-adjust-summary > span.is-unsaved,
+.payrun-adjust-state.is-unsaved {
+  border-color: var(--warning-line);
+  background: var(--warning-surface);
+  color: var(--warning-text);
+}
+
+.payrun-adjust-summary .payrun-hint {
+  margin: 0;
+}
+
+.payrun-adjust-body {
+  display: flex;
+  flex-direction: column;
+  padding: 0 1rem 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.payrun-adjust-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.85rem 0;
+  border-bottom: 1px dashed var(--line);
+}
+
+.payrun-adjust-group:last-of-type {
+  border-bottom: 0;
+}
+
+.payrun-adjust-group h4 {
+  margin: 0;
+  font-family: var(--heading);
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.payrun-adjust .payrun-hint {
+  display: block;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.payrun-adjust-group h4 + .payrun-hint {
+  margin: -0.3rem 0 0;
+}
+
+.payrun-adjust-line {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.payrun-adjust-label {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.payrun-adjust-label small {
+  display: block;
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.payrun-adjust-state {
+  padding: 0.1rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  white-space: nowrap;
+}
+
+.payrun-adjust-state.is-saved {
+  border-color: var(--success-line);
+  background: var(--success-surface);
+  color: var(--success-text);
+}
+
+.payrun-adjust-stepper {
+  display: inline-flex;
+  flex: none;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.payrun-adjust-stepper button {
+  width: 1.9rem;
+  border: 0;
+  background: var(--bg);
+  font: inherit;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.payrun-adjust-stepper button:disabled {
+  cursor: not-allowed;
+}
+
+/* Matches the global field rule's weight so the day box stays borderless inside the stepper. */
+.payrun-adjust-stepper
+  input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not(
+    .custom-select-search
+  ) {
+  width: 3rem;
+  padding: 0.35rem 0.2rem;
+  border: 0;
+  font: inherit;
+  font-weight: 600;
+  text-align: center;
+  min-height: 0;
+  border-radius: 0;
+  background: var(--surface);
+  appearance: textfield;
+}
+
+.payrun-adjust-stepper input::-webkit-inner-spin-button,
+.payrun-adjust-stepper input::-webkit-outer-spin-button {
+  margin: 0;
+  appearance: none;
+}
+
+input.payrun-adjust-switch[type="checkbox"] {
+  position: relative;
+  flex: none;
+  width: 2.2rem;
+  height: 1.25rem;
+  margin: 0;
+  border-radius: 999px;
+  border: 0;
+  background: var(--primary-disabled);
+  display: inline-block;
+  appearance: none;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+input.payrun-adjust-switch[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 0.15rem;
+  left: 0.15rem;
+  width: 0.95rem;
+  height: 0.95rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--surface);
+  transform: none;
+  transition: transform 0.15s ease;
+}
+
+input.payrun-adjust-switch[type="checkbox"]:checked {
+  background: var(--primary);
+}
+
+input.payrun-adjust-switch[type="checkbox"]:checked::after {
+  width: 0.95rem;
+  height: 0.95rem;
+  border: 0;
+  transform: translateX(0.95rem);
+}
+
+.payrun-adjust-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  font-size: 0.92rem;
+}
+
+.payrun-adjust-item.is-removed :is(.payrun-adjust-label, strong) {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.payrun-adjust-undo {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--primary);
+  cursor: pointer;
+}
+
+.payrun-adjust-item span.payrun-row-actions {
+  width: auto;
+  min-width: 0;
+  max-width: none;
+  padding: 0;
+}
+
+.payrun-adjust-item .payrun-remove {
+  flex: none;
+  padding: 0;
+  margin-left: 0;
+}
+
+.payrun-adjust-kind {
+  flex: none;
+  padding: 0.05rem 0.4rem;
+  border-radius: 0.35rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  background: var(--success-surface);
+  color: var(--success-text);
+}
+
+.payrun-adjust-kind.is-earning {
+  background: var(--bg);
+  color: var(--primary);
+}
+
+.payrun-adjust-kind.is-deduction {
+  background: var(--danger-surface);
+  color: var(--danger-text);
+}
+
+.payrun-adjust-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.payrun-adjust-kinds {
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+}
+
+.payrun-adjust-kinds button {
+  flex: 1;
+  padding: 0.4rem 0.3rem;
+  border: 0;
+  border-right: 1px solid var(--line);
+  background: var(--surface);
+  font: inherit;
+  font-size: 0.8rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.payrun-adjust-kinds button:last-child {
+  border-right: 0;
+}
+
+.payrun-adjust-kinds button.is-active {
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+}
+
+.payrun-adjust-add {
+  align-self: flex-start;
+}
+
+.payrun-adjust-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+
+.payrun-adjust-form .payrun-edit-adjustment-row {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 8rem);
+}
+
+.payrun-adjust-form .payrun-edit-actions {
+  grid-column: 1 / -1;
+}
+
+/* Add / Update and Cancel inside the item form are small buttons, not full-height fields. */
+.payrun-adjust-form .payrun-edit-actions .btn.btn-sm {
+  height: auto;
+  min-height: 2.25rem;
 }

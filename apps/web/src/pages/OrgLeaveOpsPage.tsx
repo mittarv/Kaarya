@@ -1478,7 +1478,7 @@ export default function OrgLeaveOpsPage({
                   onClick={() => setApprovalPane("request-types")}
                 >
                   <Settings2 size={16} aria-hidden />
-                  Request Types Catalog
+                  Request Type Configuration
                 </Button>
               ) : null}
             </div>
