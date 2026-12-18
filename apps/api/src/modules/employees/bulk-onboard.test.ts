@@ -17,6 +17,7 @@ const mockRef: EntityReferenceData = {
     { id: "des-2", name: "Product Manager", departmentId: "dept-1", isActive: true },
     { id: "des-3", name: "Marketing Specialist", departmentId: "dept-2", isActive: true },
   ],
+  businessUnits: [{ id: "bu-1", name: "Retail Banking" }],
   salaryGrades: [
     { id: "grade-1", grade: "L1", name: "Junior Level" },
     { id: "grade-2", grade: "L2", name: "Mid Level" },
@@ -71,6 +72,7 @@ describe("Bulk Onboard Template Generation", () => {
     expect(content).toContain("Engineering");
     expect(content).toContain("Software Engineer");
     expect(content).toContain("CC-ENG");
+    expect(content).toContain("Retail Banking");
   });
 });
 
@@ -111,6 +113,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "alice@example.com",
         Department: "Engineering",
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2025-06-01",
         "Employment Type": "Full Time",
         Level: "L1",
@@ -144,6 +147,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "wt1@example.com",
         Department: "Engineering",
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2025-01-01",
         "Work Type": "Onsite",
       },
@@ -153,6 +157,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "wt2@example.com",
         Department: "Engineering",
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2025-01-01",
         "Work Type": "offsite",
       },
@@ -162,6 +167,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "wt3@example.com",
         Department: "Engineering",
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2025-01-01",
         "Work Type": "hybrid-custom",
       },
@@ -185,6 +191,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "",
         Department: "",
         "Job Title": "",
+        "Business Unit": "",
         "Date of Joining": "",
       },
     ];
@@ -197,7 +204,44 @@ describe("Bulk Onboard Validator Engine", () => {
     expect(msgs).toContain("Work Email is required.");
     expect(msgs).toContain("Department is required.");
     expect(msgs).toContain("Job Title is required.");
+    expect(msgs).toContain("Business Unit is required.");
     expect(msgs).toContain("Date of Joining is required.");
+  });
+
+  it("resolves listed business units, keeps other names as custom, and rejects missing ones", () => {
+    const row = (id: string, unit?: string): BulkOnboardRowRaw => ({
+      "Employee ID": id,
+      "First Name": "Sample",
+      "Work Email": `${id}@example.com`,
+      Department: "Engineering",
+      "Job Title": "Software Engineer",
+      "Date of Joining": "2025-01-01",
+      ...(unit === undefined ? {} : { "Business Unit": unit }),
+    });
+
+    const { rows } = validateBulkOnboardRows(
+      [
+        row("listed", " retail  BANKING "),
+        row("custom", "Field Ops"),
+        row("old-sheet"),
+        row("long", "x".repeat(192)),
+      ],
+      mockRef,
+    );
+
+    expect(rows[0]).toMatchObject({
+      status: "valid",
+      businessUnitId: "bu-1",
+      businessUnitCustom: null,
+    });
+    expect(rows[1]).toMatchObject({
+      status: "warning",
+      businessUnitId: null,
+      businessUnitCustom: "Field Ops",
+    });
+    expect(rows[2].status).toBe("error");
+    expect(rows[2].messages.map((m) => m.message)).toEqual(["Business Unit is required."]);
+    expect(rows[3].status).toBe("error");
   });
 
   it("catches duplicate emails within the file and against existing employees", () => {
@@ -208,6 +252,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "dup@example.com",
         Department: "Engineering",
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2025-01-01",
       },
       {
@@ -216,6 +261,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "dup@example.com",
         Department: "Engineering",
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2025-01-01",
       },
       {
@@ -224,6 +270,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "existing.manager@example.com",
         Department: "Engineering",
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2025-01-01",
       },
     ];
@@ -251,6 +298,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "bob@example.com",
         Department: "Marketing", // des-1 belongs to Engineering
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2025-01-01",
       },
     ];
@@ -272,6 +320,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "manager@example.com",
         Department: "Engineering",
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2024-01-01",
         "Reporting Manager": "EMP-DIR", // Reports to Director (cycle!)
       },
@@ -281,6 +330,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "director@example.com",
         Department: "Engineering",
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2023-01-01",
         "Reporting Manager": "EMP-MGR", // Reports to Manager (cycle!)
       },
@@ -304,6 +354,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "exited@example.com",
         Department: "Engineering",
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2024-01-01",
         "Employment Status": "Exited",
         // Missing Last Working Day
@@ -314,6 +365,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "exited2@example.com",
         Department: "Engineering",
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2024-06-01",
         "Employment Status": "Exited",
         "Last Working Day": "2024-01-01", // Earlier than joining
@@ -324,6 +376,7 @@ describe("Bulk Onboard Validator Engine", () => {
         "Work Email": "exited3@example.com",
         Department: "Engineering",
         "Job Title": "Software Engineer",
+        "Business Unit": "Retail Banking",
         "Date of Joining": "2024-01-01",
         "Employment Status": "Exited",
         "Last Working Day": "2024-12-31", // Valid
