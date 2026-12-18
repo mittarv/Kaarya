@@ -114,11 +114,38 @@ describe("biometric.service", () => {
   });
 
   describe("applyBiometricPunches", () => {
-    const at = (clock: string) => new Date("2026-11-02T" + clock + ":00Z");
-    const scan = (id: string, clock: string, inOutMode: number) => ({
+    const at = (clock: string, seconds = 0) =>
+      new Date(Date.parse("2026-11-02T" + clock + ":00Z") + seconds * 1000);
+    const scan = (id: string, clock: string, inOutMode: number, seconds = 0) => ({
       id,
-      punchedAt: at(clock),
+      punchedAt: at(clock, seconds),
       inOutMode,
+    });
+
+    it("ignores repeated arrivals and allows immediate re-entry after a toggle checkout", () => {
+      const result = applyBiometricPunches(
+        [
+          scan("arrival", "09:00", 1),
+          scan("repeat", "09:00", 1, 2),
+          scan("departure", "18:00", 1),
+          scan("return", "18:00", 1, 1),
+          scan("repeat-return", "18:00", 1, 15),
+          scan("final-departure", "18:00", 1, 16),
+        ],
+        [],
+        "toggle",
+      );
+
+      expect(result.ignored).toEqual(
+        new Map([
+          ["repeat", "Duplicate device punch."],
+          ["repeat-return", "Duplicate device punch."],
+        ]),
+      );
+      expect(result.segments).toEqual([
+        { checkIn: at("09:00"), checkOut: at("18:00"), source: "biometric" },
+        { checkIn: at("18:00", 1), checkOut: at("18:00", 16), source: "biometric" },
+      ]);
     });
 
     it.each(["device", "toggle"] as const)(
