@@ -20,6 +20,7 @@ import {
   periodLockActive,
 } from "./payroll-run.service.js";
 import {
+  isFinalSettlement,
   isHalfDayStep,
   PAYSLIP_ACTIONS,
   payrollClosedMessage,
@@ -160,8 +161,12 @@ const runResponse = async (req: AuthedRequest, runId: string) => {
     periodLockActive(prisma, req.organizationId!, payrollPeriod(run.periodYear, run.periodMonth)),
   ]);
   const entry = summary.get(run.id)!;
+  const period = payrollPeriod(run.periodYear, run.periodMonth);
   const rows = payslips
-    .map(serializePayslipSummary)
+    .map((row) => {
+      const slip = serializePayslipSummary(row);
+      return { ...slip, finalSettlement: isFinalSettlement(slip.employee.lastWorkingDay, period) };
+    })
     .sort((a, b) => a.employee.name.localeCompare(b.employee.name));
   const closed = locked && Boolean(run.closedAt);
   return {

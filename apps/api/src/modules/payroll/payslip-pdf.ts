@@ -183,14 +183,26 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
       };
     });
     const wordsHeight = heightOf(NORMAL, 8, words, CONTENT - 24);
+    const settlementWidth = 190;
+    const titleWidth = slip.finalSettlement ? CONTENT - settlementWidth - 12 : CONTENT;
+    const facts: Array<[string, string | null]> = [
+      ["Department", slip.employee.department],
+      ["Designation", slip.employee.designation],
+      ["Date of Joining", formatDate(slip.employee.joinedOn)],
+      ...(slip.finalSettlement
+        ? [["Last Working Day", formatDate(slip.employee.lastWorkingDay)] as [string, string]]
+        : []),
+    ];
+    const factsHeight = 18 + facts.length * 19;
     let y = 97;
     const bodyHeight =
       y +
-      heightOf(BOLD, 19, title) +
+      heightOf(BOLD, 19, title, titleWidth) +
       5 +
       heightOf(NORMAL, 11, periodCaption) +
       12 +
-      86 +
+      factsHeight +
+      11 +
       70 +
       measuredTables.reduce(
         (height, table) =>
@@ -286,28 +298,35 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
         8,
       );
     }
-    doc.font(BOLD).fontSize(19).fillColor(NAVY).text(title, LEFT, y, { width: CONTENT });
+    if (slip.finalSettlement) {
+      // Offset so the smaller label sits on the title's baseline.
+      doc
+        .font(BOLD)
+        .fontSize(13)
+        .fillColor(BLUE)
+        .text("Full and Final Settlement", LEFT + CONTENT - settlementWidth, y + 6.3, {
+          width: settlementWidth,
+          align: "right",
+        });
+    }
+    doc.font(BOLD).fontSize(19).fillColor(NAVY).text(title, LEFT, y, { width: titleWidth });
     y = doc.y + 5;
     doc.font(NORMAL).fontSize(11).fillColor(MUTED);
     doc.text(periodCaption, LEFT, y, { width: CONTENT });
     y = doc.y + 12;
 
-    const facts: Array<[string, string | null]> = [
-      ["Department", slip.employee.department],
-      ["Designation", slip.employee.designation],
-      ["Date of Joining", formatDate(slip.employee.joinedOn)],
-    ];
-    doc.roundedRect(LEFT, y, CONTENT, 75, 8).fillAndStroke(SOFT, "#d0dcfb");
-    mark(initials(slip.employee.name), LEFT + 18, y + 18, 40);
+    const nameTop = y + (factsHeight - 75) / 2;
+    doc.roundedRect(LEFT, y, CONTENT, factsHeight, 8).fillAndStroke(SOFT, "#d0dcfb");
+    mark(initials(slip.employee.name), LEFT + 18, nameTop + 18, 40);
     doc.font(BOLD).fontSize(15).fillColor(NAVY);
-    fitText(pdfText(slip.employee.name), LEFT + 68, y + 13, 174, 36, 15);
+    fitText(pdfText(slip.employee.name), LEFT + 68, nameTop + 13, 174, 36, 15);
     const employeeIdY = doc.y + 2;
     doc.font(NORMAL).fontSize(9).fillColor(MUTED);
     fitText(pdfText(slip.employee.employeeNumber) || "-", LEFT + 68, employeeIdY, 174, 15, 9);
     const factsX = LEFT + 262;
     doc
       .moveTo(factsX - 13, y + 8)
-      .lineTo(factsX - 13, y + 67)
+      .lineTo(factsX - 13, y + factsHeight - 8)
       .strokeColor("#d0dcfb")
       .stroke();
     facts.forEach(([label, value], index) => {
@@ -319,7 +338,7 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
         ellipsis: true,
       });
     });
-    y += 86;
+    y += factsHeight + 11;
 
     const totals = [
       { label: "Net Pay", value: slip.netPay, color: BLUE, operator: "" },
