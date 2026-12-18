@@ -895,7 +895,10 @@ export const processLeaveEmailMessage = async (args: {
             leaveTypeId: leaveType.id,
             startDate: range.startDate,
             endDate: range.endDate,
-            startHalfDay: null,
+            startHalfDay:
+              segment.halfDay && leaveType.halfDayAllowed && range.startDate === range.endDate
+                ? segment.halfDay
+                : null,
             endHalfDay: null,
             dayCount: "0.00",
             reason: requestedReason,
@@ -1150,6 +1153,7 @@ const pollMailbox = async (settings: {
           compOff: true,
           code: true,
           minNoticeDays: true,
+          halfDayAllowed: true,
         },
       });
       if (exactUids.length) {
