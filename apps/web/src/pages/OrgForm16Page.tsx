@@ -283,9 +283,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
     .map((row) => ({
       value: row.membershipId,
       label: row.employeeNumber ? `${row.name} (${row.employeeNumber})` : row.name,
-      description: [row.department, row.exited ? "Former employee" : null]
-        .filter(Boolean)
-        .join(" · "),
+      description: row.department ?? "",
     }));
 
   return (
@@ -359,6 +357,40 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
               Bulk uploads match them by Employee ID only. Add PAN under People → Statutory details,
               or assign their files by hand while reviewing an upload.
             </p>
+          </div>
+        </section>
+      ) : null}
+
+      {canManage && data.formerDrafts.length > 0 ? (
+        <section className="payrun-callout">
+          <AlertTriangle size={17} aria-hidden />
+          <div>
+            <strong>
+              {data.formerDrafts.length} former employee
+              {data.formerDrafts.length === 1 ? " has" : "s have"} a Form 16 draft to publish
+            </strong>
+            <p>
+              They can no longer sign in and are not notified. Open each one to publish it, then
+              download the PDF and send it to them.
+            </p>
+            <ul className="payrun-excluded-list">
+              {data.formerDrafts.map((row) => (
+                <li key={row.membershipId}>
+                  <span>
+                    <strong>{row.name}</strong>
+                    {row.employeeNumber ? ` (${row.employeeNumber})` : ""} ·{" "}
+                    {row.documentIds.length} draft{row.documentIds.length === 1 ? "" : "s"}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setOpenMember(row.membershipId)}
+                    aria-label={`Open Form 16 for ${row.name}`}
+                  >
+                    Open
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
       ) : null}
@@ -489,7 +521,6 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
                         <div className="payrun-person">
                           <strong>
                             {row.name}
-                            {row.exited ? <span className="form16-tag">Former</span> : null}
                             {row.request ? (
                               <span
                                 className="form16-tag is-request"

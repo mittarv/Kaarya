@@ -48,11 +48,8 @@ describe("payslip page height", () => {
 });
 
 describe("payslip PDF layout", () => {
-  it.each([
-    { count: 8, reimbursement: 0, title: "Payslip" },
-    { count: 35, reimbursement: 200, title: "Payment Advice" },
-  ])("keeps $title with $count entries on one page", async ({ count, reimbursement, title }) => {
-    const slip = {
+  const sampleSlip = (count: number, reimbursement: number, title: string) =>
+    ({
       documentTitle: title,
       company: { entityName: "Example Entity", name: "Example Payroll Ltd", addressLines: [] },
       period: { label: "December 2026" },
@@ -90,9 +87,32 @@ describe("payslip PDF layout", () => {
         taxIdentifier: "SAMPLE-ID",
         uan: "DEMO-UAN",
       },
-    } as PayslipDetail;
-    const pdf = await renderPayslipPdf(slip);
-    expect(pdf.toString("latin1").match(/\/Type \/Page\b/g)).toHaveLength(1);
+    }) as PayslipDetail;
+
+  const pageHeights = (pdf: Buffer) =>
+    [...pdf.toString("latin1").matchAll(/\/MediaBox \[0 0 [\d.]+ ([\d.]+)\]/g)].map((match) =>
+      Number(match[1]),
+    );
+
+  it.each([
+    { count: 8, reimbursement: 0, title: "Payslip" },
+    { count: 35, reimbursement: 200, title: "Payment Advice" },
+  ])("keeps $title with $count entries on one page", async ({ count, reimbursement, title }) => {
+    const pdf = await renderPayslipPdf(sampleSlip(count, reimbursement, title));
+    expect(pageHeights(pdf)).toHaveLength(1);
+  });
+
+  it("makes room for the last working day on a final settlement, still on one page", async () => {
+    const slip = sampleSlip(8, 0, "Payslip");
+    const [normal] = pageHeights(await renderPayslipPdf(slip));
+    const settlement = pageHeights(
+      await renderPayslipPdf({
+        ...slip,
+        finalSettlement: true,
+        employee: { ...slip.employee, lastWorkingDay: "2026-12-18" },
+      }),
+    );
+    expect(settlement).toEqual([normal! + 19]);
   });
 });
 

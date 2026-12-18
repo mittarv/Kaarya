@@ -70,7 +70,6 @@ export type Form16Row = {
   employeeNumber: string | null;
   departmentId: string | null;
   department: string | null;
-  exited: boolean;
   hasPan: boolean;
   eligible: boolean;
   status: Form16SlotStatus;
@@ -93,6 +92,12 @@ export type Form16Overview = {
   };
   departments: Array<{ id: string; name: string }>;
   rows: Form16Row[];
+  formerDrafts: Array<{
+    membershipId: string;
+    name: string;
+    employeeNumber: string | null;
+    documentIds: string[];
+  }>;
 };
 
 export type Form16DocumentStatus = "draft" | "published" | "superseded" | "withdrawn";
