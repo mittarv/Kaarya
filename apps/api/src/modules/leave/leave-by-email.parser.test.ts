@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   leaveEmailRequestReason,
   parseLeaveEmailDates,
+  parseLeaveEmailHalfDay,
   parseLeaveEmailNote,
   parseLeaveEmailSegments,
   resolveEmailLeaveType,
@@ -262,6 +263,16 @@ describe("structured leave emails", () => {
     expect(parseLeaveEmailNote("Leave type: Casual Leave\nDates: today")).toBeNull();
     expect(leaveEmailRequestReason("Family function")).toBe("Family function");
     expect(leaveEmailRequestReason(null)).toBeNull();
+  });
+
+  it("reads a half day as the first half unless the email says the second half", () => {
+    expect(parseLeaveEmailHalfDay("Leave type: Bereavement leave\nDate: 21 Dec\nHalf day")).toBe(
+      "am",
+    );
+    expect(parseLeaveEmailHalfDay("Sick leave on 21 Dec, first half")).toBe("am");
+    expect(parseLeaveEmailHalfDay("Sick leave on 21 Dec, second half")).toBe("pm");
+    expect(parseLeaveEmailHalfDay("Afternoon half-day on 21 December")).toBe("pm");
+    expect(parseLeaveEmailHalfDay("Leave type: Sick Leave\nDate: 21 Dec")).toBeNull();
   });
 
   it("selects the leave type named in the email", () => {
