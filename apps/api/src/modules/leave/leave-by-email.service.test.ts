@@ -1084,6 +1084,79 @@ describe("leave by email message processing and setup", () => {
     );
   });
 
+  it("files a half day only when that leave type allows it", async () => {
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+    const mail = (id: string) =>
+      Buffer.from(
+        [
+          `Message-ID: <${id}@example.com>`,
+          "Date: Fri, 18 Dec 2026 12:00:00 +0530",
+          "From: Employee <employee@example.com>",
+          "To: leaves@example.com",
+          "Subject: Leave",
+          "Content-Type: text/plain; charset=utf-8",
+          "",
+          "Leave type: Bereavement leave",
+          "Date: 21 Dec 2026",
+          "Half day",
+        ].join("\r\n"),
+      );
+    const allowed = [
+      {
+        id: "bereavement-1",
+        name: "Bereavement leave",
+        status: "active",
+        compOff: false,
+        code: "BL",
+        halfDayAllowed: true,
+      },
+    ];
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes: allowed,
+      uidValidity: 10,
+      uid: 51,
+      source: mail("half-allowed"),
+      receivedAt: new Date("2026-12-18T06:30:00.000Z"),
+    });
+    expect(db.createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        leaveTypeId: "bereavement-1",
+        startDate: "2026-12-21",
+        endDate: "2026-12-21",
+        startHalfDay: "am",
+        endHalfDay: null,
+      }),
+    );
+
+    db.createRequest.mockClear();
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes: [{ ...allowed[0], halfDayAllowed: false }],
+      uidValidity: 10,
+      uid: 52,
+      source: mail("half-blocked"),
+      receivedAt: new Date("2026-12-18T06:30:00.000Z"),
+    });
+    expect(db.createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startDate: "2026-12-21",
+        startHalfDay: null,
+        endHalfDay: null,
+      }),
+    );
+  });
+
   it("tests the IMAP connection and folder before saving settings", async () => {
     await saveLeaveByEmailSettings("entity-1", {
       aliasAddress: "leaves@example.com",
