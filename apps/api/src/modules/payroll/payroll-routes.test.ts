@@ -17,13 +17,13 @@ const { tx, db } = vi.hoisted(() => {
     auditLog: { create: vi.fn() },
   };
   const db = {
-    payrollRun: { findFirst: vi.fn(), findMany: vi.fn() },
+    payrollRun: { findFirst: vi.fn(), findFirstOrThrow: vi.fn(), findMany: vi.fn() },
     organization: { findUniqueOrThrow: vi.fn(), findUnique: vi.fn() },
-    payslip: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn() },
+    payslip: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn() },
     salaryComponent: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     salaryTemplateLine: { findMany: vi.fn() },
-    membership: { findFirst: vi.fn() },
-    employeeCompensation: { findFirst: vi.fn() },
+    membership: { findFirst: vi.fn(), findMany: vi.fn() },
+    employeeCompensation: { findFirst: vi.fn(), findMany: vi.fn() },
     salaryTemplate: { findFirst: vi.fn(), create: vi.fn() },
     user: { findMany: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -894,6 +894,63 @@ describe("payroll bulk download", () => {
       body: {},
     });
     expect(res.statusCode).toBe(400);
+  });
+});
+
+describe("offboarded employees", () => {
+  it("leaves them out of the people with no payslip, even on an older calculation", async () => {
+    const day = new Date("2026-12-01T00:00:00Z");
+    const left = { membershipId: "left", name: "Left", employeeNumber: "1", reason: "No salary" };
+    const here = { membershipId: "here", name: "Here", employeeNumber: "2", reason: "No salary" };
+    const run = {
+      id: "r1",
+      entityId: "o1",
+      periodYear: 2026,
+      periodMonth: 12,
+      periodStart: day,
+      periodEnd: new Date("2026-12-31T00:00:00Z"),
+      currency: "INR",
+      excluded: [left, here],
+      calculatedAt: day,
+      createdAt: day,
+      closedAt: null,
+    };
+    db.payrollRun.findFirst.mockResolvedValue(run);
+    db.payrollRun.findFirstOrThrow.mockResolvedValue(run);
+    db.payslip.groupBy.mockResolvedValue([]);
+    db.payslip.findMany.mockResolvedValue([]);
+    db.membership.findMany.mockResolvedValue([{ id: "left" }]);
+    vi.spyOn(payrollService, "periodLockActive").mockResolvedValue(false);
+
+    const res = await call(payrollRunRouter, "get", "/:id", { params: { id: "r1" } });
+
+    expect(db.membership.findMany).toHaveBeenCalledWith({
+      where: {
+        organizationId: "o1",
+        id: { in: ["left", "here"] },
+        employmentStatus: "exited",
+      },
+      select: { id: true },
+    });
+    expect((res.body as { data: { excluded: unknown } }).data.excluded).toEqual([here]);
+  });
+
+  it.each([
+    { query: { status: "current" }, hidden: true },
+    { query: { status: "scheduled" }, hidden: true },
+    { query: { status: "current", membershipId: "left" }, hidden: false },
+    { query: { status: "assigned" }, hidden: false },
+  ])("salary list for $query hides them: $hidden", async ({ query, hidden }) => {
+    vi.spyOn(employeeAccess, "loadDirectoryViewer").mockResolvedValue({} as never);
+    vi.spyOn(employeeAccess, "resolvePermissionScope").mockResolvedValue("ORGANIZATION" as never);
+    vi.spyOn(employeeAccess, "directoryScopeFilter").mockResolvedValue(null);
+    tx.employeeCompensation.findMany.mockResolvedValue([]);
+    db.employeeCompensation.findMany.mockResolvedValue([]);
+
+    await call(compensationRouter, "get", "/", { query });
+
+    const { where } = db.employeeCompensation.findMany.mock.calls[0]![0];
+    expect(where.membership.AND).toEqual(hidden ? [{ employmentStatus: { not: "exited" } }] : []);
   });
 });
 
