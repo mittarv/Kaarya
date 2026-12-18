@@ -570,11 +570,14 @@ export default function OrgPayrollPage({ permissions }: Props) {
     cancelEditAdjustment();
   };
 
+  const itemFormPending = () => {
+    if (!itemFormOpen || !(adjustment.label.trim() || adjustment.amount.trim())) return false;
+    showError("Add or cancel the one-off item first.");
+    return true;
+  };
+
   const saveAdjustChanges = async () => {
-    if (itemFormOpen && (adjustment.label.trim() || adjustment.amount.trim())) {
-      showError("Add or cancel the one-off item first.");
-      return;
-    }
+    if (itemFormPending()) return;
     const lop = parseDays(lopDraft);
     const extra = parseDays(extraDaysDraft);
     if (!validDays(lop) || !validDays(extra)) {
@@ -701,6 +704,16 @@ export default function OrgPayrollPage({ permissions }: Props) {
     setAdjustOpen(true);
   };
 
+  const removeFromLine = (id: string) => {
+    stageRemoval(id);
+    // Undo and Save sit in the panel above the payslip lines, often scrolled out of view.
+    requestAnimationFrame(() => {
+      const row = document.getElementById(`payrun-adjust-item-${id}`);
+      row?.scrollIntoView({ block: "center", behavior: "smooth" });
+      row?.querySelector("button")?.focus({ preventScroll: true });
+    });
+  };
+
   const undoRemoval = (id: string) =>
     setItemRemovals((current) => current.filter((entry) => entry !== id));
 
@@ -814,6 +827,18 @@ export default function OrgPayrollPage({ permissions }: Props) {
     setSkipReason("");
     setLockPeriod(true);
     setPending({ action, ids });
+  };
+
+  const askSlipAction = (action: PayslipAction, id: string) => {
+    if (action === "finalize") {
+      if (itemFormPending()) return;
+      if (adjustDirty) {
+        setAdjustOpen(true);
+        showError("Save or discard your changes before finalizing.");
+        return;
+      }
+    }
+    askAction(action, [id]);
   };
 
   const idsWithStatus = (status: PayslipStatus) =>
@@ -1676,6 +1701,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                               <div
                                 className={`payrun-adjust-item${entry.pending === "removed" ? " is-removed" : ""}`}
                                 key={entry.id}
+                                id={`payrun-adjust-item-${entry.id}`}
                               >
                                 <span className={`payrun-adjust-kind is-${entry.kind}`}>
                                   {entry.kind === "earning"
@@ -1903,7 +1929,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
                               </Button>
                             )}
                             {excludedPfAdjustments.map((entry) => (
-                              <div key={entry.id} className="payrun-edit-row">
+                              <div
+                                key={entry.id}
+                                id={`payrun-adjust-item-${entry.id}`}
+                                className="payrun-edit-row"
+                              >
                                 <p className="payrun-hint">
                                   Excluded one-off: {entry.label} (
                                   {formatMoney(entry.amount, slip.currency)})
@@ -1957,7 +1987,18 @@ export default function OrgPayrollPage({ permissions }: Props) {
                     rowAction={
                       slipEditable
                         ? (item) =>
-                            item.source === "adjustment" ? (
+                            item.source !== "adjustment" ? null : item.sourceId &&
+                              itemRemovals.includes(item.sourceId) ? (
+                              <button
+                                type="button"
+                                className="payrun-adjust-undo payslip-line-undo"
+                                onClick={() => item.sourceId && undoRemoval(item.sourceId)}
+                                disabled={busy}
+                                aria-label={`Undo removing ${item.label}`}
+                              >
+                                Undo
+                              </button>
+                            ) : (
                               <span className="payrun-row-actions">
                                 <button
                                   type="button"
@@ -1982,14 +2023,14 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                 <button
                                   type="button"
                                   className="payrun-remove"
-                                  onClick={() => item.sourceId && stageRemoval(item.sourceId)}
+                                  onClick={() => item.sourceId && removeFromLine(item.sourceId)}
                                   disabled={busy}
                                   aria-label={`Remove ${item.label}`}
                                 >
                                   <X size={13} />
                                 </button>
                               </span>
-                            ) : null
+                            )
                         : undefined
                     }
                   />
@@ -2003,7 +2044,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                         variant={
                           action === "publish" || action === "finalize" ? "primary" : "ghost"
                         }
-                        onClick={() => askAction(action, [slip.id])}
+                        onClick={() => askSlipAction(action, slip.id)}
                         disabled={busy}
                       >
                         {ACTION_LABEL[action]}
