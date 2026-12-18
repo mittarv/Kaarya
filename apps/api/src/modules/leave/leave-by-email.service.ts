@@ -785,10 +785,7 @@ export const processLeaveEmailMessage = async (args: {
     let totalUnpaidDays = 0;
     let usedTodayFallback = false;
     const missingParts = new Set<"date" | "month" | "leave type">();
-    const requestedReason = leaveEmailRequestReason(
-      args.aliasAddress,
-      parseLeaveEmailNote(noteSource),
-    );
+    const requestedReason = leaveEmailRequestReason(parseLeaveEmailNote(noteSource));
     const noticeRejections: NoticeRejection[] = [];
     const acceptedSpans: NoticeSpan[] = [];
     for (const segment of segments) {

@@ -533,7 +533,7 @@ describe("leave by email message processing and setup", () => {
 
     expect(db.createRequest).toHaveBeenCalledWith(
       expect.objectContaining({
-        reason: "Requested by email sent to leaves@example.com.\nFamily appointment",
+        reason: "Family appointment",
       }),
     );
   });
