@@ -7,6 +7,7 @@ export type EmailLeaveType = {
   compOff: boolean;
   code?: string;
   minNoticeDays?: number;
+  halfDayAllowed?: boolean;
 };
 
 const normalizeWords = (value: string) =>
@@ -500,9 +501,35 @@ export const leaveEmailRequestReason = (note: string | null) => {
   return text.slice(0, 2000);
 };
 
+export type EmailHalfDay = "am" | "pm";
+
+/** A half day in the email. First half is morning; an unspecified half day is the first half. */
+export const parseLeaveEmailHalfDay = (text: string): EmailHalfDay | null => {
+  const normalized = ` ${normalizeWords(text)} `;
+  const mentioned =
+    normalized.includes(" half day ") ||
+    normalized.includes(" half days ") ||
+    normalized.includes(" halfday ") ||
+    normalized.includes(" first half ") ||
+    normalized.includes(" 1st half ") ||
+    normalized.includes(" second half ") ||
+    normalized.includes(" 2nd half ");
+  if (!mentioned) return null;
+  if (
+    normalized.includes(" second half ") ||
+    normalized.includes(" 2nd half ") ||
+    normalized.includes(" afternoon ") ||
+    normalized.includes(" evening ")
+  ) {
+    return "pm";
+  }
+  return "am";
+};
+
 export type LeaveEmailSegment = {
   dates: ReturnType<typeof parseLeaveEmailDates>;
   resolution: EmailLeaveTypeResolution;
+  halfDay: EmailHalfDay | null;
 };
 
 /** One email can name a type for each date range, split on “and”. */
@@ -533,12 +560,13 @@ export const parseLeaveEmailSegments = (
     } else if (resolution.status === "selected") {
       inheritedType = resolution.leaveType;
     }
-    segments.push({ dates, resolution });
+    segments.push({ dates, resolution, halfDay: parseLeaveEmailHalfDay(chunk) });
   }
   if (!segments.length) {
     segments.push({
       dates: parseLeaveEmailDates(text, receivedAt, timeZone),
       resolution: resolveEmailLeaveType(text, leaveTypes),
+      halfDay: parseLeaveEmailHalfDay(text),
     });
   }
   return segments;
