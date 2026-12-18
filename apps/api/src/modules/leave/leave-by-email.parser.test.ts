@@ -260,12 +260,8 @@ describe("structured leave emails", () => {
       parseLeaveEmailNote("Reason: Family function\nDescription: Out of town for a wedding"),
     ).toBe("Family function\nOut of town for a wedding");
     expect(parseLeaveEmailNote("Leave type: Casual Leave\nDates: today")).toBeNull();
-    expect(leaveEmailRequestReason("test@mittarv.com", "Family function")).toBe(
-      "Requested by email sent to test@mittarv.com.\nFamily function",
-    );
-    expect(leaveEmailRequestReason("test@mittarv.com", null)).toBe(
-      "Requested by email sent to test@mittarv.com.",
-    );
+    expect(leaveEmailRequestReason("Family function")).toBe("Family function");
+    expect(leaveEmailRequestReason(null)).toBeNull();
   });
 
   it("selects the leave type named in the email", () => {
