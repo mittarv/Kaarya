@@ -83227,6 +83227,16 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
   text-decoration: line-through;
 }
 
+.payslip-sheet-table tr:has(.payslip-line-undo) td {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.payslip-sheet-table .payslip-line-undo {
+  display: inline-block;
+  margin-left: 0.5rem;
+}
+
 .payrun-adjust-undo {
   padding: 0;
   border: 0;
