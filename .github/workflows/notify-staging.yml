@@ -11,7 +11,7 @@ on:
 
 jobs:
   ping:
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.HRMS_CI_USE_SELF_HOSTED == 'true' && 'self-hosted' || 'ubuntu-latest' }}
     steps:
       - name: Dispatch ops
         env:
@@ -19,18 +19,15 @@ jobs:
           OPS_REPOSITORY: ${{ vars.OPS_REPOSITORY }}
           SHA: ${{ github.sha }}
           BRANCH: ${{ github.ref_name }}
+        shell: pwsh
         run: |
-          if [ -z "$GH_TOKEN" ] || [ -z "$OPS_REPOSITORY" ]; then
-            echo "Ops dispatch is not configured; skip."
+          if (-not $env:GH_TOKEN -or -not $env:OPS_REPOSITORY) {
+            Write-Output 'Ops dispatch is not configured; skip.'
             exit 0
-          fi
-          if [ "$BRANCH" = "stage" ]; then
-            EVENT=hrms-stage-merged
-          elif [ "$BRANCH" = "beta" ]; then
-            EVENT=hrms-beta-merged
-          else
-            EVENT=hrms-dev-merged
-          fi
-          jq -n --arg sha "$SHA" --arg event "$EVENT" \
-            '{event_type:$event,client_payload:{sha:$sha}}' \
-            | gh api --method POST "repos/$OPS_REPOSITORY/dispatches" --input -
+          }
+          $event = "hrms-$($env:BRANCH)-merged"
+          $payload = @{ event_type = $event; client_payload = @{ sha = $env:SHA } } | ConvertTo-Json
+          Invoke-RestMethod -Method Post -Uri "$env:GITHUB_API_URL/repos/$env:OPS_REPOSITORY/dispatches" -Headers @{
+            Authorization = "Bearer $env:GH_TOKEN"
+            Accept = 'application/vnd.github+json'
+          } -ContentType 'application/json' -Body $payload
