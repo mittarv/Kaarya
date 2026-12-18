@@ -1967,7 +1967,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 }}
               >
                 {settings.pairingMode === "toggle"
-                  ? "Each new device timestamp alternates between check-in and check-out, even one second apart. Repeat deliveries of the same punch count once."
+                  ? "After check-in, scans less than 15 seconds later are ignored. After checkout, a new scan opens another session immediately, even if you scanned again by accident."
                   : "In Device Direction Mode, rapid successive punches with the same In/Out flag within this window are collapsed into one."}
               </p>
             </div>

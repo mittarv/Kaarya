@@ -72,6 +72,11 @@ export function applyBiometricPunches(
       continue;
     }
 
+    if (pairingMode === "toggle" && open && punchedAt.getTime() - open.checkIn.getTime() < 15_000) {
+      ignored.set(id, "Duplicate device punch.");
+      continue;
+    }
+
     const isIn = pairingMode === "toggle" ? !open : DEVICE_IN_MODES.has(inOutMode);
     const isOut = pairingMode === "toggle" ? Boolean(open) : DEVICE_OUT_MODES.has(inOutMode);
     if (isIn && !open) {
@@ -580,7 +585,7 @@ export async function processPendingPunches(organizationId: string, options?: { 
           );
         }
 
-        // Toggle mode counts each distinct device event. Ingestion already deduplicates retries.
+        // Toggle mode checks for repeated arrivals while pairing with the open segment.
         const dedupedBiometricPunches: typeof allDayBiometricPunches = [];
         const duplicates = new Set<string>();
         const windowMs = duplicateWindowMinutes * 60_000;
