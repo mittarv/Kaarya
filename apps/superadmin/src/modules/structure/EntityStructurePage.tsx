@@ -1,6 +1,7 @@
 import { useSearchParams } from "react-router-dom";
 import { structureTabFromSearch, type StructureTab } from "../../lib/structure-tab";
 import AdminPageHeader from "../admin/AdminPageHeader";
+import BusinessUnitsSettingsPage from "../business-units/BusinessUnitsSettingsPage";
 import CostCentersSettingsPage from "../cost-centers/CostCentersSettingsPage";
 import DepartmentsSettingsPage from "../departments/DepartmentsSettingsPage";
 import EmployeeTypesSettingsPage from "../employee-types/EmployeeTypesSettingsPage";
@@ -15,6 +16,7 @@ const TABS = [
   { id: "employeeTypes", label: "Employee Types" },
   { id: "costCenters", label: "Cost Centers" },
   { id: "revenueCenters", label: "Revenue Centers" },
+  { id: "businessUnits", label: "Business Units" },
 ] as const;
 
 export default function EntityStructurePage() {
@@ -32,28 +34,31 @@ export default function EntityStructurePage() {
     <div className="entity-structure">
       <AdminPageHeader
         title="Organization Structure"
-        description="Departments, Job Titles, Levels, employee types, and centers."
+        description="Manage organizational attributes, employment details, and business units across entities."
       />
-      <div className="org-structure-tabs" role="tablist" aria-label="Organization Structure">
-        {TABS.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className={tab === item.id ? "is-active" : undefined}
-            onClick={() => setTab(item.id)}
-          >
-            {item.label}
-          </button>
-        ))}
+      <div className="org-structure-card">
+        <div className="org-structure-tabs" role="tablist" aria-label="Organization Structure">
+          {TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={tab === item.id ? "is-active" : undefined}
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {tab === "departments" ? <DepartmentsSettingsPage embedded /> : null}
+        {tab === "titles" ? <JobTitlesSettingsPage embedded /> : null}
+        {tab === "levels" ? <LevelsSettingsPage embedded /> : null}
+        {tab === "employeeTypes" ? <EmployeeTypesSettingsPage embedded /> : null}
+        {tab === "costCenters" ? <CostCentersSettingsPage embedded /> : null}
+        {tab === "revenueCenters" ? <RevenueCentersSettingsPage embedded /> : null}
+        {tab === "businessUnits" ? <BusinessUnitsSettingsPage embedded /> : null}
       </div>
-      {tab === "departments" ? <DepartmentsSettingsPage embedded /> : null}
-      {tab === "titles" ? <JobTitlesSettingsPage embedded /> : null}
-      {tab === "levels" ? <LevelsSettingsPage embedded /> : null}
-      {tab === "employeeTypes" ? <EmployeeTypesSettingsPage embedded /> : null}
-      {tab === "costCenters" ? <CostCentersSettingsPage embedded /> : null}
-      {tab === "revenueCenters" ? <RevenueCentersSettingsPage embedded /> : null}
     </div>
   );
 }

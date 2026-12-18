@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
+  provisionBusinessUnits,
+  syncBusinessUnitReplicas,
   syncJobTitleReplicas,
   syncLevelReplicas,
   syncEmployeeTypeReplicas,
@@ -221,6 +223,106 @@ describe("instance-structure", () => {
             instanceCostCenterId: "cc-1",
             name: "R&D",
             code: "RD01",
+          }),
+        ],
+      });
+    });
+  });
+
+  describe("syncBusinessUnitReplicas / provisionBusinessUnits", () => {
+    it("updates linked replicas, links nameKey matches, and creates missing replicas across entities", async () => {
+      mockListOrgs.mockResolvedValue([{ id: "org-1" }, { id: "org-2" }, { id: "org-3" }] as any);
+
+      const findManyInstanceBUs = vi.fn().mockResolvedValue([
+        {
+          id: "ibu-1",
+          name: "Cloud Platform",
+          nameKey: "cloud platform",
+          status: "active",
+        },
+      ]);
+      const updateManyBusinessUnits = vi.fn().mockResolvedValue({ count: 1 });
+      const createManyBusinessUnits = vi.fn().mockResolvedValue({ count: 1 });
+      const findManyBusinessUnits = vi
+        .fn()
+        // linked in org-1
+        .mockResolvedValueOnce([{ id: "bu-1", organizationId: "org-1" }])
+        // matching nameKey in org-2
+        .mockResolvedValueOnce([{ id: "bu-2", organizationId: "org-2" }]);
+
+      const tx = {
+        instanceBusinessUnit: { findMany: findManyInstanceBUs },
+        businessUnit: {
+          findMany: findManyBusinessUnits,
+          updateMany: updateManyBusinessUnits,
+          createMany: createManyBusinessUnits,
+        },
+      } as any;
+
+      await syncBusinessUnitReplicas(tx, "ibu-1", "actor-1");
+
+      expect(updateManyBusinessUnits).toHaveBeenNthCalledWith(1, {
+        where: { id: { in: ["bu-1"] } },
+        data: {
+          name: "Cloud Platform",
+          nameKey: "cloud platform",
+          status: "active",
+          updatedByUserId: "actor-1",
+        },
+      });
+      expect(updateManyBusinessUnits).toHaveBeenNthCalledWith(2, {
+        where: { id: { in: ["bu-2"] } },
+        data: {
+          name: "Cloud Platform",
+          nameKey: "cloud platform",
+          status: "active",
+          updatedByUserId: "actor-1",
+          instanceBusinessUnitId: "ibu-1",
+        },
+      });
+      expect(createManyBusinessUnits).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            organizationId: "org-3",
+            instanceBusinessUnitId: "ibu-1",
+            name: "Cloud Platform",
+            nameKey: "cloud platform",
+            status: "active",
+            createdByUserId: "actor-1",
+            updatedByUserId: "actor-1",
+          }),
+        ],
+      });
+    });
+
+    it("provisions all configured business units for a newly created entity without duplicates", async () => {
+      const findManyInstanceBUs = vi
+        .fn()
+        .mockResolvedValue([
+          { id: "ibu-1", name: "Enterprise", nameKey: "enterprise", status: "active" },
+        ]);
+      const createManyBusinessUnits = vi.fn().mockResolvedValue({ count: 1 });
+      const tx = {
+        instanceBusinessUnit: { findMany: findManyInstanceBUs },
+        businessUnit: {
+          findMany: vi.fn().mockResolvedValueOnce([]).mockResolvedValueOnce([]),
+          updateMany: vi.fn(),
+          createMany: createManyBusinessUnits,
+        },
+      } as any;
+
+      await provisionBusinessUnits(tx, "org-new", "actor-2");
+
+      expect(createManyBusinessUnits).toHaveBeenCalledWith({
+        data: [
+          expect.objectContaining({
+            organizationId: "org-new",
+            instanceBusinessUnitId: "ibu-1",
+            name: "Enterprise",
+            nameKey: "enterprise",
+            status: "active",
+            createdByUserId: "actor-2",
+            updatedByUserId: "actor-2",
           }),
         ],
       });
