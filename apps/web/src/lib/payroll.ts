@@ -31,6 +31,8 @@ export type PayslipSummary = {
   currency: string;
   employee: PayslipEmployee;
   documentKind: "payslip" | "payment_advice";
+  /** The employee's last working day falls in this payroll month. */
+  finalSettlement?: boolean;
   daysInPeriod: number;
   employedDays: number;
   unpaidLeaveDays: number;

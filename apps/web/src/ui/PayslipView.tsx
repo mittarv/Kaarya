@@ -159,6 +159,9 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
     ...(!isContractor ? [["Department", slip.employee.department] as [string, string | null]] : []),
     ["Designation", slip.employee.designation],
     ["Date of Joining", formatShortDate(slip.employee.joinedOn)],
+    ...(slip.finalSettlement
+      ? [["Last Working Day", formatShortDate(slip.employee.lastWorkingDay)] as [string, string]]
+      : []),
   ];
   const formula = [
     { name: "Net Pay", value: slip.netPay, style: "net" },
@@ -217,6 +220,7 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
         <div>
           <strong>{slip.period.label}</strong>
           <span>{slip.documentTitle}</span>
+          {slip.finalSettlement ? <strong>Full and Final Settlement</strong> : null}
           {reviewer ? (
             <span className={`payrun-status is-${slip.status}`}>{STATUS_LABEL[slip.status]}</span>
           ) : null}

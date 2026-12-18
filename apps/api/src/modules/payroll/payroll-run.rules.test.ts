@@ -10,6 +10,7 @@ import {
   payStartDate,
   periodHasEnded,
   periodOpenForPayroll,
+  isFinalSettlement,
   stintForPeriod,
   toCsv,
   unpaidLeaveByDate,
@@ -165,5 +166,18 @@ describe("blockingNotes", () => {
         { code: "negative_net_pay" },
       ]),
     ).toEqual(["payroll_deduction_failed", "negative_net_pay"]);
+  });
+});
+
+describe("isFinalSettlement", () => {
+  const december = { start: "2026-12-01", end: "2026-12-31" };
+
+  it("is true only when the last working day falls inside the payroll month", () => {
+    expect(isFinalSettlement("2026-12-01", december)).toBe(true);
+    expect(isFinalSettlement("2026-12-18", december)).toBe(true);
+    expect(isFinalSettlement("2026-12-31", december)).toBe(true);
+    expect(isFinalSettlement("2026-11-30", december)).toBe(false);
+    expect(isFinalSettlement("2027-01-01", december)).toBe(false);
+    expect(isFinalSettlement(null, december)).toBe(false);
   });
 });
