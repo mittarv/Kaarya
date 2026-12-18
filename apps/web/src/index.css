@@ -76413,6 +76413,7 @@ body:has(.workspace)
     .exit-fields-table-wrap,
     .settings-table-wrap,
     .hol-table-container,
+    .mr-table-container,
     .rr-winner-table-wrap,
     .entity-policy-table-wrap,
     [data-paginated-table]
