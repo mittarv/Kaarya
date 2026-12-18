@@ -195,8 +195,6 @@ const featureForEntity = (entityType: string) => {
   }
 };
 
-const UNLOGGED_ACTIONS = new Set(["REVEAL", "EXPORT"]);
-
 /** Shared audit logging service — call from any feature instead of writing your own logger. */
 export const writeAuditLog = async (
   db: Pick<Prisma.TransactionClient, "auditLog">,
@@ -204,10 +202,6 @@ export const writeAuditLog = async (
 ) => {
   const changedFields = input.changedFields ?? [];
   const action = input.action.toUpperCase();
-  // The log records changes people make; looking at, revealing or downloading data is not logged.
-  if (UNLOGGED_ACTIONS.has(action)) {
-    return null;
-  }
   const isUpdate =
     action === "UPDATE" || action === "CONFIGURATION_CHANGE" || action.endsWith("_UPDATED");
   // Do not create audit noise for update requests that did not change persisted data.
