@@ -152,7 +152,7 @@ describe("attendance history sorted by first check-in", () => {
     for (const [index, offset] of [0, 10].entries()) {
       const query = queryRaw.mock.calls[index]![0];
       expect(query.sql).toContain(
-        "ORDER BY COALESCE(a.checkIn, a.workDate) ASC, a.workDate ASC, a.membershipId ASC, a.id ASC",
+        "ORDER BY a.workDate DESC, COALESCE(a.checkIn, a.workDate) ASC, a.membershipId ASC, a.id ASC",
       );
       expect(query.sql).toContain("LIMIT 10 OFFSET " + offset);
       expect(query.sql).toContain("a.organizationId = ?");

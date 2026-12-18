@@ -591,14 +591,14 @@ const listFirstCheckInPage = async (
   const limit = Prisma.raw(String(input.take));
   const offset = Prisma.raw(String(input.skip));
 
-  // Use the work date only as a sort key when the record has no check-in.
+  // Newest day first; within a day, earliest check-in first (no check-in sorts as midnight).
   const page = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
     SELECT a.id
     FROM hrms_ce_attendance_records a
     ${joinMembership}
     ${joinUser}
     WHERE ${Prisma.join(filters, " AND ")}
-    ORDER BY COALESCE(a.checkIn, a.workDate) ASC, a.workDate ASC, a.membershipId ASC, a.id ASC
+    ORDER BY a.workDate DESC, COALESCE(a.checkIn, a.workDate) ASC, a.membershipId ASC, a.id ASC
     LIMIT ${limit} OFFSET ${offset}
   `);
   const ids = page.map((record) => record.id);
