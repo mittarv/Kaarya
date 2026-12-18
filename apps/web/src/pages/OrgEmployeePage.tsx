@@ -85,12 +85,6 @@ function formFrom(person: PersonRecord): Record<string, string> {
     roleSlug: person.roleSlug,
     departmentId: blank(person.departmentId),
     designationId: blank(person.designationId),
-    businessUnitId: person.businessUnitId
-      ? person.businessUnitId
-      : person.businessUnitCustom
-        ? "__other__"
-        : "",
-    businessUnitCustom: blank(person.businessUnitCustom),
     salaryGradeId: blank(person.salaryGradeId),
     shiftTypeId: blank(person.shiftTypeId),
     legalEntityId: blank(person.currentLegalEntity?.legalEntityId),

@@ -204,7 +204,6 @@ export const memberInclude = {
   department: true,
   designation: true,
   salaryGrade: true,
-  businessUnit: { select: { id: true, name: true, status: true } },
   shiftType: true,
   profile: true,
   moduleAccess: true,
@@ -222,8 +221,6 @@ export const serializeMember = (
     departmentId: string | null;
     designationId: string | null;
     salaryGradeId: string | null;
-    businessUnitId?: string | null;
-    businessUnitCustom?: string | null;
     shiftTypeId?: string | null;
     employmentType: string | null;
     employmentStatus: string;
@@ -252,7 +249,6 @@ export const serializeMember = (
     } | null;
     designation: { id: string; name: string } | null;
     salaryGrade: { id: string; name: string } | null;
-    businessUnit?: { id: string; name: string; status: string } | null;
     shiftType?: {
       id: string;
       name: string;
@@ -325,8 +321,6 @@ export const serializeMember = (
     departmentId: membership.departmentId,
     designationId: membership.designationId,
     salaryGradeId: membership.salaryGradeId,
-    businessUnitId: membership.businessUnitId ?? null,
-    businessUnitCustom: membership.businessUnitCustom ?? null,
     shiftTypeId: membership.shiftTypeId ?? null,
     shift,
     shiftType: shift,
@@ -338,13 +332,6 @@ export const serializeMember = (
     company: null as { id: string; name: string } | null,
     designation: membership.designation,
     salaryGrade: membership.salaryGrade,
-    businessUnit: membership.businessUnit
-      ? {
-          id: membership.businessUnit.id,
-          name: membership.businessUnit.name,
-          status: membership.businessUnit.status,
-        }
-      : null,
     employmentType:
       membership.employmentType &&
       !["user", "employee"].includes(membership.employmentType.trim().toLowerCase())

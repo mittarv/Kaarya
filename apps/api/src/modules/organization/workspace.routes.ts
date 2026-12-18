@@ -2440,48 +2440,6 @@ workspaceRouter.get("/salary-grades", ...structureRead, getLevels);
 workspaceRouter.get("/levels", ...structureRead, getLevels);
 workspaceRouter.get("/job-levels", ...structureRead, getLevels);
 
-const serializeOrgBusinessUnit = (row: {
-  id: string;
-  name: string;
-  status: string;
-  createdAt: Date;
-  updatedAt: Date;
-  _count: { memberships: number };
-}) => ({
-  id: row.id,
-  name: row.name,
-  status: row.status,
-  employeesCount: row._count.memberships,
-  createdAt: row.createdAt.toISOString(),
-  updatedAt: row.updatedAt.toISOString(),
-});
-
-workspaceRouter.get("/business-units", ...structureRead, async (req: AuthedRequest, res) => {
-  const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
-  const status =
-    typeof req.query.status === "string" && ["active", "inactive"].includes(req.query.status)
-      ? req.query.status
-      : "all";
-  const rows = await prisma.businessUnit.findMany({
-    where: {
-      organizationId: req.organizationId!,
-      ...(status === "all" ? {} : { status }),
-      ...(search ? { name: { contains: search } } : {}),
-    },
-    include: {
-      _count: {
-        select: {
-          memberships: {
-            where: { employmentStatus: { not: "exited" } },
-          },
-        },
-      },
-    },
-    orderBy: { name: "asc" },
-  });
-  res.json({ success: true, data: rows.map(serializeOrgBusinessUnit) });
-});
-
 /**
  * POST /api/org/levels (and /api/org/salary-grades)
  *

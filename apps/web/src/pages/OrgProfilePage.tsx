@@ -94,12 +94,6 @@ const buildProfileFormValues = (data: SelfProfile): Record<string, string> => ({
   employeeNumber: data.employeeNumber || "",
   departmentId: data.departmentId || "",
   designationId: data.designationId || "",
-  businessUnitId: data.businessUnitId
-    ? data.businessUnitId
-    : data.businessUnitCustom
-      ? "__other__"
-      : "",
-  businessUnitCustom: data.businessUnitCustom || "",
   salaryGradeId: data.salaryGradeId || "",
   shiftTypeId: data.shiftTypeId || "",
   legalEntityId: data.currentLegalEntity?.legalEntityId || "",
