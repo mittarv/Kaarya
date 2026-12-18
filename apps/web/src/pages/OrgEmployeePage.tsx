@@ -1013,6 +1013,7 @@ export default function OrgEmployeePage({
           person={person}
           canEdit={canEdit}
           canOffboard={canOffboard}
+          canOffboardImmediately={!readOnly && permissions.includes("exit.bypass_offboarding")}
           onChanged={(next) => {
             setPerson(next);
             const nextForm = formFrom(next);

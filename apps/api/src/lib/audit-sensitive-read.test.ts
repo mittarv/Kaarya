@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { logSensitiveRead } from "./audit.js";
+import { logSensitiveRead, writeAuditLog } from "./audit.js";
 
 const input = {
   organizationId: "org",
@@ -34,5 +34,20 @@ describe("logSensitiveRead", () => {
     expect(data.action).toBe("REVEAL");
     expect(data.changedFields).toEqual(["profile.uan"]);
     expect(JSON.stringify(data)).not.toContain("secret-value");
+  });
+});
+
+describe("writeAuditLog", () => {
+  it("records exports, which change no fields", async () => {
+    const create = vi.fn().mockResolvedValue({ id: "log" });
+    await writeAuditLog({ auditLog: { create } } as never, {
+      organizationId: "org",
+      entityType: "payroll_run",
+      entityId: "r1",
+      action: "EXPORT",
+      description: "Downloaded payslips.",
+    });
+    expect(create).toHaveBeenCalledOnce();
+    expect(create.mock.calls[0]?.[0].data.action).toBe("EXPORT");
   });
 });
