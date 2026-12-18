@@ -113,7 +113,12 @@ export default function Form16EmployeeDrawer({
         body: JSON.stringify({ documentIds: [doc.id] }),
       });
       if (res.data.failed.length) showError(res.data.failed[0].message);
-      else showSuccess(`${doc.documentLabel} published. The employee has been notified.`);
+      else
+        showSuccess(
+          history?.employee.exited
+            ? `${doc.documentLabel} published. Download it and send it to them; former employees are not notified.`
+            : `${doc.documentLabel} published. The employee has been notified.`,
+        );
       afterChange();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not publish.");
@@ -224,7 +229,7 @@ export default function Form16EmployeeDrawer({
               </span>
             </div>
             <div className="payrun-drawer-actions">
-              {canManage && history?.employee.eligible ? (
+              {canManage && history?.employee.eligible && !history.employee.exited ? (
                 <Button variant="ghost" onClick={() => onUpload(membershipId)}>
                   <Upload size={15} aria-hidden /> Upload
                 </Button>

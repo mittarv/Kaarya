@@ -117,6 +117,8 @@ export const listForm16Overview = async (
   const requestByMember = new Map(requests.map((row) => [row.membershipId, row]));
 
   const rows = employees
+    // Bulk upload and a person's own history still include people who have left.
+    .filter((employee) => !employee.exited)
     .map((employee) => {
       const own = docsByMember.get(employee.membershipId) ?? [];
       const eligible = employedDuringFinancialYear(employee, financialYear);
@@ -140,7 +142,6 @@ export const listForm16Overview = async (
         employeeNumber: employee.employeeNumber,
         departmentId: employee.departmentId,
         department: employee.departmentName,
-        exited: employee.exited,
         hasPan: Boolean(employee.pan),
         eligible,
         status,
@@ -150,6 +151,19 @@ export const listForm16Overview = async (
       };
     })
     .filter((row) => row.eligible || row.status !== "not_uploaded");
+
+  // People who left are not in the rows, so drafts uploaded before they left are listed apart.
+  const formerDrafts = employees
+    .filter((employee) => employee.exited)
+    .map((employee) => ({
+      membershipId: employee.membershipId,
+      name: employee.name,
+      employeeNumber: employee.employeeNumber,
+      documentIds: (docsByMember.get(employee.membershipId) ?? [])
+        .filter((doc) => doc.status === "draft")
+        .map((doc) => doc.id),
+    }))
+    .filter((row) => row.documentIds.length > 0);
 
   const eligibleRows = rows.filter((row) => row.eligible);
   const summary = {
@@ -181,7 +195,7 @@ export const listForm16Overview = async (
     ).values(),
   ].toSorted((a, b) => a.name.localeCompare(b.name));
 
-  return { summary, departments, rows: visible };
+  return { summary, departments, rows: visible, formerDrafts };
 };
 
 const userNames = async (ids: Array<string | null | undefined>) => {
