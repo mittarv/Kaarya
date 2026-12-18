@@ -117,6 +117,8 @@ export const listForm16Overview = async (
   const requestByMember = new Map(requests.map((row) => [row.membershipId, row]));
 
   const rows = employees
+    // Bulk upload and a person's own history still include people who have left.
+    .filter((employee) => !employee.exited)
     .map((employee) => {
       const own = docsByMember.get(employee.membershipId) ?? [];
       const eligible = employedDuringFinancialYear(employee, financialYear);
@@ -140,7 +142,6 @@ export const listForm16Overview = async (
         employeeNumber: employee.employeeNumber,
         departmentId: employee.departmentId,
         department: employee.departmentName,
-        exited: employee.exited,
         hasPan: Boolean(employee.pan),
         eligible,
         status,

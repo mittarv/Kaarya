@@ -13,6 +13,7 @@ import {
   loadDirectoryViewer,
   resolvePermissionScope,
 } from "../../lib/employee-access.js";
+import { activeEmploymentFilter } from "../../lib/employee-offboard.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
@@ -222,6 +223,8 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
       membership: {
         AND: [
           ...(scopeFilter ? [scopeFilter] : []),
+          // "assigned" keeps leavers: their salary still blocks deleting its template.
+          ...(membershipId || status === "assigned" ? [] : [activeEmploymentFilter()]),
           ...(search
             ? [
                 {

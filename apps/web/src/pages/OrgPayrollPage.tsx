@@ -1244,12 +1244,6 @@ export default function OrgPayrollPage({ permissions }: Props) {
                           Assign salary
                         </Link>
                       ) : null}
-                      <Link
-                        className="btn ghost btn-sm"
-                        to={orgPath(orgSlug, `people/${row.membershipId}`)}
-                      >
-                        Profile
-                      </Link>
                     </span>
                   </li>
                 ))}

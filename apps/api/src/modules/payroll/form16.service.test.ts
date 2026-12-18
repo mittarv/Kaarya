@@ -21,6 +21,7 @@ const { tx, db, deleteStagedFilesMock } = vi.hoisted(() => {
       updateMany: vi.fn(),
       deleteMany: vi.fn(),
     },
+    taxDocumentRequest: { findMany: vi.fn() },
     taxDocumentUploadBatch: {
       findFirst: vi.fn(),
       findMany: vi.fn(),
@@ -50,6 +51,7 @@ import {
   confirmForm16Batch,
   deleteSafeStagedFiles,
   discardForm16Draft,
+  listForm16Overview,
   publishForm16Drafts,
   withdrawForm16,
 } from "./form16.service.js";
@@ -75,6 +77,33 @@ describe("deleteSafeStagedFiles", () => {
     await deleteSafeStagedFiles("org-1", []);
     expect(db.taxDocument.findMany).not.toHaveBeenCalled();
     expect(deleteStagedFilesMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("listForm16Overview", () => {
+  it("leaves offboarded employees out of the rows and the counts", async () => {
+    const member = (id: string, employmentStatus: string) => ({
+      id,
+      employeeNumber: id,
+      departmentId: null,
+      joinedOn: new Date("2024-01-01T00:00:00Z"),
+      lastWorkingDay: employmentStatus === "exited" ? new Date("2025-12-31T00:00:00Z") : null,
+      employmentStatus,
+      department: null,
+      user: { firstName: id, lastName: "", email: `${id}@example.test` },
+      profile: null,
+    });
+    db.membership.findMany.mockResolvedValueOnce([
+      member("here", "active"),
+      member("left", "exited"),
+    ]);
+    db.taxDocument.findMany.mockResolvedValueOnce([]);
+    db.taxDocumentRequest.findMany.mockResolvedValueOnce([]);
+
+    const overview = await listForm16Overview("org-1", "2025-26", {});
+
+    expect(overview.rows.map((row) => row.membershipId)).toEqual(["here"]);
+    expect(overview.summary.eligible).toBe(1);
   });
 });
 
