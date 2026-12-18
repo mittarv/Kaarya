@@ -8,6 +8,7 @@ export const BULK_ONBOARD_HEADERS = [
   "Work Email",
   "Department",
   "Job Title",
+  "Business Unit",
   "Date of Joining",
   "Employment Type",
   "Level",
@@ -43,6 +44,7 @@ export const buildSampleRow = (ref: EntityReferenceData): Record<string, string>
     "Work Email": "jane.doe@example.com",
     Department: dept ? dept.name : "Engineering",
     "Job Title": matchingDesignation ? matchingDesignation.name : "Software Engineer",
+    "Business Unit": ref.businessUnits[0]?.name ?? "Corporate",
     "Date of Joining": "2026-01-15",
     "Employment Type": empType ? empType.name : "Full Time",
     Level: grade ? grade.grade : "",
@@ -92,6 +94,16 @@ export const generateXlsxTemplate = (ref: EntityReferenceData): Buffer => {
       parentDept ? `Belongs to: ${parentDept.name}` : "Any department",
     ]);
   }
+  // Business Units
+  for (const unit of ref.businessUnits) {
+    refRows.push(["Business Unit", unit.name, unit.name, "Active business unit"]);
+  }
+  refRows.push([
+    "Business Unit",
+    "Any other name",
+    "Custom business unit",
+    "Saved as a custom business unit for that employee.",
+  ]);
   // Employment Types
   for (const t of ref.employeeTypes) {
     refRows.push(["Employment Type", t.name, t.name, t.isDefault ? "Default type" : ""]);
