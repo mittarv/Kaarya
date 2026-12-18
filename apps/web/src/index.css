@@ -23,6 +23,8 @@
   --primary-disabled: #d0d5dd;
   --primary-disabled-text: #a1acc5;
   --on-primary: #ffffff;
+  --sidebar: #5267bf;
+  --on-sidebar: #ffffff;
   --color-secondary: #d1d5e0;
   --on-secondary: #000f2d;
   --on-surface: var(--text);
@@ -6346,8 +6348,8 @@ input.auth-input-field:disabled {
   gap: 0.2rem;
   padding: 0 0.55rem 0.75rem;
   border-right: 1px solid rgba(0, 0, 0, 0.08);
-  background: linear-gradient(90deg, #5267bf 0%, #576dc2 50%, #5267ba 100%);
-  color: var(--on-secondary, #fff);
+  background: var(--sidebar);
+  color: var(--on-sidebar, #fff);
   z-index: 40;
   overflow: visible;
   isolation: isolate;
@@ -6398,7 +6400,7 @@ input.auth-input-field:disabled {
   min-height: var(--workspace-chrome-height);
   height: auto;
   padding: 0.7rem 1.15rem 0.7rem 0.35rem;
-  border-bottom: 1px solid color-mix(in srgb, var(--on-secondary, #fff) 18%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--on-sidebar, #fff) 18%, transparent);
   overflow: visible;
   transition:
     padding 0.46s cubic-bezier(0.22, 1, 0.36, 1),
@@ -6665,7 +6667,7 @@ body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
   max-width: 100%;
   font-size: 0.82rem;
   line-height: 1.3;
-  color: var(--on-secondary, #fff);
+  color: var(--on-sidebar, #fff);
   overflow: visible;
   white-space: normal;
   word-break: break-word;
@@ -6689,7 +6691,7 @@ body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
 
 .workspace-brand-copy span {
   font-size: 0.68rem;
-  color: color-mix(in srgb, var(--on-secondary, #fff) 72%, transparent);
+  color: color-mix(in srgb, var(--on-sidebar, #fff) 72%, transparent);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -6801,40 +6803,40 @@ body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
 .workspace-sidebar .workspace-nav-link,
 .workspace-sidebar .workspace-nav-chevron,
 .workspace-sidebar .workspace-nav-section-sep {
-  color: var(--on-secondary, #fff);
+  color: var(--on-sidebar, #fff);
 }
 
 .workspace-sidebar .workspace-nav-link svg {
-  color: var(--on-secondary, #fff);
+  color: var(--on-sidebar, #fff);
 }
 
 .workspace-nav-link:hover,
 .workspace-sidebar .workspace-nav-link.workspace-nav-toggle:hover {
-  background: color-mix(in srgb, var(--on-secondary, #fff) 14%, transparent);
-  color: var(--on-secondary, #fff);
+  background: color-mix(in srgb, var(--on-sidebar, #fff) 14%, transparent);
+  color: var(--on-sidebar, #fff);
 }
 
 .workspace-nav-link.is-active {
-  background: color-mix(in srgb, var(--on-secondary, #fff) 18%, transparent);
-  color: var(--on-secondary, #fff);
+  background: color-mix(in srgb, var(--on-sidebar, #fff) 18%, transparent);
+  color: var(--on-sidebar, #fff);
   box-shadow: none;
 }
 
 .workspace-sidebar .workspace-nav-link.is-active svg,
 .workspace-sidebar .workspace-nav-link:hover svg {
-  color: var(--on-secondary, #fff);
+  color: var(--on-sidebar, #fff);
 }
 
 .workspace-nav-divider,
 .workspace-nav-section-sep::before,
 .workspace-nav-section-sep::after {
-  background: color-mix(in srgb, var(--on-secondary, #fff) 22%, transparent);
+  background: color-mix(in srgb, var(--on-sidebar, #fff) 22%, transparent);
 }
 
 .workspace-nav-divider {
   height: 1px;
   margin: 0.55rem 0.35rem;
-  background: color-mix(in srgb, var(--on-secondary, #fff) 22%, transparent);
+  background: color-mix(in srgb, var(--on-sidebar, #fff) 22%, transparent);
 }
 
 .workspace-nav-section-sep {
@@ -6854,7 +6856,7 @@ body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
   content: "";
   flex: 1;
   height: 1px;
-  background: color-mix(in srgb, var(--on-secondary, #fff) 22%, transparent);
+  background: color-mix(in srgb, var(--on-sidebar, #fff) 22%, transparent);
 }
 
 .workspace-nav-section-sep-label {
@@ -6875,7 +6877,7 @@ body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
 }
 
 .workspace-nav-link.workspace-nav-toggle:hover {
-  background: color-mix(in srgb, var(--on-secondary, #fff) 14%, transparent);
+  background: color-mix(in srgb, var(--on-sidebar, #fff) 14%, transparent);
 }
 
 .workspace-nav-chevron {
@@ -6904,7 +6906,7 @@ body .custom-select-menu.is-portaled.workspace-entity-switch-menu {
   gap: 0.12rem;
   margin-top: auto;
   padding: 0.55rem 0 0.15rem;
-  border-top: 1px solid color-mix(in srgb, var(--on-secondary, #fff) 18%, transparent);
+  border-top: 1px solid color-mix(in srgb, var(--on-sidebar, #fff) 18%, transparent);
 }
 
 .workspace-collapse-btn svg {
@@ -7468,7 +7470,7 @@ button.workspace-user:hover {
     width: 1.6rem;
     height: 1px;
     margin: 0.7rem auto;
-    background: color-mix(in srgb, var(--on-secondary, #fff) 48%, transparent);
+    background: color-mix(in srgb, var(--on-sidebar, #fff) 48%, transparent);
     gap: 0;
   }
 
@@ -7558,7 +7560,7 @@ button.workspace-user:hover {
   .workspace.is-sidebar-collapsed .workspace-nav-link:hover,
   .workspace.is-sidebar-collapsed .workspace-nav-link.workspace-nav-toggle:hover {
     box-shadow: none;
-    background: color-mix(in srgb, var(--on-secondary, #fff) 16%, transparent);
+    background: color-mix(in srgb, var(--on-sidebar, #fff) 16%, transparent);
   }
 
   .workspace-nav-nest > .workspace-nav-children {
@@ -7703,15 +7705,15 @@ button.workspace-user:hover {
 
   .workspace-nav-pop-card .workspace-nav-link:hover,
   .workspace-nav-pop-card .workspace-nav-link.is-active {
-    background: #eef2ff;
-    color: #5267bf;
+    background: color-mix(in srgb, var(--primary) 8%, #ffffff);
+    color: var(--primary);
     box-shadow: none;
     outline: none;
   }
 
   .workspace-nav-pop-card .workspace-nav-link:hover svg,
   .workspace-nav-pop-card .workspace-nav-link.is-active svg {
-    color: #5267bf;
+    color: var(--primary);
   }
 
   .workspace.is-sidebar-collapsed
@@ -9303,7 +9305,7 @@ html[data-theme="dark"] .settings-fold-subtitle {
   height: 2.375rem;
   border: 0;
   border-radius: 0.5rem;
-  background: #4255cb;
+  background: var(--primary);
   color: #ffffff;
   font-size: 0.875rem;
   font-weight: 600;
@@ -10526,7 +10528,7 @@ html[data-theme="dark"]
 }
 
 .entity-profile-page .entity-logo-dropzone:hover:not(.is-readonly) {
-  border-color: #4255cb;
+  border-color: var(--primary);
   background: #f8fafc;
 }
 
@@ -24471,7 +24473,7 @@ html[data-theme="dark"] .profile-page .settings-fold-head-actions .btn:hover {
   font-weight: 700;
   letter-spacing: 0.01em;
   line-height: 1.2;
-  background: #eef2ff;
+  background: color-mix(in srgb, var(--primary) 8%, #ffffff);
   color: #3730a3;
 }
 
@@ -31652,7 +31654,7 @@ html[data-theme="dark"] .access-config legend {
 
 .la-subnav-btn.is-active {
   background: #eef0fb;
-  color: #3f52ac;
+  color: var(--primary);
   box-shadow: none;
 }
 
@@ -33948,8 +33950,8 @@ html[data-theme="dark"] .access-config legend {
   gap: 0.35rem;
   padding: 0.3rem 0.65rem;
   border-radius: 0.375rem;
-  border: 1px solid #c7d2fe;
-  background: #eef2ff;
+  border: 1px solid color-mix(in srgb, var(--primary) 24%, #ffffff);
+  background: color-mix(in srgb, var(--primary) 8%, #ffffff);
   color: #4338ca;
   font-family: inherit;
   font-size: 0.8125rem;
@@ -33962,7 +33964,7 @@ html[data-theme="dark"] .access-config legend {
 }
 
 .entity-access-btn:hover {
-  background: #e0e7ff;
+  background: color-mix(in srgb, var(--primary) 14%, #ffffff);
   color: #3730a3;
   border-color: #a5b4fc;
 }
@@ -42933,7 +42935,7 @@ label.myr-label,
 }
 
 .myr-file-download:hover {
-  background: #eef2ff;
+  background: color-mix(in srgb, var(--primary) 8%, #ffffff);
 }
 
 .myr-file-glyph {
@@ -58713,7 +58715,7 @@ input[type="week"] {
   border: 1px solid transparent;
   border-radius: 0.6rem;
   background: transparent;
-  color: var(--on-secondary, #fff);
+  color: var(--on-sidebar, #fff);
   font: inherit;
   font-size: 0.86rem;
   font-weight: 650;
@@ -58723,8 +58725,8 @@ input[type="week"] {
 
 .workspace-nav-foot .workspace-signout:hover,
 .workspace-nav-foot .workspace-signout:focus-visible {
-  border-color: color-mix(in srgb, var(--on-secondary, #fff) 20%, transparent);
-  background: color-mix(in srgb, var(--on-secondary, #fff) 12%, transparent);
+  border-color: color-mix(in srgb, var(--on-sidebar, #fff) 20%, transparent);
+  background: color-mix(in srgb, var(--on-sidebar, #fff) 12%, transparent);
   outline: none;
 }
 
@@ -68545,7 +68547,7 @@ html[data-theme="dark"] .form16-reason-textarea {
 .oc-dept-pill {
   font-size: 0.65rem;
   font-weight: 600;
-  background: #eef2ff;
+  background: color-mix(in srgb, var(--primary) 8%, #ffffff);
   color: var(--primary, #2a3878);
   padding: 0.15rem 0.5rem;
   border-radius: 9999px;
@@ -68652,7 +68654,7 @@ html[data-theme="dark"] .form16-reason-textarea {
 }
 
 .oc-toggle-btn:hover {
-  background: #eef2ff;
+  background: color-mix(in srgb, var(--primary) 8%, #ffffff);
 }
 
 .oc-more-btn {
@@ -68669,7 +68671,7 @@ html[data-theme="dark"] .form16-reason-textarea {
 }
 
 .oc-more-btn:hover {
-  background: #eef2ff;
+  background: color-mix(in srgb, var(--primary) 8%, #ffffff);
 }
 
 /* Department View (.oc-dept-*) */
@@ -68718,7 +68720,7 @@ html[data-theme="dark"] .form16-reason-textarea {
   width: 2.25rem;
   height: 2.25rem;
   border-radius: 0.5rem;
-  background: #eef2ff;
+  background: color-mix(in srgb, var(--primary) 8%, #ffffff);
   color: var(--primary, #2a3878);
   display: flex;
   align-items: center;
@@ -68909,7 +68911,7 @@ html[data-theme="dark"] .form16-reason-textarea {
   align-items: center;
   gap: 0.3rem;
   font-size: 0.75rem;
-  background: #eef2ff;
+  background: color-mix(in srgb, var(--primary) 8%, #ffffff);
   color: var(--primary, #2a3878);
   padding: 0.2rem 0.6rem;
   border-radius: 0.38rem;
@@ -73877,7 +73879,7 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
 }
 
 .rr-winner-row-open:focus-visible {
-  outline: 2px solid #5267bf;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -73930,7 +73932,7 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
 }
 
 .rr-page:not(.rr-admin) .rr-winner-list.is-grid .rr-winner[role="button"]:focus-visible {
-  outline: 2px solid #5267bf;
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
@@ -74232,7 +74234,7 @@ html[data-theme="dark"] .rtc-badge.is-highlight {
 }
 
 .rr-winner-popover-close:focus-visible {
-  outline: 2px solid #5267bf;
+  outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
 
