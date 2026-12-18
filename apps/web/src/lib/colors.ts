@@ -29,6 +29,10 @@ const THEME_KEYS = [
   "accent",
   "primary",
   "on-primary",
+  "primary-hover",
+  "primary-pressed",
+  "sidebar",
+  "on-sidebar",
   "on-surface",
   "link",
   "eyebrow",
@@ -168,8 +172,17 @@ const paintScheme = (scheme: ColorScheme | null | undefined) => {
   setVar(root, "muted-ink", muted);
   setVar(root, "line", useDark ? mix("#223249", primary, 0.25) : mix(surface, LIGHT_INK, 0.18));
   setVar(root, "accent", accent);
-  setVar(root, "primary", primary);
-  setVar(root, "on-primary", inkFor(primary));
+  // Match the superadmin preview: actions use the picked accent, the sidebar the picked primary.
+  setVar(root, "primary", accent);
+  setVar(root, "on-primary", inkFor(accent));
+  setVar(
+    root,
+    "primary-hover",
+    isLight(accent) ? mix(accent, LIGHT_INK, 0.12) : mix(accent, "#ffffff", 0.12),
+  );
+  setVar(root, "primary-pressed", mix(accent, LIGHT_INK, 0.18));
+  setVar(root, "sidebar", primary);
+  setVar(root, "on-sidebar", inkFor(primary));
   setVar(root, "secondary", secondary);
   setVar(root, "on-secondary", inkFor(secondary));
   setVar(root, "color-secondary", secondary);
