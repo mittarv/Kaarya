@@ -283,9 +283,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
     .map((row) => ({
       value: row.membershipId,
       label: row.employeeNumber ? `${row.name} (${row.employeeNumber})` : row.name,
-      description: [row.department, row.exited ? "Former employee" : null]
-        .filter(Boolean)
-        .join(" · "),
+      description: row.department ?? "",
     }));
 
   return (
@@ -489,7 +487,6 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
                         <div className="payrun-person">
                           <strong>
                             {row.name}
-                            {row.exited ? <span className="form16-tag">Former</span> : null}
                             {row.request ? (
                               <span
                                 className="form16-tag is-request"
