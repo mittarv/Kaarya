@@ -3,6 +3,7 @@ import { z } from "zod";
 import { actorDisplayName, logSensitiveRead, writeAuditLog } from "../../lib/audit.js";
 import { seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
 import { toDate, todayInTimeZone } from "../../lib/date-only.js";
+import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import { HttpError } from "../../lib/http.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -18,6 +19,7 @@ import {
   lockPayrollPeriod,
   lockRun,
   periodLockActive,
+  type ExcludedMember,
 } from "./payroll-run.service.js";
 import {
   isFinalSettlement,
@@ -151,14 +153,31 @@ const summarizeRuns = async (entityId: string, runs: Array<{ id: string; currenc
   return byRun;
 };
 
+/** People with no payslip who still work here; checked on read, as they may leave after a calculation. */
+const withoutOffboarded = async (entityId: string, excluded: unknown) => {
+  const rows = Array.isArray(excluded) ? (excluded as ExcludedMember[]) : [];
+  if (rows.length === 0) return rows;
+  const left = await prisma.membership.findMany({
+    where: {
+      organizationId: entityId,
+      id: { in: rows.map((row) => row.membershipId) },
+      employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS,
+    },
+    select: { id: true },
+  });
+  const leftIds = new Set(left.map((row) => row.id));
+  return rows.filter((row) => !leftIds.has(row.membershipId));
+};
+
 const runResponse = async (req: AuthedRequest, runId: string) => {
   const run = await prisma.payrollRun.findFirstOrThrow({
     where: { id: runId, entityId: req.organizationId! },
   });
-  const [summary, payslips, locked] = await Promise.all([
+  const [summary, payslips, locked, excluded] = await Promise.all([
     summarizeRuns(req.organizationId!, [run]),
     prisma.payslip.findMany({ where: { runId: run.id } }),
     periodLockActive(prisma, req.organizationId!, payrollPeriod(run.periodYear, run.periodMonth)),
+    withoutOffboarded(req.organizationId!, run.excluded),
   ]);
   const entry = summary.get(run.id)!;
   const period = payrollPeriod(run.periodYear, run.periodMonth);
@@ -171,6 +190,7 @@ const runResponse = async (req: AuthedRequest, runId: string) => {
   const closed = locked && Boolean(run.closedAt);
   return {
     ...serializeRun(run, entry.counts, entry.totals),
+    excluded,
     periodLocked: locked,
     closed,
     closedMessage: closed ? payrollClosedMessage(run.periodYear, run.periodMonth) : null,
