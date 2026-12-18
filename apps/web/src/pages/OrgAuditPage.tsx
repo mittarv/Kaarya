@@ -204,18 +204,21 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
     }
   };
 
-  const onSaveRetention = async () => {
+  const onSaveRetention = async (nextYears: number) => {
+    const previous = retentionYears;
+    setRetentionYears(nextYears);
     try {
       const body = await api<{ success: true; message: string; data: { retentionYears: number } }>(
         "/api/org/audit-logs/settings",
         {
           method: "PATCH",
-          body: JSON.stringify({ retentionYears }),
+          body: JSON.stringify({ retentionYears: nextYears }),
         },
       );
       showSuccess("Retention policy updated", body.message);
       await load();
     } catch (err) {
+      setRetentionYears(previous);
       showError(mapError(err, "Could not update retention."));
     }
   };
@@ -242,37 +245,39 @@ export default function OrgAuditPage({ permissions }: { permissions: string[] })
         </p>
       </header>
 
-      {canManage ? (
-        <section className="card audit-retention-card">
-          <h2 className="audit-retention-title">Retention</h2>
-          <p className="audit-retention-desc">Keep audit logs for</p>
-          <div className="audit-retention-form">
-            <div className="audit-retention-select-wrap">
-              <Select
-                value={String(retentionYears)}
-                onChange={(next) => setRetentionYears(Number(next))}
-                options={(options?.retentionYears || [1, 2, 3]).map((years) => ({
-                  value: String(years),
-                  label: `${years} Year${years === 1 ? "" : "s"}`,
-                }))}
-              />
-            </div>
-            <Button type="button" onClick={() => void onSaveRetention()}>
-              Save retention
-            </Button>
-          </div>
-        </section>
-      ) : null}
-
       <section className="card audit-events-card">
         <div className="audit-events-head">
-          <h2 className="audit-events-title">Events</h2>
-          {canExport ? (
-            <Button type="button" onClick={() => setCsvOpen(true)}>
-              <Download size={14} aria-hidden />
-              <span>Export CSV</span>
-            </Button>
-          ) : null}
+          <div>
+            <h2 className="audit-events-title">Events</h2>
+            <p className="audit-retention-desc">
+              Kept for {retentionYears} year{retentionYears === 1 ? "" : "s"}, then removed
+              automatically.
+            </p>
+          </div>
+          <div className="audit-events-actions">
+            {canManage ? (
+              <label className="audit-retention-inline">
+                <span>Keep for</span>
+                <span className="audit-retention-select-wrap">
+                  <Select
+                    aria-label="Keep events for"
+                    value={String(retentionYears)}
+                    onChange={(next) => void onSaveRetention(Number(next))}
+                    options={(options?.retentionYears || [1, 2, 3]).map((years) => ({
+                      value: String(years),
+                      label: `${years} Year${years === 1 ? "" : "s"}`,
+                    }))}
+                  />
+                </span>
+              </label>
+            ) : null}
+            {canExport ? (
+              <Button type="button" onClick={() => setCsvOpen(true)}>
+                <Download size={14} aria-hidden />
+                <span>Export CSV</span>
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         <div className="audit-filter-bar">

@@ -806,22 +806,23 @@ export default function OrgMyAttendancePage({
                 <div className="att-glance-icon-box is-teal">
                   <Hourglass size={18} />
                 </div>
-                <div className="att-glance-copy">
-                  <span className="att-glance-label">
-                    Avg. hours ·{" "}
-                    {new Date(calMonth.year, calMonth.month, 1).toLocaleString("en-US", {
-                      month: "short",
-                      year: "numeric",
-                    })}
-                  </span>
+                <div
+                  className="att-glance-copy"
+                  title={`Average worked hours per day in ${new Date(
+                    calMonth.year,
+                    calMonth.month,
+                    1,
+                  ).toLocaleString("en-US", { month: "long", year: "numeric" })}`}
+                >
+                  <span className="att-glance-label">Avg. per day</span>
                   <strong className="att-glance-value">
                     {averageHours.failed
-                      ? "Unavailable"
+                      ? "—"
                       : !averageHours.data
                         ? "…"
                         : averageHours.data.averageMinutes === null
                           ? "—"
-                          : `${formatWorkedMinutes(averageHours.data.averageMinutes)} / day`}
+                          : formatWorkedMinutes(averageHours.data.averageMinutes)}
                   </strong>
                 </div>
               </article>

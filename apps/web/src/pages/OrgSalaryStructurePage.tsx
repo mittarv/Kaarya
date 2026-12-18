@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Ban,
   Check,
@@ -362,6 +363,36 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     })();
   }, [canView]);
 
+  // Payroll links here with ?assign=<membershipId> for people who got no payslip.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const assignParam = searchParams.get("assign");
+  const navigate = useNavigate();
+  // Where to go back to once the Assign CTC form opened from payroll closes.
+  const assignReturnTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!assignParam) return;
+    const returnTo = searchParams.get("returnTo");
+    // Same-app paths only, so the link cannot send people to another site.
+    assignReturnTo.current =
+      returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : null;
+    setSearchParams(
+      (params) => {
+        params.delete("assign");
+        params.delete("returnTo");
+        return params;
+      },
+      { replace: true },
+    );
+    if (!canAssign) return;
+    setTab("assignments");
+    // Same as openAssign, which is declared after this page's early returns.
+    if (!employeesRequested.current) {
+      employeesRequested.current = true;
+      void loadEmployees();
+    }
+    setAssignFor({ membershipId: assignParam });
+  }, [assignParam]);
+
   useEffect(() => {
     if (tab !== "assignments" || !canAssign || employeesRequested.current) return;
     employeesRequested.current = true;
@@ -648,7 +679,15 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       </header>
 
       <div className="salary-stat-grid" aria-label="Salary Structure Overview">
-        <div className="salary-stat-card">
+        <button
+          type="button"
+          className="salary-stat-card"
+          title="Show all components"
+          onClick={() => {
+            setTab("components");
+            setStatusFilter("all");
+          }}
+        >
           <div className="salary-stat-icon is-primary">
             <Wallet size={20} aria-hidden />
           </div>
@@ -657,9 +696,17 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             <span className="salary-stat-label">Total Components</span>
             <span className="salary-stat-sub">{activeComponents.length} active</span>
           </div>
-        </div>
+        </button>
 
-        <div className="salary-stat-card">
+        <button
+          type="button"
+          className="salary-stat-card"
+          title="Show earning components"
+          onClick={() => {
+            setTab("components");
+            setComponentTypeTab("earning");
+          }}
+        >
           <div className="salary-stat-icon is-success">
             <Plus size={20} aria-hidden />
           </div>
@@ -670,9 +717,17 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             <span className="salary-stat-label">Earnings</span>
             <span className="salary-stat-sub">Additions to pay</span>
           </div>
-        </div>
+        </button>
 
-        <div className="salary-stat-card">
+        <button
+          type="button"
+          className="salary-stat-card"
+          title="Show deduction components"
+          onClick={() => {
+            setTab("components");
+            setComponentTypeTab("deduction");
+          }}
+        >
           <div className="salary-stat-icon is-warning">
             <Filter size={20} aria-hidden />
           </div>
@@ -683,9 +738,16 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             <span className="salary-stat-label">Deductions</span>
             <span className="salary-stat-sub">Statutory & other cuts</span>
           </div>
-        </div>
+        </button>
 
-        <div className="salary-stat-card">
+        <button
+          type="button"
+          className="salary-stat-card"
+          title="Show salary templates"
+          onClick={() => {
+            setTab("templates");
+          }}
+        >
           <div className="salary-stat-icon is-info">
             <Layers size={20} aria-hidden />
           </div>
@@ -694,7 +756,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             <span className="salary-stat-label">Active Structures</span>
             <span className="salary-stat-sub">{templates.length} total templates</span>
           </div>
-        </div>
+        </button>
       </div>
 
       <div className="salary-tabs-bar" role="tablist">
@@ -1837,7 +1899,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           compensations={compensations}
           initialMembershipId={assignFor.membershipId}
           reassignment={assignFor.reassignment}
-          onClose={() => setAssignFor(null)}
+          onClose={() => {
+            setAssignFor(null);
+            const returnTo = assignReturnTo.current;
+            assignReturnTo.current = null;
+            if (returnTo) navigate(returnTo);
+          }}
           onAssigned={loadCompensations}
         />
       ) : null}

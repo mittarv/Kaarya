@@ -344,7 +344,7 @@ export type LeaveByEmailCredentials = LeaveMailboxConfig & {
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
 
 const addressesFromUnknown = (value: unknown): string[] => {
-  if (value == null) return [];
+  if (value === null || value === undefined) return [];
   if (
     typeof value === "string" ||
     (Array.isArray(value) && value.every((item) => typeof item === "string"))
