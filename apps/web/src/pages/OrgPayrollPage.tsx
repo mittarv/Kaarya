@@ -1417,6 +1417,12 @@ export default function OrgPayrollPage({ permissions }: Props) {
                               .filter(Boolean)
                               .join(" · ") || "—"}
                           </span>
+                          {row.finalSettlement ? (
+                            <span>
+                              Full and final settlement · Last working day{" "}
+                              {formatShortDate(row.employee.lastWorkingDay)}
+                            </span>
+                          ) : null}
                         </div>
                         <CompactTableDetails
                           items={[

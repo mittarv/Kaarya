@@ -2,7 +2,7 @@ import { maskValue, type ResolvedFieldPolicy } from "../../lib/field-sensitivity
 import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
 import { filterPayslipNotes } from "./payslip-notes.js";
 import { decimalToNumber, toDateOnly } from "./payroll.helpers.js";
-import { maskAccountNumber, periodLabel } from "./payroll-run.rules.js";
+import { isFinalSettlement, maskAccountNumber, periodLabel } from "./payroll-run.rules.js";
 
 type Money = { toString(): string } | number | null;
 const money = (value: Money) => decimalToNumber(value) ?? 0;
@@ -324,8 +324,11 @@ export const serializePayslipDetail = (
 ) => {
   const summary = serializePayslipSummary(row);
   const lines = row.items.map((item) => ({ ...item, amount: money(item.amount) }));
+  const start = toDateOnly(row.run.periodStart);
+  const end = toDateOnly(row.run.periodEnd);
   return {
     ...summary,
+    finalSettlement: isFinalSettlement(summary.employee.lastWorkingDay, { start, end }),
     notes: filterPayslipNotes(summary.notes, lines),
     ...(row.status === "draft"
       ? {
@@ -336,8 +339,8 @@ export const serializePayslipDetail = (
       year: row.run.periodYear,
       month: row.run.periodMonth,
       label: periodLabel(row.run.periodYear, row.run.periodMonth),
-      start: toDateOnly(row.run.periodStart),
-      end: toDateOnly(row.run.periodEnd),
+      start,
+      end,
     },
     items: [...row.items]
       .sort((a, b) => a.sortOrder - b.sortOrder)
