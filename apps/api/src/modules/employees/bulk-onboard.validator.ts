@@ -1,3 +1,4 @@
+import { normalizeLabel, normalizeNameKey } from "../../lib/names.js";
 import type {
   BulkOnboardRowRaw,
   EntityReferenceData,
@@ -96,6 +97,11 @@ export const validateBulkOnboardRows = (
     });
   }
 
+  const businessUnitMap = new Map<string, string>();
+  for (const unit of ref.businessUnits) {
+    businessUnitMap.set(normalizeNameKey(unit.name), unit.id);
+  }
+
   const typeMap = new Map<string, string>();
   for (const t of ref.employeeTypes) {
     typeMap.set(t.name.toLowerCase().trim(), t.name);
@@ -176,6 +182,7 @@ export const validateBulkOnboardRows = (
     const workEmail = strVal(raw["Work Email"]).toLowerCase();
     const departmentName = strVal(raw["Department"]);
     const jobTitleName = strVal(raw["Job Title"]);
+    const businessUnitName = normalizeLabel(strVal(raw["Business Unit"]));
     const rawJoinedOn = raw["Date of Joining"];
     const employmentTypeName = strVal(raw["Employment Type"]);
     const levelName = strVal(raw["Level"]);
@@ -205,6 +212,13 @@ export const validateBulkOnboardRows = (
     }
     if (!jobTitleName) {
       messages.push({ type: "error", field: "Job Title", message: "Job Title is required." });
+    }
+    if (!businessUnitName) {
+      messages.push({
+        type: "error",
+        field: "Business Unit",
+        message: "Business Unit is required.",
+      });
     }
     if (rawJoinedOn === null || rawJoinedOn === undefined || rawJoinedOn === "") {
       messages.push({
@@ -295,6 +309,24 @@ export const validateBulkOnboardRows = (
           resolvedDesignationId = match.id;
         }
       }
+    }
+
+    // Business Unit: a name outside the list is a custom unit, like "Other" in the onboarding form
+    const resolvedBusinessUnitId = businessUnitMap.get(normalizeNameKey(businessUnitName)) ?? null;
+    let businessUnitCustom: string | null = null;
+    if (businessUnitName.length > 191) {
+      messages.push({
+        type: "error",
+        field: "Business Unit",
+        message: "Business Unit must be 191 characters or fewer.",
+      });
+    } else if (businessUnitName && !resolvedBusinessUnitId) {
+      businessUnitCustom = businessUnitName;
+      messages.push({
+        type: "warning",
+        field: "Business Unit",
+        message: `Business Unit '${businessUnitName}' is not an active business unit; it will be saved as a custom one.`,
+      });
     }
 
     // 6. Date of Joining
@@ -492,6 +524,8 @@ export const validateBulkOnboardRows = (
       workEmail,
       departmentId: resolvedDeptId,
       designationId: resolvedDesignationId,
+      businessUnitId: resolvedBusinessUnitId,
+      businessUnitCustom,
       joinedOn: parsedJoiningDate || undefined,
       employmentType: resolvedEmploymentType,
       salaryGradeId: resolvedGradeId,
