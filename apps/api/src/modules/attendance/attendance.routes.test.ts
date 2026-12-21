@@ -450,6 +450,56 @@ describe("missed-checkout routes", () => {
     expect(res.body).toEqual({ success: true, data: null });
   });
 
+  it("GET /missed-checkout sends the fix-by day and that day's device punches", async () => {
+    getOldestMissedCheckout.mockResolvedValueOnce({
+      timeZone: "Asia/Kolkata",
+      today: "2026-10-06",
+      remainingCount: 1,
+      fixBy: "2026-10-11",
+      openCheckIn: new Date("2026-10-05T07:30:00.000Z"),
+      punches: [
+        { punchedAt: new Date("2026-10-05T03:30:00.000Z"), status: "processed" },
+        { punchedAt: new Date("2026-10-05T07:00:00.000Z"), status: "processed" },
+        { punchedAt: new Date("2026-10-05T07:30:00.000Z"), status: "processed" },
+      ],
+      record: {
+        id: "rec-1",
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        workDate: new Date("2026-10-05T00:00:00.000Z"),
+        shiftTypeId: null,
+        leaveRequestId: null,
+        checkIn: new Date("2026-10-05T03:30:00.000Z"),
+        checkOut: null,
+        status: "present",
+        statusNote: null,
+        statusSource: "biometric",
+        locked: false,
+        createdAt: new Date("2026-10-05T03:30:00.000Z"),
+        updatedAt: new Date("2026-10-05T07:30:00.000Z"),
+        segments: [],
+      },
+    });
+    const res = makeRes();
+    const next = vi.fn((err?: unknown) => {
+      if (err) throw err;
+    });
+    handlerFor(attendanceRouter, "get", "/missed-checkout")(
+      { organizationId: "org-1", membershipId: "mem-1", permissions: ["space.view"] } as never,
+      res as never,
+      next,
+    );
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    const data = (res.body as { data: Record<string, unknown> }).data;
+    expect(data.fixBy).toBe("2026-10-11");
+    expect(data.openCheckIn).toBe("2026-10-05T07:30:00.000Z");
+    expect(data.punches).toEqual([
+      { punchedAt: "2026-10-05T03:30:00.000Z", status: "processed" },
+      { punchedAt: "2026-10-05T07:00:00.000Z", status: "processed" },
+      { punchedAt: "2026-10-05T07:30:00.000Z", status: "processed" },
+    ]);
+  });
+
   it("POST /missed-checkout passes authenticated membershipId and actor to submitMissedCheckout", async () => {
     submitMissedCheckout.mockResolvedValueOnce({
       timeZone: "Asia/Kolkata",

@@ -143,12 +143,10 @@ export const parseSubmitMissedCheckout = (body: unknown) => {
     attendanceRecordId: z.string().trim().min(1, "Attendance record is required."),
     checkOut: dateTimeSchema,
     reason: z
-      .string()
+      .string({ error: ATTENDANCE_MESSAGES.missedCheckoutReasonRequired })
       .trim()
-      .max(500)
-      .optional()
-      .nullable()
-      .transform((value) => (value && value.length > 0 ? value : null)),
+      .min(1, ATTENDANCE_MESSAGES.missedCheckoutReasonRequired)
+      .max(500),
   });
   const parsed = schema.safeParse(body);
   if (!parsed.success) {

@@ -51,6 +51,7 @@ export const ATTENDANCE_MESSAGES = {
     "This day is outside the regularization correction window. Contact HR if you need a correction.",
   bulkConfirmRequired: "Set confirm to true to apply bulk corrections.",
   bulkReasonRequired: "A reason is required for bulk corrections.",
+  missedCheckoutReasonRequired: "Enter a reason for the missed check-out.",
   recordLocked: "This attendance record is locked.",
   compOffNotFound: "Comp-off credit not found.",
   compOffSourceRequired:
