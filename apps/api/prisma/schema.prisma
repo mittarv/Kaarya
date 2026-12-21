@@ -217,6 +217,10 @@ model User {
   departmentsUpdated              Department[]                        @relation("DepartmentUpdater")
   instanceDepartmentsCreated      InstanceDepartment[]                @relation("InstanceDepartmentCreator")
   instanceDepartmentsUpdated      InstanceDepartment[]                @relation("InstanceDepartmentUpdater")
+  businessUnitsCreated            BusinessUnit[]                      @relation("BusinessUnitCreator")
+  businessUnitsUpdated            BusinessUnit[]                      @relation("BusinessUnitUpdater")
+  instanceBusinessUnitsCreated    InstanceBusinessUnit[]              @relation("InstanceBusinessUnitCreator")
+  instanceBusinessUnitsUpdated    InstanceBusinessUnit[]              @relation("InstanceBusinessUnitUpdater")
   jobRolesCreated                 Designation[]                       @relation("JobRoleCreator")
   jobRolesUpdated                 Designation[]                       @relation("JobRoleUpdater")
   jobRolesDeleted                 Designation[]                       @relation("JobRoleDeleter")
@@ -347,8 +351,10 @@ model Organization {
   companyPolicyVersions              CompanyPolicyVersion[]
   companyPolicyAcknowledgements      CompanyPolicyAcknowledgement[]
   announcements                      Announcement[]
+  announcementExposures              AnnouncementExposure[]
   costCenters                        CostCenter[]
   revenueCenters                     RevenueCenter[]
+  businessUnits                      BusinessUnit[]
   membershipCostCenterAssignments    MembershipCostCenterAssignment[]
   membershipRevenueCenterAssignments MembershipRevenueCenterAssignment[]
   legalEntities                      LegalEntity[]
@@ -421,6 +427,8 @@ model Membership {
   departmentId          String?
   designationId         String?
   salaryGradeId         String?
+  businessUnitId        String?
+  businessUnitCustom    String?   @db.VarChar(191)
   employmentType        String?
   employmentStatus      String    @default("active")
   joinedOn              DateTime? @db.Date
@@ -448,6 +456,7 @@ model Membership {
   department                    Department?                         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   designation                   Designation?                        @relation(fields: [designationId], references: [id], onDelete: Restrict)
   salaryGrade                   SalaryGrade?                        @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
+  businessUnit                  BusinessUnit?                       @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
   shiftType                     ShiftType?                          @relation(fields: [shiftTypeId], references: [id], onDelete: SetNull)
   reportsTo                     Membership?                         @relation("ReportsTo", fields: [reportsToMembershipId], references: [id], onDelete: SetNull)
   directReports                 Membership[]                        @relation("ReportsTo")
@@ -478,6 +487,7 @@ model Membership {
   exitCasesClosed               ExitCase[]                          @relation("ExitCaseCloser")
   companyPolicyAcknowledgements CompanyPolicyAcknowledgement[]
   announcementReads             AnnouncementRead[]
+  announcementExposures         AnnouncementExposure[]
   reimbursementClaims           ReimbursementClaim[]
   payslips                      Payslip[]
   employmentStints              EmploymentStint[]
@@ -512,6 +522,7 @@ model Membership {
   @@index([organizationId, roleSlug])
   @@index([organizationId, employmentStatus, departmentId])
   @@index([organizationId, designationId])
+  @@index([organizationId, businessUnitId])
   @@index([organizationId, isEmployed])
   @@index([reportsToMembershipId])
   @@index([shiftTypeId])
@@ -740,6 +751,48 @@ model InstanceRevenueCenter {
   replicas RevenueCenter[]
 
   @@map("hrms_ce_instance_revenue_centers")
+}
+
+model InstanceBusinessUnit {
+  id              String   @id @default(uuid())
+  name            String   @db.VarChar(191)
+  nameKey         String   @unique @db.VarChar(191)
+  status          String   @default("active") @db.VarChar(32)
+  createdByUserId String?
+  updatedByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  replicas  BusinessUnit[]
+  createdBy User?          @relation("InstanceBusinessUnitCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy User?          @relation("InstanceBusinessUnitUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("hrms_ce_instance_business_units")
+}
+
+model BusinessUnit {
+  id                     String   @id @default(uuid())
+  organizationId         String
+  instanceBusinessUnitId String?
+  name                   String   @db.VarChar(191)
+  nameKey                String   @db.VarChar(191)
+  status                 String   @default("active") @db.VarChar(32)
+  createdByUserId        String?
+  updatedByUserId        String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  instanceBusinessUnit InstanceBusinessUnit? @relation(fields: [instanceBusinessUnitId], references: [id], onDelete: Restrict)
+  createdBy            User?                 @relation("BusinessUnitCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy            User?                 @relation("BusinessUnitUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  memberships          Membership[]
+
+  @@unique([organizationId, nameKey])
+  @@index([organizationId])
+  @@index([organizationId, status])
+  @@index([instanceBusinessUnitId])
+  @@map("hrms_ce_business_units")
 }
 
 model Department {
@@ -2167,9 +2220,15 @@ model Announcement {
   organizationId  String
   title           String    @db.VarChar(191)
   content         String    @db.Text
+  imageFileName   String?   @db.VarChar(255)
+  imageMimeType   String?   @db.VarChar(128)
+  imageFileSize   Int?
+  imageStorageKey String?   @db.VarChar(191)
   status          String    @default("draft")
   publishedAt     DateTime?
   scheduledFor    DateTime?
+  expiresAt       DateTime?
+  expiryDuration  String?   @db.VarChar(16)
   createdByUserId String?
   updatedByUserId String?
   createdAt       DateTime  @default(now())
@@ -2178,8 +2237,10 @@ model Announcement {
   organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   targets      AnnouncementTarget[]
   reads        AnnouncementRead[]
+  exposures    AnnouncementExposure[]
 
   @@index([organizationId, status], map: "hrms_ce_announcements_org_status_idx")
+  @@index([organizationId, status, expiresAt], map: "hrms_ce_announcements_org_exp_idx")
   @@map("hrms_ce_announcements")
 }
 
@@ -2210,6 +2271,23 @@ model AnnouncementRead {
   @@unique([announcementId, membershipId], map: "hrms_ce_ann_reads_unique")
   @@index([membershipId], map: "hrms_ce_ann_reads_member_idx")
   @@map("hrms_ce_announcement_reads")
+}
+
+model AnnouncementExposure {
+  id             String    @id @default(uuid())
+  organizationId String
+  announcementId String
+  membershipId   String
+  firstShownAt   DateTime  @default(now())
+  dismissedAt    DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, membershipId], map: "hrms_ce_ann_exposures_unique")
+  @@index([organizationId, membershipId, firstShownAt], map: "hrms_ce_ann_exposures_member_idx")
+  @@map("hrms_ce_announcement_exposures")
 }
 
 /// One row per recipient per event. `linkPath` is relative to the entity root (`/:orgSlug/`).

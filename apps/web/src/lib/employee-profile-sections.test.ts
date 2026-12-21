@@ -39,11 +39,12 @@ const saveContext = {
 
 describe("employee profile sections", () => {
   it("lists the Karya fields for each profile section", () => {
-    assert.deepEqual(sectionFieldLabels("job", { canAssignLegalEntity: true }).slice(0, 6), [
+    assert.deepEqual(sectionFieldLabels("job", { canAssignLegalEntity: true }).slice(0, 7), [
       "Employee ID",
       "Work email",
       "Job title",
       "Department",
+      "Business unit",
       "Level / Grade",
       "Shift",
     ]);

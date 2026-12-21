@@ -2,6 +2,10 @@ import { toDate, todayInTimeZone } from "../../lib/date-only.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { audienceApplies } from "../knowledge/applicability.js";
+import {
+  activePublishedAnnouncementWhere,
+  promoteDueAnnouncements,
+} from "../knowledge/knowledge.service.js";
 
 const isDisallowedEmploymentType = (name?: string | null) => {
   if (!name) return true;
@@ -95,6 +99,8 @@ export const buildMeDashboard = async (
         departmentId: true,
         designationId: true,
         workLocation: true,
+        isEmployed: true,
+        employmentStatus: true,
       },
     }),
   ]);
@@ -106,6 +112,8 @@ export const buildMeDashboard = async (
     options?.anniversaryMonth && options.anniversaryMonth >= 1 && options.anniversaryMonth <= 12
       ? options.anniversaryMonth
       : birthdayMonth;
+
+  await promoteDueAnnouncements(organizationId, now);
 
   const canReadPeople = (options?.permissions ?? []).includes("people.read");
   const leaveMembership: Prisma.MembershipWhereInput = await (async () => {
@@ -134,7 +142,7 @@ export const buildMeDashboard = async (
         take: 8,
       }),
       prisma.announcement.findMany({
-        where: { organizationId, status: "published" },
+        where: activePublishedAnnouncementWhere(organizationId, now),
         include: { targets: true },
         orderBy: { publishedAt: "desc" },
         take: 20,
@@ -198,6 +206,8 @@ export const buildMeDashboard = async (
     `,
     ]);
 
+  const viewerIsActiveEmployee =
+    Boolean(viewer?.isEmployed) && viewer?.employmentStatus !== "exited";
   const subject = {
     departmentId: viewer?.departmentId ?? null,
     designationId: viewer?.designationId ?? null,
@@ -236,10 +246,12 @@ export const buildMeDashboard = async (
         "Complete your profile to finish setup.",
       ),
     })),
-    organizationalUpdates: announcements
-      .filter((row) => audienceApplies(row.targets, subject))
-      .slice(0, 8)
-      .map((row) => ({ id: row.id, text: row.title })),
+    organizationalUpdates: viewerIsActiveEmployee
+      ? announcements
+          .filter((row) => audienceApplies(row.targets, subject))
+          .slice(0, 8)
+          .map((row) => ({ id: row.id, text: row.title }))
+      : [],
     birthdaysTitle: `Birthdays - ${monthName} ${todayUtc.getUTCFullYear()}`,
     birthdays: birthdayRows
       .map((person) => {

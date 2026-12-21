@@ -64,6 +64,43 @@ import schemeRouter from "./modules/statutory/scheme.routes.js";
 import filingRouter from "./modules/statutory/filing.routes.js";
 import trackerRouter from "./modules/tracker/tracker.routes.js";
 
+const legacyPublicLogoObjectKey = (requestPath: string): string | null => {
+  let decodedPath: string;
+  try {
+    decodedPath = decodeURIComponent(requestPath);
+  } catch {
+    return null;
+  }
+
+  if (decodedPath.includes("\\")) return null;
+  const segments = decodedPath.split("/").filter(Boolean);
+  if (segments.some((segment) => segment === "." || segment === "..")) return null;
+
+  const imageFile = /^(?:logo|avatar)\.(?:png|jpg|webp|svg)$/i;
+  const isOrgLogo =
+    segments.length === 3 &&
+    segments[0] === "orgs" &&
+    segments[1].length > 0 &&
+    /^logo\.(?:png|jpg|webp|svg)$/i.test(segments[2]);
+  const isCompanyLogo =
+    segments.length === 5 &&
+    segments[0] === "orgs" &&
+    segments[1].length > 0 &&
+    segments[2] === "companies" &&
+    segments[3].length > 0 &&
+    /^logo\.(?:png|jpg|webp|svg)$/i.test(segments[4]);
+  const isUserAvatar =
+    segments.length === 3 &&
+    segments[0] === "users" &&
+    segments[1].length > 0 &&
+    /^avatar\.(?:png|jpg|webp|svg)$/i.test(segments[2]);
+
+  if (!imageFile.test(segments.at(-1) ?? "") || !(isOrgLogo || isCompanyLogo || isUserAvatar)) {
+    return null;
+  }
+  return segments.join("/");
+};
+
 export function createApp(): Express {
   const app = express();
   app.set("etag", false);
@@ -120,8 +157,13 @@ export function createApp(): Express {
     }
   });
 
+  const storageConfig = env.storage;
   const logoStorage = getLogoStorage();
-  if (logoStorage.servesUploadsLocally() && logoStorage.localUploadsRoot) {
+  if (
+    storageConfig.driver === "local" &&
+    logoStorage.servesUploadsLocally() &&
+    logoStorage.localUploadsRoot
+  ) {
     app.use(
       "/uploads",
       (req, res, next) => {
@@ -139,7 +181,8 @@ export function createApp(): Express {
           normalized.includes("/reimbursement/") ||
           normalized.includes("/employee-requests/") ||
           normalized.includes("/company-policies/") ||
-          normalized.includes("/handbook-policies/")
+          normalized.includes("/handbook-policies/") ||
+          normalized.includes("/announcements/")
         ) {
           res.status(404).end();
           return;
@@ -148,6 +191,26 @@ export function createApp(): Express {
       },
       express.static(logoStorage.localUploadsRoot),
     );
+  } else if (storageConfig.driver === "s3") {
+    // Older organization records can still contain local /uploads URLs. Keep
+    // those public logo/avatar URLs working when storage has moved to S3.
+    app.use("/uploads", (req, res) => {
+      const objectKey = legacyPublicLogoObjectKey(req.path);
+      if (!objectKey) {
+        res.status(404).end();
+        return;
+      }
+
+      const publicUrl = new URL(
+        objectKey.split("/").map(encodeURIComponent).join("/"),
+        `${storageConfig.publicUrlBase.replace(/\/+$/, "")}/`,
+      );
+      const query = req.originalUrl.includes("?")
+        ? req.originalUrl.slice(req.originalUrl.indexOf("?") + 1)
+        : "";
+      publicUrl.search = query;
+      res.redirect(302, publicUrl.toString());
+    });
   }
 
   const v1: Router = Router();

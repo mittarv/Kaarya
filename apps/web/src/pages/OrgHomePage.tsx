@@ -339,6 +339,7 @@ function OrgWorkspacePage() {
     can(permissions, "announcements.view") ||
     can(permissions, "people.read");
   const canOpenAnnouncements = can(permissions, "announcements.view");
+  const canManageAnnouncements = can(permissions, "announcements.create");
   if (section === "knowledge" && !canOpenKnowledge) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -351,6 +352,9 @@ function OrgWorkspacePage() {
   }
   if (section === "announcements" && !canOpenAnnouncements) {
     return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "announcements" && !canManageAnnouncements) {
+    return <Navigate to={`${navTo("")}?announcements=1`} replace />;
   }
   const payrollOn = payrollModuleEnabled(workspace.modules);
   const reimbursementsOn = isModuleEnabled(workspace.modules, "reimbursements");
@@ -1231,6 +1235,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [designationId, setDesignationId] = useState("");
   const [employmentType, setEmploymentType] = useState("");
   const [salaryGradeId, setSalaryGradeId] = useState("");
+  const [businessUnitId, setBusinessUnitId] = useState("");
+  const [businessUnitCustom, setBusinessUnitCustom] = useState("");
   const [reportsToMembershipId, setReportsToMembershipId] = useState("");
   const [joinedOn, setJoinedOn] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
@@ -1475,6 +1481,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       return;
     }
     setInviteOpen(false);
+    setBusinessUnitId("");
+    setBusinessUnitCustom("");
   };
 
   const load = async () => {
@@ -1590,7 +1598,17 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     highlightId,
   ]);
 
+  const OTHER_BUSINESS_UNIT = "__other__";
+
   const onSubmit = submitHandler(async () => {
+    if (!businessUnitId) {
+      throw new Error("Business unit is required.");
+    }
+    const isOtherBusinessUnit = businessUnitId === OTHER_BUSINESS_UNIT;
+    const trimmedCustomBusinessUnit = businessUnitCustom.trim();
+    if (isOtherBusinessUnit && !trimmedCustomBusinessUnit) {
+      throw new Error("Enter a custom business unit name.");
+    }
     setInviting(true);
     try {
       await api<{
@@ -1608,6 +1626,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           designationId,
           employmentType: employmentType.trim() || null,
           salaryGradeId: salaryGradeId || null,
+          ...(isOtherBusinessUnit
+            ? { businessUnitCustom: trimmedCustomBusinessUnit }
+            : { businessUnitId }),
           reportsToMembershipId: reportsToMembershipId || null,
           joinedOn,
         }),
@@ -1621,6 +1642,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setLastName("");
       setEmployeeNumber("");
       setSalaryGradeId("");
+      setBusinessUnitId("");
+      setBusinessUnitCustom("");
       setReportsToMembershipId("");
       setJoinedOn("");
       void load().catch(() => undefined);
@@ -2452,6 +2475,50 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       onChange={(e) => setEmail(e.target.value)}
                       required
                     />
+                  </div>
+                </div>
+
+                <div className="people-form-group">
+                  <span className="people-field-label">
+                    Business Unit <span className="req">*</span>
+                  </span>
+                  <div
+                    className={
+                      businessUnitId === OTHER_BUSINESS_UNIT ? "people-form-row-2" : undefined
+                    }
+                  >
+                    <Select
+                      required
+                      value={businessUnitId}
+                      onChange={(value) => {
+                        setBusinessUnitId(value);
+                        if (value !== OTHER_BUSINESS_UNIT) {
+                          setBusinessUnitCustom("");
+                        }
+                      }}
+                      placeholder="Select business unit"
+                      options={[
+                        { value: "", label: "Select business unit" },
+                        ...(options?.businessUnits ?? []).map((bu) => ({
+                          value: bu.id,
+                          label: bu.name,
+                        })),
+                        { value: OTHER_BUSINESS_UNIT, label: "Other" },
+                      ]}
+                    />
+
+                    {businessUnitId === OTHER_BUSINESS_UNIT ? (
+                      <input
+                        id="invite-business-unit-custom"
+                        type="text"
+                        className="people-text-input"
+                        placeholder="Enter business unit *"
+                        maxLength={191}
+                        value={businessUnitCustom}
+                        onChange={(e) => setBusinessUnitCustom(e.target.value)}
+                        required
+                      />
+                    ) : null}
                   </div>
                 </div>
 

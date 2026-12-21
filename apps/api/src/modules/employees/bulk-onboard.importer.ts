@@ -21,6 +21,7 @@ export const loadEntityReferenceData = async (
   const [
     departments,
     designations,
+    businessUnits,
     salaryGrades,
     employeeTypes,
     shiftTypes,
@@ -35,6 +36,11 @@ export const loadEntityReferenceData = async (
     db.designation.findMany({
       where: { organizationId, isActive: true, deletedAt: null },
       select: { id: true, name: true, departmentId: true, isActive: true },
+    }),
+    db.businessUnit.findMany({
+      where: { organizationId, status: "active" },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
     }),
     db.salaryGrade.findMany({
       where: { organizationId, status: "active" },
@@ -78,6 +84,7 @@ export const loadEntityReferenceData = async (
       departmentId: d.departmentId,
       isActive: d.isActive,
     })),
+    businessUnits,
     salaryGrades: salaryGrades.map((g) => ({
       id: g.id,
       grade: g.code,
@@ -389,6 +396,8 @@ export const executeBulkImport = async (
               employeeNumber: row.employeeNumber,
               departmentId: row.departmentId,
               designationId: row.designationId,
+              businessUnitId: row.businessUnitId,
+              businessUnitCustom: row.businessUnitCustom,
               salaryGradeId: row.salaryGradeId,
               employmentType: row.employmentType,
               employmentStatus: row.employmentStatus || "active",

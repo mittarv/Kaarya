@@ -60,7 +60,13 @@ function JobTitleStatusNote() {
 }
 
 export type EntityTabKey =
-  "departments" | "titles" | "levels" | "employeeTypes" | "costCenters" | "revenueCenters";
+  | "departments"
+  | "titles"
+  | "levels"
+  | "employeeTypes"
+  | "costCenters"
+  | "revenueCenters"
+  | "businessUnits";
 
 export interface EntityTabConfig {
   key: EntityTabKey;
@@ -119,6 +125,14 @@ const ALL_ENTITY_TABS: EntityTabConfig[] = [
     columnHeader: "Revenue centers",
     searchPlaceholder: "Search revenue centers...",
     endpoint: "/api/org/revenue-centers",
+  },
+  {
+    key: "businessUnits",
+    label: "Business units",
+    singular: "Business unit",
+    columnHeader: "Business units",
+    searchPlaceholder: "Search business units...",
+    endpoint: "/api/org/business-units",
   },
 ];
 
@@ -1025,6 +1039,8 @@ export default function OrgEntityStructurePage({
         return <Wallet size={28} />;
       case "revenueCenters":
         return <TrendingUp size={28} />;
+      case "businessUnits":
+        return <Network size={28} />;
       default:
         return <Network size={28} />;
     }
@@ -1840,7 +1856,11 @@ export default function OrgEntityStructurePage({
             {canManageCatalog && (
               <a
                 className="entity-secondary-btn structure-manage-link"
-                href="/superadmin/platform/departments"
+                href={
+                  activeTab === "businessUnits"
+                    ? "/superadmin/platform/departments?tab=businessUnits"
+                    : "/superadmin/platform/departments"
+                }
               >
                 Manage in Organization structure
               </a>
@@ -2117,6 +2137,36 @@ export default function OrgEntityStructurePage({
                             <th className="is-actions th-col-actions">Actions</th>
                           </tr>
                         )}
+
+                        {activeTab === "businessUnits" && (
+                          <tr>
+                            <th className="is-sortable" onClick={() => handleSort("name")}>
+                              <div className="th-sort-inner">
+                                <span>Business units</span>
+                                <ArrowUpDown size={12} className="sort-icon" />
+                              </div>
+                            </th>
+                            <th className="is-sortable" onClick={() => handleSort("employees")}>
+                              <div className="th-sort-inner">
+                                <span>Employees</span>
+                                <ArrowUpDown size={12} className="sort-icon" />
+                              </div>
+                            </th>
+                            <th className="is-sortable" onClick={() => handleSort("status")}>
+                              <div className="th-sort-inner">
+                                <span>Status</span>
+                                <ArrowUpDown size={12} className="sort-icon" />
+                              </div>
+                            </th>
+                            <th className="is-sortable" onClick={() => handleSort("createdAt")}>
+                              <div className="th-sort-inner">
+                                <span>Created On</span>
+                                <ArrowUpDown size={12} className="sort-icon" />
+                              </div>
+                            </th>
+                            <th className="is-actions th-col-actions">Actions</th>
+                          </tr>
+                        )}
                       </thead>
                       <tbody>
                         {rows.map((row) => (
@@ -2293,6 +2343,31 @@ export default function OrgEntityStructurePage({
                                     <span className="entity-status-dot" aria-hidden="true" />
                                     <span>{row.status === "active" ? "Active" : "Inactive"}</span>
                                   </span>
+                                </td>
+                              </>
+                            )}
+
+                            {/* 7. Business Units tab */}
+                            {activeTab === "businessUnits" && (
+                              <>
+                                <td className="entity-name-cell">
+                                  <span className="entity-name-text">{row.name}</span>
+                                </td>
+                                <td className="entity-employees-cell">
+                                  {formatEmployeeCount(row.employeesCount)}
+                                </td>
+                                <td className="entity-status-cell">
+                                  <span
+                                    className={`entity-status-pill ${
+                                      row.status === "active" ? "is-active" : "is-inactive"
+                                    }`}
+                                  >
+                                    <span className="entity-status-dot" aria-hidden="true" />
+                                    <span>{row.status === "active" ? "Active" : "Inactive"}</span>
+                                  </span>
+                                </td>
+                                <td className="is-muted-cell">
+                                  {formatCreatedDate(row.createdAt)}
                                 </td>
                               </>
                             )}

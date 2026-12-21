@@ -1,3 +1,4 @@
+import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   notifyAnnouncementPublished,
@@ -91,21 +92,141 @@ export const promoteDuePolicyVersions = async (organizationId: string, now = new
   return due.length;
 };
 
-/** Promote any announcements whose scheduled time has arrived. */
+export const ANNOUNCEMENT_EXPIRY_DURATIONS = ["1d", "3d", "7d", "15d", "30d", "custom"] as const;
+export type AnnouncementExpiryDuration = (typeof ANNOUNCEMENT_EXPIRY_DURATIONS)[number];
+
+const EXPIRY_DURATION_DAYS: Record<Exclude<AnnouncementExpiryDuration, "custom">, number> = {
+  "1d": 1,
+  "3d": 3,
+  "7d": 7,
+  "15d": 15,
+  "30d": 30,
+};
+
+export const isPredefinedExpiryDuration = (
+  value: string | null | undefined,
+): value is Exclude<AnnouncementExpiryDuration, "custom"> =>
+  Boolean(value && value in EXPIRY_DURATION_DAYS);
+
+export const computeAnnouncementExpiry = (
+  duration: Exclude<AnnouncementExpiryDuration, "custom">,
+  publishedAt: Date,
+): Date => new Date(publishedAt.getTime() + EXPIRY_DURATION_DAYS[duration] * 24 * 60 * 60 * 1000);
+
+/** Active, published announcements that have not reached their expiry time. */
+export const activePublishedAnnouncementWhere = (organizationId: string, now = new Date()) => ({
+  organizationId,
+  status: "published" as const,
+  OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+});
+
+const claimAndPublishDueAnnouncements = async (
+  due: Array<{ id: string; organizationId: string; expiryDuration?: string | null }>,
+  now: Date,
+) => {
+  let promoted = 0;
+  for (const row of due) {
+    const computedExpiresAt = isPredefinedExpiryDuration(row.expiryDuration)
+      ? computeAnnouncementExpiry(row.expiryDuration, now)
+      : undefined;
+    // Claim each row atomically so concurrent requests/instances never notify twice.
+    const claimed = await prisma.announcement.updateMany({
+      where: {
+        id: row.id,
+        organizationId: row.organizationId,
+        status: "scheduled",
+        scheduledFor: { lte: now },
+        OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+      },
+      data: {
+        status: "published",
+        publishedAt: now,
+        ...(computedExpiresAt ? { expiresAt: computedExpiresAt } : {}),
+      },
+    });
+    if (claimed.count !== 1) continue;
+    promoted += 1;
+    await notifyAnnouncementPublished(row.organizationId, row.id, null);
+  }
+  return promoted;
+};
+
+/** Promote any announcements whose scheduled time has arrived for an organization. */
 export const promoteDueAnnouncements = async (organizationId: string, now = new Date()) => {
   const due = await prisma.announcement.findMany({
-    where: { organizationId, status: "scheduled", scheduledFor: { lte: now } },
-    select: { id: true },
+    where: {
+      organizationId,
+      status: "scheduled",
+      scheduledFor: { lte: now },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+    select: { id: true, organizationId: true, expiryDuration: true },
   });
   if (!due.length) return 0;
-  const result = await prisma.announcement.updateMany({
-    where: { id: { in: due.map((row) => row.id) }, status: "scheduled" },
-    data: { status: "published", publishedAt: now },
+  return claimAndPublishDueAnnouncements(due, now);
+};
+
+/** Promote due scheduled announcements across all organizations. */
+export const promoteAllDueAnnouncements = async (now = new Date()) => {
+  const due = await prisma.announcement.findMany({
+    where: {
+      status: "scheduled",
+      scheduledFor: { lte: now },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+    select: { id: true, organizationId: true, expiryDuration: true },
   });
-  for (const row of due) {
-    await notifyAnnouncementPublished(organizationId, row.id, null);
+  if (!due.length) return 0;
+  return claimAndPublishDueAnnouncements(due, now);
+};
+
+/** Earliest upcoming scheduled publication timestamp for an organization (metadata-free). */
+export const nextScheduledAnnouncementAt = async (
+  organizationId: string,
+  now = new Date(),
+): Promise<string | null> => {
+  const next = await prisma.announcement.findFirst({
+    where: {
+      organizationId,
+      status: "scheduled",
+      scheduledFor: { gt: now },
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
+    },
+    orderBy: { scheduledFor: "asc" },
+    select: { scheduledFor: true },
+  });
+  return next?.scheduledFor ? next.scheduledFor.toISOString() : null;
+};
+
+let announcementSchedulerTimer: NodeJS.Timeout | null = null;
+let announcementSchedulerRunning = false;
+
+const runAnnouncementScheduler = async () => {
+  if (announcementSchedulerRunning) return;
+  announcementSchedulerRunning = true;
+  try {
+    await promoteAllDueAnnouncements();
+  } catch (error) {
+    logger.warn(
+      { err: error instanceof Error ? error.message : String(error) },
+      "Scheduled announcement promotion failed",
+    );
+  } finally {
+    announcementSchedulerRunning = false;
   }
-  return result.count;
+};
+
+/** Started by the HTTP server only; tests and scripts never promote in the background. */
+export const startAnnouncementScheduler = (intervalMs = 10_000) => {
+  if (announcementSchedulerTimer) return;
+  announcementSchedulerTimer = setInterval(() => void runAnnouncementScheduler(), intervalMs);
+  announcementSchedulerTimer.unref();
+  void runAnnouncementScheduler();
+};
+
+export const stopAnnouncementScheduler = () => {
+  if (announcementSchedulerTimer) clearInterval(announcementSchedulerTimer);
+  announcementSchedulerTimer = null;
 };
 
 export type ComplianceRow = {
