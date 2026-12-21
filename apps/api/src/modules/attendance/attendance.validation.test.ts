@@ -80,7 +80,7 @@ describe("parseSubmitMissedCheckout", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("rejects an omitted, null, or whitespace-only reason", () => {
+  it("accepts an omitted, null, or whitespace-only reason as null", () => {
     for (const reason of [undefined, null, "", "   "]) {
       const result = parseSubmitMissedCheckout({
         attendanceRecordId: "rec-1",
@@ -88,8 +88,12 @@ describe("parseSubmitMissedCheckout", () => {
         ...(reason === undefined ? {} : { reason }),
       });
       expect(result).toEqual({
-        ok: false,
-        message: "Enter a reason for the missed check-out.",
+        ok: true,
+        values: {
+          attendanceRecordId: "rec-1",
+          checkOut: "2026-10-05T12:45:00.000Z",
+          reason: null,
+        },
       });
     }
   });

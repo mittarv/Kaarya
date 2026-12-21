@@ -77,7 +77,7 @@ export const notifyMissedCheckoutSubmitted = (args: {
   workDate: string;
   checkOut: Date;
   timeZone: string;
-  reason: string;
+  reason: string | null;
   actorName: string;
 }) =>
   notifyAfter("attendance.missed_checkout", async () => {

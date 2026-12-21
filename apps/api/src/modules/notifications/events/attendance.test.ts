@@ -70,6 +70,16 @@ describe("notifyMissedCheckoutSubmitted", () => {
     });
   });
 
+  it("leaves the reason out when the employee gave none", async () => {
+    mockAudience.mockResolvedValue([manager]);
+
+    await notifyMissedCheckoutSubmitted({ ...notice, reason: null });
+
+    expect(mockNotifySafely.mock.calls[0]![0].content().body).toBe(
+      "Check-out for 5 Oct 2026 entered as 11:59 PM.",
+    );
+  });
+
   it("falls back to attendance approvers when the employee has no manager", async () => {
     mockAudience.mockResolvedValue([approver]);
 
