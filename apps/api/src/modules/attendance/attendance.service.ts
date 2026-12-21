@@ -310,12 +310,9 @@ export const submitMissedCheckout = async (args: {
   actorName: string;
   attendanceRecordId: string;
   checkOut: string;
-  reason: string;
+  reason?: string | null;
 }) => {
-  const normalizedReason = args.reason.trim();
-  if (!normalizedReason) {
-    throw new HttpError(400, ATTENDANCE_MESSAGES.missedCheckoutReasonRequired);
-  }
+  const normalizedReason = args.reason?.trim() || null;
   await assertActiveMembership(prisma, args.organizationId, args.membershipId);
   const timeZone = await orgTimeZone(args.organizationId);
   const now = new Date();
