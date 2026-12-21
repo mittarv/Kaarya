@@ -206,6 +206,48 @@ const checkMissedCheckoutEligibility = async (
   return { ok: true, openTarget };
 };
 
+/** How far back a reader the employee punched on still counts as one of their readers. */
+const BIOMETRIC_READER_LOOKBACK_DAYS = 30;
+
+/**
+ * The employee's own readers (any they punched on recently) with the latest punch each one uploaded,
+ * and the employee's punches not yet processed. Heartbeats do not move `lastPunchAt`; only attendance uploads do.
+ */
+const loadBiometricReadiness = async (organizationId: string, membershipId: string, now: Date) => {
+  const mappings = await prisma.biometricUserMapping.findMany({
+    where: { organizationId, membershipId },
+    select: { deviceUserId: true },
+  });
+  // New punches are stored before they are matched, so look them up by device user ID too.
+  const employeePunches = {
+    organizationId,
+    OR: [{ membershipId }, { deviceUserId: { in: mappings.map((row) => row.deviceUserId) } }],
+  };
+  const [used, pending] = await Promise.all([
+    prisma.biometricPunch.findMany({
+      where: {
+        ...employeePunches,
+        punchedAt: { gte: new Date(now.getTime() - BIOMETRIC_READER_LOOKBACK_DAYS * 86_400_000) },
+      },
+      distinct: ["deviceId"],
+      select: { deviceId: true },
+    }),
+    prisma.biometricPunch.findMany({
+      where: { ...employeePunches, status: "pending" },
+      select: { punchedAt: true },
+    }),
+  ]);
+  const readers = await prisma.biometricDevice.findMany({
+    where: {
+      organizationId,
+      id: { in: used.map((row) => row.deviceId) },
+      status: { not: "disabled" },
+    },
+    select: { lastPunchAt: true },
+  });
+  return { readers, pendingPunches: pending.map((row) => row.punchedAt) };
+};
+
 export const getOldestMissedCheckout = async (args: {
   organizationId: string;
   membershipId: string;
@@ -238,8 +280,8 @@ export const getOldestMissedCheckout = async (args: {
     openCheckIn: Date;
   }> = [];
 
-  // Latest time any of the organization's devices connected; loaded once, only if a biometric day needs it.
-  let deviceSeen: { lastSeenAt: Date | null } | null | undefined;
+  // Loaded once, only if a biometric day needs it.
+  let readiness: Awaited<ReturnType<typeof loadBiometricReadiness>> | undefined;
 
   for (const candidate of candidates) {
     const check = await checkMissedCheckoutEligibility(prisma, candidate, {
@@ -253,14 +295,16 @@ export const getOldestMissedCheckout = async (args: {
         ? candidate.segments.find((segment) => segment.id === check.openTarget.segment?.id)?.source
         : candidate.statusSource;
     if (openSource === "biometric") {
-      deviceSeen ??= await prisma.biometricDevice.findFirst({
-        where: { organizationId: args.organizationId },
-        orderBy: { lastSeenAt: "desc" },
-        select: { lastSeenAt: true },
-      });
-      // A device that has not connected since the shift ended may still hold the real check-out.
+      readiness ??= await loadBiometricReadiness(args.organizationId, args.membershipId, now);
       const shiftEnd = missedCheckoutShiftEnd(candidate, timeZone);
-      if (deviceSeen && (!deviceSeen.lastSeenAt || deviceSeen.lastSeenAt < shiftEnd)) continue;
+      const checkIn = check.openTarget.checkIn;
+      // The real check-out may still be on a reader that has not uploaded punches past the shift end, or waiting to be processed.
+      if (
+        readiness.readers.some((reader) => !reader.lastPunchAt || reader.lastPunchAt < shiftEnd) ||
+        readiness.pendingPunches.some((punchedAt) => punchedAt > checkIn)
+      ) {
+        continue;
+      }
     }
     eligible.push({ record: candidate, openCheckIn: check.openTarget.checkIn });
   }

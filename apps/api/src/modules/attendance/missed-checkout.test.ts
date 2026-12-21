@@ -34,7 +34,8 @@ const {
   const rootDb = {
     ...tx,
     organization: { findFirst: vi.fn() },
-    biometricDevice: { findFirst: vi.fn() },
+    biometricDevice: { findMany: vi.fn() },
+    biometricUserMapping: { findMany: vi.fn() },
     biometricPunch: { findMany: vi.fn() },
     attendanceRecord: {
       ...tx.attendanceRecord,
@@ -131,7 +132,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-06T05:00:00.000Z")); // 10:30 AM IST on 2026-10-06
   db.organization.findFirst.mockResolvedValue({ timezone: "Asia/Kolkata" });
-  db.biometricDevice.findFirst.mockResolvedValue(null);
+  db.biometricDevice.findMany.mockResolvedValue([]);
+  db.biometricUserMapping.findMany.mockResolvedValue([]);
   db.biometricPunch.findMany.mockResolvedValue([]);
   assertActiveMembership.mockResolvedValue(undefined);
   assertPayrollUnlockedForDates.mockResolvedValue(undefined);
@@ -322,57 +324,112 @@ describe("getOldestMissedCheckout", () => {
     expect(result?.punches).toEqual([ownIn, ownOut]);
   });
 
-  it("waits for the biometric device to sync past the shift end before asking", async () => {
-    const biometricDay = makeRecord({
-      statusSource: "biometric",
-      segments: [
-        {
-          id: "seg-1",
-          checkIn: new Date("2026-10-05T03:30:00.000Z"),
-          checkOut: null,
-          source: "biometric",
-        },
-      ],
-    });
-    db.attendanceRecord.findMany.mockResolvedValue([biometricDay]);
-
-    // Device last connected 17:59 IST, before the 18:00 IST shift end: its check-out may still be on the device.
-    db.biometricDevice.findFirst.mockResolvedValue({
-      lastSeenAt: new Date("2026-10-05T12:29:00.000Z"),
-    });
-    expect(
-      await getOldestMissedCheckout({ organizationId: "org-1", membershipId: "mem-1" }),
-    ).toBeNull();
-
-    // Never connected at all: same.
-    db.biometricDevice.findFirst.mockResolvedValue({ lastSeenAt: null });
-    expect(
-      await getOldestMissedCheckout({ organizationId: "org-1", membershipId: "mem-1" }),
-    ).toBeNull();
-
-    // Connected 18:01 IST, after the shift end: the check-out really is missing.
-    db.biometricDevice.findFirst.mockResolvedValue({
-      lastSeenAt: new Date("2026-10-05T12:31:00.000Z"),
-    });
-    expect(
+  describe("biometric day readiness", () => {
+    const biometricDay = () =>
+      makeRecord({
+        statusSource: "biometric",
+        segments: [
+          {
+            id: "seg-1",
+            checkIn: new Date("2026-10-05T03:30:00.000Z"),
+            checkOut: null,
+            source: "biometric",
+          },
+        ],
+      });
+    // Shift ends 18:00 IST on 2026-10-05.
+    const beforeShiftEnd = new Date("2026-10-05T12:29:00.000Z");
+    const afterShiftEnd = new Date("2026-10-05T12:31:00.000Z");
+    const ask = async () =>
       (await getOldestMissedCheckout({ organizationId: "org-1", membershipId: "mem-1" }))?.record
-        .id,
-    ).toBe("rec-1");
-    expect(db.biometricDevice.findFirst).toHaveBeenCalledWith({
-      where: { organizationId: "org-1" },
-      orderBy: { lastSeenAt: "desc" },
-      select: { lastSeenAt: true },
+        .id ?? null;
+    const punchQueries = (pending: Array<{ punchedAt: Date }> = []) =>
+      db.biometricPunch.findMany.mockImplementation(async (query: any) =>
+        query.distinct
+          ? [{ deviceId: "reader-a" }, { deviceId: "reader-b" }]
+          : query.where.status === "pending"
+            ? pending
+            : [],
+      );
+
+    beforeEach(() => {
+      db.attendanceRecord.findMany.mockResolvedValue([biometricDay()]);
+      db.biometricUserMapping.findMany.mockResolvedValue([{ deviceUserId: "183" }]);
+      punchQueries();
+    });
+
+    it("waits until every reader the employee uses has uploaded punches past the shift end", async () => {
+      // Reader A uploaded after the shift ended, reader B has not: B may still hold the check-out.
+      db.biometricDevice.findMany.mockResolvedValue([
+        { lastPunchAt: afterShiftEnd },
+        { lastPunchAt: beforeShiftEnd },
+      ]);
+      expect(await ask()).toBeNull();
+
+      db.biometricDevice.findMany.mockResolvedValue([
+        { lastPunchAt: afterShiftEnd },
+        { lastPunchAt: null },
+      ]);
+      expect(await ask()).toBeNull();
+
+      db.biometricDevice.findMany.mockResolvedValue([
+        { lastPunchAt: afterShiftEnd },
+        { lastPunchAt: afterShiftEnd },
+      ]);
+      expect(await ask()).toBe("rec-1");
+    });
+
+    it("looks only at the employee's own recent readers, by matched and unmatched punches", async () => {
+      db.biometricDevice.findMany.mockResolvedValue([{ lastPunchAt: afterShiftEnd }]);
+      await ask();
+
+      const employeePunches = {
+        organizationId: "org-1",
+        OR: [{ membershipId: "mem-1" }, { deviceUserId: { in: ["183"] } }],
+      };
+      expect(db.biometricPunch.findMany).toHaveBeenCalledWith({
+        where: { ...employeePunches, punchedAt: { gte: new Date("2026-09-06T05:00:00.000Z") } },
+        distinct: ["deviceId"],
+        select: { deviceId: true },
+      });
+      expect(db.biometricDevice.findMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: "org-1",
+          id: { in: ["reader-a", "reader-b"] },
+          status: { not: "disabled" },
+        },
+        select: { lastPunchAt: true },
+      });
+    });
+
+    it("does not treat a heartbeat as a sync: only uploaded punches count", async () => {
+      // The reader connected after the shift ended but has not uploaded its attendance logs yet.
+      db.biometricDevice.findMany.mockResolvedValue([
+        { lastSeenAt: afterShiftEnd, lastPunchAt: beforeShiftEnd },
+      ]);
+      expect(await ask()).toBeNull();
+    });
+
+    it("waits while one of the employee's punches after check-in is still unprocessed", async () => {
+      db.biometricDevice.findMany.mockResolvedValue([{ lastPunchAt: afterShiftEnd }]);
+      punchQueries([{ punchedAt: new Date("2026-10-05T12:35:00.000Z") }]);
+      expect(await ask()).toBeNull();
+
+      // An unprocessed punch from before the open check-in cannot close it.
+      punchQueries([{ punchedAt: new Date("2026-10-05T03:00:00.000Z") }]);
+      expect(await ask()).toBe("rec-1");
     });
   });
 
   it("does not wait on a device for a day checked in on the web", async () => {
     db.attendanceRecord.findMany.mockResolvedValue([makeRecord()]); // open segment source "web"
-    db.biometricDevice.findFirst.mockResolvedValue({ lastSeenAt: null });
+    db.biometricDevice.findMany.mockResolvedValue([{ lastPunchAt: null }]);
 
     expect(
       (await getOldestMissedCheckout({ organizationId: "org-1", membershipId: "mem-1" }))?.record
         .id,
     ).toBe("rec-1");
+    expect(db.biometricDevice.findMany).not.toHaveBeenCalled();
   });
 
   it("excludes records older than 7 days, payroll-locked, locked, pending regularization, and active overnight shifts", async () => {
