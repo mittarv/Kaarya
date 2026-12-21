@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { logger } from "../../lib/logger.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { resolveMailBrand, type MailBrand } from "./mail-brand.js";
-import { deliverMail, getMailer, renderMail } from "./mailer.js";
+import { deliverMail, getMailer, mailAttachmentsFor, renderMail } from "./mailer.js";
 
 const BATCH_SIZE = 25;
 const CLAIM_SECONDS = 120;
@@ -80,8 +80,30 @@ export const dispatchDueEmails = async () => {
           String(value ?? ""),
         ]),
       );
-      const { html } = renderMail("notification", vars, await brandFor(row.organizationId));
-      await deliverMail(mailer, { to: row.toEmail, subject: row.subject, html });
+      const template =
+        vars.template === "announcement" ||
+        vars.template === "leaveRecorded" ||
+        vars.template === "leaveRejected" ||
+        vars.template === "leaveWithdrawn" ||
+        vars.template === "policyAcknowledgement" ||
+        vars.template === "leaveSubmitted" ||
+        vars.template === "profileChangeRequest" ||
+        vars.template === "compOffSubmitted" ||
+        vars.template === "compOffApproved" ||
+        vars.template === "compOffRejected" ||
+        vars.template === "serviceRequestSubmitted" ||
+        vars.template === "serviceRequestApproved" ||
+        vars.template === "serviceRequestRejected" ||
+        vars.template === "serviceRequestWithdrawn"
+          ? vars.template
+          : "notification";
+      const rendered = renderMail(template, vars, await brandFor(row.organizationId));
+      await deliverMail(
+        mailer,
+        { to: row.toEmail, subject: row.subject, html: rendered.html },
+        mailAttachmentsFor(template, rendered.useHostedImages),
+        { includeBrandMark: !rendered.useHostedImages },
+      );
       await prisma.notificationEmail.update({
         where: { id: row.id },
         data: {
