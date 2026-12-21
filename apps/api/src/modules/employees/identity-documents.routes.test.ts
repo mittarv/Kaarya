@@ -317,6 +317,53 @@ describe("POST /identity-documents error classification", () => {
     });
   });
 
+  it("allows empty documentNumber and optional custom document name when type is other", async () => {
+    mocks.mockPrisma.employeeIdentityDocument.create.mockResolvedValueOnce({
+      ...mocks.mockIdentityRow,
+      documentType: "other",
+      documentNumber: null,
+    } as never);
+
+    const blankOtherRes = await callPost({
+      identityDocumentType: "other",
+      documentType: "other",
+      otherDocumentType: " ",
+      documentNumber: "",
+    });
+    expect(blankOtherRes.statusCode).toBe(201);
+    const blankArgs = mocks.mockPrisma.employeeIdentityDocument.create.mock.calls.at(-1)?.[0] as {
+      data: { documentType: string; documentNumber: string | null };
+    };
+    expect(blankArgs.data).toMatchObject({
+      documentType: "other",
+      documentNumber: null,
+    });
+
+    mocks.mockPrisma.employeeIdentityDocument.create.mockResolvedValueOnce({
+      ...mocks.mockIdentityRow,
+      documentType: "OCI Card",
+      documentNumber: null,
+    } as never);
+
+    const okRes = await callPost({
+      identityDocumentType: "other",
+      documentType: "other",
+      otherDocumentType: "OCI Card",
+      documentNumber: "",
+    });
+    expect(okRes.statusCode).toBe(201);
+    const createdArgs = mocks.mockPrisma.employeeIdentityDocument.create.mock.calls.at(-1)?.[0] as {
+      data: {
+        documentType: string;
+        documentNumber: string | null;
+      };
+    };
+    expect(createdArgs.data).toMatchObject({
+      documentType: "OCI Card",
+      documentNumber: null,
+    });
+  });
+
   it("auto-verifies identity document for eligible Platform SuperAdmin self-upload", async () => {
     mocks.mockSaveDocument.mockClear();
     mocks.mockPrisma.employeeIdentityDocument.create.mockClear();
@@ -421,54 +468,6 @@ describe("POST /identity-documents error classification", () => {
       expect.objectContaining({ verificationStatus: "pending" }),
     );
   });
-
-  it("allows empty documentNumber and optional custom document name when type is other", async () => {
-    mocks.mockPrisma.employeeIdentityDocument.create.mockResolvedValueOnce({
-      ...mocks.mockIdentityRow,
-      documentType: "other",
-      documentNumber: null,
-    } as never);
-
-    const blankOtherRes = await callPost({
-      identityDocumentType: "other",
-      documentType: "other",
-      otherDocumentType: " ",
-      documentNumber: "",
-    });
-    expect(blankOtherRes.statusCode).toBe(201);
-    const blankArgs = mocks.mockPrisma.employeeIdentityDocument.create.mock.calls.at(-1)?.[0] as {
-      data: { documentType: string; documentNumber: string | null };
-    };
-    expect(blankArgs.data).toMatchObject({
-      documentType: "other",
-      documentNumber: null,
-    });
-
-    mocks.mockPrisma.employeeIdentityDocument.create.mockResolvedValueOnce({
-      ...mocks.mockIdentityRow,
-      documentType: "OCI Card",
-      documentNumber: null,
-    } as never);
-
-    const okRes = await callPost({
-      identityDocumentType: "other",
-      documentType: "other",
-      otherDocumentType: "OCI Card",
-      documentNumber: "",
-    });
-    expect(okRes.statusCode).toBe(201);
-    const createdArgs = mocks.mockPrisma.employeeIdentityDocument.create.mock.calls.at(-1)?.[0] as {
-      data: {
-        documentType: string;
-        documentNumber: string | null;
-      };
-    };
-    expect(createdArgs.data).toMatchObject({
-      documentType: "OCI Card",
-      documentNumber: null,
-    });
-  });
-
   it("marks regular employee and multi-admin self-uploads pending without overwriting EmployeeProfile while saving sole org_admin self-uploads directly as verified", async () => {
     mocks.mockPrisma.employeeProfile.upsert.mockClear();
     const employeeRes = await callPost({}, { membershipRole: "employee" });
