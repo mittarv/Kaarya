@@ -325,17 +325,12 @@ describe("getOldestMissedCheckout", () => {
   });
 
   describe("biometric day readiness", () => {
-    const biometricDay = () =>
+    const checkIn = new Date("2026-10-05T03:30:00.000Z");
+    const biometricDay = (overrides: Record<string, unknown> = {}) =>
       makeRecord({
         statusSource: "biometric",
-        segments: [
-          {
-            id: "seg-1",
-            checkIn: new Date("2026-10-05T03:30:00.000Z"),
-            checkOut: null,
-            source: "biometric",
-          },
-        ],
+        segments: [{ id: "seg-1", checkIn, checkOut: null, source: "biometric" }],
+        ...overrides,
       });
     // Shift ends 18:00 IST on 2026-10-05.
     const beforeShiftEnd = new Date("2026-10-05T12:29:00.000Z");
@@ -343,81 +338,132 @@ describe("getOldestMissedCheckout", () => {
     const ask = async () =>
       (await getOldestMissedCheckout({ organizationId: "org-1", membershipId: "mem-1" }))?.record
         .id ?? null;
-    const punchQueries = (pending: Array<{ punchedAt: Date }> = []) =>
+    /** The employee's punches the readiness check finds; the listing query gets none. */
+    const shiftPunches = (punches: Array<{ deviceId: string; punchedAt: Date; status: string }>) =>
       db.biometricPunch.findMany.mockImplementation(async (query: any) =>
-        query.distinct
-          ? [{ deviceId: "reader-a" }, { deviceId: "reader-b" }]
-          : query.where.status === "pending"
-            ? pending
-            : [],
+        query.select.deviceId ? punches : [],
       );
+    /** Each reader's latest uploaded punch, answered only for the readers asked about. */
+    const readers = (lastPunchAt: Record<string, Date | null>) =>
+      db.biometricDevice.findMany.mockImplementation(async (query: any) =>
+        query.where.id.in
+          .filter((id: string) => id in lastPunchAt)
+          .map((id: string) => ({ lastPunchAt: lastPunchAt[id] })),
+      );
+    const checkInOn = (deviceId: string) => ({ deviceId, punchedAt: checkIn, status: "processed" });
 
     beforeEach(() => {
       db.attendanceRecord.findMany.mockResolvedValue([biometricDay()]);
       db.biometricUserMapping.findMany.mockResolvedValue([{ deviceUserId: "183" }]);
-      punchQueries();
+      shiftPunches([
+        checkInOn("reader-a"),
+        {
+          deviceId: "reader-b",
+          punchedAt: new Date("2026-10-05T08:00:00.000Z"),
+          status: "processed",
+        },
+      ]);
     });
 
-    it("waits until every reader the employee uses has uploaded punches past the shift end", async () => {
+    it("waits until every reader used on the shift has uploaded punches past its end", async () => {
       // Reader A uploaded after the shift ended, reader B has not: B may still hold the check-out.
-      db.biometricDevice.findMany.mockResolvedValue([
-        { lastPunchAt: afterShiftEnd },
-        { lastPunchAt: beforeShiftEnd },
-      ]);
+      readers({ "reader-a": afterShiftEnd, "reader-b": beforeShiftEnd });
       expect(await ask()).toBeNull();
 
-      db.biometricDevice.findMany.mockResolvedValue([
-        { lastPunchAt: afterShiftEnd },
-        { lastPunchAt: null },
-      ]);
+      readers({ "reader-a": afterShiftEnd, "reader-b": null });
       expect(await ask()).toBeNull();
 
-      db.biometricDevice.findMany.mockResolvedValue([
-        { lastPunchAt: afterShiftEnd },
-        { lastPunchAt: afterShiftEnd },
-      ]);
+      readers({ "reader-a": afterShiftEnd, "reader-b": afterShiftEnd });
       expect(await ask()).toBe("rec-1");
     });
 
-    it("looks only at the employee's own recent readers, by matched and unmatched punches", async () => {
-      db.biometricDevice.findMany.mockResolvedValue([{ lastPunchAt: afterShiftEnd }]);
-      await ask();
+    it("ignores a reader the employee used only on an earlier shift", async () => {
+      // The old reader is enabled but offline; it recorded nothing on this shift.
+      shiftPunches([checkInOn("reader-a")]);
+      readers({ "reader-a": afterShiftEnd, "reader-old": null });
+      expect(await ask()).toBe("rec-1");
 
-      const employeePunches = {
-        organizationId: "org-1",
-        OR: [{ membershipId: "mem-1" }, { deviceUserId: { in: ["183"] } }],
-      };
       expect(db.biometricPunch.findMany).toHaveBeenCalledWith({
-        where: { ...employeePunches, punchedAt: { gte: new Date("2026-09-06T05:00:00.000Z") } },
-        distinct: ["deviceId"],
-        select: { deviceId: true },
-      });
-      expect(db.biometricDevice.findMany).toHaveBeenCalledWith({
         where: {
           organizationId: "org-1",
-          id: { in: ["reader-a", "reader-b"] },
-          status: { not: "disabled" },
+          OR: [{ membershipId: "mem-1" }, { deviceUserId: { in: ["183"] } }],
+          punchedAt: {
+            gte: new Date("2026-10-04T18:30:00.000Z"),
+            lte: new Date("2026-10-05T18:29:59.999Z"),
+          },
         },
+        select: { deviceId: true, punchedAt: true, status: true },
+      });
+      expect(db.biometricDevice.findMany).toHaveBeenCalledWith({
+        where: { organizationId: "org-1", id: { in: ["reader-a"] }, status: { not: "disabled" } },
         select: { lastPunchAt: true },
       });
     });
 
     it("does not treat a heartbeat as a sync: only uploaded punches count", async () => {
       // The reader connected after the shift ended but has not uploaded its attendance logs yet.
+      shiftPunches([checkInOn("reader-a")]);
       db.biometricDevice.findMany.mockResolvedValue([
         { lastSeenAt: afterShiftEnd, lastPunchAt: beforeShiftEnd },
       ]);
       expect(await ask()).toBeNull();
     });
 
-    it("waits while one of the employee's punches after check-in is still unprocessed", async () => {
-      db.biometricDevice.findMany.mockResolvedValue([{ lastPunchAt: afterShiftEnd }]);
-      punchQueries([{ punchedAt: new Date("2026-10-05T12:35:00.000Z") }]);
+    it("waits while one of the shift's punches after check-in is still unprocessed", async () => {
+      readers({ "reader-a": afterShiftEnd });
+      shiftPunches([
+        checkInOn("reader-a"),
+        {
+          deviceId: "reader-a",
+          punchedAt: new Date("2026-10-05T12:35:00.000Z"),
+          status: "pending",
+        },
+      ]);
       expect(await ask()).toBeNull();
 
       // An unprocessed punch from before the open check-in cannot close it.
-      punchQueries([{ punchedAt: new Date("2026-10-05T03:00:00.000Z") }]);
+      shiftPunches([
+        {
+          deviceId: "reader-a",
+          punchedAt: new Date("2026-10-05T03:00:00.000Z"),
+          status: "pending",
+        },
+        checkInOn("reader-a"),
+      ]);
       expect(await ask()).toBe("rec-1");
+    });
+
+    it("does not wait on a pending punch from a later overnight shift", async () => {
+      vi.setSystemTime(new Date("2026-10-07T05:00:00.000Z"));
+      const nightIn = new Date("2026-10-05T15:40:00.000Z"); // 21:10 IST 10-05
+      db.attendanceRecord.findMany.mockResolvedValue([
+        biometricDay({
+          shiftType: { id: "n", name: "Night", code: "N", startTime: "21:00", endTime: "06:00" },
+          segments: [{ id: "seg-1", checkIn: nightIn, checkOut: null, source: "biometric" }],
+        }),
+      ]);
+      readers({ "reader-a": new Date("2026-10-06T16:00:00.000Z") });
+      const ownIn = { deviceId: "reader-a", punchedAt: nightIn, status: "processed" };
+      // 21:00 IST 10-06: the next night's check-in, still waiting to be processed.
+      const nextNightIn = {
+        deviceId: "reader-a",
+        punchedAt: new Date("2026-10-06T15:30:00.000Z"),
+        status: "pending",
+      };
+      shiftPunches([ownIn, nextNightIn]);
+      expect(await ask()).toBe("rec-1");
+
+      // 05:50 IST 10-06 belongs to this night, so it still holds the prompt.
+      shiftPunches([
+        ownIn,
+        {
+          deviceId: "reader-a",
+          punchedAt: new Date("2026-10-06T00:20:00.000Z"),
+          status: "pending",
+        },
+        nextNightIn,
+      ]);
+      expect(await ask()).toBeNull();
     });
   });
 
