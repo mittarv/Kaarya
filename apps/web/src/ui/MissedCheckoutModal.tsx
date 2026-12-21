@@ -234,8 +234,7 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
         <textarea
           rows={3}
           maxLength={500}
-          required
-          placeholder="Explain why you missed checking out…"
+          placeholder="Explain why you missed checking out (optional)…"
           value={reason}
           onChange={(event) => setReason(event.target.value)}
         />

@@ -15,11 +15,8 @@ describe("missedCheckoutFormError", () => {
     );
   });
 
-  it("asks for a reason when only the time was entered", () => {
-    assert.equal(
-      missedCheckoutFormError({ checkOutTime: "18:30", reason: "   " }),
-      "Enter a reason for the missed check-out.",
-    );
+  it("accepts a time without a reason", () => {
+    assert.equal(missedCheckoutFormError({ checkOutTime: "18:30", reason: "   " }), null);
   });
 
   it("accepts a time and a reason", () => {

@@ -838,22 +838,6 @@ describe("submitMissedCheckout", () => {
     expect(postResult.record.checkOut?.toISOString()).toBe(checkOutAt.toISOString());
   });
 
-  it("rejects a whitespace-only reason before touching the record", async () => {
-    await expect(
-      submitMissedCheckout({
-        organizationId: "org-1",
-        membershipId: "mem-1",
-        actorUserId: "user-1",
-        actorName: "Alice",
-        attendanceRecordId: "rec-1",
-        checkOut: "2026-10-05T12:30:00.000Z",
-        reason: "   ",
-      }),
-    ).rejects.toMatchObject({ status: 400, message: "Enter a reason for the missed check-out." });
-    expect(db.attendanceSegment.updateMany).not.toHaveBeenCalled();
-    expect(notifyMissedCheckoutSubmitted).not.toHaveBeenCalled();
-  });
-
   it("tells the employee's manager about a saved missed check-out", async () => {
     const checkOutAt = new Date("2026-10-05T12:30:00.000Z");
     const closedSeg = {
@@ -898,6 +882,41 @@ describe("submitMissedCheckout", () => {
       expect.objectContaining({
         data: expect.objectContaining({ reason: "Device was down" }),
       }),
+    );
+  });
+
+  it("saves a missed check-out without a reason and still tells the manager", async () => {
+    const checkOutAt = new Date("2026-10-05T12:30:00.000Z");
+    const closedSeg = {
+      id: "seg-1",
+      checkIn: new Date("2026-10-05T03:30:00.000Z"),
+      checkOut: checkOutAt,
+      source: "web",
+    };
+    const record = makeRecord();
+    db.attendanceRecord.findFirst.mockResolvedValueOnce(record);
+    db.attendanceSegment.updateMany.mockResolvedValueOnce({ count: 1 });
+    db.attendanceSegment.findMany.mockResolvedValueOnce([closedSeg]);
+    db.attendanceRecord.update.mockResolvedValueOnce({ ...record, checkOut: checkOutAt });
+    db.attendanceRecord.findFirstOrThrow.mockResolvedValueOnce({
+      ...record,
+      checkOut: checkOutAt,
+      segments: [closedSeg],
+    });
+
+    await submitMissedCheckout({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      actorUserId: "user-1",
+      actorName: "Alice",
+      attendanceRecordId: "rec-1",
+      checkOut: checkOutAt.toISOString(),
+      reason: "   ",
+    });
+
+    expect(db.attendanceSegment.updateMany).toHaveBeenCalled();
+    expect(notifyMissedCheckoutSubmitted).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: null }),
     );
   });
 
