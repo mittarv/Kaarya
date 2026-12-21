@@ -2,8 +2,14 @@ import { useEffect, useState } from "react";
 import { Clock } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { expectedMissedCheckoutDate } from "../lib/attendance-time";
+import { expectedMissedCheckoutDate, todayInTimeZone } from "../lib/attendance-time";
 import { formatDmy } from "../lib/dates";
+import {
+  missedCheckoutCheckIns,
+  missedCheckoutDaysLeft,
+  missedCheckoutFormError,
+  missedCheckoutPunchLabel,
+} from "../lib/missed-checkout";
 import type { MissedCheckoutPrompt } from "../lib/types";
 import FormModal from "./FormModal";
 
@@ -74,13 +80,15 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
     ? expectedMissedCheckoutDate(workDate, prompt?.record.shiftType)
     : "";
 
+  // Reset only for a different record, so a background re-check does not wipe what was typed.
   useEffect(() => {
-    if (!prompt) return;
+    if (!recordId) return;
     setCheckOutDate(expectedDate);
-    setCheckOutTime(prompt.record.shiftType?.endTime?.slice(0, 5) || "");
+    // Left empty on purpose: a pre-filled shift end gets saved as if the employee entered it.
+    setCheckOutTime("");
     setReason("");
     setError("");
-  }, [prompt, recordId, expectedDate]);
+  }, [recordId, expectedDate]);
 
   if (!prompt) {
     return null;
@@ -94,10 +102,18 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
       }`
     : "No shift assigned";
 
+  const { dayCheckIn, openSessionStart } = missedCheckoutCheckIns(
+    prompt.record,
+    prompt.openCheckIn,
+  );
+  const daysLeft = missedCheckoutDaysLeft(prompt.fixBy, todayInTimeZone(prompt.timeZone));
+  const punches = prompt.punches ?? [];
+
   const onSubmit = async () => {
     const trimmedReason = reason.trim();
-    if (!checkOutDate || !checkOutTime) {
-      setError("Enter your actual check-out date and time.");
+    const formError = missedCheckoutFormError({ checkOutTime, reason });
+    if (formError || !checkOutDate) {
+      setError(formError ?? "Enter your actual check-out date and time.");
       return;
     }
     const iso = zonedWallTimeToIso(checkOutDate, checkOutTime, prompt.timeZone);
@@ -114,7 +130,7 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
         body: JSON.stringify({
           attendanceRecordId: prompt.record.id,
           checkOut: iso,
-          ...(trimmedReason ? { reason: trimmedReason } : {}),
+          reason: trimmedReason,
         }),
       });
       showSuccess(`Check-out recorded for ${formatDmy(workDate)}.`);
@@ -163,13 +179,38 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
             <strong>Work date:</strong> {formatDmy(workDate)}
           </div>
           <div>
-            <strong>Check-in:</strong> {formatClock(prompt.openCheckIn, prompt.timeZone)}
+            <strong>Check-in:</strong> {formatClock(dayCheckIn, prompt.timeZone)}
           </div>
+          {openSessionStart ? (
+            <div>
+              <strong>Open since:</strong> {formatClock(openSessionStart, prompt.timeZone)}
+            </div>
+          ) : null}
           <div>
             <strong>Shift:</strong> {shiftLabel}
           </div>
+          {daysLeft !== null ? (
+            <div>
+              <strong>Fix by:</strong> {formatDmy(prompt.fixBy ?? "")} (
+              {daysLeft === 1 ? "last day" : `${daysLeft} days left`})
+            </div>
+          ) : null}
         </div>
       </div>
+
+      {punches.length ? (
+        <div className="policy-form-field">
+          <span>Device punches that day</span>
+          <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.9rem" }}>
+            {punches.map((punch, index) => (
+              <li key={`${punch.punchedAt}-${index}`}>
+                {formatClock(punch.punchedAt, prompt.timeZone)} ·{" "}
+                {missedCheckoutPunchLabel(punch.status)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
         <label className="policy-form-field">
@@ -193,6 +234,7 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
         <textarea
           rows={3}
           maxLength={500}
+          required
           placeholder="Explain why you missed checking out…"
           value={reason}
           onChange={(event) => setReason(event.target.value)}

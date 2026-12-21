@@ -275,6 +275,12 @@ function OrgWorkspacePage() {
       return;
     }
     void loadMissedCheckout();
+    // Re-check when the tab comes back, so a tab left open overnight still asks, and a late device sync clears it.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void loadMissedCheckout();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [canPromptMissedCheckout, loadMissedCheckout, orgId]);
 
   const allowNav = useCallback(
