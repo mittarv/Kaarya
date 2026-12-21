@@ -1,0 +1,13 @@
+<svg width="204" height="170" viewBox="0 0 204 170" fill="none" xmlns="http://www.w3.org/2000/svg">
+<path d="M72 100L87 96L98 131C98.6667 133.667 97.6667 135.667 95 137L86 141C83.3333 141.667 81.3333 140.667 80 138L72 100Z" fill="#B9C0FA" stroke-width="3" stroke-linejoin="round" stroke="#1C2448"/>
+<path d="M67 102L81 98L91 132C91.6667 134 91 135.667 89 137L83 140C80.3333 141.333 78.3333 140.333 77 137L67 102Z" fill="#343FAA" stroke-width="3" stroke-linejoin="round" stroke="#1C2448"/>
+<path d="M60 88L49 93C43 96 45 107 50 114C52.6667 118 55.6667 119.333 59 118L70 113L60 88Z" fill="#B9C0FA" stroke-width="3" stroke-linejoin="round" stroke="#1C2448"/>
+<path d="M62 87C86 76 106 55 123 34L151 96C122 96 96 101 74 113C68 110.333 64 101.667 62 87Z" fill="white" stroke-width="3" stroke-linejoin="round" stroke="#1C2448"/>
+<path d="M54 90L68 83C70 82.3333 71.3333 83.3333 72 86C73.3333 94.6667 76.6667 101.667 82 107C84 109 83.6667 110.667 81 112L66 119C60 121 51 106 51 96C51 93.3333 52 91.3333 54 90Z" fill="#343FAA" stroke-width="3" stroke-linejoin="round" stroke="#1C2448"/>
+<path d="M118.124 32.0123C109.902 35.6729 114.482 53.3369 122.21 70.6943C129.938 88.0517 140 103.275 148.222 99.6146L153.703 97.1742L123.605 29.5719L118.124 32.0123Z" fill="#B9C0FA" stroke-width="3" stroke-linejoin="round" stroke="#1C2448"/>
+<path d="M153.703 97.1742C159.253 94.7032 157.015 77.5668 148.703 58.8989C140.392 40.2311 129.155 27.1009 123.605 29.5719C118.055 32.0428 120.294 49.1793 128.605 67.8471C136.917 86.515 148.154 99.6452 153.703 97.1742Z" fill="#343FAA" stroke-width="3" stroke-linejoin="round" stroke="#1C2448"/>
+<path d="M154 42L160 35" stroke-width="4.5" stroke-linecap="round" stroke="#B9C0FA"/>
+<path d="M161 54L171 51" stroke-width="4.5" stroke-linecap="round" stroke="#B9C0FA"/>
+<path d="M33 119C34.4 125.4 35.4 126.7 41 128C35.4 129.3 34.4 130.6 33 137C31.6 130.6 30.6 129.3 25 128C30.6 126.7 31.6 125.4 33 119Z" fill="#B9C0FA"/>
+<path d="M178 22C179.5 29.2 180.8 30.6 187 32C180.8 33.4 179.5 34.8 178 42C176.5 34.8 175.2 33.4 169 32C175.2 30.6 176.5 29.2 178 22Z" fill="#FFCC80"/>
+</svg>

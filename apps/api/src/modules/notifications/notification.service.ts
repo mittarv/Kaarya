@@ -26,6 +26,24 @@ export type NotifyInput = {
   content: (recipient: NotificationRecipient) => NotificationContent;
   /** Defaults to everyone except department heads and broadcast audiences. */
   email?: (recipient: NotificationRecipient) => boolean;
+  /** Optional dedicated email template name for the outbox dispatcher. */
+  emailTemplate?:
+    | "announcement"
+    | "leaveRecorded"
+    | "leaveRejected"
+    | "leaveWithdrawn"
+    | "policyAcknowledgement"
+    | "leaveSubmitted"
+    | "profileChangeRequest"
+    | "compOffSubmitted"
+    | "compOffApproved"
+    | "compOffRejected"
+    | "serviceRequestSubmitted"
+    | "serviceRequestApproved"
+    | "serviceRequestRejected"
+    | "serviceRequestWithdrawn";
+  /** Optional extra vars merged into NotificationEmail.vars. */
+  emailVars?: Record<string, string>;
 };
 
 const EMAIL_BY_DEFAULT: ReadonlySet<RecipientReason> = new Set([
@@ -126,6 +144,8 @@ export const notify = async (input: NotifyInput) => {
         ctaUrl: entityUrl(org.slug, input.linkPath),
         ctaLabel: item.content.ctaLabel ?? "Open in Kaarya",
         footnote: REASON_FOOTNOTE[item.recipient.reason],
+        ...(input.emailTemplate ? { template: input.emailTemplate } : {}),
+        ...(input.emailVars ?? {}),
       } satisfies Prisma.InputJsonObject,
     }));
 

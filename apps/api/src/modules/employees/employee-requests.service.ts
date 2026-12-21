@@ -675,6 +675,18 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
       return { ...created, status: "approved" as const };
     }
 
+    const detailsObj =
+      created.details && typeof created.details === "object" && !Array.isArray(created.details)
+        ? (created.details as Record<string, unknown>)
+        : null;
+    const detailText = (keys: string[]) => {
+      for (const k of keys) {
+        const v = detailsObj?.[k];
+        if (typeof v === "string" && v.trim()) return v.trim();
+      }
+      return null;
+    };
+
     const notice: EmployeeRequestNotice = {
       id: created.id,
       reference: created.reference,
@@ -685,6 +697,8 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
       category: requestType.category,
       reviewerPermission: requestType.reviewerPermission,
       requestTypeName: requestType.name,
+      subject: detailText(["subject", "title"]) ?? created.reference,
+      description: detailText(["description", "reason", "notes", "summary"]),
       createdAt: created.createdAt,
     };
     notifyEmployeeRequestSubmitted(notice, { membershipId: input.membershipId, name: actorName });

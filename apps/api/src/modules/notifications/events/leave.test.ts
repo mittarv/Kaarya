@@ -16,7 +16,13 @@ vi.mock("../notification.service.js", () => ({
   notifySafely: mockNotifySafely,
 }));
 
-import { notifyLeaveRecorded } from "./leave.js";
+import {
+  notifyLeaveAutoApproved,
+  notifyLeaveCancelled,
+  notifyLeaveDecision,
+  notifyLeaveRecorded,
+  notifyLeaveSubmitted,
+} from "./leave.js";
 
 describe("leave emails to the employee", () => {
   beforeEach(() => {
@@ -25,8 +31,9 @@ describe("leave emails to the employee", () => {
 
   it("'View my leave' opens the attendance calendar on the leave's first day", async () => {
     const employee = { membershipId: "mem-1", reason: "subject", permissions: [] };
+    const admin = { membershipId: "adm-1", reason: "admin", permissions: ["leave.approve"] };
     mockLoadMember.mockResolvedValue(employee);
-    mockAudience.mockResolvedValue([]);
+    mockAudience.mockResolvedValue([admin]);
 
     await notifyLeaveRecorded(
       {
@@ -46,6 +53,107 @@ describe("leave emails to the employee", () => {
       .map(([args]) => args)
       .find((args) => args.recipients?.[0] === employee);
     expect(toEmployee.linkPath).toBe("time-leave?date=2026-12-14");
-    expect(toEmployee.content().ctaLabel).toBe("View my leave");
+    expect(toEmployee.content().ctaLabel).toBe("View leave");
+    expect(toEmployee.emailTemplate).toBe("leaveRecorded");
+  });
+
+  it("maps auto-approved and manually approved leave to leaveRecorded, leaving rejected unchanged", async () => {
+    const employee = { membershipId: "emp-1", reason: "subject", permissions: [] };
+    const admin = { membershipId: "adm-1", reason: "admin", permissions: ["leave.approve"] };
+    mockLoadMember.mockResolvedValue(employee);
+    mockAudience.mockResolvedValue([admin]);
+
+    const req = {
+      id: "lr-2",
+      organizationId: "org-1",
+      membershipId: "emp-1",
+      startDate: new Date("2026-12-22T00:00:00Z"),
+      endDate: new Date("2026-12-22T00:00:00Z"),
+      createdAt: new Date("2026-12-21T00:00:00Z"),
+      dayCount: "1",
+      reason: "Family event",
+      leaveType: { name: "Casual leave" },
+      membership: { user: { firstName: "Asha", lastName: "Rao", email: "asha@example.com" } },
+    };
+
+    await notifyLeaveAutoApproved(req, { membershipId: "emp-1", name: "Asha Rao" });
+    const autoCall = mockNotifySafely.mock.calls
+      .map((call) => call[0])
+      .find((args) => args.recipients?.[0] === employee);
+    expect(autoCall.emailTemplate).toBe("leaveRecorded");
+    expect(autoCall.emailVars.heading).toBe("Leave request approved");
+    expect(autoCall.emailVars.description).toContain("automatically approved");
+    expect(autoCall.content().ctaLabel).toBe("View leave");
+
+    mockNotifySafely.mockClear();
+    await notifyLeaveDecision(req, "approved", { membershipId: "hr-1", name: "HR" });
+    const manualCall = mockNotifySafely.mock.calls[0][0];
+    expect(manualCall.emailTemplate).toBe("leaveRecorded");
+    expect(manualCall.emailVars.heading).toBe("Leave request approved");
+    expect(manualCall.emailVars.description).toBe(
+      "Your leave request has been approved. View the details below.",
+    );
+    expect(manualCall.content().ctaLabel).toBe("View leave");
+
+    mockNotifySafely.mockClear();
+    await notifyLeaveDecision(req, "rejected", { membershipId: "hr-1", name: "HR" }, "No balance");
+    const rejectedCall = mockNotifySafely.mock.calls[0][0];
+    expect(rejectedCall.emailTemplate).toBe("leaveRejected");
+    expect(rejectedCall.emailVars.heading).toBe("Leave request rejected");
+    expect(rejectedCall.emailVars.reasonForRejection).toBe("No balance");
+    expect(rejectedCall.content().ctaLabel).toBe("View leave");
+
+    mockNotifySafely.mockClear();
+    await notifyLeaveCancelled(
+      req,
+      "approved",
+      { membershipId: "emp-1", name: "Asha Rao" },
+      "Plans changed",
+    );
+    const withdrawnCall = mockNotifySafely.mock.calls[0][0];
+    expect(withdrawnCall.emailTemplate).toBe("leaveWithdrawn");
+    expect(withdrawnCall.emailVars.heading).toBe("Approved leave withdrawn");
+    expect(withdrawnCall.emailVars.withdrawalReason).toBe("Plans changed");
+    expect(withdrawnCall.content().ctaLabel).toBe("View leave");
+  });
+
+  it("maps notifyLeaveSubmitted to leaveSubmitted for approver audience while preserving employee on-behalf notice", async () => {
+    const employee = { membershipId: "emp-1", reason: "subject", permissions: [] };
+    const admin = { membershipId: "adm-1", reason: "admin", permissions: ["leave.approve"] };
+    mockLoadMember.mockResolvedValue(employee);
+    mockAudience.mockResolvedValue([admin]);
+
+    await notifyLeaveSubmitted(
+      {
+        id: "lr-sub-1",
+        organizationId: "org-1",
+        membershipId: "emp-1",
+        startDate: new Date("2027-01-01T00:00:00.000Z"),
+        endDate: new Date("2027-01-01T00:00:00.000Z"),
+        createdAt: new Date("2026-12-31T00:00:00.000Z"),
+        dayCount: "1",
+        reason: "Medical appointment.",
+        leaveType: { name: "Casual" },
+        membership: { user: { firstName: "Sindhu", lastName: "Gone", email: "sindhu@example.com" } },
+      },
+      { membershipId: "hr-1", name: "HR" },
+    );
+
+    const calls = mockNotifySafely.mock.calls.map((c) => c[0]);
+    const approverCall = calls.find((c) => c.type === "leave.submitted");
+    const onBehalfCall = calls.find((c) => c.type === "leave.submitted_on_behalf");
+    expect(approverCall).toBeDefined();
+    expect(approverCall.linkPath).toBe("leave?tab=approvals");
+    expect(approverCall.emailTemplate).toBe("leaveSubmitted");
+    expect(approverCall.emailVars).toMatchObject({
+      heading: "New Leave Request Submitted",
+      employeeName: "Sindhu Gone",
+      requestDate: "31 Dec 2026",
+      leaveDate: "1 Jan 2027",
+      reason: "Medical appointment.",
+      ctaLabel: "Review request",
+    });
+    expect(onBehalfCall).toBeDefined();
+    expect(onBehalfCall.emailTemplate).toBeUndefined();
   });
 });
