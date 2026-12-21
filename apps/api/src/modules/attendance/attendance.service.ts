@@ -206,46 +206,59 @@ const checkMissedCheckoutEligibility = async (
   return { ok: true, openTarget };
 };
 
-/** How far back a reader the employee punched on still counts as one of their readers. */
-const BIOMETRIC_READER_LOOKBACK_DAYS = 30;
+type MissedCheckoutShift = { workDate: Date; shiftType?: Parameters<typeof punchWorkDate>[2] };
+
+/** From the start of the work date to the end of the day the check-out falls on. */
+const shiftPunchRange = (record: MissedCheckoutShift, timeZone: string) => ({
+  gte: startOfDayInTimeZone(dateKey(record.workDate), timeZone),
+  lte: endOfDayInTimeZone(missedCheckoutDate(record), timeZone),
+});
+
+/** Same rule as device pairing: early-morning punches belong to the previous night. */
+const belongsToShift = (record: MissedCheckoutShift, timeZone: string) => {
+  const workDate = dateKey(record.workDate);
+  const overnight = missedCheckoutDate(record) !== workDate;
+  return (punch: { punchedAt: Date }) =>
+    !overnight || punchWorkDate(punch.punchedAt, timeZone, record.shiftType ?? null) === workDate;
+};
 
 /**
- * The employee's own readers (any they punched on recently) with the latest punch each one uploaded,
- * and the employee's punches not yet processed. Heartbeats do not move `lastPunchAt`; only attendance uploads do.
+ * Whether the readers the employee punched on during this shift have uploaded punches past its end,
+ * and none of the shift's punches after the open check-in is still unprocessed.
+ * Heartbeats do not move `lastPunchAt`; only attendance uploads do.
  */
-const loadBiometricReadiness = async (organizationId: string, membershipId: string, now: Date) => {
-  const mappings = await prisma.biometricUserMapping.findMany({
-    where: { organizationId, membershipId },
-    select: { deviceUserId: true },
-  });
-  // New punches are stored before they are matched, so look them up by device user ID too.
-  const employeePunches = {
-    organizationId,
-    OR: [{ membershipId }, { deviceUserId: { in: mappings.map((row) => row.deviceUserId) } }],
-  };
-  const [used, pending] = await Promise.all([
-    prisma.biometricPunch.findMany({
+const biometricShiftReady = async (args: {
+  organizationId: string;
+  membershipId: string;
+  deviceUserIds: string[];
+  record: MissedCheckoutShift;
+  checkIn: Date;
+  timeZone: string;
+}) => {
+  const punches = (
+    await prisma.biometricPunch.findMany({
       where: {
-        ...employeePunches,
-        punchedAt: { gte: new Date(now.getTime() - BIOMETRIC_READER_LOOKBACK_DAYS * 86_400_000) },
+        organizationId: args.organizationId,
+        // New punches are stored before they are matched, so look them up by device user ID too.
+        OR: [{ membershipId: args.membershipId }, { deviceUserId: { in: args.deviceUserIds } }],
+        punchedAt: shiftPunchRange(args.record, args.timeZone),
       },
-      distinct: ["deviceId"],
-      select: { deviceId: true },
-    }),
-    prisma.biometricPunch.findMany({
-      where: { ...employeePunches, status: "pending" },
-      select: { punchedAt: true },
-    }),
-  ]);
+      select: { deviceId: true, punchedAt: true, status: true },
+    })
+  ).filter(belongsToShift(args.record, args.timeZone));
+  if (punches.some((punch) => punch.status === "pending" && punch.punchedAt > args.checkIn)) {
+    return false;
+  }
   const readers = await prisma.biometricDevice.findMany({
     where: {
-      organizationId,
-      id: { in: used.map((row) => row.deviceId) },
+      organizationId: args.organizationId,
+      id: { in: [...new Set(punches.map((punch) => punch.deviceId))] },
       status: { not: "disabled" },
     },
     select: { lastPunchAt: true },
   });
-  return { readers, pendingPunches: pending.map((row) => row.punchedAt) };
+  const shiftEnd = missedCheckoutShiftEnd(args.record, args.timeZone);
+  return readers.every((reader) => reader.lastPunchAt && reader.lastPunchAt >= shiftEnd);
 };
 
 export const getOldestMissedCheckout = async (args: {
@@ -281,7 +294,7 @@ export const getOldestMissedCheckout = async (args: {
   }> = [];
 
   // Loaded once, only if a biometric day needs it.
-  let readiness: Awaited<ReturnType<typeof loadBiometricReadiness>> | undefined;
+  let deviceUserIds: string[] | undefined;
 
   for (const candidate of candidates) {
     const check = await checkMissedCheckoutEligibility(prisma, candidate, {
@@ -295,16 +308,22 @@ export const getOldestMissedCheckout = async (args: {
         ? candidate.segments.find((segment) => segment.id === check.openTarget.segment?.id)?.source
         : candidate.statusSource;
     if (openSource === "biometric") {
-      readiness ??= await loadBiometricReadiness(args.organizationId, args.membershipId, now);
-      const shiftEnd = missedCheckoutShiftEnd(candidate, timeZone);
-      const checkIn = check.openTarget.checkIn;
+      deviceUserIds ??= (
+        await prisma.biometricUserMapping.findMany({
+          where: { organizationId: args.organizationId, membershipId: args.membershipId },
+          select: { deviceUserId: true },
+        })
+      ).map((row) => row.deviceUserId);
       // The real check-out may still be on a reader that has not uploaded punches past the shift end, or waiting to be processed.
-      if (
-        readiness.readers.some((reader) => !reader.lastPunchAt || reader.lastPunchAt < shiftEnd) ||
-        readiness.pendingPunches.some((punchedAt) => punchedAt > checkIn)
-      ) {
-        continue;
-      }
+      const ready = await biometricShiftReady({
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        deviceUserIds,
+        record: candidate,
+        checkIn: check.openTarget.checkIn,
+        timeZone,
+      });
+      if (!ready) continue;
     }
     eligible.push({ record: candidate, openCheckIn: check.openTarget.checkIn });
   }
@@ -315,26 +334,17 @@ export const getOldestMissedCheckout = async (args: {
 
   const oldest = eligible[0]!.record;
   const oldestWorkDate = dateKey(oldest.workDate);
-  const overnight = missedCheckoutDate(oldest) !== oldestWorkDate;
   const punches = (
     await prisma.biometricPunch.findMany({
       where: {
         organizationId: args.organizationId,
         membershipId: args.membershipId,
-        punchedAt: {
-          gte: startOfDayInTimeZone(oldestWorkDate, timeZone),
-          lte: endOfDayInTimeZone(missedCheckoutDate(oldest), timeZone),
-        },
+        punchedAt: shiftPunchRange(oldest, timeZone),
       },
       select: { punchedAt: true, status: true },
       orderBy: { punchedAt: "asc" },
     })
-  ).filter(
-    // Same rule as device pairing: early-morning punches belong to the previous night.
-    (punch) =>
-      !overnight ||
-      punchWorkDate(punch.punchedAt, timeZone, oldest.shiftType ?? null) === oldestWorkDate,
-  );
+  ).filter(belongsToShift(oldest, timeZone));
 
   return {
     record: oldest,
