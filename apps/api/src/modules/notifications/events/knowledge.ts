@@ -59,13 +59,42 @@ export const notifyAnnouncementPublished = (
       linkPath: `${ANNOUNCEMENTS_LINK}&announcementId=${encodeURIComponent(announcement.id)}`,
       recipients,
       email: () => true,
+      emailTemplate: "announcement",
       content: () => ({
-        title: `New announcement: ${announcement.title}`,
+        title: announcement.title,
         body: excerpt(announcement.content),
-        ctaLabel: "View announcement",
+        ctaLabel: "View More Details",
       }),
     });
   });
+
+const formatPolicyVersion = (versionLabel: string) => {
+  const trimmed = versionLabel.trim();
+  if (!trimmed) return "Version 1.0";
+  return /^version\b/i.test(trimmed) ? trimmed : `Version ${trimmed}`;
+};
+
+const policyAcknowledgementEmailVars = (version: {
+  id: string;
+  policyId: string;
+  versionLabel: string;
+  policy: { title: string };
+}) => {
+  const policyVersion = formatPolicyVersion(version.versionLabel);
+  return {
+    heading: "Acknowledge New Policy",
+    description: `${version.policy.title} is waiting for your acknowledgement.`,
+    mobileDescription: `${policyVersion} waiting for your acknowledgement.`,
+    policyName: version.policy.title,
+    policyVersion,
+    actionRequired: "Acknowledge to confirm you’ve read it.",
+    policyId: version.policyId,
+    policyVersionId: version.id,
+    ctaLabel: "Review Policy",
+    mobileCtaLabel: "View More Details",
+    footnote: "This notification is a reminder to review and acknowledge the assigned policies.",
+  };
+};
 
 /**
  * A newly published policy version. Versions that need acknowledgement also email,
@@ -94,6 +123,12 @@ export const notifyPolicyPublished = (
       linkPath: POLICIES_LINK,
       recipients,
       email: () => needsAck,
+      ...(needsAck
+        ? {
+            emailTemplate: "policyAcknowledgement" as const,
+            emailVars: policyAcknowledgementEmailVars(version),
+          }
+        : {}),
       content: () => ({
         title: needsAck
           ? `Please review and acknowledge: ${version.policy.title}`
@@ -132,6 +167,8 @@ export const remindPolicyAcknowledgement = async (args: {
     linkPath: POLICIES_LINK,
     recipients,
     email: () => true,
+    emailTemplate: "policyAcknowledgement",
+    emailVars: policyAcknowledgementEmailVars(version),
     content: () => ({
       title: `Reminder: acknowledge ${version.policy.title}`,
       body: `Version ${version.versionLabel} is waiting for your acknowledgement.`,
