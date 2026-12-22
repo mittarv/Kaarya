@@ -112,6 +112,7 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
         id: randomUUID(),
         employeeEmail: null,
         employeeName: "Billables employee",
+        expenseDate: "2099-01-01",
       };
       const outsideEntity = { ...claim, id: randomUUID(), employeeEmail: "outside@example.com" };
       const pages = [
@@ -207,7 +208,11 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
       });
       expect(await (await request(all, finance.token)).json()).toMatchObject({
         total: 3,
-        claims: [{ id: claim.id }, { employee: null }, { employee: null }],
+        claims: [
+          { id: unmatched.id, employee: null, billablesEmployee: "Billables employee" },
+          {},
+          {},
+        ],
       });
       expect((await request(all, employee.token)).status).toBe(403);
       expect((await request(mine, employee.token, undefined, other.id)).status).toBe(403);
