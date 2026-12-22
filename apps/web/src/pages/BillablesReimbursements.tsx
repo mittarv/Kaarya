@@ -1,7 +1,7 @@
 import { LoaderCircle, RefreshCw } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
+import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../lib/api";
+import { MAX_TABLE_PAGE_SIZE as pageSize } from "../lib/table-page";
 import Button from "../ui/Button";
 import TablePagination from "../ui/TablePagination";
 import LoadingMark from "../ui/LoadingMark";
@@ -37,8 +37,6 @@ export default function BillablesReimbursements({
   const [applying, setApplying] = useState(false);
   const filtersPending = !invalidDateRange && (applying || draft !== settledFilters);
   const filterActive = Object.values(filters).some(Boolean);
-  const tableRef = useMemo(() => ({ current: null as HTMLDivElement | null }), [status?.connected]);
-  const pageSize = useResponsivePageSize({ containerRef: tableRef, viewportOnly: true });
   const [page, setPage] = useState(1);
   const [data, setData] = useState<Page | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -94,7 +92,7 @@ export default function BillablesReimbursements({
       live = false;
       clearTimeout(timer);
     };
-  }, [finance, page, pageSize, filters, refreshKey]);
+  }, [finance, page, filters, refreshKey]);
 
   if (!status && !error) return <LoadingMark label="Loading reimbursements" />;
   if (status && !status.connected) return <>{children}</>;
@@ -199,19 +197,15 @@ export default function BillablesReimbursements({
           ? `${data.total} matching ${data.total === 1 ? "claim" : "claims"}`
           : ""}
       </span>
-      <div
-        ref={tableRef}
-        className="table-wrap has-responsive-pagination billables-claim-results"
-        aria-busy={loading || filtersPending}
-      >
+      <div className="table-wrap billables-claim-results" aria-busy={loading || filtersPending}>
         <table className="data-table billables-claim-table">
           <thead>
             <tr>
               <th>Claim title</th>
               <th>Description</th>
               {finance && <th>Employee name</th>}
-              {finance && <th>Employee ID</th>}
-              <th>Expense date</th>
+              {finance && <th className="billables-claim-nowrap">Employee ID</th>}
+              <th className="billables-claim-nowrap">Expense date</th>
               <th className="billables-claim-amount">Amount</th>
               <th>Status</th>
             </tr>
@@ -222,8 +216,10 @@ export default function BillablesReimbursements({
                 <td>{c.title || "Untitled reimbursement"}</td>
                 <td>{c.description || "—"}</td>
                 {finance && <td>{c.employee?.name || "Unmatched employee"}</td>}
-                {finance && <td>{c.employee?.employeeNumber || "—"}</td>}
-                <td>{c.expenseDate}</td>
+                {finance && (
+                  <td className="billables-claim-nowrap">{c.employee?.employeeNumber || "—"}</td>
+                )}
+                <td className="billables-claim-nowrap">{c.expenseDate}</td>
                 <td className="billables-claim-amount">
                   {c.currency} {c.amount.toLocaleString()}
                 </td>
