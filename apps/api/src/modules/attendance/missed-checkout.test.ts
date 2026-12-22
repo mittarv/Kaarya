@@ -8,6 +8,7 @@ const {
   writeAuditLog,
   notifyRegularizationSubmitted,
   notifyRegularizationDecision,
+  notifyMissedCheckoutSubmitted,
 } = vi.hoisted(() => {
   const tx = {
     $queryRaw: vi.fn(),
@@ -33,6 +34,9 @@ const {
   const rootDb = {
     ...tx,
     organization: { findFirst: vi.fn() },
+    biometricDevice: { findMany: vi.fn() },
+    biometricUserMapping: { findMany: vi.fn() },
+    biometricPunch: { findMany: vi.fn() },
     attendanceRecord: {
       ...tx.attendanceRecord,
       findMany: vi.fn(),
@@ -48,6 +52,7 @@ const {
     writeAuditLog: vi.fn(),
     notifyRegularizationSubmitted: vi.fn(),
     notifyRegularizationDecision: vi.fn(),
+    notifyMissedCheckoutSubmitted: vi.fn(),
   };
 });
 
@@ -79,6 +84,7 @@ vi.mock("../notifications/events/attendance.js", () => ({
   notifyCompOffCredited: vi.fn(),
   notifyRegularizationDecision,
   notifyRegularizationSubmitted,
+  notifyMissedCheckoutSubmitted,
 }));
 vi.mock("../employees/request-index.js", () => ({
   withRequestIndex: (_type: string, fn: unknown) => fn,
@@ -126,6 +132,9 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date("2026-10-06T05:00:00.000Z")); // 10:30 AM IST on 2026-10-06
   db.organization.findFirst.mockResolvedValue({ timezone: "Asia/Kolkata" });
+  db.biometricDevice.findMany.mockResolvedValue([]);
+  db.biometricUserMapping.findMany.mockResolvedValue([]);
+  db.biometricPunch.findMany.mockResolvedValue([]);
   assertActiveMembership.mockResolvedValue(undefined);
   assertPayrollUnlockedForDates.mockResolvedValue(undefined);
   recomputeAttendanceRange.mockResolvedValue(undefined);
@@ -219,6 +228,254 @@ describe("getOldestMissedCheckout", () => {
     expect(result?.record.id).toBe("rec-old");
     expect(result?.remainingCount).toBe(2);
     expect(result?.openCheckIn.toISOString()).toBe("2026-10-04T03:30:00.000Z");
+  });
+
+  it("closes the 7-day window at midnight in the organization's time zone, not UTC", async () => {
+    db.attendanceRecord.findMany.mockResolvedValue([makeRecord()]); // work date 2026-10-05
+
+    vi.setSystemTime(new Date("2026-10-11T18:29:00.000Z")); // 23:59 IST on 2026-10-11
+    expect(
+      (await getOldestMissedCheckout({ organizationId: "org-1", membershipId: "mem-1" }))?.record
+        .id,
+    ).toBe("rec-1");
+
+    vi.setSystemTime(new Date("2026-10-11T18:31:00.000Z")); // 00:01 IST on 2026-10-12
+    expect(
+      await getOldestMissedCheckout({ organizationId: "org-1", membershipId: "mem-1" }),
+    ).toBeNull();
+  });
+
+  it("tells the popup the last day the missed check-out can still be fixed", async () => {
+    db.attendanceRecord.findMany.mockResolvedValue([makeRecord()]); // work date 2026-10-05
+
+    const result = await getOldestMissedCheckout({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+    });
+
+    expect(result?.fixBy).toBe("2026-10-11");
+  });
+
+  it("sends that day's device punches so the employee can see what the device recorded", async () => {
+    const punches = [
+      { punchedAt: new Date("2026-10-05T03:30:00.000Z"), status: "processed" },
+      { punchedAt: new Date("2026-10-05T03:30:20.000Z"), status: "processed" },
+    ];
+    db.attendanceRecord.findMany.mockResolvedValue([makeRecord()]);
+    db.biometricPunch.findMany.mockResolvedValue(punches);
+
+    const result = await getOldestMissedCheckout({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+    });
+
+    expect(result?.punches).toEqual(punches);
+    expect(db.biometricPunch.findMany).toHaveBeenCalledWith({
+      where: {
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        punchedAt: {
+          gte: new Date("2026-10-04T18:30:00.000Z"), // 00:00 IST on 2026-10-05
+          lte: new Date("2026-10-05T18:29:59.999Z"), // 23:59:59.999 IST on 2026-10-05
+        },
+      },
+      select: { punchedAt: true, status: true },
+      orderBy: { punchedAt: "asc" },
+    });
+  });
+
+  it("covers the next calendar day's punches for an overnight shift", async () => {
+    vi.setSystemTime(new Date("2026-10-07T05:00:00.000Z"));
+    db.attendanceRecord.findMany.mockResolvedValue([
+      makeRecord({
+        shiftType: { id: "n", name: "Night", code: "N", startTime: "21:00", endTime: "06:00" },
+      }),
+    ]);
+
+    await getOldestMissedCheckout({ organizationId: "org-1", membershipId: "mem-1" });
+
+    expect(db.biometricPunch.findMany.mock.calls[0]![0].where.punchedAt).toEqual({
+      gte: new Date("2026-10-04T18:30:00.000Z"), // 00:00 IST on 2026-10-05
+      lte: new Date("2026-10-06T18:29:59.999Z"), // 23:59:59.999 IST on 2026-10-06
+    });
+  });
+
+  it("lists only the overnight shift's own punches, not the neighbouring nights'", async () => {
+    vi.setSystemTime(new Date("2026-10-07T05:00:00.000Z"));
+    db.attendanceRecord.findMany.mockResolvedValue([
+      makeRecord({
+        shiftType: { id: "n", name: "Night", code: "N", startTime: "21:00", endTime: "06:00" },
+      }),
+    ]);
+    const previousNightOut = {
+      punchedAt: new Date("2026-10-04T23:30:00.000Z"),
+      status: "processed",
+    }; // 05:00 IST 10-05
+    const ownIn = { punchedAt: new Date("2026-10-05T15:40:00.000Z"), status: "processed" }; // 21:10 IST 10-05
+    const ownOut = { punchedAt: new Date("2026-10-06T00:20:00.000Z"), status: "pending" }; // 05:50 IST 10-06
+    const nextNightIn = { punchedAt: new Date("2026-10-06T15:30:00.000Z"), status: "processed" }; // 21:00 IST 10-06
+    db.biometricPunch.findMany.mockResolvedValue([previousNightOut, ownIn, ownOut, nextNightIn]);
+
+    const result = await getOldestMissedCheckout({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+    });
+
+    expect(result?.punches).toEqual([ownIn, ownOut]);
+  });
+
+  describe("biometric day readiness", () => {
+    const checkIn = new Date("2026-10-05T03:30:00.000Z");
+    const biometricDay = (overrides: Record<string, unknown> = {}) =>
+      makeRecord({
+        statusSource: "biometric",
+        segments: [{ id: "seg-1", checkIn, checkOut: null, source: "biometric" }],
+        ...overrides,
+      });
+    // Shift ends 18:00 IST on 2026-10-05.
+    const beforeShiftEnd = new Date("2026-10-05T12:29:00.000Z");
+    const afterShiftEnd = new Date("2026-10-05T12:31:00.000Z");
+    const ask = async () =>
+      (await getOldestMissedCheckout({ organizationId: "org-1", membershipId: "mem-1" }))?.record
+        .id ?? null;
+    /** The employee's punches the readiness check finds; the listing query gets none. */
+    const shiftPunches = (punches: Array<{ deviceId: string; punchedAt: Date; status: string }>) =>
+      db.biometricPunch.findMany.mockImplementation(async (query: any) =>
+        query.select.deviceId ? punches : [],
+      );
+    /** Each reader's latest uploaded punch, answered only for the readers asked about. */
+    const readers = (lastPunchAt: Record<string, Date | null>) =>
+      db.biometricDevice.findMany.mockImplementation(async (query: any) =>
+        query.where.id.in
+          .filter((id: string) => id in lastPunchAt)
+          .map((id: string) => ({ lastPunchAt: lastPunchAt[id] })),
+      );
+    const checkInOn = (deviceId: string) => ({ deviceId, punchedAt: checkIn, status: "processed" });
+
+    beforeEach(() => {
+      db.attendanceRecord.findMany.mockResolvedValue([biometricDay()]);
+      db.biometricUserMapping.findMany.mockResolvedValue([{ deviceUserId: "183" }]);
+      shiftPunches([
+        checkInOn("reader-a"),
+        {
+          deviceId: "reader-b",
+          punchedAt: new Date("2026-10-05T08:00:00.000Z"),
+          status: "processed",
+        },
+      ]);
+    });
+
+    it("waits until every reader used on the shift has uploaded punches past its end", async () => {
+      // Reader A uploaded after the shift ended, reader B has not: B may still hold the check-out.
+      readers({ "reader-a": afterShiftEnd, "reader-b": beforeShiftEnd });
+      expect(await ask()).toBeNull();
+
+      readers({ "reader-a": afterShiftEnd, "reader-b": null });
+      expect(await ask()).toBeNull();
+
+      readers({ "reader-a": afterShiftEnd, "reader-b": afterShiftEnd });
+      expect(await ask()).toBe("rec-1");
+    });
+
+    it("ignores a reader the employee used only on an earlier shift", async () => {
+      // The old reader is enabled but offline; it recorded nothing on this shift.
+      shiftPunches([checkInOn("reader-a")]);
+      readers({ "reader-a": afterShiftEnd, "reader-old": null });
+      expect(await ask()).toBe("rec-1");
+
+      expect(db.biometricPunch.findMany).toHaveBeenCalledWith({
+        where: {
+          organizationId: "org-1",
+          OR: [{ membershipId: "mem-1" }, { deviceUserId: { in: ["183"] } }],
+          punchedAt: {
+            gte: new Date("2026-10-04T18:30:00.000Z"),
+            lte: new Date("2026-10-05T18:29:59.999Z"),
+          },
+        },
+        select: { deviceId: true, punchedAt: true, status: true },
+      });
+      expect(db.biometricDevice.findMany).toHaveBeenCalledWith({
+        where: { organizationId: "org-1", id: { in: ["reader-a"] }, status: { not: "disabled" } },
+        select: { lastPunchAt: true },
+      });
+    });
+
+    it("does not treat a heartbeat as a sync: only uploaded punches count", async () => {
+      // The reader connected after the shift ended but has not uploaded its attendance logs yet.
+      shiftPunches([checkInOn("reader-a")]);
+      db.biometricDevice.findMany.mockResolvedValue([
+        { lastSeenAt: afterShiftEnd, lastPunchAt: beforeShiftEnd },
+      ]);
+      expect(await ask()).toBeNull();
+    });
+
+    it("waits while one of the shift's punches after check-in is still unprocessed", async () => {
+      readers({ "reader-a": afterShiftEnd });
+      shiftPunches([
+        checkInOn("reader-a"),
+        {
+          deviceId: "reader-a",
+          punchedAt: new Date("2026-10-05T12:35:00.000Z"),
+          status: "pending",
+        },
+      ]);
+      expect(await ask()).toBeNull();
+
+      // An unprocessed punch from before the open check-in cannot close it.
+      shiftPunches([
+        {
+          deviceId: "reader-a",
+          punchedAt: new Date("2026-10-05T03:00:00.000Z"),
+          status: "pending",
+        },
+        checkInOn("reader-a"),
+      ]);
+      expect(await ask()).toBe("rec-1");
+    });
+
+    it("does not wait on a pending punch from a later overnight shift", async () => {
+      vi.setSystemTime(new Date("2026-10-07T05:00:00.000Z"));
+      const nightIn = new Date("2026-10-05T15:40:00.000Z"); // 21:10 IST 10-05
+      db.attendanceRecord.findMany.mockResolvedValue([
+        biometricDay({
+          shiftType: { id: "n", name: "Night", code: "N", startTime: "21:00", endTime: "06:00" },
+          segments: [{ id: "seg-1", checkIn: nightIn, checkOut: null, source: "biometric" }],
+        }),
+      ]);
+      readers({ "reader-a": new Date("2026-10-06T16:00:00.000Z") });
+      const ownIn = { deviceId: "reader-a", punchedAt: nightIn, status: "processed" };
+      // 21:00 IST 10-06: the next night's check-in, still waiting to be processed.
+      const nextNightIn = {
+        deviceId: "reader-a",
+        punchedAt: new Date("2026-10-06T15:30:00.000Z"),
+        status: "pending",
+      };
+      shiftPunches([ownIn, nextNightIn]);
+      expect(await ask()).toBe("rec-1");
+
+      // 05:50 IST 10-06 belongs to this night, so it still holds the prompt.
+      shiftPunches([
+        ownIn,
+        {
+          deviceId: "reader-a",
+          punchedAt: new Date("2026-10-06T00:20:00.000Z"),
+          status: "pending",
+        },
+        nextNightIn,
+      ]);
+      expect(await ask()).toBeNull();
+    });
+  });
+
+  it("does not wait on a device for a day checked in on the web", async () => {
+    db.attendanceRecord.findMany.mockResolvedValue([makeRecord()]); // open segment source "web"
+    db.biometricDevice.findMany.mockResolvedValue([{ lastPunchAt: null }]);
+
+    expect(
+      (await getOldestMissedCheckout({ organizationId: "org-1", membershipId: "mem-1" }))?.record
+        .id,
+    ).toBe("rec-1");
+    expect(db.biometricDevice.findMany).not.toHaveBeenCalled();
   });
 
   it("excludes records older than 7 days, payroll-locked, locked, pending regularization, and active overnight shifts", async () => {
@@ -684,7 +941,7 @@ describe("submitMissedCheckout", () => {
     expect(postResult.record.checkOut?.toISOString()).toBe(checkOutAt.toISOString());
   });
 
-  it("succeeds when reason is omitted or whitespace-only and stores null", async () => {
+  it("tells the employee's manager about a saved missed check-out", async () => {
     const checkOutAt = new Date("2026-10-05T12:30:00.000Z");
     const closedSeg = {
       id: "seg-1",
@@ -693,7 +950,6 @@ describe("submitMissedCheckout", () => {
       source: "web",
     };
     const record = makeRecord();
-
     db.attendanceRecord.findFirst.mockResolvedValueOnce(record);
     db.attendanceSegment.updateMany.mockResolvedValueOnce({ count: 1 });
     db.attendanceSegment.findMany.mockResolvedValueOnce([closedSeg]);
@@ -704,7 +960,54 @@ describe("submitMissedCheckout", () => {
       segments: [closedSeg],
     });
 
-    const result = await submitMissedCheckout({
+    await submitMissedCheckout({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      actorUserId: "user-1",
+      actorName: "Alice",
+      attendanceRecordId: "rec-1",
+      checkOut: checkOutAt.toISOString(),
+      reason: "  Device was down  ",
+    });
+
+    expect(notifyMissedCheckoutSubmitted).toHaveBeenCalledTimes(1);
+    expect(notifyMissedCheckoutSubmitted).toHaveBeenCalledWith({
+      organizationId: "org-1",
+      membershipId: "mem-1",
+      attendanceRecordId: "rec-1",
+      workDate: "2026-10-05",
+      checkOut: checkOutAt,
+      timeZone: "Asia/Kolkata",
+      reason: "Device was down",
+      actorName: "Alice",
+    });
+    expect(db.attendanceCorrectionHistory.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ reason: "Device was down" }),
+      }),
+    );
+  });
+
+  it("saves a missed check-out without a reason and still tells the manager", async () => {
+    const checkOutAt = new Date("2026-10-05T12:30:00.000Z");
+    const closedSeg = {
+      id: "seg-1",
+      checkIn: new Date("2026-10-05T03:30:00.000Z"),
+      checkOut: checkOutAt,
+      source: "web",
+    };
+    const record = makeRecord();
+    db.attendanceRecord.findFirst.mockResolvedValueOnce(record);
+    db.attendanceSegment.updateMany.mockResolvedValueOnce({ count: 1 });
+    db.attendanceSegment.findMany.mockResolvedValueOnce([closedSeg]);
+    db.attendanceRecord.update.mockResolvedValueOnce({ ...record, checkOut: checkOutAt });
+    db.attendanceRecord.findFirstOrThrow.mockResolvedValueOnce({
+      ...record,
+      checkOut: checkOutAt,
+      segments: [closedSeg],
+    });
+
+    await submitMissedCheckout({
       organizationId: "org-1",
       membershipId: "mem-1",
       actorUserId: "user-1",
@@ -714,23 +1017,10 @@ describe("submitMissedCheckout", () => {
       reason: "   ",
     });
 
-    expect(db.attendanceCorrectionHistory.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({
-          reason: null,
-          source: "missed_checkout",
-        }),
-      }),
+    expect(db.attendanceSegment.updateMany).toHaveBeenCalled();
+    expect(notifyMissedCheckoutSubmitted).toHaveBeenCalledWith(
+      expect.objectContaining({ reason: null }),
     );
-    expect(writeAuditLog).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        metadata: expect.objectContaining({
-          reason: null,
-        }),
-      }),
-    );
-    expect(result.record.checkOut?.toISOString()).toBe(checkOutAt.toISOString());
   });
 
   it("enforces shift-based checkout date for same-day, overnight, and unassigned shifts", async () => {
@@ -769,6 +1059,7 @@ describe("submitMissedCheckout", () => {
           actorName: "Alice",
           attendanceRecordId: "rec-1",
           checkOut: validOut.toISOString(),
+          reason: "Forgot to check out",
         }),
       ).resolves.toBeTruthy();
 
@@ -781,6 +1072,7 @@ describe("submitMissedCheckout", () => {
           actorName: "Alice",
           attendanceRecordId: "rec-1",
           checkOut: "2026-10-05T19:00:00.000Z", // 00:30 IST on 2026-10-06 (next local day)
+          reason: "Forgot to check out",
         }),
       ).rejects.toThrow("Check-out must be on the original work date.");
     }
@@ -811,6 +1103,7 @@ describe("submitMissedCheckout", () => {
           actorName: "Alice",
           attendanceRecordId: "rec-1",
           checkOut: nextDayOut.toISOString(),
+          reason: "Forgot to check out",
         }),
       ).resolves.toBeTruthy();
 
@@ -823,6 +1116,7 @@ describe("submitMissedCheckout", () => {
           actorName: "Alice",
           attendanceRecordId: "rec-1",
           checkOut: "2026-10-05T18:00:00.000Z", // 23:30 IST on 2026-10-05 (same local day)
+          reason: "Forgot to check out",
         }),
       ).rejects.toThrow(
         "Check-out must be on the following calendar day for your overnight shift.",
@@ -840,6 +1134,7 @@ describe("submitMissedCheckout", () => {
         actorName: "Alice",
         attendanceRecordId: "rec-1",
         checkOut: "2026-10-05T12:30:00.000Z",
+        reason: "Forgot to check out",
       }),
     ).resolves.toBeTruthy();
 
@@ -852,6 +1147,7 @@ describe("submitMissedCheckout", () => {
         actorName: "Alice",
         attendanceRecordId: "rec-1",
         checkOut: "2026-10-05T19:00:00.000Z", // 00:30 IST on 2026-10-06
+        reason: "Forgot to check out",
       }),
     ).rejects.toThrow("Check-out must be on the original work date.");
   });

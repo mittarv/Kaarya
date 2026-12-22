@@ -348,6 +348,11 @@ router.get(
         }),
         openCheckIn: result.openCheckIn.toISOString(),
         remainingCount: result.remainingCount,
+        fixBy: result.fixBy,
+        punches: result.punches.map((punch) => ({
+          punchedAt: punch.punchedAt.toISOString(),
+          status: punch.status,
+        })),
         timeZone: result.timeZone,
       },
     });
