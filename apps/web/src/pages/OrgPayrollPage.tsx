@@ -2120,8 +2120,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                     : editingRepeat
                                       ? `Months is the total. ${minMonths} ${minMonths === 1 ? "is" : "are"} already taken, counting this payslip. Changes apply to this payslip and later ones.`
                                       : adjustment.months > 1
-                                        ? `Added to this and the next ${adjustment.months - 1} payslip${adjustment.months === 2 ? "" : "s"}. If the person leaves first, any deduction left is recovered in the full and final settlement.`
-                                        : "For this month only. Set Months to repeat it on later payslips."}
+                                        ? `Added to this and the next ${adjustment.months - 1} payslip${adjustment.months === 2 ? "" : "s"}.${adjustment.kind === "deduction" ? " If the person leaves first, any deduction left is recovered in the full and final settlement." : ""}`
+                                        : `For this month only.${canSetMonths ? " Set Months to repeat it on later payslips." : ""}`}
                                 </p>
                                 {!editingRepeat &&
                                 adjustment.kind === "earning" &&
