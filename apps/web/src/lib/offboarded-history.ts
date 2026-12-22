@@ -1,4 +1,4 @@
-import type { ExitCase, LeaveRequest } from "./types";
+import type { ExitCase } from "./types";
 
 const ymd = (value: string | null | undefined) =>
   value && /^\d{4}-\d{2}-\d{2}/.test(value) ? value.slice(0, 10) : null;
@@ -17,12 +17,6 @@ export const tenureLabel = (joinedOn?: string | null, lastWorkingDay?: string | 
   if (!years) return `${rest}m`;
   return rest ? `${years}y ${rest}m` : `${years}y`;
 };
-
-/** Days of approved leave, summed from each request's server-computed day count. */
-export const approvedLeaveDays = (requests: readonly Pick<LeaveRequest, "status" | "dayCount">[]) =>
-  requests
-    .filter((row) => row.status === "approved")
-    .reduce((sum, row) => sum + (Number(row.dayCount) || 0), 0);
 
 /** Months from the last working day back to joining, newest first, as YYYY-MM. */
 export const historyMonths = (joinedOn?: string | null, lastWorkingDay?: string | null) => {

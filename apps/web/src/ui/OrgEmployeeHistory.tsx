@@ -4,13 +4,7 @@ import { api } from "../lib/api";
 import { attendanceExportParams } from "../lib/attendance-export";
 import { formatDmy } from "../lib/dates";
 import { EXIT_STAGES, EXIT_TYPE_LABELS } from "../lib/exit-pipeline";
-import {
-  approvedLeaveDays,
-  historyMonths,
-  latestExitCase,
-  monthRange,
-  tenureLabel,
-} from "../lib/offboarded-history";
+import { historyMonths, latestExitCase, monthRange, tenureLabel } from "../lib/offboarded-history";
 import { downloadFromApi } from "../lib/payroll";
 import { attendanceStatusLabel, formatClockTime } from "../lib/regularization";
 import { MAX_TABLE_PAGE_SIZE } from "../lib/table-page";
@@ -33,12 +27,22 @@ type StatusCounts = { present: number; half_day: number; on_leave: number; not_c
 
 type Loaded<T> = { data: T | null; error: string | null };
 
+type LeavePage = {
+  data: LeaveRequest[];
+  pagination: { total: number; totalPages: number };
+  approvedDays: number;
+};
+
+const leavePageUrl = (membershipId: string, page: number, perPage: number) =>
+  `/api/org/leave/requests?membershipId=${encodeURIComponent(membershipId)}&page=${page}&perPage=${perPage}`;
+
 const flatten = <T,>(row: Loaded<T | null>): Loaded<T> => row as Loaded<T>;
 
 export type OffboardedHistory = {
   loading: boolean;
   exitCase: Loaded<ExitCase>;
-  leave: Loaded<LeaveRequest[]>;
+  /** Server totals across the whole leave history. */
+  leave: Loaded<{ approvedDays: number; total: number }>;
   attendance: Loaded<StatusCounts>;
 };
 
@@ -73,10 +77,8 @@ export function useOffboardedHistory(membershipId: string | undefined, enabled: 
         return detail.data;
       }),
       settle(async () => {
-        const body = await api<{ data: LeaveRequest[] }>(
-          `/api/org/leave/requests?membershipId=${id}&limit=1000`,
-        );
-        return body.data;
+        const body = await api<LeavePage>(leavePageUrl(membershipId, 1, 1));
+        return { approvedDays: body.approvedDays, total: body.pagination.total };
       }),
       settle(async () => {
         const body = await api<{ statusCounts?: StatusCounts }>(
@@ -165,7 +167,7 @@ export function OffboardedSummary({
         />
         <Metric
           label="Leave taken"
-          value={pending ? "…" : leave ? formatDays(approvedLeaveDays(leave)) : "—"}
+          value={pending ? "…" : leave ? formatDays(leave.approvedDays) : "—"}
           detail={leave ? "Approved leave" : noAccess(history?.leave.error ?? null)}
         />
         <Metric
@@ -373,19 +375,23 @@ const leaveDecision = (row: LeaveRequest) => {
 const halfDayText = (half: string | null) =>
   half === "am" ? " (first half)" : half === "pm" ? " (second half)" : "";
 
-export function LeaveHistoryPanel({
-  membershipId,
-  history,
-}: {
-  membershipId: string;
-  history: OffboardedHistory | null;
-}) {
+export function LeaveHistoryPanel({ membershipId }: { membershipId: string }) {
   const [page, setPage] = useState(1);
+  const [requests, setRequests] = useState<Loaded<LeavePage> | null>(null);
   const [balances, setBalances] = useState<Loaded<LeaveBalance[]> | null>(null);
-  const requests = useMemo(
-    () => (history?.leave.data ?? []).toSorted((a, b) => b.startDate.localeCompare(a.startDate)),
-    [history?.leave.data],
-  );
+
+  // Pages come from the server (newest leave first), so a long history is never cut off.
+  useEffect(() => {
+    let cancelled = false;
+    void settle(() => api<LeavePage>(leavePageUrl(membershipId, page, MAX_TABLE_PAGE_SIZE))).then(
+      (next) => {
+        if (!cancelled) setRequests(next);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [membershipId, page]);
 
   useEffect(() => {
     let cancelled = false;
@@ -402,18 +408,18 @@ export function LeaveHistoryPanel({
     };
   }, [membershipId]);
 
-  const pageRows = requests.slice((page - 1) * MAX_TABLE_PAGE_SIZE, page * MAX_TABLE_PAGE_SIZE);
+  const pageRows = requests?.data?.data ?? [];
 
   return (
     <div className="offboarded-history-panel">
       <div className="employee-profile-panel-head">
         <h2>Leave history</h2>
       </div>
-      {!history || history.loading ? (
+      {!requests ? (
         <LoadingMark label="Loading leave" />
-      ) : history.leave.error ? (
-        <p className="hint">{history.leave.error}</p>
-      ) : !requests.length ? (
+      ) : requests.error ? (
+        <p className="hint">{requests.error}</p>
+      ) : !requests.data?.pagination.total ? (
         <p className="hint offboarded-empty">No leave requests on record.</p>
       ) : (
         <>
@@ -456,7 +462,8 @@ export function LeaveHistoryPanel({
           <TablePagination
             page={page}
             pageSize={MAX_TABLE_PAGE_SIZE}
-            totalItems={requests.length}
+            totalItems={requests.data.pagination.total}
+            totalPages={requests.data.pagination.totalPages}
             onPageChange={setPage}
             itemLabel="requests"
           />

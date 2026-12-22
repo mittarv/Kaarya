@@ -914,7 +914,7 @@ export default function OrgEmployeePage({
             </div>
           ) : activeSection === "leave" && person.membershipId ? (
             <div className="employee-profile-scroll">
-              <LeaveHistoryPanel membershipId={person.membershipId} history={offboardedHistory} />
+              <LeaveHistoryPanel membershipId={person.membershipId} />
             </div>
           ) : activeSection === "exit" ? (
             <div className="employee-profile-scroll">
