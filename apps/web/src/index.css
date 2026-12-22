@@ -83395,28 +83395,39 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
   gap: 0.5rem;
 }
 
-/* Paginated: fit the workspace, wrap long text, keep short values on one line. */
-.table-wrap .data-table.billables-claim-table {
-  width: 100%;
-  min-width: 0;
-}
-
-.billables-claim-table :is(th, td) {
-  white-space: normal;
-  overflow-wrap: break-word;
-}
-
-.billables-claim-table :is(.billables-claim-nowrap, .billables-claim-amount) {
-  white-space: nowrap;
-}
-
 .billables-claim-table .billables-claim-amount {
   font-variant-numeric: tabular-nums;
 }
 
-@media (max-width: 640px) {
-  .billables-claim-table :is(th, td) {
-    padding-inline: 0.375rem;
+/* Layout comes from the shared [data-paginated-table] rules. Provider text can be one
+   unbroken string (an ID or URL), so only those cells may break mid-word. */
+.workspace-content
+  [data-paginated-table]
+  > table.billables-claim-table
+  :is(.billables-claim-text, .billables-claim-text *) {
+  overflow-wrap: anywhere;
+}
+
+/* Wide workspaces have room to keep IDs, dates and amounts whole; the shared rule wraps every cell. */
+@media (min-width: 1101px) {
+  .workspace-content [data-paginated-table] > table.billables-claim-table .billables-claim-short {
+    white-space: nowrap !important;
+  }
+}
+
+/* Seven whole-word columns do not fit a phone: fold the description under the title and
+   the employee ID under the name, so nothing is dropped. */
+.billables-claim-inline {
+  display: none;
+}
+
+@media (max-width: 560px) {
+  .billables-claim-table .billables-claim-folded {
+    display: none;
+  }
+
+  .billables-claim-inline {
+    display: block;
   }
 }
 
