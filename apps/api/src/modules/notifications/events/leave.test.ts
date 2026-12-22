@@ -134,7 +134,9 @@ describe("leave emails to the employee", () => {
         dayCount: "1",
         reason: "Medical appointment.",
         leaveType: { name: "Casual" },
-        membership: { user: { firstName: "Sindhu", lastName: "Gone", email: "sindhu@example.com" } },
+        membership: {
+          user: { firstName: "Sindhu", lastName: "Gone", email: "sindhu@example.com" },
+        },
       },
       { membershipId: "hr-1", name: "HR" },
     );

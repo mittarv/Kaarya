@@ -105,10 +105,13 @@ export const mailLayout = (
 </html>`;
 };
 
-/** Responsive standalone layout for the Announcement Email design (desktop + mobile). */
+/**
+ * Responsive standalone layout for the Announcement Email design (desktop + mobile).
+ * `brandName` and `brandLogo` must already be HTML-escaped.
+ */
 export const announcementMailLayout = (
-  _brand: MailBrand,
   brandName: string,
+  brandLogo: string | null,
   content: {
     subject: string;
     badge: string;
@@ -116,6 +119,8 @@ export const announcementMailLayout = (
     heading: string;
     mobileHeading?: string;
     compactMobileHero?: boolean;
+    /** Page-coloured card with a left-aligned footnote, instead of the white leave/admin card. */
+    neutralCard?: boolean;
     greeting: string;
     description: string;
     mobileDescription?: string;
@@ -131,13 +136,15 @@ export const announcementMailLayout = (
     kaaryaLogoSrc: string;
   },
 ) => {
-  const pageBg = "#f1f2f6";
-  const heroBg = "#eceeff";
-  const panelBg = "#eceeff";
-  const primary = "#3b4cd9";
-  const ink = "#1c2448";
-  const body = "#4b5563";
-  const muted = "#6b7280";
+  const pageBg = "#eeeff2";
+  const cardBg = content.neutralCard ? pageBg : "#ffffff";
+  const heroBg = "#e7eaf7";
+  const panelBg = "#e9eaf8";
+  const primary = "#4255cb";
+  const badgeInk = "#2a3878";
+  const ink = "#282c34";
+  const muted = "#434956";
+  const body = content.neutralCard ? "#667085" : muted;
   const line = "#e5e7eb";
   const hasMobileArt = Boolean(
     content.mobileIllustrationSrc && content.mobileIllustrationSrc !== content.illustrationSrc,
@@ -157,14 +164,15 @@ export const announcementMailLayout = (
         .email-hero-pad { padding: 24px 20px 16px !important; }
         .email-hero-col { display: block !important; width: 100% !important; text-align: center !important; padding-right: 0 !important; }
         .email-badge-wrap { margin: 0 auto 14px !important; }
-        .email-heading { font-size: 28px !important; line-height: 34px !important; text-align: center !important; }
+        .email-heading { font-size: 32px !important; line-height: 40px !important; text-align: center !important; }
         .email-art-col { display: block !important; width: 100% !important; text-align: center !important; padding-top: 12px !important; }
-        .email-art-bg { margin: 0 auto !important; width: 168px !important; height: 140px !important; background-size: 168px 140px !important; }
+        .email-art { margin: 0 auto !important; width: 168px !important; height: 140px !important; }
         .email-desktop-only { display: none !important; max-height: 0 !important; overflow: hidden !important; }
         .email-mobile-only { display: block !important; max-height: none !important; overflow: visible !important; font-size: inherit !important; line-height: inherit !important; }
         .email-mobile-only-inline { display: inline !important; font-size: inherit !important; line-height: inherit !important; }
-        .email-art-mobile { display: table !important; margin: 0 auto !important; width: 168px !important; height: 140px !important; background-size: 168px 140px !important; }
+        .email-art-mobile { display: block !important; }
         .email-body-pad { padding: 24px 20px 24px !important; }
+        .email-footnote-start { text-align: left !important; }
         .email-cta-table { width: 100% !important; }
         .email-cta-link { display: block !important; text-align: center !important; }
         .email-otp-wrap { width: 100% !important; }
@@ -174,9 +182,9 @@ export const announcementMailLayout = (
         .email-otp-box { width: 100% !important; height: 42px !important; font-size: 20px !important; line-height: 42px !important; }
         .email-hero-compact .email-hero-col { display: table-cell !important; width: auto !important; text-align: left !important; padding-right: 10px !important; }
         .email-hero-compact .email-badge-wrap { margin: 0 0 10px !important; }
-        .email-hero-compact .email-heading { font-size: 22px !important; line-height: 28px !important; text-align: left !important; }
-        .email-hero-compact .email-art-col { display: table-cell !important; width: 112px !important; text-align: right !important; padding-top: 0 !important; }
-        .email-hero-compact .email-art-bg { margin: 0 0 0 auto !important; width: 112px !important; height: 93px !important; background-size: 112px 93px !important; }
+        .email-hero-compact .email-heading { font-size: 24px !important; line-height: 32px !important; text-align: left !important; }
+        .email-hero-compact .email-art-col { display: table-cell !important; width: 84px !important; text-align: right !important; padding-top: 0 !important; }
+        .email-hero-compact .email-art { margin: 0 0 0 auto !important; width: 84px !important; height: 70px !important; }
       }
     </style>
   </head>
@@ -185,23 +193,28 @@ export const announcementMailLayout = (
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${pageBg}" style="background:${pageBg};">
       <tr>
         <td align="center" class="email-outer" style="padding:32px 16px 36px;">
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:580px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
             <tr>
-              <td style="padding:0 4px 16px;font-family:${FONT};font-size:15px;font-weight:700;letter-spacing:0.4px;line-height:22px;color:${ink};word-break:break-word;">
-                ${brandName}
+              <td style="padding:0 0 16px;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    ${brandLogo ? `<td valign="middle" style="padding-right:10px;"><img src="${brandLogo}" alt="" height="32" style="display:block;height:32px;width:auto;max-width:160px;border:0;" /></td>` : ""}
+                    <td valign="middle" style="font-family:${FONT};font-size:16px;font-weight:600;line-height:24px;color:${ink};word-break:break-word;">${brandName}</td>
+                  </tr>
+                </table>
               </td>
             </tr>
             <tr>
-              <td bgcolor="#f7f7fb" style="background:#f7f7fb;border:1px solid ${line};border-radius:16px;overflow:hidden;">
+              <td bgcolor="${cardBg}" style="background:${cardBg};border:1px solid ${line};border-radius:20px;overflow:hidden;">
                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
-                    <td bgcolor="${heroBg}" class="email-hero-pad" style="background:${heroBg};border-radius:16px 16px 0 0;padding:28px 32px 24px;">
+                    <td bgcolor="${heroBg}" class="email-hero-pad" style="background:${heroBg};border-radius:20px 20px 0 0;padding:28px 32px 24px;">
                       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${content.compactMobileHero ? ' class="email-hero-compact"' : ""}>
                         <tr>
                           <td class="email-hero-col" valign="middle" style="padding-right:16px;">
                             <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="email-badge-wrap" style="margin:0 0 14px;">
                               <tr>
-                                <td bgcolor="#ffffff" style="background:#ffffff;border-radius:999px;padding:5px 12px;font-family:${FONT};font-size:11px;font-weight:600;letter-spacing:0.6px;line-height:14px;color:${primary};text-transform:uppercase;">
+                                <td bgcolor="#ffffff" style="background:#ffffff;border-radius:999px;padding:4px 10px;font-family:${FONT};font-size:12px;font-weight:400;line-height:20px;color:${badgeInk};text-transform:uppercase;">
                                   ${
                                     content.mobileBadge && content.mobileBadge !== content.badge
                                       ? `<span class="email-desktop-only">${content.badge}</span><!--[if !mso]><!--><span class="email-mobile-only-inline" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:0;line-height:0;">${content.mobileBadge}</span><!--<![endif]-->`
@@ -210,34 +223,17 @@ export const announcementMailLayout = (
                                 </td>
                               </tr>
                             </table>
-                            <h1 class="email-heading" style="margin:0;font-family:${FONT};font-size:32px;font-weight:800;line-height:38px;color:${ink};word-break:break-word;">${
+                            <h1 class="email-heading" style="margin:0;font-family:${FONT};font-size:36px;font-weight:700;letter-spacing:-0.72px;line-height:44px;color:${ink};word-break:break-word;">${
                               content.mobileHeading && content.mobileHeading !== content.heading
                                 ? `<span class="email-desktop-only">${content.heading}</span><!--[if !mso]><!--><span class="email-mobile-only-inline" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:0;line-height:0;">${content.mobileHeading}</span><!--<![endif]-->`
                                 : content.heading
                             }</h1>
                           </td>
                           <td class="email-art-col" width="190" align="right" valign="middle" style="width:190px;">
-                            <!--[if gte mso 9]>
-                            <v:rect xmlns:v="urn:schemas-microsoft-com:vml" fill="true" stroke="false" style="width:184px;height:153px;">
-                              <v:fill type="frame" src="${content.illustrationSrc}" color="${heroBg}" />
-                              <v:textbox inset="0,0,0,0">
-                            <![endif]-->
-                            <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="${hasMobileArt ? "email-art-bg email-desktop-only" : "email-art-bg"}" width="184" height="153" style="width:184px;height:153px;margin-left:auto;">
-                              <tr>
-                                <td class="email-art-bg" width="184" height="153" background="${content.illustrationSrc}" role="img" aria-label="Email hero illustration" style="width:184px;height:153px;background-image:url('${content.illustrationSrc}');background-size:184px 153px;background-repeat:no-repeat;background-position:center;font-size:0;line-height:0;">&nbsp;</td>
-                              </tr>
-                            </table>
-                            <!--[if gte mso 9]>
-                              </v:textbox>
-                            </v:rect>
-                            <![endif]-->
+                            <img src="${content.illustrationSrc}" alt="" width="184" height="153" class="${hasMobileArt ? "email-art email-desktop-only" : "email-art"}" style="display:block;width:184px;height:153px;margin-left:auto;border:0;" />
                             ${
                               hasMobileArt
-                                ? `<!--[if !mso]><!--><table role="presentation" cellpadding="0" cellspacing="0" border="0" class="email-art-bg email-art-mobile" width="168" height="140" style="display:none;mso-hide:all;width:168px;height:140px;margin:0 auto;">
-                              <tr>
-                                <td class="email-art-bg" width="168" height="140" background="${content.mobileIllustrationSrc}" role="img" aria-label="Mobile announcement illustration" style="width:168px;height:140px;background-image:url('${content.mobileIllustrationSrc}');background-size:168px 140px;background-repeat:no-repeat;background-position:center;font-size:0;line-height:0;">&nbsp;</td>
-                              </tr>
-                            </table><!--<![endif]-->`
+                                ? `<!--[if !mso]><!--><img src="${content.mobileIllustrationSrc}" alt="" width="168" height="140" class="email-art email-art-mobile" style="display:none;mso-hide:all;width:168px;height:140px;border:0;" /><!--<![endif]-->`
                                 : ""
                             }
                           </td>
@@ -249,21 +245,21 @@ export const announcementMailLayout = (
                     <td class="email-body-pad" style="padding:26px 32px 28px;">
                       ${
                         content.greeting
-                          ? `<p style="margin:0 0 10px;font-family:${FONT};font-size:16px;font-weight:700;line-height:24px;color:${ink};">${content.greeting}</p>`
+                          ? `<p style="margin:0 0 8px;font-family:${FONT};font-size:16px;font-weight:600;line-height:24px;color:${ink};">${content.greeting}</p>`
                           : ""
                       }
                       ${
                         content.mobileDescription &&
                         content.mobileDescription !== content.description
-                          ? `<p class="email-desktop-only" style="margin:0 0 20px;font-family:${FONT};font-size:15px;line-height:23px;color:${body};word-break:break-word;">${content.description}</p><!--[if !mso]><!--><p class="email-mobile-only" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:0;line-height:0;margin:0 0 20px;font-family:${FONT};color:${body};word-break:break-word;">${content.mobileDescription}</p><!--<![endif]-->`
-                          : `<p style="margin:0 0 20px;font-family:${FONT};font-size:15px;line-height:23px;color:${body};word-break:break-word;">${content.description}</p>`
+                          ? `<p class="email-desktop-only" style="margin:0 0 20px;font-family:${FONT};font-size:16px;line-height:24px;color:${body};word-break:break-word;">${content.description}</p><!--[if !mso]><!--><p class="email-mobile-only" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:0;line-height:0;margin:0 0 20px;font-family:${FONT};color:${body};word-break:break-word;">${content.mobileDescription}</p><!--<![endif]-->`
+                          : `<p style="margin:0 0 20px;font-family:${FONT};font-size:16px;line-height:24px;color:${body};word-break:break-word;">${content.description}</p>`
                       }
                       ${content.customBodyHtml ?? ""}
                       ${
                         content.detailsRows
-                          ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${panelBg}" style="background:${panelBg};border-radius:12px;margin:0 0 24px;">
+                          ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${panelBg}" style="background:${panelBg};border-radius:6px;margin:0 0 24px;">
                         <tr>
-                          <td style="padding:14px 20px;">
+                          <td style="padding:14px 22px;">
                             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                               ${content.detailsRows}
                             </table>
@@ -277,7 +273,7 @@ export const announcementMailLayout = (
                           ? `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" class="email-cta-table" style="margin:4px auto 22px;">
                         <tr>
                           <td bgcolor="${primary}" align="center" style="border-radius:8px;background:${primary};">
-                            <a class="email-cta-link" href="${content.ctaUrl}" target="_blank" style="display:inline-block;padding:12px 28px;font-family:${FONT};font-size:14px;font-weight:600;line-height:20px;color:#ffffff;text-decoration:none;border-radius:8px;">${
+                            <a class="email-cta-link" href="${content.ctaUrl}" target="_blank" style="display:inline-block;min-width:148px;padding:12px 16px;font-family:${FONT};font-size:16px;font-weight:600;line-height:24px;text-align:center;color:#ffffff;text-decoration:none;border-radius:8px;">${
                               content.mobileCtaLabel && content.mobileCtaLabel !== content.ctaLabel
                                 ? `<span class="email-desktop-only">${content.ctaLabel}</span><!--[if !mso]><!--><span class="email-mobile-only-inline" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:0;line-height:0;">${content.mobileCtaLabel}</span><!--<![endif]-->`
                                 : content.ctaLabel
@@ -289,7 +285,7 @@ export const announcementMailLayout = (
                       }
                       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                         <tr>
-                          <td style="border-top:1px solid ${line};padding-top:16px;font-family:${FONT};font-size:13px;line-height:20px;color:${muted};">
+                          <td align="${content.neutralCard ? "left" : "center"}"${content.compactMobileHero ? "" : ' class="email-footnote-start"'} style="border-top:1px solid ${line};padding-top:16px;font-family:${FONT};font-size:14px;line-height:20px;color:${muted};">
                             ${
                               content.mobileFootnote && content.mobileFootnote !== content.footnote
                                 ? `<span class="email-desktop-only">${content.footnote}</span><!--[if !mso]><!--><span class="email-mobile-only-inline" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:0;line-height:0;">${content.mobileFootnote}</span><!--<![endif]-->`
@@ -326,11 +322,18 @@ export const announcementMailLayout = (
 </html>`;
 };
 
-const announcementDetailRow = (label: string, value: string) =>
+const DETAIL_PLAIN = "font-size:14px;font-weight:400;color:#434956;";
+const DETAIL_STRONG = "font-size:16px;font-weight:600;color:#282c34;";
+
+const announcementDetailRow = (
+  label: string,
+  value: string,
+  emphasis: "label" | "value" = "value",
+) =>
   `<tr>
-    <td valign="top" width="90" style="width:90px;padding:6px 8px 6px 0;font-family:${FONT};font-size:14px;line-height:20px;color:#4b5563;">${label}</td>
-    <td valign="top" width="16" style="width:16px;padding:6px 8px 6px 0;font-family:${FONT};font-size:14px;line-height:20px;color:#1c2448;">-</td>
-    <td valign="top" style="padding:6px 0;font-family:${FONT};font-size:14px;font-weight:700;line-height:20px;color:#1c2448;word-break:break-word;">${value}</td>
+    <td valign="middle" width="36%" style="width:36%;padding:7px 8px 7px 0;font-family:${FONT};line-height:22px;${emphasis === "label" ? DETAIL_STRONG : DETAIL_PLAIN}">${label}</td>
+    <td valign="middle" width="12%" style="width:12%;padding:7px 8px 7px 0;font-family:${FONT};line-height:22px;${DETAIL_STRONG}">-</td>
+    <td valign="middle" style="padding:7px 0;font-family:${FONT};line-height:22px;${emphasis === "label" ? DETAIL_PLAIN : DETAIL_STRONG}word-break:break-word;">${value}</td>
   </tr>`;
 
 export const announcementMailContent = (vars: MailVars) => {
@@ -342,9 +345,7 @@ export const announcementMailContent = (vars: MailVars) => {
       ? announcementDetailRow("Requested comp-off date", vars.requestedCompOffDate)
       : "",
     vars.approvedCompOff ? announcementDetailRow("Approved Comp-Off", vars.approvedCompOff) : "",
-    vars.requestedCompOff
-      ? announcementDetailRow("Requested Comp-Off", vars.requestedCompOff)
-      : "",
+    vars.requestedCompOff ? announcementDetailRow("Requested Comp-Off", vars.requestedCompOff) : "",
     vars.approvedBy ? announcementDetailRow("Approved By", vars.approvedBy) : "",
     vars.rejectedBy ? announcementDetailRow("Rejected By", vars.rejectedBy) : "",
     vars.validUntil ? announcementDetailRow("Valid Until", vars.validUntil) : "",
@@ -364,9 +365,11 @@ export const announcementMailContent = (vars: MailVars) => {
     vars.reason ? announcementDetailRow("Reason", vars.reason) : "",
     vars.holidayName ? announcementDetailRow("Holiday", vars.holidayName) : "",
     vars.holidayDate ? announcementDetailRow("Date", vars.holidayDate) : "",
-    vars.policyName ? announcementDetailRow("Policy Name", vars.policyName) : "",
-    vars.policyVersion ? announcementDetailRow("Policy Version", vars.policyVersion) : "",
-    vars.actionRequired ? announcementDetailRow("Action Required", vars.actionRequired) : "",
+    vars.policyName ? announcementDetailRow("Policy Name", vars.policyName, "label") : "",
+    vars.policyVersion ? announcementDetailRow("Policy Version", vars.policyVersion, "label") : "",
+    vars.actionRequired
+      ? announcementDetailRow("Action Required", vars.actionRequired, "label")
+      : "",
   ]
     .filter(Boolean)
     .join("");
@@ -375,7 +378,8 @@ export const announcementMailContent = (vars: MailVars) => {
     vars.description ||
     (hasHoliday
       ? "We&rsquo;re sharing a holiday update with the team. Open the announcement for the full details."
-      : vars.body || "We&rsquo;re sharing an update with the team. Open the announcement for the full details.");
+      : vars.body ||
+        "We&rsquo;re sharing an update with the team. Open the announcement for the full details.");
 
   return {
     subject: vars.subject || heading,
@@ -403,18 +407,18 @@ export const renderOtpCodeBoxes = (escapedCode: string) => {
   const cells = digits
     .map(
       (digit) =>
-        `<td class="email-otp-cell" align="center" valign="middle" style="padding:0 4px;">
+        `<td class="email-otp-cell" align="center" valign="middle" style="padding:0 2px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr>
-              <td class="email-otp-box" width="40" height="44" align="center" valign="middle" bgcolor="#ffffff" style="width:40px;height:44px;background:#ffffff;border-radius:8px;font-family:${FONT};font-size:22px;font-weight:700;line-height:44px;color:#1c2448;text-align:center;">${digit}</td>
+              <td class="email-otp-box" width="36" height="36" align="center" valign="middle" bgcolor="#ffffff" style="width:36px;height:36px;background:#ffffff;border-radius:6px;font-family:${FONT};font-size:28px;font-weight:700;line-height:36px;color:#282c34;text-align:center;">${digit}</td>
             </tr>
           </table>
         </td>`,
     )
     .join("");
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="email-otp-wrap" bgcolor="#eceeff" style="background:#eceeff;border-radius:12px;margin:0 0 24px;">
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="email-otp-wrap" bgcolor="#e9eaf8" style="background:#e9eaf8;border-radius:6px;margin:0 0 24px;">
     <tr>
-      <td class="email-otp-wrap-pad" style="padding:14px 16px;">
+      <td class="email-otp-wrap-pad" style="padding:20px;">
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="email-otp-table">
           <tr>${cells}</tr>
         </table>
@@ -430,12 +434,10 @@ export const mailTemplates = {
       badge: vars.badge || "LEAVE UPDATE",
       heading: vars.heading || "Comp-Off Request Approved",
       description:
-        vars.description ||
-        "Your Comp-Off request has been approved. View the details below.",
+        vars.description || "Your Comp-Off request has been approved. View the details below.",
       ctaLabel: vars.ctaLabel || "View comp off",
       footnote:
-        vars.footnote ||
-        "This is an automated notification regarding your Comp-Off request.",
+        vars.footnote || "This is an automated notification regarding your Comp-Off request.",
     });
     return { subject: content.subject, title: content.heading, body: content.description };
   },
@@ -449,8 +451,7 @@ export const mailTemplates = {
         "Your Comp-Off request has been reviewed and rejected. Please check the details below.",
       ctaLabel: vars.ctaLabel || "View comp off",
       footnote:
-        vars.footnote ||
-        "This is an automated notification regarding your Comp-Off request.",
+        vars.footnote || "This is an automated notification regarding your Comp-Off request.",
     });
     return { subject: content.subject, title: content.heading, body: content.description };
   },
@@ -466,8 +467,7 @@ export const mailTemplates = {
           : "Your service request has been approved."),
       ctaLabel: vars.ctaLabel || "View request",
       footnote:
-        vars.footnote ||
-        "This is an automated notification regarding your service request.",
+        vars.footnote || "This is an automated notification regarding your service request.",
     });
     return { subject: content.subject, title: content.heading, body: content.description };
   },
@@ -483,8 +483,7 @@ export const mailTemplates = {
           : "Your service request has been reviewed and rejected. Please check the details below."),
       ctaLabel: vars.ctaLabel || "View request",
       footnote:
-        vars.footnote ||
-        "This is an automated notification regarding your service request.",
+        vars.footnote || "This is an automated notification regarding your service request.",
     });
     return { subject: content.subject, title: content.heading, body: content.description };
   },
@@ -500,8 +499,7 @@ export const mailTemplates = {
           : "A service request has been withdrawn. No further action is required."),
       ctaLabel: vars.ctaLabel || "View request",
       footnote:
-        vars.footnote ||
-        "This is an automated notification regarding a withdrawn service request.",
+        vars.footnote || "This is an automated notification regarding a withdrawn service request.",
     });
     return { subject: content.subject, title: content.heading, body: content.description };
   },
@@ -517,8 +515,7 @@ export const mailTemplates = {
           : "An employee has submitted a Compensatory off request for your approval."),
       ctaLabel: vars.ctaLabel || "Review request",
       footnote:
-        vars.footnote ||
-        "This notification has been sent to you for review and necessary action.",
+        vars.footnote || "This notification has been sent to you for review and necessary action.",
     });
     return {
       subject: content.subject,
@@ -538,8 +535,7 @@ export const mailTemplates = {
           : "An employee has submitted a service request for your approval."),
       ctaLabel: vars.ctaLabel || "Review request",
       footnote:
-        vars.footnote ||
-        "This notification has been sent to you for review and necessary action.",
+        vars.footnote || "This notification has been sent to you for review and necessary action.",
     });
     return {
       subject: content.subject,
@@ -580,8 +576,7 @@ export const mailTemplates = {
           : "An employee has requested an update to their profile details. Please review and approve the changes."),
       ctaLabel: vars.ctaLabel || "Review request",
       footnote:
-        vars.footnote ||
-        "This notification has been sent to you for review and necessary action.",
+        vars.footnote || "This notification has been sent to you for review and necessary action.",
     });
     return {
       subject: content.subject,
@@ -619,8 +614,7 @@ export const mailTemplates = {
         vars.description ||
         "Your leave request has been reviewed and rejected. Please check the details below.",
       ctaLabel: vars.ctaLabel || "View leave",
-      footnote:
-        vars.footnote || "This is an automated notification regarding your leave request.",
+      footnote: vars.footnote || "This is an automated notification regarding your leave request.",
     });
     return {
       subject: content.subject,
@@ -636,8 +630,7 @@ export const mailTemplates = {
       description:
         vars.description || "A leave request has been withdrawn. View the details below.",
       ctaLabel: vars.ctaLabel || "View leave",
-      footnote:
-        vars.footnote || "This is an automated notification regarding your leave request.",
+      footnote: vars.footnote || "This is an automated notification regarding your leave request.",
     });
     return {
       subject: content.subject,
@@ -654,8 +647,7 @@ export const mailTemplates = {
         vars.description ||
         "Your leave request has been successfully recorded. View the details below.",
       ctaLabel: vars.ctaLabel || "View leave",
-      footnote:
-        vars.footnote || "This is an automated notification regarding your leave request.",
+      footnote: vars.footnote || "This is an automated notification regarding your leave request.",
     });
     return {
       subject: content.subject,
@@ -752,9 +744,7 @@ export const mailTemplates = {
     subject: `Your ${vars.orgName} sign-in code`,
     title: "Your sign-in code",
     body:
-      ui.p(
-        `Use this code to sign in to ${vars.orgName}. It expires in ${vars.expiresIn}.`,
-      ) +
+      ui.p(`Use this code to sign in to ${vars.orgName}. It expires in ${vars.expiresIn}.`) +
       renderOtpCodeBoxes(vars.code || "") +
       ui.note("If you did not request this code, you can ignore this email."),
   }),
