@@ -3383,7 +3383,7 @@ model BillablesGrant {
 model BillablesConnection {
   organizationId String @id
   partnerEntityId String? @db.VarChar(100)
-  providerOrgId String @unique @db.Char(36)
+  providerOrgId String @db.Char(36)
   clientId String @unique @db.Char(36)
   apiKeyCipher String @db.Text
   cursor String @default("0") @db.VarChar(19)
