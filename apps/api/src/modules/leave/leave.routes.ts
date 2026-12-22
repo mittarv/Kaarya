@@ -35,6 +35,7 @@ const router = Router();
 router.use(requireAuth, requireOrgMember, requireModuleEnabled("leave"));
 
 const MAX_REQUEST_LIST_LIMIT = 1000;
+const MAX_REQUEST_PAGE_SIZE = 100;
 
 type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
 
@@ -74,6 +75,14 @@ router.get(
       Number.isInteger(requestedLimit) && requestedLimit > 0
         ? Math.min(requestedLimit, MAX_REQUEST_LIST_LIMIT)
         : undefined;
+    // Optional server pagination: `page` switches it on, and the response then carries totals.
+    const requestedPage = Number(req.query.page);
+    const page = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : null;
+    const requestedPerPage = Number(req.query.perPage);
+    const perPage =
+      Number.isInteger(requestedPerPage) && requestedPerPage > 0
+        ? Math.min(requestedPerPage, MAX_REQUEST_PAGE_SIZE)
+        : 10;
     const hasTeamView = Boolean(
       req.permissions?.some((p) =>
         ["leave.view", "leave.approve", "leave.edit", "leave.delete"].includes(p),
@@ -120,15 +129,22 @@ router.get(
         : []
       : baseIds;
 
-    const rows = await leaveService.listRequests({
+    const filter = {
       organizationId: req.organizationId!,
       membershipIds: scopedIds,
       status,
       leaveTypeId: leaveTypeId || undefined,
       from: from || undefined,
       to: to || undefined,
-      limit,
-    });
+    };
+    const [rows, summary] = await Promise.all([
+      leaveService.listRequests(
+        page
+          ? { ...filter, limit: perPage, skip: (page - 1) * perPage, byStartDate: true }
+          : { ...filter, limit },
+      ),
+      page ? leaveService.summarizeRequests(filter) : null,
+    ]);
     const currentActorMembershipId = actorMembershipId(req);
     const hasPendingOwnRequest = Boolean(
       currentActorMembershipId &&
@@ -155,6 +171,17 @@ router.get(
             : true,
         }),
       ),
+      ...(page && summary
+        ? {
+            pagination: {
+              page,
+              perPage,
+              total: summary.total,
+              totalPages: Math.max(1, Math.ceil(summary.total / perPage)),
+            },
+            approvedDays: summary.approvedDays,
+          }
+        : {}),
     });
   }),
 );

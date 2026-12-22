@@ -6,6 +6,7 @@ const {
   createRequest,
   recordLeave,
   listRequests,
+  summarizeRequests,
   resolvePermissionScope,
   directoryScopeFilter,
 } = vi.hoisted(() => ({
@@ -15,6 +16,7 @@ const {
   createRequest: vi.fn(),
   recordLeave: vi.fn(),
   listRequests: vi.fn(),
+  summarizeRequests: vi.fn(),
   resolvePermissionScope: vi.fn().mockResolvedValue("ORGANIZATION"),
   directoryScopeFilter: vi.fn().mockResolvedValue(null),
 }));
@@ -48,6 +50,7 @@ vi.mock("./leave.service.js", () => ({
   createRequest,
   recordLeave,
   listRequests,
+  summarizeRequests,
 }));
 vi.mock("./serialize-leave.js", () => ({
   serializeLeaveRequest: (row: unknown) => row,
@@ -101,6 +104,7 @@ const callGetRequests = async (
     membershipRole?: string;
     platformEntityAccessActive?: boolean;
     user?: Record<string, unknown>;
+    query?: Record<string, string>;
   } = {},
 ) => {
   let statusCode = 200;
@@ -112,7 +116,7 @@ const callGetRequests = async (
     platformEntityAccessActive: overrides.platformEntityAccessActive ?? false,
     user: overrides.user ?? { id: "manager-user", isPlatformSuperadmin: false },
     permissions,
-    query: {},
+    query: overrides.query ?? {},
   } as unknown as Request;
   return await new Promise<{ statusCode: number; payload: unknown }>((resolve, reject) => {
     const res = {
@@ -476,5 +480,48 @@ describe("POST /api/org/leave/requests/record scope authorization", () => {
       message: "Outside your leave access scope.",
     });
     expect(recordLeave).not.toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/org/leave/requests pagination", () => {
+  it("pages the full history by leave date and returns server totals", async () => {
+    resolvePermissionScope.mockResolvedValue("ORGANIZATION");
+    directoryScopeFilter.mockResolvedValue(null);
+    listRequests.mockResolvedValue([{ membershipId: "emp-1", id: "req-21", status: "approved" }]);
+    summarizeRequests.mockResolvedValue({ total: 1205, approvedDays: 312.5 });
+
+    const result = await callGetRequests(["leave.view"], {
+      query: { membershipId: "emp-1", page: "3", perPage: "10" },
+    });
+
+    expect(listRequests).toHaveBeenCalledWith(
+      expect.objectContaining({
+        membershipIds: ["emp-1"],
+        limit: 10,
+        skip: 20,
+        byStartDate: true,
+      }),
+    );
+    expect(summarizeRequests).toHaveBeenCalledWith(
+      expect.objectContaining({ organizationId: "org-1", membershipIds: ["emp-1"] }),
+    );
+    expect(result.payload).toMatchObject({
+      pagination: { page: 3, perPage: 10, total: 1205, totalPages: 121 },
+      approvedDays: 312.5,
+    });
+  });
+
+  it("keeps the unpaged response unchanged", async () => {
+    resolvePermissionScope.mockResolvedValue("ORGANIZATION");
+    directoryScopeFilter.mockResolvedValue(null);
+    listRequests.mockResolvedValue([]);
+    summarizeRequests.mockClear();
+
+    const result = await callGetRequests(["leave.view"], { query: { limit: "50" } });
+
+    expect(listRequests).toHaveBeenCalledWith(expect.objectContaining({ limit: 50 }));
+    expect(listRequests.mock.calls.at(-1)![0]).not.toHaveProperty("skip");
+    expect(summarizeRequests).not.toHaveBeenCalled();
+    expect(result.payload).not.toHaveProperty("pagination");
   });
 });

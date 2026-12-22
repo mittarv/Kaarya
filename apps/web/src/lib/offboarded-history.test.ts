@@ -1,12 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  approvedLeaveDays,
-  historyMonths,
-  latestExitCase,
-  monthRange,
-  tenureLabel,
-} from "./offboarded-history";
+import { historyMonths, latestExitCase, monthRange, tenureLabel } from "./offboarded-history";
 
 describe("offboarded history", () => {
   it("measures tenure from joining to last working day", () => {
@@ -15,18 +9,6 @@ describe("offboarded history", () => {
     assert.equal(tenureLabel("2024-02-01", "2026-02-01"), "2y");
     assert.equal(tenureLabel(null, "2026-02-01"), null);
     assert.equal(tenureLabel("2026-02-01", "2025-02-01"), null);
-  });
-
-  it("counts only approved leave days, including half days", () => {
-    assert.equal(
-      approvedLeaveDays([
-        { status: "approved", dayCount: "2" },
-        { status: "approved", dayCount: "0.5" },
-        { status: "rejected", dayCount: "3" },
-        { status: "cancelled", dayCount: "1" },
-      ]),
-      2.5,
-    );
   });
 
   it("lists months newest first across a year boundary", () => {
