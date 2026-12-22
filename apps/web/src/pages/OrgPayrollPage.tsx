@@ -32,9 +32,11 @@ import {
   formatPayslipMoney,
   formatShortDate,
   monthHasEnded,
+  monthlyAmount,
   openPayrollMonths,
   parseAlertMonths,
   repeatLabel,
+  withStagedEdit,
   STAGE_LABEL,
   STATUS_LABEL,
   totalsByCurrency,
@@ -687,6 +689,14 @@ export default function OrgPayrollPage({ permissions }: Props) {
     showSuccess("Payslip updated.");
   };
 
+  // Editing: a saved repeating item keeps the months already taken as its lowest.
+  const editingRepeat =
+    slip?.adjustments.find((entry) => entry.id === editingAdjustment?.id)?.repeat ?? null;
+  const canSetMonths =
+    adjustment.kind !== "reimbursement" &&
+    (!editingAdjustment || editingAdjustment.id.startsWith("new-") || Boolean(editingRepeat));
+  const minMonths = editingRepeat?.instalment ?? 1;
+
   const stageAdjustment = () => {
     const amount = Number(adjustment.amount);
     if (!selectedAdjustment || selectedAdjustment.disabled) {
@@ -703,11 +713,15 @@ export default function OrgPayrollPage({ permissions }: Props) {
       showError("Enter an amount greater than zero.");
       return;
     }
+    if (canSetMonths && adjustment.months < minMonths) {
+      showError(`${minMonths} months are already taken, counting this payslip.`);
+      return;
+    }
     const item: ItemDraft = {
       kind: adjustment.kind,
       label: adjustment.label.trim(),
       amount: Math.round(amount * 100) / 100,
-      ...(!editingAdjustment && adjustment.kind !== "reimbursement" && adjustment.months > 1
+      ...(canSetMonths && (editingRepeat || adjustment.months > 1)
         ? { months: adjustment.months }
         : {}),
     };
@@ -725,7 +739,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
         saved &&
         saved.kind === item.kind &&
         saved.label === item.label &&
-        saved.amount === item.amount;
+        monthlyAmount(saved) === item.amount &&
+        saved.repeat?.totalMonths === item.months;
       setItemEdits(({ [editingId]: _previous, ...rest }) =>
         unchanged ? rest : { ...rest, [editingId]: item },
       );
@@ -735,12 +750,16 @@ export default function OrgPayrollPage({ permissions }: Props) {
     setItemFormOpen(false);
   };
 
-  const editAdjustment = (item: Pick<PayslipAdjustment, "id" | "kind" | "label" | "amount">) => {
+  const editAdjustment = (
+    item: Pick<PayslipAdjustment, "id" | "kind" | "label" | "amount" | "repeat"> & {
+      months?: number;
+    },
+  ) => {
     setAdjustment({
       kind: item.kind,
       label: item.label,
-      amount: String(item.amount),
-      months: 1,
+      amount: String(monthlyAmount(item)),
+      months: item.repeat?.totalMonths ?? item.months ?? 1,
     });
     setEditingAdjustment({ id: item.id, kind: item.kind, label: item.label });
     setAdjustOpen(true);
@@ -1803,8 +1822,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
                               ...slip.adjustments
                                 .filter((entry) => !excludedPfAdjustments.includes(entry))
                                 .map((entry) => ({
-                                  ...entry,
-                                  ...itemEdits[entry.id],
+                                  ...withStagedEdit(
+                                    entry,
+                                    itemEdits[entry.id],
+                                    Boolean(slip.finalSettlement),
+                                  ),
                                   pending: itemRemovals.includes(entry.id)
                                     ? ("removed" as const)
                                     : itemEdits[entry.id]
@@ -1904,7 +1926,9 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                       role="radio"
                                       aria-checked={adjustment.kind === kind}
                                       className={adjustment.kind === kind ? "is-active" : ""}
-                                      disabled={busy}
+                                      disabled={
+                                        busy || (kind === "reimbursement" && Boolean(editingRepeat))
+                                      }
                                       onClick={() =>
                                         setAdjustment((current) =>
                                           current.kind === kind
@@ -1960,7 +1984,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                     )}
                                   </label>
                                   <label className="payrun-field payrun-field-amount">
-                                    <span>Amount</span>
+                                    <span>
+                                      {editingRepeat || (canSetMonths && adjustment.months > 1)
+                                        ? "Per month"
+                                        : "Amount"}
+                                    </span>
                                     <input
                                       ref={adjustmentAmountRef}
                                       type="number"
@@ -1977,7 +2005,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                       placeholder="0"
                                     />
                                   </label>
-                                  {!editingAdjustment && !isReimbursement ? (
+                                  {canSetMonths ? (
                                     <div className="payrun-field payrun-months">
                                       <span id="payrun-months-label">Months</span>
                                       <span
@@ -1988,11 +2016,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                         <button
                                           type="button"
                                           aria-label="One month fewer"
-                                          disabled={busy || adjustment.months <= 1}
+                                          disabled={busy || adjustment.months <= minMonths}
                                           onClick={() =>
                                             setAdjustment((current) => ({
                                               ...current,
-                                              months: Math.max(1, current.months - 1),
+                                              months: Math.max(minMonths, current.months - 1),
                                             }))
                                           }
                                         >
@@ -2000,7 +2028,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                         </button>
                                         <input
                                           type="number"
-                                          min={1}
+                                          min={minMonths}
                                           max={MAX_REPEAT_MONTHS}
                                           step={1}
                                           aria-labelledby="payrun-months-label"
@@ -2015,6 +2043,13 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                                 : 1,
                                             }));
                                           }}
+                                          // On blur, so typing 12 is not cut short at 1.
+                                          onBlur={() =>
+                                            setAdjustment((current) => ({
+                                              ...current,
+                                              months: Math.max(minMonths, current.months),
+                                            }))
+                                          }
                                         />
                                         <button
                                           type="button"
@@ -2078,11 +2113,14 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                       : "Extra pay this month, such as a bonus or arrears. Counted in gross and taxed."}{" "}
                                   {isReimbursement
                                     ? "One-off, for this month only."
-                                    : adjustment.months > 1
-                                      ? `Added to this and the next ${adjustment.months - 1} payslip${adjustment.months === 2 ? "" : "s"}. If the person leaves first, any deduction left is recovered in the full and final settlement.`
-                                      : "For this month only. Set Months to repeat it on later payslips."}
+                                    : editingRepeat
+                                      ? `Months is the total. ${minMonths} ${minMonths === 1 ? "is" : "are"} already taken, counting this payslip. Changes apply to this payslip and later ones.`
+                                      : adjustment.months > 1
+                                        ? `Added to this and the next ${adjustment.months - 1} payslip${adjustment.months === 2 ? "" : "s"}.${adjustment.kind === "deduction" ? " If the person leaves first, any deduction left is recovered in the full and final settlement." : ""}`
+                                        : `For this month only.${canSetMonths ? " Set Months to repeat it on later payslips." : ""}`}
                                 </p>
-                                {adjustment.kind === "earning" &&
+                                {!editingRepeat &&
+                                adjustment.kind === "earning" &&
                                 /reimburs/i.test(adjustment.label) ? (
                                   <div className="payrun-edit-row">
                                     <p className="payrun-hint payrun-hint-warning" role="status">
@@ -2198,18 +2236,19 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                 <button
                                   type="button"
                                   className="payrun-remove"
-                                  onClick={() =>
-                                    item.sourceId &&
-                                    (item.section === "earning" ||
-                                      item.section === "deduction" ||
-                                      item.section === "reimbursement") &&
-                                    editAdjustment({
-                                      id: item.sourceId,
-                                      kind: item.section,
-                                      label: item.label,
-                                      amount: item.amount,
-                                    })
-                                  }
+                                  onClick={() => {
+                                    const saved = slip.adjustments.find(
+                                      (entry) => entry.id === item.sourceId,
+                                    );
+                                    if (!saved) return;
+                                    editAdjustment(
+                                      withStagedEdit(
+                                        saved,
+                                        itemEdits[saved.id],
+                                        Boolean(slip.finalSettlement),
+                                      ),
+                                    );
+                                  }}
                                   disabled={busy}
                                   aria-label={`Edit ${item.label}`}
                                 >

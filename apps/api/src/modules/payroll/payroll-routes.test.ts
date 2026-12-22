@@ -12,6 +12,7 @@ const { tx, db } = vi.hoisted(() => {
       create: vi.fn(),
       count: vi.fn(),
       findFirst: vi.fn(),
+      findMany: vi.fn(),
       updateMany: vi.fn(),
       deleteMany: vi.fn(),
     },
@@ -1179,6 +1180,54 @@ describe("draft payslip edits for extra days, reimbursements and optional compon
       where: { id: "plan1" },
       data: { kind: "deduction", label: "Laptop", amount: 1500, taxable: false },
     });
+  });
+
+  const editLaptop = (body: Record<string, unknown>, recurringId: string | null = "plan1") => {
+    tx.payslipAdjustment.findFirst.mockResolvedValue({ id: "a1", recurringId });
+    tx.payslipAdjustment.updateMany.mockResolvedValue({ count: 1 });
+    // Two months are already taken on other payslips, so this payslip is the third.
+    tx.payslipAdjustment.findMany.mockResolvedValue([{ instalments: 1 }, { instalments: null }]);
+    return call(payrollRunRouter, "patch", "/:id/payslips/:payslipId/adjustments/:adjustmentId", {
+      params: { id: "r1", payslipId: "p1", adjustmentId: "a1" },
+      body: { kind: "deduction", label: "Laptop", amount: 1500, ...body },
+    });
+  };
+
+  it.each([3, 8])("changes a repeating item to %i months", async (months) => {
+    await editLaptop({ months });
+    expect(tx.payrollRecurringAdjustment.update).toHaveBeenCalledWith({
+      where: { id: "plan1" },
+      data: {
+        kind: "deduction",
+        label: "Laptop",
+        amount: 1500,
+        taxable: false,
+        totalMonths: months,
+      },
+    });
+  });
+
+  it("refuses fewer months than are already taken, counting this payslip", async () => {
+    const res = await editLaptop({ months: 2 });
+    expect(res.statusCode).toBe(409);
+    expect(res.body).toEqual({
+      success: false,
+      message: "3 months are already taken, counting this payslip. Enter 3 or more.",
+    });
+    expect(tx.payrollRecurringAdjustment.update).not.toHaveBeenCalled();
+    expect(tx.payslipAdjustment.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses months on an item that does not repeat", async () => {
+    const res = await editLaptop({ months: 4 }, null);
+    expect(res.statusCode).toBe(409);
+    expect(tx.payslipAdjustment.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("refuses to turn a repeating item into a reimbursement", async () => {
+    const res = await editLaptop({ kind: "reimbursement" });
+    expect(res.statusCode).toBe(409);
+    expect(tx.payrollRecurringAdjustment.update).not.toHaveBeenCalled();
   });
 
   it("only switches off components marked as not for everyone", async () => {
