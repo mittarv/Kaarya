@@ -11,6 +11,8 @@ import {
   monthHasEnded,
   openPayrollMonths,
   anniversaryLine,
+  editedRepeat,
+  monthlyAmount,
   parseAlertMonths,
   repeatLabel,
 } from "./payroll";
@@ -134,6 +136,37 @@ describe("parseAlertMonths", () => {
     assert.equal(parseAlertMonths("0"), null);
     assert.equal(parseAlertMonths("1.5"), null);
     assert.equal(parseAlertMonths("601"), null);
+  });
+});
+
+describe("editing a repeating item", () => {
+  const recovered = { instalment: 3, instalments: 4, totalMonths: 6 };
+
+  it("edits the monthly amount, not the total recovered at exit", () => {
+    assert.equal(monthlyAmount({ amount: 8000, repeat: recovered }), 2000);
+    assert.equal(monthlyAmount({ amount: 2000, repeat: null }), 2000);
+  });
+
+  it("shows the new total of months", () => {
+    assert.deepEqual(
+      editedRepeat(
+        { instalment: 3, instalments: 1, totalMonths: 6 },
+        { kind: "deduction", amount: 2000, months: 8 },
+        false,
+      ),
+      { amount: 2000, repeat: { instalment: 3, instalments: 1, totalMonths: 8 } },
+    );
+  });
+
+  it("recovers the new remainder in a final settlement, for deductions only", () => {
+    assert.deepEqual(
+      editedRepeat(recovered, { kind: "deduction", amount: 2000, months: 8 }, true),
+      { amount: 12000, repeat: { instalment: 3, instalments: 6, totalMonths: 8 } },
+    );
+    assert.equal(
+      editedRepeat(recovered, { kind: "earning", amount: 2000, months: 8 }, true).amount,
+      2000,
+    );
   });
 });
 
