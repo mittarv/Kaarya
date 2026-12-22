@@ -83370,3 +83370,74 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
   height: auto;
   min-height: 2.25rem;
 }
+
+.billables-claim-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: end;
+  gap: 0.75rem;
+  margin-block-end: 1rem;
+}
+
+.billables-claim-filters .field,
+.billables-claim-filters input {
+  min-width: 0;
+}
+
+.billables-claim-filters input {
+  width: 100%;
+}
+
+.billables-filter-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.table-wrap .data-table.billables-claim-table {
+  width: 100%;
+  min-width: 0;
+  table-layout: fixed;
+}
+
+.billables-claim-table :is(th, td) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+
+.billables-claim-table .billables-claim-amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 640px) {
+  .billables-claim-table :is(th, td) {
+    padding-inline: 0.375rem;
+  }
+}
+
+.billables-claim-results {
+  position: relative;
+}
+
+.billables-filter-spinner {
+  animation: billables-filter-spin 0.8s linear infinite;
+}
+
+.billables-filter-result:empty {
+  display: none;
+}
+
+@keyframes billables-filter-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .billables-filter-spinner {
+    animation: none;
+  }
+}
