@@ -243,7 +243,7 @@ export default function EditOrganizationModal({
   });
   const [section, setSection] = useState<
     "details" | "features" | "cal" | "sign" | "adm" | "danger"
-  >("details");
+  >(new URLSearchParams(location.search).get("panel") === "features" ? "features" : "details");
   const [confirmReplaceAdmin, setConfirmReplaceAdmin] = useState(false);
   const [adminAssignment, setAdminAssignment] = useState<"replace" | "add">("replace");
   const [removingAdmin, setRemovingAdmin] = useState<{
@@ -453,6 +453,7 @@ export default function EditOrganizationModal({
         selectedModuleIds.includes("reimbursements") &&
         !initialModuleIds.has("reimbursements");
       const shouldWriteReimbursementSetup =
+        org.reimbursementSettings?.source !== "billables" &&
         selectedModuleIds.includes("reimbursements") &&
         (enablingReimbursements || reimbursementSetupTouched);
       if (shouldWriteReimbursementSetup && reimbursementSetup.source === "external") {
@@ -961,7 +962,12 @@ export default function EditOrganizationModal({
                     disabled={saving}
                   >
                     Configure Reimbursements (
-                    {reimbursementSetup.source === "external" ? "External provider" : "In-house"})
+                    {org.reimbursementSettings?.source === "billables"
+                      ? "Billables"
+                      : reimbursementSetup.source === "external"
+                        ? "External provider"
+                        : "Default"}
+                    )
                   </button>
                 ) : null}
                 {selectedModuleIds.includes("leave_by_email") ? (
@@ -1572,6 +1578,9 @@ export default function EditOrganizationModal({
         )}
       {showReimbursementSetup ? (
         <ReimbursementSetupModal
+          entityId={org.id}
+          connected={org.reimbursementSettings?.source === "billables"}
+          onDisconnected={() => onSaved("Disconnected Billables.")}
           value={reimbursementSetup}
           onChange={(setup) => {
             setReimbursementSetupTouched(true);

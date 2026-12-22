@@ -16,6 +16,9 @@ import {
   stopLeaveByEmailPoller,
 } from "./modules/leave/leave-by-email.service.js";
 
+import { startBillablesSync } from "./modules/payroll/billables-sync.js";
+
+const stopBillablesSync = startBillablesSync();
 const app = createApp();
 const server = app.listen(env.port, () => {
   logger.info({ port: env.port, env: env.NODE_ENV }, "HRMS API listening");
@@ -29,6 +32,7 @@ const server = app.listen(env.port, () => {
 
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, "Shutting down");
+  stopBillablesSync();
   stopNotificationDispatcher();
   stopAnnouncementScheduler();
   stopLeaveByEmailPoller();

@@ -191,6 +191,12 @@ router.get("/settings", ...read, async (req: AuthedRequest, res) => {
 });
 
 router.put("/settings", ...manage, async (req: AuthedRequest, res) => {
+  if (await prisma.billablesConnection.count({ where: { organizationId: req.organizationId! } })) {
+    res
+      .status(409)
+      .json({ success: false, message: "Manage the Billables connection in Entity Features." });
+    return;
+  }
   const parsed = z.strictObject({ financeThreshold: z.number().positive() }).safeParse(req.body);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
