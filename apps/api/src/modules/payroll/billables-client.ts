@@ -19,6 +19,7 @@ const claim = z.object({
   id: z.uuid(),
   deleted: z.literal(false),
   employeeEmail: z.string().nullable(),
+  employeeName: z.string().nullable().optional(),
   title: z.string(),
   description: z.string().nullable(),
   expenseDate: z.iso.date(),
