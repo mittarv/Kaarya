@@ -145,7 +145,7 @@ export const notify = async (input: NotifyInput) => {
         ctaLabel: item.content.ctaLabel ?? "Open in Kaarya",
         footnote: REASON_FOOTNOTE[item.recipient.reason],
         ...(input.emailTemplate ? { template: input.emailTemplate } : {}),
-        ...(input.emailVars ?? {}),
+        ...input.emailVars,
       } satisfies Prisma.InputJsonObject,
     }));
 
