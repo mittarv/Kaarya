@@ -10,6 +10,7 @@ type UseResponsivePageSizeOptions = {
   fallbackHeaderHeight?: number;
   footerHeight?: number;
   bottomMargin?: number;
+  viewportOnly?: boolean;
 };
 
 /**
@@ -25,6 +26,7 @@ export function useResponsivePageSize({
   fallbackHeaderHeight = 48,
   footerHeight = 52,
   bottomMargin = 28,
+  viewportOnly = false,
 }: UseResponsivePageSizeOptions): number {
   const [pageSize, setPageSize] = useState(() => capTablePageSize(defaultPageSize));
 
@@ -42,9 +44,10 @@ export function useResponsivePageSize({
       // Use the smaller of viewport-remaining height and an explicitly bounded container height
       const style = window.getComputedStyle(node);
       const hasBoundedHeight = style.maxHeight !== "none" || style.height !== "auto";
-      const availableHeight = hasBoundedHeight
-        ? Math.min(containerHeight, viewportAvailable)
-        : viewportAvailable;
+      const availableHeight =
+        !viewportOnly && hasBoundedHeight
+          ? Math.min(containerHeight, viewportAvailable)
+          : viewportAvailable;
 
       const thead = node.querySelector("thead");
       const firstRow = node.querySelector("tbody tr");
@@ -79,6 +82,7 @@ export function useResponsivePageSize({
     fallbackHeaderHeight,
     footerHeight,
     bottomMargin,
+    viewportOnly,
   ]);
 
   return pageSize;
