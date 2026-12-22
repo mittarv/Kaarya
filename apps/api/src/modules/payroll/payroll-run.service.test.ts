@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../lib/prisma.js", () => ({ Prisma: {}, prisma: {} }));
 
-import { calculateRun, type PayrollRunRow } from "./payroll-run.service.js";
+import { applyPayslipAction, calculateRun, type PayrollRunRow } from "./payroll-run.service.js";
 
 type Args = { where?: Record<string, unknown>; data?: unknown };
 type Handler = (args: Args) => unknown;
@@ -106,23 +106,47 @@ const lineOnDraft = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-type PaidLine = { recurringId: string; instalments: number; year: number; month: number };
+type PaidLine = {
+  recurringId: string;
+  instalments: number;
+  year: number;
+  month: number;
+  status?: string;
+};
 
 const paidDecemberAndJanuary: PaidLine[] = [
   { recurringId: "plan1", instalments: 1, year: 2026, month: 12 },
   { recurringId: "plan1", instalments: 1, year: 2027, month: 1 },
 ];
 
-/** Applies the query's `payslip.run` period filter, as the database would. */
-const inPeriodFilter = (where: Record<string, unknown> | undefined, line: PaidLine) => {
-  const run = (where?.payslip as { run?: { OR?: Array<Record<string, any>> } } | undefined)?.run;
-  if (!run?.OR) return true;
-  return run.OR.some(
-    (clause) =>
-      (clause.periodYear?.lt !== undefined && line.year < clause.periodYear.lt) ||
-      (clause.periodYear === line.year && line.month < clause.periodMonth.lt),
+type Where = Record<string, any>;
+
+const matchesNumber = (value: number, rule: any) =>
+  typeof rule === "number"
+    ? value === rule
+    : (rule.lt === undefined || value < rule.lt) && (rule.gt === undefined || value > rule.gt);
+
+const matchesRun = (where: Where, line: PaidLine): boolean =>
+  (!where.OR || where.OR.some((clause: Where) => matchesRun(clause, line))) &&
+  (where.periodYear === undefined || matchesNumber(line.year, where.periodYear)) &&
+  (where.periodMonth === undefined || matchesNumber(line.month, where.periodMonth));
+
+const matchesPayslip = (where: Where, line: PaidLine): boolean => {
+  const status = line.status ?? "draft";
+  return (
+    (!where.OR || where.OR.some((clause: Where) => matchesPayslip(clause, line))) &&
+    (where.status === undefined ||
+      (typeof where.status === "string"
+        ? status === where.status
+        : (where.status.not === undefined || status !== where.status.not) &&
+          (where.status.in === undefined || where.status.in.includes(status)))) &&
+    (!where.run || matchesRun(where.run, line))
   );
 };
+
+/** Applies the query's `payslip` status and period filters, as the database would. */
+const inPeriodFilter = (where: Where | undefined, line: PaidLine) =>
+  !where?.payslip || matchesPayslip(where.payslip, line);
 
 /** February, two laptop instalments already paid in December and January. */
 const februaryHandlers = (
@@ -230,6 +254,39 @@ describe("repeating adjustments", () => {
     expect(calls["payslipAdjustment.createMany"]?.[0]?.data).toEqual([
       expect.objectContaining({ amount: 8000, instalment: 3, instalments: 4 }),
     ]);
+  });
+
+  it("adds nothing in February when January and March already took a two-month plan", async () => {
+    const twoMonths = { ...laptop, totalMonths: 2, startsFrom: "2027-01" };
+    const paid = [
+      { recurringId: "plan1", instalments: 1, year: 2027, month: 1, status: "finalized" },
+      { recurringId: "plan1", instalments: 1, year: 2027, month: 3, status: "finalized" },
+    ];
+    const { tx, calls } = fakeTx(februaryHandlers({ plans: [twoMonths], paid }));
+    await calculateRun(tx, february, { actorUserId: "u1" });
+    expect(calls["payslipAdjustment.createMany"]).toBeUndefined();
+    expect(savedNet(calls)).toBe(30000);
+  });
+
+  it("finalizing February drops its line once January and March took a two-month plan", async () => {
+    const twoMonths = { ...laptop, totalMonths: 2, startsFrom: "2027-01" };
+    const paid = [
+      { recurringId: "plan1", instalments: 1, year: 2027, month: 1, status: "finalized" },
+      { recurringId: "plan1", instalments: 1, year: 2027, month: 3, status: "finalized" },
+    ];
+    const { tx, calls } = fakeTx(
+      februaryHandlers({ plans: [twoMonths], paid, draftLines: [lineOnDraft({ instalment: 2 })] }),
+    );
+    await applyPayslipAction(tx, february, {
+      action: "finalize",
+      payslipIds: ["p1"],
+      actorUserId: "u1",
+    });
+    expect(calls["payslipAdjustment.deleteMany"]?.[0]).toEqual({ where: { id: { in: ["a1"] } } });
+    expect(savedNet(calls)).toBe(30000);
+    expect(calls["payslip.updateMany"]?.at(-1)?.data).toEqual(
+      expect.objectContaining({ status: "finalized" }),
+    );
   });
 
   it("recovers the four remaining instalments when the person leaves in February", async () => {
