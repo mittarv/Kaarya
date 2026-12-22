@@ -10,6 +10,7 @@ import {
   hasPayslipRangeChanged,
   monthHasEnded,
   openPayrollMonths,
+  repeatLabel,
 } from "./payroll";
 
 describe("actionsForSelection", () => {
@@ -105,5 +106,15 @@ describe("formatPayslipMoney", () => {
     assert.equal(formatPayslipMoney(11667, "INR"), "₹11,667.00");
     assert.equal(formatPayslipMoney(8333.5, "INR"), "₹8,333.50");
     assert.equal(formatPayslipMoney(null, "INR"), "—");
+  });
+});
+
+describe("repeatLabel", () => {
+  it("names this month's instalment", () => {
+    assert.equal(repeatLabel({ instalment: 2, instalments: 1, totalMonths: 6 }), "2 of 6");
+  });
+
+  it("names the instalments recovered together at exit", () => {
+    assert.equal(repeatLabel({ instalment: 3, instalments: 4, totalMonths: 6 }), "3–6 of 6");
   });
 });

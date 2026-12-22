@@ -79,8 +79,18 @@ export type PayslipAdjustment = {
   note: string | null;
   /** YYYY-MM of the published month this corrects, for arrears added automatically. */
   arrearsFor: string | null;
+  /** Set when the line repeats over several payslips. */
+  repeat?: PayslipRepeat | null;
   createdAt: string | null;
   employeePf?: boolean;
+};
+
+export type PayslipRepeat = { instalment: number; instalments: number; totalMonths: number };
+
+/** "2 of 6", or "3–6 of 6" when a leaver's remaining instalments are taken together. */
+export const repeatLabel = ({ instalment, instalments, totalMonths }: PayslipRepeat) => {
+  const last = instalment + instalments - 1;
+  return `${last > instalment ? `${instalment}–${last}` : instalment} of ${totalMonths}`;
 };
 
 export type PayslipDetail = PayslipSummary & {

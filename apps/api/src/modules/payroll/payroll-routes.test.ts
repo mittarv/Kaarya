@@ -8,7 +8,14 @@ const { tx, db } = vi.hoisted(() => {
     payrollPeriodLock: { findFirst: vi.fn() },
     payslip: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
     payslipItem: { findMany: vi.fn() },
-    payslipAdjustment: { create: vi.fn(), count: vi.fn() },
+    payslipAdjustment: {
+      create: vi.fn(),
+      count: vi.fn(),
+      findFirst: vi.fn(),
+      updateMany: vi.fn(),
+      deleteMany: vi.fn(),
+    },
+    payrollRecurringAdjustment: { create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     salaryComponent: { findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn(), delete: vi.fn() },
     salaryTemplateLine: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     employeeCompensation: { findMany: vi.fn(), update: vi.fn(), create: vi.fn(), count: vi.fn() },
@@ -1052,6 +1059,94 @@ describe("draft payslip edits for extra days, reimbursements and optional compon
         data: expect.objectContaining({ kind: "reimbursement", taxable: false }),
       }),
     );
+  });
+
+  it("repeats an item for six months from this payroll's month", async () => {
+    tx.payslipAdjustment.count.mockResolvedValue(0);
+    tx.payrollRecurringAdjustment.create.mockResolvedValue({ id: "plan1" });
+    tx.payslipAdjustment.create.mockResolvedValue({ id: "a1" });
+    const res = await call(payrollRunRouter, "post", "/:id/payslips/:payslipId/adjustments", {
+      params: { id: "r1", payslipId: "p1" },
+      body: { kind: "deduction", label: "Laptop deduction", amount: 2000, months: 6 },
+    });
+    expect(res.statusCode).not.toBe(400);
+    expect(tx.payrollRecurringAdjustment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        entityId: "o1",
+        membershipId: "m1",
+        kind: "deduction",
+        label: "Laptop deduction",
+        amount: 2000,
+        taxable: false,
+        totalMonths: 6,
+        startsFrom: "2026-08",
+      }),
+      select: { id: true },
+    });
+    expect(tx.payslipAdjustment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ recurringId: "plan1", instalment: 1, instalments: 1 }),
+      }),
+    );
+  });
+
+  it("keeps a one-month item as a plain line", async () => {
+    tx.payslipAdjustment.count.mockResolvedValue(0);
+    tx.payslipAdjustment.create.mockResolvedValue({ id: "a1" });
+    await call(payrollRunRouter, "post", "/:id/payslips/:payslipId/adjustments", {
+      params: { id: "r1", payslipId: "p1" },
+      body: { kind: "earning", label: "Bonus", amount: 500, months: 1 },
+    });
+    expect(tx.payrollRecurringAdjustment.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses to repeat a reimbursement", async () => {
+    const res = await call(payrollRunRouter, "post", "/:id/payslips/:payslipId/adjustments", {
+      params: { id: "r1", payslipId: "p1" },
+      body: { kind: "reimbursement", label: "Fuel", amount: 1200, months: 3 },
+    });
+    expect(res.statusCode).toBe(400);
+  });
+
+  it("skips one month of a repeating item", async () => {
+    tx.payslipAdjustment.findFirst.mockResolvedValue({ arrearsFor: null, recurringId: "plan1" });
+    await call(payrollRunRouter, "delete", "/:id/payslips/:payslipId/adjustments/:adjustmentId", {
+      params: { id: "r1", payslipId: "p1", adjustmentId: "a1" },
+      query: {},
+    });
+    expect(tx.payslipAdjustment.updateMany).toHaveBeenCalledWith({
+      where: { id: "a1", payslipId: "p1" },
+      data: { amount: 0 },
+    });
+    expect(tx.payrollRecurringAdjustment.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("stops a repeating item", async () => {
+    tx.payslipAdjustment.findFirst.mockResolvedValue({ arrearsFor: null, recurringId: "plan1" });
+    await call(payrollRunRouter, "delete", "/:id/payslips/:payslipId/adjustments/:adjustmentId", {
+      params: { id: "r1", payslipId: "p1", adjustmentId: "a1" },
+      query: { stop: "true" },
+    });
+    expect(tx.payrollRecurringAdjustment.updateMany).toHaveBeenCalledWith({
+      where: { id: "plan1", entityId: "o1" },
+      data: { stoppedAt: expect.any(Date) },
+    });
+    expect(tx.payslipAdjustment.deleteMany).toHaveBeenCalledWith({
+      where: { id: "a1", payslipId: "p1" },
+    });
+  });
+
+  it("changes the plan when a repeating item is edited", async () => {
+    tx.payslipAdjustment.findFirst.mockResolvedValue({ id: "a1", recurringId: "plan1" });
+    tx.payslipAdjustment.updateMany.mockResolvedValue({ count: 1 });
+    await call(payrollRunRouter, "patch", "/:id/payslips/:payslipId/adjustments/:adjustmentId", {
+      params: { id: "r1", payslipId: "p1", adjustmentId: "a1" },
+      body: { kind: "deduction", label: "Laptop", amount: 1500 },
+    });
+    expect(tx.payrollRecurringAdjustment.update).toHaveBeenCalledWith({
+      where: { id: "plan1" },
+      data: { kind: "deduction", label: "Laptop", amount: 1500, taxable: false },
+    });
   });
 
   it("only switches off components marked as not for everyone", async () => {
