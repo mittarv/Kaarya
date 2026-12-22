@@ -119,6 +119,7 @@ async function list(
       : [];
   const where = {
     organizationId,
+    ...(includeUnmatched ? {} : { employeeEmail: { in: emails } }),
     ...(from || to ? { expenseDate: { gte: from, lte: to } } : {}),
     AND: [
       ...(status
@@ -150,34 +151,15 @@ async function list(
     ],
   };
   const result = await prisma.$transaction(async (tx) => {
-    const matched = { ...where, employeeEmail: { in: emails } };
-    const unmatched = {
-      ...where,
-      OR: [{ employeeEmail: null }, { employeeEmail: { notIn: emails } }],
-    };
-    const matchedCount = await tx.billablesClaim.count({ where: matched });
-    const total =
-      matchedCount + (includeUnmatched ? await tx.billablesClaim.count({ where: unmatched }) : 0);
+    const total = await tx.billablesClaim.count({ where });
     const current = Math.min(page, Math.max(1, Math.ceil(total / size)));
-    const offset = (current - 1) * size;
-    const query = {
+    const rows = await tx.billablesClaim.findMany({
+      where,
       orderBy: [{ expenseDate: "desc" }, { externalId: "asc" }],
+      skip: (current - 1) * size,
+      take: size,
       select: { details: true },
-    } satisfies Prisma.BillablesClaimFindManyArgs;
-    const rows =
-      offset < matchedCount
-        ? await tx.billablesClaim.findMany({ ...query, where: matched, skip: offset, take: size })
-        : [];
-    if (includeUnmatched && rows.length < size) {
-      rows.push(
-        ...(await tx.billablesClaim.findMany({
-          ...query,
-          where: unmatched,
-          skip: Math.max(0, offset - matchedCount),
-          take: size - rows.length,
-        })),
-      );
-    }
+    });
     return { total, page: current, claims: rows.map((row) => claimView.parse(row.details)) };
   });
   const claimEmails = result.claims.flatMap(({ employeeEmail }) =>
