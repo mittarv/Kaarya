@@ -2,7 +2,10 @@ import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
 import { env } from "../../config/env.js";
 import { prisma } from "../../lib/prisma.js";
-import { ANNOUNCEMENT_ILLUSTRATION_CID, ANNOUNCEMENT_ILLUSTRATION_PNG } from "./announcement-art.js";
+import {
+  ANNOUNCEMENT_ILLUSTRATION_CID,
+  ANNOUNCEMENT_ILLUSTRATION_PNG,
+} from "./announcement-art.js";
 import {
   resolveAnnouncementAssetSources,
   resolveLeaveRecordedAssetSources,
@@ -163,6 +166,7 @@ export const renderMail = (
     Object.entries(vars).map(([key, value]) => [key, escapeHtml(String(value ?? ""))]),
   );
   const ui = mailUi(brand);
+  const logo = brand.logoUrl ? escapeHtml(brand.logoUrl) : null;
   if (
     name === "announcement" ||
     name === "leaveRecorded" ||
@@ -219,8 +223,7 @@ export const renderMail = (
               "Your leave request has been successfully recorded. View the details below.",
             ctaLabel: escaped.ctaLabel || "View leave",
             footnote:
-              escaped.footnote ||
-              "This is an automated notification regarding your leave request.",
+              escaped.footnote || "This is an automated notification regarding your leave request.",
           })
         : name === "leaveRejected"
           ? announcementMailContent({
@@ -273,95 +276,77 @@ export const renderMail = (
                     escaped.mobileFootnote ||
                     "You&rsquo;re receiving this email because you&rsquo;re part of the announcement audience.",
                 })
-            : name === "loginOtp"
-              ? {
-                  ...announcementMailContent({
-                    ...escaped,
-                    badge: escaped.badge || "SIGN-IN VERIFICATION",
-                    heading: escaped.heading || "Your sign-in code",
-                    description:
-                      escaped.description ||
-                      `Use this code to sign in to ${escaped.orgName || escapeHtml(brand.name)}. It expires in ${escaped.expiresIn || "10 minutes"}.`,
-                    ctaUrl: "",
-                    footnote:
-                      escaped.footnote ||
-                      "If you did not request this code, you can ignore this email.",
-                  }),
-                  greeting: "",
-                  customBodyHtml: renderOtpCodeBoxes(escaped.code || ""),
-                }
-              : name === "leaveSubmitted"
+              : name === "loginOtp"
                 ? {
                     ...announcementMailContent({
                       ...escaped,
-                      badge: escaped.badge || "LEAVE UPDATE",
-                      heading: escaped.heading || "New Leave Request Submitted",
+                      badge: escaped.badge || "SIGN-IN VERIFICATION",
+                      heading: escaped.heading || "Your sign-in code",
                       description:
                         escaped.description ||
-                        (escaped.employeeName
-                          ? `${escaped.employeeName} has submitted a leave request for your approval.`
-                          : "An employee has submitted a leave request for your approval."),
-                      ctaLabel: escaped.ctaLabel || "Review request",
+                        `Use this code to sign in to ${escaped.orgName || escapeHtml(brand.name)}. It expires in ${escaped.expiresIn || "10 minutes"}.`,
+                      ctaUrl: "",
                       footnote:
                         escaped.footnote ||
-                        "This is an automated notification to inform you of a pending employee leave request.",
+                        "If you did not request this code, you can ignore this email.",
                     }),
-                    compactMobileHero: true,
+                    greeting: "",
+                    customBodyHtml: renderOtpCodeBoxes(escaped.code || ""),
                   }
-                : name === "profileChangeRequest"
+                : name === "leaveSubmitted"
                   ? {
                       ...announcementMailContent({
                         ...escaped,
-                        badge: escaped.badge || "PROFILE UPDATE",
-                        heading: escaped.heading || "Profile Change Request",
-                        mobileHeading: escaped.mobileHeading || "Profile Changes Pending",
+                        badge: escaped.badge || "LEAVE UPDATE",
+                        heading: escaped.heading || "New Leave Request Submitted",
                         description:
                           escaped.description ||
                           (escaped.employeeName
-                            ? `${escaped.employeeName} has requested an update to their profile details. Please review and approve the changes.`
-                            : "An employee has requested an update to their profile details. Please review and approve the changes."),
-                        mobileDescription:
-                          escaped.mobileDescription ||
-                          (escaped.employeeName
-                            ? `${escaped.employeeName} has requested a change to their profile details. Your approval is required.`
-                            : "An employee has requested a change to their profile details. Your approval is required."),
+                            ? `${escaped.employeeName} has submitted a leave request for your approval.`
+                            : "An employee has submitted a leave request for your approval."),
                         ctaLabel: escaped.ctaLabel || "Review request",
                         footnote:
                           escaped.footnote ||
-                          "This notification has been sent to you for review and necessary action.",
+                          "This is an automated notification to inform you of a pending employee leave request.",
                       }),
-                      detailsRows: "",
                       compactMobileHero: true,
                     }
-                  : name === "compOffSubmitted"
+                  : name === "profileChangeRequest"
                     ? {
                         ...announcementMailContent({
                           ...escaped,
-                          badge: escaped.badge || "LEAVE UPDATE",
-                          heading: escaped.heading || "New Comp-Off Request Submitted",
+                          badge: escaped.badge || "PROFILE UPDATE",
+                          heading: escaped.heading || "Profile Change Request",
+                          mobileHeading: escaped.mobileHeading || "Profile Changes Pending",
                           description:
                             escaped.description ||
                             (escaped.employeeName
-                              ? `${escaped.employeeName} has submitted a Compensatory off request for your approval.`
-                              : "An employee has submitted a Compensatory off request for your approval."),
+                              ? `${escaped.employeeName} has requested an update to their profile details. Please review and approve the changes.`
+                              : "An employee has requested an update to their profile details. Please review and approve the changes."),
+                          mobileDescription:
+                            escaped.mobileDescription ||
+                            (escaped.employeeName
+                              ? `${escaped.employeeName} has requested a change to their profile details. Your approval is required.`
+                              : "An employee has requested a change to their profile details. Your approval is required."),
                           ctaLabel: escaped.ctaLabel || "Review request",
                           footnote:
                             escaped.footnote ||
                             "This notification has been sent to you for review and necessary action.",
                         }),
+                        detailsRows: "",
                         compactMobileHero: true,
                       }
-                    : name === "serviceRequestSubmitted"
+                    : name === "compOffSubmitted"
                       ? {
                           ...announcementMailContent({
                             ...escaped,
-                            badge: escaped.badge || "SERVICE REQUEST",
-                            heading: escaped.heading || "New service request submitted",
+                            badge: escaped.badge || "LEAVE UPDATE",
+                            heading: escaped.heading || "New Comp-Off Request Submitted",
                             description:
                               escaped.description ||
                               (escaped.employeeName
-                                ? `${escaped.employeeName} has submitted a service request for your approval.`
-                                : "An employee has submitted a service request for your approval."),
+                                ? `${escaped.employeeName} has submitted a Compensatory off request for your approval.`
+                                : "An employee has submitted a Compensatory off request for your approval."),
                             ctaLabel: escaped.ctaLabel || "Review request",
                             footnote:
                               escaped.footnote ||
@@ -369,31 +354,33 @@ export const renderMail = (
                           }),
                           compactMobileHero: true,
                         }
-                      : name === "compOffApproved"
+                      : name === "serviceRequestSubmitted"
                         ? {
                             ...announcementMailContent({
                               ...escaped,
-                              badge: escaped.badge || "LEAVE UPDATE",
-                              heading: escaped.heading || "Comp-Off Request Approved",
+                              badge: escaped.badge || "SERVICE REQUEST",
+                              heading: escaped.heading || "New service request submitted",
                               description:
                                 escaped.description ||
-                                "Your Comp-Off request has been approved. View the details below.",
-                              ctaLabel: escaped.ctaLabel || "View comp off",
+                                (escaped.employeeName
+                                  ? `${escaped.employeeName} has submitted a service request for your approval.`
+                                  : "An employee has submitted a service request for your approval."),
+                              ctaLabel: escaped.ctaLabel || "Review request",
                               footnote:
                                 escaped.footnote ||
-                                "This is an automated notification regarding your Comp-Off request.",
+                                "This notification has been sent to you for review and necessary action.",
                             }),
                             compactMobileHero: true,
                           }
-                        : name === "compOffRejected"
+                        : name === "compOffApproved"
                           ? {
                               ...announcementMailContent({
                                 ...escaped,
                                 badge: escaped.badge || "LEAVE UPDATE",
-                                heading: escaped.heading || "Comp-Off Request Rejected",
+                                heading: escaped.heading || "Comp-Off Request Approved",
                                 description:
                                   escaped.description ||
-                                  "Your Comp-Off request has been reviewed and rejected. Please check the details below.",
+                                  "Your Comp-Off request has been approved. View the details below.",
                                 ctaLabel: escaped.ctaLabel || "View comp off",
                                 footnote:
                                   escaped.footnote ||
@@ -401,35 +388,33 @@ export const renderMail = (
                               }),
                               compactMobileHero: true,
                             }
-                          : name === "serviceRequestApproved"
+                          : name === "compOffRejected"
                             ? {
                                 ...announcementMailContent({
                                   ...escaped,
-                                  badge: escaped.badge || "SERVICE REQUEST",
-                                  heading: escaped.heading || "Service Request Approved",
+                                  badge: escaped.badge || "LEAVE UPDATE",
+                                  heading: escaped.heading || "Comp-Off Request Rejected",
                                   description:
                                     escaped.description ||
-                                    (escaped.requestType
-                                      ? `Your service request for ${escaped.requestType} has been approved.`
-                                      : "Your service request has been approved."),
-                                  ctaLabel: escaped.ctaLabel || "View request",
+                                    "Your Comp-Off request has been reviewed and rejected. Please check the details below.",
+                                  ctaLabel: escaped.ctaLabel || "View comp off",
                                   footnote:
                                     escaped.footnote ||
-                                    "This is an automated notification regarding your service request.",
+                                    "This is an automated notification regarding your Comp-Off request.",
                                 }),
                                 compactMobileHero: true,
                               }
-                            : name === "serviceRequestRejected"
+                            : name === "serviceRequestApproved"
                               ? {
                                   ...announcementMailContent({
                                     ...escaped,
                                     badge: escaped.badge || "SERVICE REQUEST",
-                                    heading: escaped.heading || "Service Request Rejected",
+                                    heading: escaped.heading || "Service Request Approved",
                                     description:
                                       escaped.description ||
                                       (escaped.requestType
-                                        ? `Your service request for ${escaped.requestType} has been reviewed and rejected. Please check the details below.`
-                                        : "Your service request has been reviewed and rejected. Please check the details below."),
+                                        ? `Your service request for ${escaped.requestType} has been approved.`
+                                        : "Your service request has been approved."),
                                     ctaLabel: escaped.ctaLabel || "View request",
                                     footnote:
                                       escaped.footnote ||
@@ -437,25 +422,43 @@ export const renderMail = (
                                   }),
                                   compactMobileHero: true,
                                 }
-                              : name === "serviceRequestWithdrawn"
-                              ? {
-                                  ...announcementMailContent({
-                                    ...escaped,
-                                    badge: escaped.badge || "SERVICE REQUEST",
-                                    heading: escaped.heading || "Service Request Withdrawn",
-                                    description:
-                                      escaped.description ||
-                                      (escaped.employeeName && escaped.requestType
-                                        ? `${escaped.employeeName} has withdrawn their service request for ${escaped.requestType}. No further action is required.`
-                                        : "A service request has been withdrawn. No further action is required."),
-                                    ctaLabel: escaped.ctaLabel || "View request",
-                                    footnote:
-                                      escaped.footnote ||
-                                      "This is an automated notification regarding a withdrawn service request.",
-                                  }),
-                                  compactMobileHero: true,
-                                }
-                              : announcementMailContent(escaped);
+                              : name === "serviceRequestRejected"
+                                ? {
+                                    ...announcementMailContent({
+                                      ...escaped,
+                                      badge: escaped.badge || "SERVICE REQUEST",
+                                      heading: escaped.heading || "Service Request Rejected",
+                                      description:
+                                        escaped.description ||
+                                        (escaped.requestType
+                                          ? `Your service request for ${escaped.requestType} has been reviewed and rejected. Please check the details below.`
+                                          : "Your service request has been reviewed and rejected. Please check the details below."),
+                                      ctaLabel: escaped.ctaLabel || "View request",
+                                      footnote:
+                                        escaped.footnote ||
+                                        "This is an automated notification regarding your service request.",
+                                    }),
+                                    compactMobileHero: true,
+                                  }
+                                : name === "serviceRequestWithdrawn"
+                                  ? {
+                                      ...announcementMailContent({
+                                        ...escaped,
+                                        badge: escaped.badge || "SERVICE REQUEST",
+                                        heading: escaped.heading || "Service Request Withdrawn",
+                                        description:
+                                          escaped.description ||
+                                          (escaped.employeeName && escaped.requestType
+                                            ? `${escaped.employeeName} has withdrawn their service request for ${escaped.requestType}. No further action is required.`
+                                            : "A service request has been withdrawn. No further action is required."),
+                                        ctaLabel: escaped.ctaLabel || "View request",
+                                        footnote:
+                                          escaped.footnote ||
+                                          "This is an automated notification regarding a withdrawn service request.",
+                                      }),
+                                      compactMobileHero: true,
+                                    }
+                                  : announcementMailContent(escaped);
     const content = {
       ...baseContent,
       illustrationSrc: escapeHtml(assets.illustrationSrc),
@@ -463,6 +466,8 @@ export const renderMail = (
         ? { mobileIllustrationSrc: escapeHtml(assets.mobileIllustrationSrc) }
         : {}),
       kaaryaLogoSrc: escapeHtml(assets.kaaryaLogoSrc),
+      neutralCard:
+        name === "announcement" || name === "policyAcknowledgement" || name === "loginOtp",
     };
     return {
       subject:
@@ -496,14 +501,13 @@ export const renderMail = (
                                 : name === "serviceRequestRejected"
                                   ? vars.subject || "Service Request Rejected"
                                   : name === "serviceRequestWithdrawn"
-                                  ? vars.subject || "Service Request Withdrawn"
-                                  : announcementMailContent(vars).subject,
-      html: announcementMailLayout(brand, escapeHtml(brand.name), content),
+                                    ? vars.subject || "Service Request Withdrawn"
+                                    : announcementMailContent(vars).subject,
+      html: announcementMailLayout(escapeHtml(brand.name), logo, content),
       useHostedImages: assets.useHosted,
     };
   }
   const content = mailTemplates[name](escaped, ui);
-  const logo = brand.logoUrl ? escapeHtml(brand.logoUrl) : null;
   return {
     subject: mailTemplates[name](vars, ui).subject,
     html: mailLayout(brand, escapeHtml(brand.name), logo, content),
@@ -597,11 +601,7 @@ export type MailAttachment = {
 export const mailAttachmentsFor = (name: MailName, useHostedImages = false): MailAttachment[] => {
   if (useHostedImages) return [];
   if (name === "announcement") return [announcementIllustrationAttachment];
-  if (
-    name === "leaveRecorded" ||
-    name === "compOffApproved" ||
-    name === "serviceRequestApproved"
-  ) {
+  if (name === "leaveRecorded" || name === "compOffApproved" || name === "serviceRequestApproved") {
     return [leaveRecordedIllustrationAttachment];
   }
   if (
@@ -661,7 +661,11 @@ export const sendMail = async (
   await deliverMail(
     mailer,
     { to, subject: rendered.subject, html: rendered.html },
-    [...mailAttachmentsFor(name, rendered.useHostedImages), ...(options.attachments ?? [])],
+    [
+      ...(brand.logo ? [brand.logo] : []),
+      ...mailAttachmentsFor(name, rendered.useHostedImages),
+      ...(options.attachments ?? []),
+    ],
     { includeBrandMark: !rendered.useHostedImages },
   );
   return { sent: true };

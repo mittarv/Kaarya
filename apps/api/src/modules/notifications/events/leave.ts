@@ -59,11 +59,7 @@ const notifyAudience = async (
     body: string;
     email?: (recipient: NotificationRecipient) => boolean;
     emailTemplate?:
-      | "announcement"
-      | "leaveRecorded"
-      | "leaveRejected"
-      | "leaveWithdrawn"
-      | "leaveSubmitted";
+      "announcement" | "leaveRecorded" | "leaveRejected" | "leaveWithdrawn" | "leaveSubmitted";
     emailVars?: Record<string, string>;
     ctaLabel?: string;
     link?: (recipient: NotificationRecipient) => string | null;
@@ -302,7 +298,8 @@ export const notifyLeaveDecision = (
       entityId: request.id,
       linkPath: myLeaveLink(request),
       recipients: [employee],
-      emailTemplate: decision === "approved" ? ("leaveRecorded" as const) : ("leaveRejected" as const),
+      emailTemplate:
+        decision === "approved" ? ("leaveRecorded" as const) : ("leaveRejected" as const),
       emailVars:
         decision === "approved"
           ? {
@@ -356,9 +353,7 @@ export const notifyLeaveCancelled = (
         emailTemplate: "leaveWithdrawn",
         emailVars: {
           heading:
-            previousStatus === "approved"
-              ? "Approved leave withdrawn"
-              : "Leave request withdrawn",
+            previousStatus === "approved" ? "Approved leave withdrawn" : "Leave request withdrawn",
           description: `${employeeName} withdrew a leave request. View the details below.`,
           leaveType: request.leaveType?.name ?? "Leave",
           ...(request.createdAt ? { requestDate: formatDay(request.createdAt) } : {}),

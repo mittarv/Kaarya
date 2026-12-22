@@ -1,5 +1,6 @@
 /** Service request submitted ticket/headset illustration, 408x340 transparent PNG, shown at up to 184x153. */
-export const SERVICE_REQUEST_SUBMITTED_ILLUSTRATION_CID = "service-request-submitted-illustration@kaarya";
+export const SERVICE_REQUEST_SUBMITTED_ILLUSTRATION_CID =
+  "service-request-submitted-illustration@kaarya";
 
 export const SERVICE_REQUEST_SUBMITTED_ILLUSTRATION_PNG = Buffer.from(
   [

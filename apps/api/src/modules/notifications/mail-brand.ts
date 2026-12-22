@@ -8,6 +8,8 @@ import {
 } from "../../lib/instance-branding.js";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
+import { loadOrgRasterLogo } from "../../lib/storage/create-logo-storage.js";
+import type { MailAttachment } from "./mailer.js";
 
 export type MailColors = {
   primary: string;
@@ -23,6 +25,8 @@ export type MailColors = {
 export type MailBrand = {
   name: string;
   logoUrl: string | null;
+  /** Set when `logoUrl` is a `cid:` reference; must be attached to the message. */
+  logo?: MailAttachment;
   colors: MailColors;
 };
 
@@ -51,12 +55,35 @@ export const mailColors = (scheme: ColorScheme): MailColors => {
   };
 };
 
-/** Inline data URLs are stripped by most mail clients, so only fetchable addresses are used. */
+const ENTITY_LOGO_CID = "entity-logo@kaarya";
+
+/** Inline data URLs and SVGs are stripped by most mail clients, so only fetchable rasters are used. */
 export const absoluteLogoUrl = (logoUrl: string | null | undefined) => {
-  if (!logoUrl) return null;
+  if (!logoUrl || /\.svg(\?|$)/i.test(logoUrl)) return null;
   if (/^https?:\/\//i.test(logoUrl)) return logoUrl;
   if (logoUrl.startsWith("/")) return new URL(logoUrl, env.appUrl).toString();
   return null;
+};
+
+/** Embeds the stored logo so it shows even when the bucket or API is not publicly reachable. */
+const entityLogo = async (
+  organizationId: string | null | undefined,
+  logoUrl: string | null | undefined,
+): Promise<Pick<MailBrand, "logoUrl" | "logo">> => {
+  const content =
+    organizationId && logoUrl ? await loadOrgRasterLogo(organizationId, logoUrl) : null;
+  if (!content) return { logoUrl: absoluteLogoUrl(logoUrl) };
+  const type = content[0] === 0x89 ? "png" : "jpeg";
+  return {
+    logoUrl: `cid:${ENTITY_LOGO_CID}`,
+    logo: {
+      filename: `logo.${type}`,
+      content,
+      contentType: `image/${type}`,
+      cid: ENTITY_LOGO_CID,
+      contentDisposition: "inline",
+    },
+  };
 };
 
 export const defaultMailBrand = (): MailBrand => ({
@@ -87,7 +114,7 @@ export const resolveMailBrand = async (organizationId?: string | null): Promise<
     const fallbackName = instanceName === DEFAULT_INSTANCE_NAME ? PRODUCT_NAME : instanceName;
     return {
       name: organization?.name || primaryCompany?.name || fallbackName,
-      logoUrl: absoluteLogoUrl(organization?.logoUrl || primaryCompany?.logoUrl),
+      ...(await entityLogo(organizationId, organization?.logoUrl || primaryCompany?.logoUrl)),
       colors: mailColors(scheme),
     };
   } catch (error) {

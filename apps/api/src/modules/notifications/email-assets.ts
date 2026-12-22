@@ -1,4 +1,3 @@
-import { env } from "../../config/env.js";
 import { ANNOUNCEMENT_ILLUSTRATION_CID } from "./announcement-art.js";
 import { KAARYA_MARK_CID } from "./kaarya-mark.js";
 import { LEAVE_RECORDED_ILLUSTRATION_CID } from "./leave-recorded-art.js";
@@ -12,11 +11,11 @@ import { SERVICE_REQUEST_SUBMITTED_ILLUSTRATION_CID } from "./service-request-su
 const EMAIL_ASSET_VERSION = "v1";
 
 /**
- * Returns a public HTTPS base URL for email assets, or null when only local/non-HTTPS
- * URLs are configured so local dev safely falls back to CID inline attachments.
+ * Returns the public HTTPS base URL set in EMAIL_ASSET_BASE_URL, or null to embed the images.
+ * APP_URL is not used: a tunnel or private host there would leave broken images in sent mail.
  */
 export const publicEmailAssetBaseUrl = (overrideBaseUrl?: string | null): string | null => {
-  const candidate = (overrideBaseUrl ?? process.env.EMAIL_ASSET_BASE_URL ?? env.appUrl ?? "").trim();
+  const candidate = (overrideBaseUrl ?? process.env.EMAIL_ASSET_BASE_URL ?? "").trim();
   if (!candidate) return null;
   try {
     const parsed = new URL(candidate);
