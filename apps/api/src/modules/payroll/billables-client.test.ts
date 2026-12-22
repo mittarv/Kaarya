@@ -1,8 +1,12 @@
 import { createHash, randomUUID } from "node:crypto";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BillablesClient, createBillablesGrant } from "./billables-client.js";
 
-afterEach(() => vi.unstubAllGlobals());
+beforeEach(() => vi.stubEnv("BILLABLES_API_ORIGIN", "https://billables.example.test"));
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 it("links an entity, verifies it, reads a deletion and revokes the same credential", async () => {
   const entity = randomUUID();

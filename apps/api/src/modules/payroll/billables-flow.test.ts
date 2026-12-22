@@ -118,6 +118,7 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
         },
       ];
       vi.stubEnv("BILLABLES_RELAY_ORIGIN", relayOrigin);
+      vi.stubEnv("BILLABLES_API_ORIGIN", "https://billables.example.test");
       vi.stubEnv("BILLABLES_PARTNER_SECRET", "");
       vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
         if (new URL(input).origin === relayOrigin) return localFetch(input, init);

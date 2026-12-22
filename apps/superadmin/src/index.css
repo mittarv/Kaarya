@@ -18944,3 +18944,34 @@ html.is-instance-admin
 html.is-instance-admin body.is-instance-admin .la-pager-ellipsis {
   display: none !important;
 }
+
+.billables-connection-result {
+  display: grid;
+  place-items: center;
+  min-height: 70vh;
+  padding: var(--page-pad-x);
+}
+
+.billables-connection-result .card {
+  display: grid;
+  gap: 1rem;
+  width: min(100%, 30rem);
+  padding: 1.5rem;
+}
+
+.billables-connection-result .btn-primary {
+  justify-self: start;
+}
+
+.billables-connection-alert {
+  display: grid;
+  gap: 0.5rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--danger-text, var(--text));
+}
+
+.billables-connection-alert :is(h1, p) {
+  margin: 0;
+}

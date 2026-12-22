@@ -185,15 +185,24 @@ export default function ReimbursementSetupModal({
                 ? "Connecting enables reimbursements for this entity."
                 : "After you create this entity, Kaarya will open Billables for authorization."}
           </p>
+          {!connected && (
+            <p>
+              Before connecting, make sure you have a Billables account and access to a Billables
+              organization with at least one project.
+            </p>
+          )}
           {entityId && (
             <Button type="button" disabled={busy} onClick={() => void connect()}>
               {connected ? "Disconnect" : "Connect"}
             </Button>
           )}
           {error && (
-            <p className="field-error" role="alert">
-              {error}
-            </p>
+            <div className="billables-connection-alert" role="alert">
+              <strong>
+                {connected ? "Couldn’t disconnect Billables" : "Couldn’t connect to Billables"}
+              </strong>
+              <p>{error}</p>
+            </div>
           )}
         </div>
       ) : provider === "external" ? (
