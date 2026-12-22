@@ -47,7 +47,6 @@ export const notifyCompOffRequested = (request: CompOffRequestNotice) =>
         employeeName,
         workedOn: formatDay(request.workDate),
         requestedCompOffDate: formatDay(request.createdAt ?? new Date()),
-        ...(request.reason?.trim() ? { reason: request.reason.trim() } : {}),
         ctaLabel: "Review request",
         footnote: "This notification has been sent to you for review and necessary action.",
       },
@@ -58,6 +57,7 @@ export const notifyCompOffRequested = (request: CompOffRequestNotice) =>
           "Reason",
           request.reason,
         ),
+        emailBody: `${dayCountLabel(request.amount)} for working on ${formatDay(request.workDate)}.`,
         ctaLabel: "Review request",
       }),
     });

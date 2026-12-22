@@ -18,8 +18,6 @@ export type EmployeeRequestNotice = {
   /** Request type routing for forms ("hr" | "finance"); other categories route by category. */
   reviewerPermission?: string | null;
   requestTypeName: string;
-  subject?: string | null;
-  description?: string | null;
   assignedToMembershipId?: string | null;
   createdAt: Date;
 };
@@ -78,9 +76,8 @@ export const notifyEmployeeRequestSubmitted = (req: EmployeeRequestNotice, actor
         description: `${employeeName} has submitted a service request for your approval.`,
         employeeName,
         requestType: req.requestTypeName,
-        requestSubject: req.subject?.trim() || req.reference,
+        requestNumber: req.reference,
         requestedOn: formatDay(req.createdAt),
-        ...(req.description?.trim() ? { requestDescription: req.description.trim() } : {}),
         ctaLabel: "Review request",
         footnote: "This notification has been sent to you for review and necessary action.",
       },
@@ -200,9 +197,6 @@ export const notifyEmployeeRequestApproved = (
         description: `Your service request for ${req.requestTypeName} has been approved.${docNote}`,
         requestType: req.requestTypeName,
         requestNumber: req.reference,
-        ...(req.subject?.trim() && req.subject.trim() !== req.reference
-          ? { requestSubject: req.subject.trim() }
-          : {}),
         requestStatus: "Approved",
         ctaLabel: "View request",
         footnote: "This is an automated notification regarding your service request.",
@@ -243,9 +237,6 @@ export const notifyEmployeeRequestRejected = (
         description: `Your service request for ${req.requestTypeName} has been reviewed and rejected. Please check the details below.`,
         requestType: req.requestTypeName,
         requestNumber: req.reference,
-        ...(req.subject?.trim() && req.subject.trim() !== req.reference
-          ? { requestSubject: req.subject.trim() }
-          : {}),
         requestStatus: "Rejected",
         ...(reason?.trim() ? { reasonForRejection: reason.trim() } : {}),
         ctaLabel: "View request",

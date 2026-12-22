@@ -57,10 +57,12 @@ describe("comp-off notification events", () => {
       employeeName: "Sindhu Gone",
       workedOn: "15 Dec 2026",
       requestedCompOffDate: "22 Dec 2026",
-      reason: "Worked on a scheduled holiday",
       ctaLabel: "Review request",
       footnote: "This notification has been sent to you for review and necessary action.",
     });
+    // The employee's reason is shown in the app only, never in the email.
+    expect(call.content().body).toContain("Worked on a scheduled holiday");
+    expect(call.content().emailBody).not.toContain("Worked on a scheduled holiday");
   });
 
   it("maps comp_off.approved to compOffApproved and comp_off.rejected to compOffRejected", async () => {
