@@ -60,8 +60,6 @@ describe("service request notification events", () => {
         status: "pending",
         category: "it",
         requestTypeName: "IT Support",
-        subject: "Laptop Replacement",
-        description: "My laptop is facing performance issues. Requesting a replacement.",
         createdAt: new Date("2026-12-17T00:00:00.000Z"),
       },
       { membershipId: "emp-1", name: "Sindhu Gone" },
@@ -78,9 +76,8 @@ describe("service request notification events", () => {
       description: "Sindhu Gone has submitted a service request for your approval.",
       employeeName: "Sindhu Gone",
       requestType: "IT Support",
-      requestSubject: "Laptop Replacement",
+      requestNumber: "SR-0001",
       requestedOn: "17 Dec 2026",
-      requestDescription: "My laptop is facing performance issues. Requesting a replacement.",
       ctaLabel: "Review request",
       footnote: "This notification has been sent to you for review and necessary action.",
     });
@@ -206,7 +203,7 @@ describe("service request notification events", () => {
     });
   });
 
-  it("maps employee_request.rejected to serviceRequestRejected with optional rejection reason and subject", async () => {
+  it("maps employee_request.rejected to serviceRequestRejected with optional rejection reason", async () => {
     const employee = { membershipId: "emp-1", reason: "employee", permissions: [] };
     mockLoadMember.mockResolvedValue(employee);
 
@@ -220,7 +217,6 @@ describe("service request notification events", () => {
         status: "rejected",
         category: "hr",
         requestTypeName: "Bonafide certificate",
-        subject: "Visa support letter",
         createdAt: new Date("2026-12-21T00:00:00.000Z"),
       },
       { membershipId: "hr-1", name: "Laxmi" },
@@ -238,7 +234,6 @@ describe("service request notification events", () => {
         "Your service request for Bonafide certificate has been reviewed and rejected. Please check the details below.",
       requestType: "Bonafide certificate",
       requestNumber: "REQ-2026-00041",
-      requestSubject: "Visa support letter",
       requestStatus: "Rejected",
       reasonForRejection: "Missing supporting document",
       ctaLabel: "View request",
@@ -267,6 +262,5 @@ describe("service request notification events", () => {
 
     const withoutReason = mockNotifySafely.mock.calls[0]![0];
     expect(withoutReason.emailVars.reasonForRejection).toBeUndefined();
-    expect(withoutReason.emailVars.requestSubject).toBeUndefined();
   });
 });

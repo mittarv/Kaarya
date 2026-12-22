@@ -8,6 +8,8 @@ import { kickNotificationDispatcher } from "./dispatcher.js";
 export type NotificationContent = {
   title: string;
   body?: string | null;
+  /** Email copy of `body`; set it to keep employee-written free text out of mailboxes. */
+  emailBody?: string | null;
   /** Button label in the email; the button opens `linkPath`. */
   ctaLabel?: string;
 };
@@ -138,7 +140,7 @@ export const notify = async (input: NotifyInput) => {
       vars: {
         subject: clip(`${item.content.title} · ${org.name}`, 191),
         heading: item.content.title,
-        body: item.content.body ?? "",
+        body: item.content.emailBody ?? item.content.body ?? "",
         firstName: item.recipient.firstName,
         orgName: org.name,
         ctaUrl: entityUrl(org.slug, input.linkPath),
