@@ -93,6 +93,26 @@ export const repeatLabel = ({ instalment, instalments, totalMonths }: PayslipRep
   return `${last > instalment ? `${instalment}–${last}` : instalment} of ${totalMonths}`;
 };
 
+/** Someone on the run whose months of service reach an alert month during it. */
+export type RunAnniversary = { membershipId: string; name: string; months: number; on: string };
+
+export const anniversaryLine = ({ name, months, on }: RunAnniversary) =>
+  `${name} · ${months} months on ${new Date(`${on}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`;
+
+export const MAX_ALERT_MONTHS = 600;
+
+/** "12, 24" → [12, 24]; null when any part is not a whole month from 1 to 600. */
+export const parseAlertMonths = (text: string): number[] | null => {
+  const parts = text
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const months = parts.map(Number);
+  if (months.some((value) => !Number.isInteger(value) || value < 1 || value > MAX_ALERT_MONTHS))
+    return null;
+  return [...new Set(months)].sort((a, b) => a - b);
+};
+
 export type PayslipDetail = PayslipSummary & {
   documentTitle: string;
   period: { year: number; month: number; label: string; start: string; end: string };
@@ -170,6 +190,7 @@ export type PayrollRun = {
 };
 
 export type PayrollRunDetail = PayrollRun & {
+  anniversaries: RunAnniversary[];
   periodLocked: boolean;
   /** Settled and locked on publish; read-only until the period is unlocked. */
   closed: boolean;
