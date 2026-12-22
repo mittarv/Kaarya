@@ -8,6 +8,8 @@ import { kickNotificationDispatcher } from "./dispatcher.js";
 export type NotificationContent = {
   title: string;
   body?: string | null;
+  /** Email copy of `body`; set it to keep employee-written free text out of mailboxes. */
+  emailBody?: string | null;
   /** Button label in the email; the button opens `linkPath`. */
   ctaLabel?: string;
 };
@@ -26,6 +28,24 @@ export type NotifyInput = {
   content: (recipient: NotificationRecipient) => NotificationContent;
   /** Defaults to everyone except department heads and broadcast audiences. */
   email?: (recipient: NotificationRecipient) => boolean;
+  /** Optional dedicated email template name for the outbox dispatcher. */
+  emailTemplate?:
+    | "announcement"
+    | "leaveRecorded"
+    | "leaveRejected"
+    | "leaveWithdrawn"
+    | "policyAcknowledgement"
+    | "leaveSubmitted"
+    | "profileChangeRequest"
+    | "compOffSubmitted"
+    | "compOffApproved"
+    | "compOffRejected"
+    | "serviceRequestSubmitted"
+    | "serviceRequestApproved"
+    | "serviceRequestRejected"
+    | "serviceRequestWithdrawn";
+  /** Optional extra vars merged into NotificationEmail.vars. */
+  emailVars?: Record<string, string>;
 };
 
 const EMAIL_BY_DEFAULT: ReadonlySet<RecipientReason> = new Set([
@@ -120,12 +140,14 @@ export const notify = async (input: NotifyInput) => {
       vars: {
         subject: clip(`${item.content.title} · ${org.name}`, 191),
         heading: item.content.title,
-        body: item.content.body ?? "",
+        body: item.content.emailBody ?? item.content.body ?? "",
         firstName: item.recipient.firstName,
         orgName: org.name,
         ctaUrl: entityUrl(org.slug, input.linkPath),
         ctaLabel: item.content.ctaLabel ?? "Open in Kaarya",
         footnote: REASON_FOOTNOTE[item.recipient.reason],
+        ...(input.emailTemplate ? { template: input.emailTemplate } : {}),
+        ...input.emailVars,
       } satisfies Prisma.InputJsonObject,
     }));
 

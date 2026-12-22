@@ -5,7 +5,7 @@ import {
 import { prisma } from "../../../lib/prisma.js";
 import { reviewPermissionFor } from "../../employees/request-review-access.js";
 import { notifyAfter, notifySafely } from "../notification.service.js";
-import { personName } from "./format.js";
+import { formatDay, personName } from "./format.js";
 
 export type EmployeeRequestNotice = {
   id: string;
@@ -70,6 +70,17 @@ export const notifyEmployeeRequestSubmitted = (req: EmployeeRequestNotice, actor
       entityId: req.id,
       linkPath: reviewerLink(req),
       recipients: reviewers,
+      emailTemplate: "serviceRequestSubmitted",
+      emailVars: {
+        heading: "New service request submitted",
+        description: `${employeeName} has submitted a service request for your approval.`,
+        employeeName,
+        requestType: req.requestTypeName,
+        requestNumber: req.reference,
+        requestedOn: formatDay(req.createdAt),
+        ctaLabel: "Review request",
+        footnote: "This notification has been sent to you for review and necessary action.",
+      },
       content: () => ({
         title: `New Request: ${req.requestTypeName} (${req.reference})`,
         body: `${employeeName} submitted a new request for ${req.requestTypeName}.`,
@@ -180,6 +191,16 @@ export const notifyEmployeeRequestApproved = (
       entityId: req.id,
       linkPath: `my-requests?id=${req.id}`,
       recipients: [employee],
+      emailTemplate: "serviceRequestApproved",
+      emailVars: {
+        heading: "Service Request Approved",
+        description: `Your service request for ${req.requestTypeName} has been approved.${docNote}`,
+        requestType: req.requestTypeName,
+        requestNumber: req.reference,
+        requestStatus: "Approved",
+        ctaLabel: "View request",
+        footnote: "This is an automated notification regarding your service request.",
+      },
       content: () => ({
         title: `Request Approved: ${req.requestTypeName} (${req.reference})`,
         body: `Your request for ${req.requestTypeName} has been approved.${docNote}`,
@@ -210,6 +231,17 @@ export const notifyEmployeeRequestRejected = (
       entityId: req.id,
       linkPath: `my-requests?id=${req.id}`,
       recipients: [employee],
+      emailTemplate: "serviceRequestRejected",
+      emailVars: {
+        heading: "Service Request Rejected",
+        description: `Your service request for ${req.requestTypeName} has been reviewed and rejected. Please check the details below.`,
+        requestType: req.requestTypeName,
+        requestNumber: req.reference,
+        requestStatus: "Rejected",
+        ...(reason?.trim() ? { reasonForRejection: reason.trim() } : {}),
+        ctaLabel: "View request",
+        footnote: "This is an automated notification regarding your service request.",
+      },
       content: () => ({
         title: `Request Rejected: ${req.requestTypeName} (${req.reference})`,
         body: `Your request for ${req.requestTypeName} was not approved.${reasonNote}`,
@@ -268,6 +300,17 @@ export const notifyEmployeeRequestWithdrawn = (req: EmployeeRequestNotice, actor
       entityId: req.id,
       linkPath: reviewerLink(req),
       recipients,
+      emailTemplate: "serviceRequestWithdrawn",
+      emailVars: {
+        heading: "Service Request Withdrawn",
+        description: `${actor.name || "Employee"} has withdrawn their service request for ${req.requestTypeName}. No further action is required.`,
+        employeeName: actor.name || "Employee",
+        requestType: req.requestTypeName,
+        requestNumber: req.reference,
+        requestStatus: "Withdrawn",
+        ctaLabel: "View request",
+        footnote: "This is an automated notification regarding a withdrawn service request.",
+      },
       content: () => ({
         title: `Request Withdrawn: ${req.requestTypeName} (${req.reference})`,
         body: `${actor.name || "Employee"} withdrew the request for ${req.requestTypeName}.`,

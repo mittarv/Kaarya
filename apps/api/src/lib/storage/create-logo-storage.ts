@@ -1,4 +1,5 @@
 import { createLocalLogoStorage } from "./local-logo-storage.js";
+import { isInlineLogoUrl, parseInlineLogoDataUrl } from "./logo-mime.js";
 import { createS3LogoStorage } from "./s3-logo-storage.js";
 import { parseStorageConfig } from "./storage-env.js";
 import type { LogoStorage, StorageConfig } from "./types.js";
@@ -39,6 +40,19 @@ export const getLogoStorage = (): LogoStorage => {
     cachedConfigKey = key;
   }
   return cachedStorage;
+};
+
+/** PNG or JPEG bytes of an entity logo, or null when it is missing, unreadable or another format. */
+export const loadOrgRasterLogo = async (organizationId: string, url: string) => {
+  try {
+    if (isInlineLogoUrl(url)) {
+      const { mime, buffer } = parseInlineLogoDataUrl(url);
+      return mime === "image/png" || mime === "image/jpeg" ? buffer : null;
+    }
+    return await getLogoStorage().readOrgRasterLogo(organizationId, url);
+  } catch {
+    return null;
+  }
 };
 
 /** Test helper — reset the module-level singleton between cases. */

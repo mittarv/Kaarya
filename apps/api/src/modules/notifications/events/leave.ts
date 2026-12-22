@@ -5,7 +5,7 @@ import {
 } from "../../../lib/notification-recipients.js";
 import { prisma } from "../../../lib/prisma.js";
 import { notifyAfter, notifySafely } from "../notification.service.js";
-import { dayCountLabel, formatRange, personName, withNote } from "./format.js";
+import { dayCountLabel, formatDay, formatRange, personName, withNote } from "./format.js";
 
 export type LeaveRequestNotice = {
   id: string;
@@ -13,6 +13,7 @@ export type LeaveRequestNotice = {
   membershipId: string;
   startDate: Date;
   endDate: Date;
+  createdAt?: Date;
   dayCount: string;
   reason?: string | null;
   leaveType?: { name: string } | null;
@@ -56,7 +57,11 @@ const notifyAudience = async (
     recipients: NotificationRecipient[];
     title: (recipient: NotificationRecipient) => string;
     body: string;
+    emailBody?: string;
     email?: (recipient: NotificationRecipient) => boolean;
+    emailTemplate?:
+      "announcement" | "leaveRecorded" | "leaveRejected" | "leaveWithdrawn" | "leaveSubmitted";
+    emailVars?: Record<string, string>;
     ctaLabel?: string;
     link?: (recipient: NotificationRecipient) => string | null;
   },
@@ -77,9 +82,12 @@ const notifyAudience = async (
       linkPath,
       recipients,
       email: args.email,
+      ...(args.emailTemplate ? { emailTemplate: args.emailTemplate } : {}),
+      ...(args.emailVars ? { emailVars: args.emailVars } : {}),
       content: (recipient) => ({
         title: args.title(recipient),
         body: args.body,
+        emailBody: args.emailBody,
         ctaLabel:
           args.ctaLabel ?? (linkPath === "leave?tab=approvals" ? "Review request" : "Open Kaarya"),
       }),
@@ -106,6 +114,18 @@ export const notifyLeaveSubmitted = (
           ? `${employeeName} requested leave`
           : `${employeeName} applied for leave`,
       body: withNote(`${summary(request)}. Pending approval.`, "Reason", request.reason),
+      emailBody: `${summary(request)}. Pending approval.`,
+      emailTemplate: "leaveSubmitted",
+      emailVars: {
+        heading: "New Leave Request Submitted",
+        description: `${employeeName} has submitted a leave request for your approval.`,
+        employeeName,
+        requestDate: formatDay(request.createdAt ?? new Date()),
+        leaveDate: formatRange(request.startDate, request.endDate),
+        ctaLabel: "Review request",
+        footnote:
+          "This is an automated notification to inform you of a pending employee leave request.",
+      },
     });
 
     if (onBehalf) {
@@ -152,6 +172,15 @@ export const notifyLeaveAutoApproved = (
           ? `${employeeName} requested leave (Auto-approved)`
           : `${employeeName} applied for leave (Auto-approved)`,
       body: withNote(`${summary(request)}. Auto-approved.`, "Reason", request.reason),
+      emailBody: `${summary(request)}. Auto-approved.`,
+      emailTemplate: "leaveRecorded",
+      emailVars: {
+        heading: "Leave auto-approved",
+        description: `${employeeName}'s leave request was automatically approved. View the details below.`,
+        leaveType: request.leaveType?.name ?? "Leave",
+        ...(request.createdAt ? { requestDate: formatDay(request.createdAt) } : {}),
+        leaveDate: formatRange(request.startDate, request.endDate),
+      },
       ctaLabel: "View leave",
       link: (recipient) => (audienceLink(recipient) ? "leave?tab=leave-tracker" : null),
     });
@@ -171,10 +200,20 @@ export const notifyLeaveAutoApproved = (
         entityId: request.id,
         linkPath: myLeaveLink(request),
         recipients: [employee],
+        emailTemplate: "leaveRecorded",
+        emailVars: {
+          heading: "Leave request approved",
+          description:
+            "Your leave request has been automatically approved. View the details below.",
+          leaveType: request.leaveType?.name ?? "Leave",
+          ...(request.createdAt ? { requestDate: formatDay(request.createdAt) } : {}),
+          leaveDate: formatRange(request.startDate, request.endDate),
+        },
         content: () => ({
           title: "Your leave was auto-approved",
           body: withNote(`${summary(request)} was auto-approved.`, "Reason", request.reason),
-          ctaLabel: "View my leave",
+          emailBody: `${summary(request)} was auto-approved.`,
+          ctaLabel: "View leave",
         }),
       });
     }
@@ -204,14 +243,21 @@ export const notifyLeaveRecorded = (
         entityId: request.id,
         linkPath: myLeaveLink(request),
         recipients: [employee],
+        emailTemplate: "leaveRecorded",
+        emailVars: {
+          leaveType: request.leaveType?.name ?? "Leave",
+          ...(request.createdAt ? { requestDate: formatDay(request.createdAt) } : {}),
+          leaveDate: formatRange(request.startDate, request.endDate),
+        },
         content: () => ({
-          title: "Leave was recorded for you",
+          title: "Leave recorded successfully",
           body: withNote(
             `${summary(request)} was recorded and approved${by}.`,
             "Reason",
             request.reason,
           ),
-          ctaLabel: "View my leave",
+          emailBody: `${summary(request)} was recorded and approved${by}.`,
+          ctaLabel: "View leave",
         }),
       });
     }
@@ -224,6 +270,7 @@ export const notifyLeaveRecorded = (
       recipients: audience.filter((recipient) => recipient.membershipId !== request.membershipId),
       title: () => `Leave recorded for ${employeeName}`,
       body: withNote(`${summary(request)}. Recorded and approved${by}.`, "Reason", request.reason),
+      emailBody: `${summary(request)}. Recorded and approved${by}.`,
       ctaLabel: "View leave",
       link: (recipient) => (audienceLink(recipient) ? "leave?tab=leave-tracker" : null),
     });
@@ -254,10 +301,30 @@ export const notifyLeaveDecision = (
       entityId: request.id,
       linkPath: myLeaveLink(request),
       recipients: [employee],
+      emailTemplate:
+        decision === "approved" ? ("leaveRecorded" as const) : ("leaveRejected" as const),
+      emailVars:
+        decision === "approved"
+          ? {
+              heading: "Leave request approved",
+              description: "Your leave request has been approved. View the details below.",
+              leaveType: request.leaveType?.name ?? "Leave",
+              ...(request.createdAt ? { requestDate: formatDay(request.createdAt) } : {}),
+              leaveDate: formatRange(request.startDate, request.endDate),
+            }
+          : {
+              heading: "Leave request rejected",
+              description:
+                "Your leave request has been reviewed and rejected. Please check the details below.",
+              leaveType: request.leaveType?.name ?? "Leave",
+              ...(request.createdAt ? { requestDate: formatDay(request.createdAt) } : {}),
+              leaveDate: formatRange(request.startDate, request.endDate),
+              ...(note?.trim() ? { reasonForRejection: note.trim() } : {}),
+            },
       content: () => ({
         title: `Your leave was ${decision}`,
         body: withNote(`${summary(request)} was ${decision}${by}.`, "Note", note),
-        ctaLabel: "View my leave",
+        ctaLabel: "View leave",
       }),
     });
   });
@@ -285,6 +352,17 @@ export const notifyLeaveCancelled = (
             ? `${employeeName} cancelled approved leave`
             : `${employeeName} withdrew a leave request`,
         body: withNote(`${summary(request)}.`, "Reason", cancelReason),
+        emailBody: `${summary(request)}.`,
+        emailTemplate: "leaveWithdrawn",
+        emailVars: {
+          heading:
+            previousStatus === "approved" ? "Approved leave withdrawn" : "Leave request withdrawn",
+          description: `${employeeName} withdrew a leave request. View the details below.`,
+          leaveType: request.leaveType?.name ?? "Leave",
+          ...(request.createdAt ? { requestDate: formatDay(request.createdAt) } : {}),
+          leaveDate: formatRange(request.startDate, request.endDate),
+        },
+        ctaLabel: "View leave",
         // Pending withdrawals only clear a queue item; approved cancellations change plans.
         email: (recipient) =>
           previousStatus === "approved" && recipient.reason !== "department_head",
@@ -307,6 +385,14 @@ export const notifyLeaveCancelled = (
       entityId: request.id,
       linkPath: myLeaveLink(request),
       recipients: [employee],
+      emailTemplate: "leaveWithdrawn",
+      emailVars: {
+        heading: "Leave request cancelled",
+        description: `Your leave request was cancelled${actor.name ? ` by ${actor.name}` : ""}. View the details below.`,
+        leaveType: request.leaveType?.name ?? "Leave",
+        ...(request.createdAt ? { requestDate: formatDay(request.createdAt) } : {}),
+        leaveDate: formatRange(request.startDate, request.endDate),
+      },
       content: () => ({
         title: "Your leave was cancelled",
         body: withNote(
@@ -314,7 +400,7 @@ export const notifyLeaveCancelled = (
           "Reason",
           cancelReason,
         ),
-        ctaLabel: "View my leave",
+        ctaLabel: "View leave",
       }),
     });
   });

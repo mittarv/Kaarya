@@ -11,6 +11,7 @@ export type CompOffRequestNotice = {
   organizationId: string;
   membershipId: string;
   workDate: Date;
+  createdAt?: Date;
   amount: string;
   status: string;
   reason: string;
@@ -39,6 +40,16 @@ export const notifyCompOffRequested = (request: CompOffRequestNotice) =>
       entityId: request.id,
       linkPath: "approvals?pane=comp-off",
       recipients: canReview,
+      emailTemplate: "compOffSubmitted",
+      emailVars: {
+        heading: "New Comp-Off Request Submitted",
+        description: `${employeeName} has submitted a Compensatory off request for your approval.`,
+        employeeName,
+        workedOn: formatDay(request.workDate),
+        requestedCompOffDate: formatDay(request.createdAt ?? new Date()),
+        ctaLabel: "Review request",
+        footnote: "This notification has been sent to you for review and necessary action.",
+      },
       content: () => ({
         title: `${employeeName} requested comp off`,
         body: withNote(
@@ -46,6 +57,7 @@ export const notifyCompOffRequested = (request: CompOffRequestNotice) =>
           "Reason",
           request.reason,
         ),
+        emailBody: `${dayCountLabel(request.amount)} for working on ${formatDay(request.workDate)}.`,
         ctaLabel: "Review request",
       }),
     });
@@ -77,6 +89,30 @@ export const notifyCompOffDecision = (
       entityId: request.id,
       linkPath: "time-leave?pane=comp-off",
       recipients: [employee],
+      emailTemplate: request.status === "approved" ? "compOffApproved" : "compOffRejected",
+      emailVars:
+        request.status === "approved"
+          ? {
+              heading: "Comp-Off Request Approved",
+              description: "Your Comp-Off request has been approved. View the details below.",
+              workedOn: formatDay(request.workDate),
+              approvedCompOff: dayCountLabel(request.amount),
+              ...(actor.name?.trim() ? { approvedBy: actor.name.trim() } : {}),
+              ...(request.expiresOn ? { validUntil: formatDay(request.expiresOn) } : {}),
+              ctaLabel: "View comp off",
+              footnote: "This is an automated notification regarding your Comp-Off request.",
+            }
+          : {
+              heading: "Comp-Off Request Rejected",
+              description:
+                "Your Comp-Off request has been reviewed and rejected. Please check the details below.",
+              workedOn: formatDay(request.workDate),
+              requestedCompOff: dayCountLabel(request.amount),
+              ...(actor.name?.trim() ? { rejectedBy: actor.name.trim() } : {}),
+              ...(note?.trim() ? { reasonForRejection: note.trim() } : {}),
+              ctaLabel: "View comp off",
+              footnote: "This is an automated notification regarding your Comp-Off request.",
+            },
       content: () => ({
         title: `Your comp-off request was ${request.status}`,
         body: withNote(
