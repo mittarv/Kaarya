@@ -1651,36 +1651,59 @@ export const getRequest = (organizationId: string, requestId: string) =>
     include: requestInclude,
   });
 
-export const listRequests = (args: {
+type RequestListFilter = {
   organizationId: string;
   membershipIds?: string[];
   status?: string;
   leaveTypeId?: string;
   from?: string;
   to?: string;
-  limit?: number;
-}) =>
+};
+
+const requestListWhere = (args: RequestListFilter) => ({
+  organizationId: args.organizationId,
+  ...(args.membershipIds ? { membershipId: { in: args.membershipIds } } : {}),
+  ...(args.status
+    ? { status: args.status as "pending" | "approved" | "rejected" | "cancelled" }
+    : {}),
+  ...(args.leaveTypeId ? { leaveTypeId: args.leaveTypeId } : {}),
+  ...(args.from || args.to
+    ? {
+        AND: [
+          ...(args.to ? [{ startDate: { lte: toDate(args.to) } }] : []),
+          ...(args.from ? [{ endDate: { gte: toDate(args.from) } }] : []),
+        ],
+      }
+    : {}),
+});
+
+/** A page of requests: newest submitted first, or newest leave first when `byStartDate`. */
+export const listRequests = (
+  args: RequestListFilter & { limit?: number; skip?: number; byStartDate?: boolean },
+) =>
   prisma.leaveRequest.findMany({
-    where: {
-      organizationId: args.organizationId,
-      ...(args.membershipIds ? { membershipId: { in: args.membershipIds } } : {}),
-      ...(args.status
-        ? { status: args.status as "pending" | "approved" | "rejected" | "cancelled" }
-        : {}),
-      ...(args.leaveTypeId ? { leaveTypeId: args.leaveTypeId } : {}),
-      ...(args.from || args.to
-        ? {
-            AND: [
-              ...(args.to ? [{ startDate: { lte: toDate(args.to) } }] : []),
-              ...(args.from ? [{ endDate: { gte: toDate(args.from) } }] : []),
-            ],
-          }
-        : {}),
-    },
+    where: requestListWhere(args),
     include: requestInclude,
-    orderBy: [{ createdAt: "desc" }],
+    orderBy: args.byStartDate ? [{ startDate: "desc" }, { id: "desc" }] : [{ createdAt: "desc" }],
+    ...(args.skip ? { skip: args.skip } : {}),
     take: args.limit ?? 200,
   });
+
+/** Totals across every matching request, not only one page. `dayCount` is text, so it is summed here. */
+export const summarizeRequests = async (args: RequestListFilter) => {
+  const where = requestListWhere(args);
+  const [total, approved] = await Promise.all([
+    prisma.leaveRequest.count({ where }),
+    prisma.leaveRequest.findMany({
+      where: { AND: [where, { status: "approved" as const }] },
+      select: { dayCount: true },
+    }),
+  ]);
+  return {
+    total,
+    approvedDays: approved.reduce((sum, row) => sum + (Number(row.dayCount) || 0), 0),
+  };
+};
 
 export const listPendingApprovals = (args: {
   organizationId: string;

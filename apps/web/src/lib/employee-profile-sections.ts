@@ -22,6 +22,9 @@ export const PROFILE_SECTION_IDS = [
   "documents",
   "payslips",
   "custom",
+  "attendance",
+  "leave",
+  "exit",
 ] as const;
 
 export type ProfileSectionId = (typeof PROFILE_SECTION_IDS)[number];
@@ -29,7 +32,7 @@ export type ProfileSectionId = (typeof PROFILE_SECTION_IDS)[number];
 export type ProfileSection = {
   id: ProfileSectionId;
   label: string;
-  group: "Information" | "Additional";
+  group: "Information" | "Additional" | "History";
 };
 
 export const PROFILE_SECTIONS: readonly ProfileSection[] = [
@@ -40,7 +43,17 @@ export const PROFILE_SECTIONS: readonly ProfileSection[] = [
   { id: "documents", label: "Other Documents", group: "Additional" },
   { id: "payslips", label: "Payslips", group: "Additional" },
   { id: "custom", label: "Custom fields", group: "Additional" },
+  { id: "attendance", label: "Attendance", group: "History" },
+  { id: "leave", label: "Leave", group: "History" },
+  { id: "exit", label: "Exit case", group: "History" },
 ];
+
+/** Read-only history sections, shown only on an offboarded employee's record. */
+export const HISTORY_SECTION_IDS: ReadonlySet<ProfileSectionId> = new Set([
+  "attendance",
+  "leave",
+  "exit",
+]);
 
 const JOB_FIELDS = [
   "Employee ID",
@@ -267,7 +280,8 @@ export const customLayoutForTab = (
   layout: readonly CustomFieldLayoutItem[] | undefined,
 ) => (layout ?? []).filter((row) => CUSTOM_PLACEMENT_TAB[row.section] === id);
 
-export const isSectionEditable = (id: ProfileSectionId) => id !== "documents" && id !== "payslips";
+export const isSectionEditable = (id: ProfileSectionId) =>
+  id !== "documents" && id !== "payslips" && !HISTORY_SECTION_IDS.has(id);
 
 export const isWorkEmailEditable = (pending: boolean) => pending;
 
@@ -281,9 +295,11 @@ export const visibleProfileSections = (input: {
   pending: boolean;
   hasCustomFields?: boolean;
   canViewPayslips?: boolean;
+  exited?: boolean;
 }) =>
   PROFILE_SECTIONS.filter((section) => {
     if (input.pending) return section.id === "job";
+    if (HISTORY_SECTION_IDS.has(section.id)) return Boolean(input.exited);
     if (section.id === "custom") return Boolean(input.hasCustomFields);
     if (section.id === "payslips") return Boolean(input.canViewPayslips);
     return true;
@@ -293,6 +309,7 @@ export const profileNavGroups = (input: {
   pending: boolean;
   hasCustomFields?: boolean;
   canViewPayslips?: boolean;
+  exited?: boolean;
 }) => {
   const groups: Array<{ label: string; items: Array<{ id: ProfileSectionId; label: string }> }> =
     [];
@@ -305,16 +322,22 @@ export const profileNavGroups = (input: {
   return groups;
 };
 
-/** Admin employee profile shows 5 horizontal sections (no Other Documents or Custom fields). */
-export const adminEmployeeNavGroups = (pending: boolean) =>
+/**
+ * Admin employee profile shows 5 horizontal sections (no Other Documents or Custom fields).
+ * An offboarded employee's record adds Other Documents and the History group.
+ */
+export const adminEmployeeNavGroups = (pending: boolean, exited = false) =>
   profileNavGroups({
     pending,
     hasCustomFields: false,
     canViewPayslips: !pending,
+    exited,
   })
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => item.id !== "documents" && item.id !== "custom"),
+      items: group.items.filter(
+        (item) => (exited || item.id !== "documents") && item.id !== "custom",
+      ),
     }))
     .filter((group) => group.items.length > 0);
 

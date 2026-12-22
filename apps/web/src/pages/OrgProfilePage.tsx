@@ -1301,7 +1301,11 @@ export default function OrgProfilePage({
 
       <div className="profile-tabs-card">
         <EmployeeProfileNav
-          groups={groups}
+          groups={groups.map((group) =>
+            Object.assign({}, group, {
+              items: group.items.filter((item) => item.id !== "documents"),
+            }),
+          )}
           activeId={activeSection}
           onSelect={requestSection}
           variant="horizontal"
