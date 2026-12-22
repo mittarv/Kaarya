@@ -4,7 +4,12 @@ import { prisma } from "../../lib/prisma.js";
 import { decryptSecret, encryptSecret, hashInviteToken } from "../../lib/crypto.js";
 import { badRequest, conflict, notFound, HttpError } from "../../lib/errors.js";
 import { requireAuth, requireInstancePanel, requireSuperadmin } from "../../middleware/auth.js";
-import { BillablesClient, createBillablesGrant, linkedConnection } from "./billables-client.js";
+import {
+  BillablesClient,
+  BillablesHttpError,
+  createBillablesGrant,
+  linkedConnection,
+} from "./billables-client.js";
 import { nonce, webOrigin, partnerEntity, relayPath } from "./billables-handoff.js";
 
 const router = Router();
@@ -167,12 +172,28 @@ router.post("/callback", async (req, res) => {
 
 router.post("/:id/disconnect", async (req, res) => {
   const organizationId = req.params.id;
+  const { confirmLocalReset } = z
+    .object({ confirmLocalReset: z.literal(true).optional() })
+    .parse(req.body ?? {});
   const row = await prisma.billablesConnection.findUnique({ where: { organizationId } });
   if (row) {
-    await new BillablesClient("").revoke({
-      clientId: row.clientId,
-      apiKey: decryptSecret(row.apiKeyCipher),
-    });
+    try {
+      await new BillablesClient("").revoke({
+        clientId: row.clientId,
+        apiKey: decryptSecret(row.apiKeyCipher),
+      });
+    } catch (error) {
+      if (!(error instanceof BillablesHttpError) || ![401, 403, 404].includes(error.status)) {
+        throw error;
+      }
+      if (!confirmLocalReset) {
+        throw new HttpError(
+          409,
+          "billables_local_reset_required",
+          "Billables rejected the saved connection. You can reset it in Kaarya and reconnect.",
+        );
+      }
+    }
     await prisma.$transaction(async (tx) => {
       const removed = await tx.billablesConnection.deleteMany({
         where: { organizationId, clientId: row.clientId },
