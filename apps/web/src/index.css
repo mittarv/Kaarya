@@ -83395,20 +83395,22 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
   gap: 0.5rem;
 }
 
+/* Paginated: fit the workspace, wrap long text, keep short values on one line. */
 .table-wrap .data-table.billables-claim-table {
   width: 100%;
   min-width: 0;
-  table-layout: fixed;
 }
 
 .billables-claim-table :is(th, td) {
   white-space: normal;
-  overflow-wrap: anywhere;
-  vertical-align: top;
+  overflow-wrap: break-word;
+}
+
+.billables-claim-table :is(.billables-claim-nowrap, .billables-claim-amount) {
+  white-space: nowrap;
 }
 
 .billables-claim-table .billables-claim-amount {
-  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
