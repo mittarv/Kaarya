@@ -37,6 +37,7 @@ import {
   toCsv,
 } from "./payroll-run.rules.js";
 import { payrollPeriod } from "./payslip-calc.js";
+import { instalmentsTakenOutside } from "./recurring-adjustments.js";
 import { fileSafe, streamPayslipsZip } from "./payslip-bulk-download.js";
 import { loadPayslipDetail, loadPayslipDetails, sendPayslipPdf } from "./payslip-read.js";
 import { serializeAdjustmentComponent } from "./serialize-payroll.js";
@@ -1062,12 +1063,14 @@ const adjustmentSchema = z.object({
   note: z.string().trim().max(500).optional().nullable(),
 });
 
-const newAdjustmentSchema = adjustmentSchema
-  .extend({ months: z.number().int().min(1).max(60).optional() })
-  .refine(
-    (value) => (value.months ?? 1) === 1 || value.kind !== "reimbursement",
-    "A reimbursement cannot repeat. Add it on each payslip instead.",
-  );
+const adjustmentWithMonthsSchema = adjustmentSchema.extend({
+  months: z.number().int().min(1).max(60).optional(),
+});
+
+const newAdjustmentSchema = adjustmentWithMonthsSchema.refine(
+  (value) => (value.months ?? 1) === 1 || value.kind !== "reimbursement",
+  "A reimbursement cannot repeat. Add it on each payslip instead.",
+);
 
 router.post("/:id/payslips/:payslipId/adjustments", ...edit, async (req: AuthedRequest, res) => {
   const parsed = newAdjustmentSchema.safeParse(req.body);
@@ -1151,7 +1154,7 @@ router.patch(
   "/:id/payslips/:payslipId/adjustments/:adjustmentId",
   ...edit,
   async (req: AuthedRequest, res) => {
-    const parsed = adjustmentSchema.safeParse(req.body);
+    const parsed = adjustmentWithMonthsSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
         success: false,
@@ -1159,7 +1162,7 @@ router.patch(
       });
       return;
     }
-    const done = await editDraft(req, res, async (tx, payslip) => {
+    const done = await editDraft(req, res, async (tx, payslip, run) => {
       const where = {
         id: paramId(req.params.adjustmentId),
         payslipId: payslip.id,
@@ -1176,11 +1179,39 @@ router.patch(
         select: { id: true, recurringId: true },
       });
       if (!existing) throw new HttpError(404, "Adjustment not found.");
+      const { months } = parsed.data;
+      if (months !== undefined && !existing.recurringId) {
+        throw new HttpError(409, "Only a repeating item has months to change.");
+      }
       // Editing a repeating line changes the plan, so later months follow it.
       if (existing.recurringId) {
+        if (line.kind === "reimbursement") {
+          throw new HttpError(409, "A repeating item cannot become a reimbursement.");
+        }
+        if (months !== undefined) {
+          const taken = await tx.payslipAdjustment.findMany({
+            where: {
+              recurringId: existing.recurringId,
+              amount: { gt: 0 },
+              payslip: {
+                entityId: run.entityId,
+                membershipId: payslip.membershipId,
+                ...instalmentsTakenOutside(run),
+              },
+            },
+            select: { instalments: true },
+          });
+          const least = taken.reduce((sum, row) => sum + (row.instalments ?? 1), 1);
+          if (months < least) {
+            throw new HttpError(
+              409,
+              `${least} months are already taken, counting this payslip. Enter ${least} or more.`,
+            );
+          }
+        }
         await tx.payrollRecurringAdjustment.update({
           where: { id: existing.recurringId },
-          data: line,
+          data: { ...line, ...(months !== undefined ? { totalMonths: months } : {}) },
         });
       }
       const updated = await tx.payslipAdjustment.updateMany({

@@ -1,3 +1,5 @@
+import type { Prisma } from "../../lib/prisma.js";
+
 /** A payslip line Finance asked to repeat for a number of months. */
 export type RecurringPlan = {
   kind: "earning" | "deduction";
@@ -29,6 +31,36 @@ export const recurringLineDue = (
     instalments,
   };
 };
+
+/**
+ * Payslips outside this run whose instalments are already taken: earlier months that
+ * were not skipped, plus later months' finalized or published ones, so a plan never
+ * takes more than its months. Later drafts never count; they pick up an earlier
+ * month's change when recalculated.
+ */
+export const instalmentsTakenOutside = (run: { periodYear: number; periodMonth: number }) =>
+  ({
+    OR: [
+      {
+        status: { not: "skipped" },
+        run: {
+          OR: [
+            { periodYear: { lt: run.periodYear } },
+            { periodYear: run.periodYear, periodMonth: { lt: run.periodMonth } },
+          ],
+        },
+      },
+      {
+        status: { in: ["finalized", "published"] },
+        run: {
+          OR: [
+            { periodYear: { gt: run.periodYear } },
+            { periodYear: run.periodYear, periodMonth: { gt: run.periodMonth } },
+          ],
+        },
+      },
+    ],
+  }) satisfies Prisma.PayslipWhereInput;
 
 export const recurringProgress = (line: {
   instalment: number;
