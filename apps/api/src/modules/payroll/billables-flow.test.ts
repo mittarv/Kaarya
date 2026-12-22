@@ -107,9 +107,15 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
         updatedAt: now,
         deleted: false,
       };
-      const unmatched = { ...claim, id: randomUUID(), employeeEmail: null };
+      const unmatched = {
+        ...claim,
+        id: randomUUID(),
+        employeeEmail: null,
+        employeeName: "Billables employee",
+      };
+      const outsideEntity = { ...claim, id: randomUUID(), employeeEmail: "outside@example.com" };
       const pages = [
-        { changes: [claim, unmatched], nextCursor: "1", hasMore: true },
+        { changes: [claim, unmatched, outsideEntity], nextCursor: "1", hasMore: true },
         { changes: [{ ...claim, status: "Paid" }], nextCursor: "2", hasMore: false },
         {
           changes: [{ id: claim.id, deleted: true, updatedAt: now }],
@@ -199,7 +205,10 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
         total: 1,
         claims: [{ id: claim.id, status: "Paid" }],
       });
-      expect(await (await request(all, finance.token)).json()).toMatchObject({ total: 2 });
+      expect(await (await request(all, finance.token)).json()).toMatchObject({
+        total: 3,
+        claims: [{ id: claim.id }, { employee: null }, { employee: null }],
+      });
       expect((await request(all, employee.token)).status).toBe(403);
       expect((await request(mine, employee.token, undefined, other.id)).status).toBe(403);
       await pollBillables(org.id);

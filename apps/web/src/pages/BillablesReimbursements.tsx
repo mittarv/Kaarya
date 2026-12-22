@@ -9,6 +9,7 @@ import LoadingMark from "../ui/LoadingMark";
 type Status = { connected: boolean; lastSync: string | null; syncFailed: boolean };
 type Claim = {
   id: string;
+  billablesEmployee?: string | null;
   employee?: { name: string; employeeNumber: string | null } | null;
   title: string;
   expenseDate: string;
@@ -21,6 +22,15 @@ type Page = { total: number; page: number; claims: Claim[] };
 
 const emptyFilters = { q: "", status: "", from: "", to: "" };
 
+function currentMonthFilters() {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  const prefix = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return { ...emptyFilters, from: `${prefix}-01`, to: `${prefix}-${lastDay}` };
+}
+
 export default function BillablesReimbursements({
   finance = false,
   children,
@@ -30,9 +40,9 @@ export default function BillablesReimbursements({
 }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState("");
-  const [draft, setDraft] = useState(emptyFilters);
-  const [filters, setFilters] = useState(emptyFilters);
-  const [settledFilters, setSettledFilters] = useState(emptyFilters);
+  const [draft, setDraft] = useState(currentMonthFilters);
+  const [filters, setFilters] = useState(draft);
+  const [settledFilters, setSettledFilters] = useState(draft);
   const invalidDateRange = Boolean(draft.from && draft.to && draft.from > draft.to);
   const [applying, setApplying] = useState(false);
   const filtersPending = !invalidDateRange && (applying || draft !== settledFilters);
@@ -185,6 +195,18 @@ export default function BillablesReimbursements({
           >
             Clear filters
           </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              const month = currentMonthFilters();
+              setDraft(month);
+              setFilters(month);
+              setPage(1);
+            }}
+          >
+            This month
+          </Button>
         </div>
       </form>
       {invalidDateRange && (
@@ -205,10 +227,10 @@ export default function BillablesReimbursements({
         <table className="data-table billables-claim-table">
           <thead>
             <tr>
-              <th>Claim title</th>
-              <th className="billables-claim-folded">Description</th>
               {finance && <th>Employee name</th>}
               {finance && <th className="billables-claim-folded">Employee ID</th>}
+              <th>Claim title</th>
+              <th className="billables-claim-folded">Description</th>
               <th>Expense date</th>
               <th className="billables-claim-amount">Amount</th>
               <th>Status</th>
@@ -217,18 +239,10 @@ export default function BillablesReimbursements({
           <tbody>
             {data?.claims.map((c) => (
               <tr key={c.id}>
-                <td className="billables-claim-text">
-                  {c.title || "Untitled reimbursement"}
-                  {c.description && (
-                    <span className="billables-claim-inline muted">{c.description}</span>
-                  )}
-                </td>
-                <td className="billables-claim-text billables-claim-folded">
-                  {c.description || "—"}
-                </td>
                 {finance && (
                   <td>
-                    {c.employee?.name || "Unmatched employee"}
+                    {c.employee?.name || c.billablesEmployee || "Name unavailable"}
+                    {!c.employee && <div className="muted">Unmatched employee</div>}
                     {c.employee?.employeeNumber && (
                       <span className="billables-claim-inline muted">
                         {c.employee.employeeNumber}
@@ -241,6 +255,15 @@ export default function BillablesReimbursements({
                     {c.employee?.employeeNumber || "—"}
                   </td>
                 )}
+                <td className="billables-claim-text">
+                  {c.title || "Untitled reimbursement"}
+                  {c.description && (
+                    <span className="billables-claim-inline muted">{c.description}</span>
+                  )}
+                </td>
+                <td className="billables-claim-text billables-claim-folded">
+                  {c.description || "—"}
+                </td>
                 <td className="billables-claim-short">{c.expenseDate}</td>
                 <td className="billables-claim-amount billables-claim-short">
                   {c.currency} {c.amount.toLocaleString()}
