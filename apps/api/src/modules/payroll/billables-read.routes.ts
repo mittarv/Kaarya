@@ -1,6 +1,6 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { prisma } from "../../lib/prisma.js";
+import { prisma, type Prisma } from "../../lib/prisma.js";
 import {
   directoryScopeFilter,
   loadDirectoryViewer,
@@ -48,24 +48,29 @@ async function financeEmails(req: AuthedRequest) {
   const viewer = await loadDirectoryViewer(req);
   if (!viewer) throw forbidden();
   const organizationId = req.organizationId!;
-  const filters = [];
+  const filters: Prisma.MembershipWhereInput[] = [];
+  let unrestricted = false;
   for (const permission of ops) {
     if (!req.permissions?.includes(permission)) continue;
     const scope = await resolvePermissionScope(organizationId, viewer, permission);
     const filter = await directoryScopeFilter(organizationId, scope, viewer);
-    if (!filter) return null;
+    if (!filter) {
+      unrestricted = true;
+      break;
+    }
     filters.push(filter);
   }
   const members = await prisma.membership.findMany({
-    where: { organizationId, OR: filters },
+    where: { organizationId, isEmployed: true, ...(unrestricted ? {} : { OR: filters }) },
     select: { user: { select: { email: true } } },
   });
-  return members.map((member) => member.user.email.trim().toLowerCase());
+  return { emails: members.map((member) => member.user.email.trim().toLowerCase()), unrestricted };
 }
 
 const claimView = z.object({
   id: z.uuid(),
   employeeEmail: z.string().nullable(),
+  employeeName: z.string().nullable().optional(),
   title: z.string(),
   expenseDate: z.iso.date(),
   currency: z.string(),
@@ -75,7 +80,13 @@ const claimView = z.object({
   category: z.string().nullable().optional(),
 });
 
-async function list(req: AuthedRequest, res: Response, emails: string[] | null, finance = false) {
+async function list(
+  req: AuthedRequest,
+  res: Response,
+  emails: string[],
+  finance = false,
+  includeUnmatched = false,
+) {
   const organizationId = req.organizationId!;
   const { page, size, q, status, from, to } = z
     .object({
@@ -108,7 +119,7 @@ async function list(req: AuthedRequest, res: Response, emails: string[] | null, 
       : [];
   const where = {
     organizationId,
-    ...(emails ? { employeeEmail: { in: emails } } : {}),
+    ...(includeUnmatched ? {} : { employeeEmail: { in: emails } }),
     ...(from || to ? { expenseDate: { gte: from, lte: to } } : {}),
     AND: [
       ...(status
@@ -119,9 +130,15 @@ async function list(req: AuthedRequest, res: Response, emails: string[] | null, 
             {
               OR: [
                 { externalId: { contains: q } },
-                ...["title", "description"].map((field) => ({
-                  details: { path: "$." + field, string_contains: q, mode: "insensitive" as const },
-                })),
+                ...["title", "description", ...(includeUnmatched ? ["employeeName"] : [])].map(
+                  (field) => ({
+                    details: {
+                      path: "$." + field,
+                      string_contains: q,
+                      mode: "insensitive" as const,
+                    },
+                  }),
+                ),
                 {
                   employeeEmail: {
                     in: matchingMembers.map(({ user }) => user.email.trim().toLowerCase()),
@@ -151,7 +168,7 @@ async function list(req: AuthedRequest, res: Response, emails: string[] | null, 
   const members =
     finance && claimEmails.length
       ? await prisma.membership.findMany({
-          where: { organizationId, user: { email: { in: claimEmails } } },
+          where: { organizationId, isEmployed: true, user: { email: { in: claimEmails } } },
           select: {
             employeeNumber: true,
             user: { select: { email: true, firstName: true, lastName: true } },
@@ -164,19 +181,29 @@ async function list(req: AuthedRequest, res: Response, emails: string[] | null, 
       { employeeNumber, name: [user.firstName, user.lastName].filter(Boolean).join(" ") },
     ]),
   );
-  const claims = result.claims.map(({ employeeEmail, ...claim }) => ({
+  const claims = result.claims.map(({ employeeEmail, employeeName, ...claim }) => ({
     ...claim,
     ...(finance
-      ? { employee: employees.get(employeeEmail?.trim().toLowerCase() ?? "") ?? null }
+      ? {
+          employee: employees.get(employeeEmail?.trim().toLowerCase() ?? "") ?? null,
+          billablesEmployee: includeUnmatched ? employeeName?.trim() || employeeEmail : undefined,
+        }
       : {}),
   }));
   res.set("Cache-Control", "private, no-store").json({ ...result, claims });
 }
 
 router.get("/me", requirePermission("reimbursement.self.view"), async (req: AuthedRequest, res) => {
-  await list(req, res, req.membershipId ? [req.user!.email.trim().toLowerCase()] : []);
+  const employee = req.membershipId
+    ? await prisma.membership.findFirst({
+        where: { organizationId: req.organizationId!, id: req.membershipId, isEmployed: true },
+        select: { id: true },
+      })
+    : null;
+  await list(req, res, employee ? [req.user!.email.trim().toLowerCase()] : []);
 });
 router.get("/finance", requireAnyPermission(...ops), async (req: AuthedRequest, res) => {
-  await list(req, res, await financeEmails(req), true);
+  const { emails, unrestricted } = await financeEmails(req);
+  await list(req, res, emails, true, unrestricted);
 });
 export default router;
