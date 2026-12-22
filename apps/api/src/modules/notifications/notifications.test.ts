@@ -481,7 +481,7 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     expect(rendered.html).toContain("LEAVE UPDATE");
     expect(rendered.html).toContain("Approved leave withdrawn");
     expect(rendered.html).toContain("Asha Rao withdrew a leave request.");
-    expect(rendered.html).not.toContain("Recovered early");
+    expect(rendered.html).toContain("Recovered early");
     expect(rendered.html).toContain(
       `<img src="https://hrms.example.com/brand/email/v1/leave-rejected.png"`,
     );
@@ -533,7 +533,7 @@ describe("leaveRecorded email template", () => {
     expect(rendered.html).toContain("Casual leave");
     expect(rendered.html).toContain("31 Dec 2026");
     expect(rendered.html).toContain("1 Jan 2026 – 2 Jan 2026");
-    expect(rendered.html).not.toContain("appointment");
+    expect(rendered.html).toContain("Medical &lt;appointment&gt; &amp; checkup.");
     expect(rendered.html).not.toContain("<appointment>");
     expect(rendered.html).toContain("View leave");
     expect(rendered.html).toContain(
@@ -727,7 +727,7 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     expect(rendered.html).toContain("LEAVE UPDATE");
     expect(rendered.html).toContain("Approved leave withdrawn");
     expect(rendered.html).toContain("Asha Rao withdrew a leave request.");
-    expect(rendered.html).not.toContain("Recovered early");
+    expect(rendered.html).toContain("Recovered early");
     expect(rendered.html).toContain(
       `<img src="https://hrms.example.com/brand/email/v1/leave-rejected.png"`,
     );
@@ -1022,9 +1022,10 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     expect(hosted.html).toContain("Employee");
     expect(hosted.html).toContain("Request date");
     expect(hosted.html).toContain("Leave date");
+    expect(hosted.html).toContain("Reason");
     expect(hosted.html).toContain("31 Dec 2026");
     expect(hosted.html).toContain("01 Jan 2026");
-    expect(hosted.html).not.toContain("Medical appointment.");
+    expect(hosted.html).toContain("Medical appointment.");
     expect(hosted.html).toContain("Review request");
     expect(hosted.html).toContain(
       "This is an automated notification to inform you of a pending employee leave request.",
@@ -1186,9 +1187,10 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     expect(hosted.html).toContain("Employee");
     expect(hosted.html).toContain("Worked On");
     expect(hosted.html).toContain("Requested comp-off date");
+    expect(hosted.html).toContain("Reason");
     expect(hosted.html).toContain("15 Dec 2026");
     expect(hosted.html).toContain("22 Dec 2026");
-    expect(hosted.html).not.toContain("Worked on a scheduled holiday");
+    expect(hosted.html).toContain("Worked on a scheduled holiday");
     expect(hosted.html).toContain("Review request");
     expect(hosted.html).toContain(
       `<img src="https://hrms.example.com/brand/email/v1/leave-request-submitted.png"`,
@@ -1272,10 +1274,14 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     expect(hosted.html).toContain("Sindhu Gone has submitted a service request for your approval.");
     expect(hosted.html).toContain("Employee");
     expect(hosted.html).toContain("Request Type");
+    expect(hosted.html).toContain("Subject");
     expect(hosted.html).toContain("Requested On");
-    expect(hosted.html).not.toContain("Laptop");
+    expect(hosted.html).toContain("Description");
+    expect(hosted.html).toContain("Laptop &lt;Replacement&gt;");
     expect(hosted.html).toContain("17 Dec 2026");
-    expect(hosted.html).not.toContain("performance issues");
+    expect(hosted.html).toContain(
+      "My laptop is facing performance issues. Requesting a replacement.",
+    );
     expect(hosted.html).toContain("Review request");
     expect(hosted.html).toContain(
       `<img src="https://hrms.example.com/brand/email/v1/service-request-submitted.png"`,
@@ -1389,7 +1395,13 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
         expectedHeading: "Service Request Rejected",
         expectedPng: "leave-rejected.png",
         expectedCid: LEAVE_REJECTED_ILLUSTRATION_CID,
-        expectedDetails: ["Request Type", "Request Number", "Status", "Reason for rejection"],
+        expectedDetails: [
+          "Request Type",
+          "Request Number",
+          "Subject",
+          "Status",
+          "Reason for rejection",
+        ],
       },
       {
         template: "serviceRequestWithdrawn" as const,

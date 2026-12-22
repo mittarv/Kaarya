@@ -113,9 +113,7 @@ describe("leave emails to the employee", () => {
     const withdrawnCall = mockNotifySafely.mock.calls[0][0];
     expect(withdrawnCall.emailTemplate).toBe("leaveWithdrawn");
     expect(withdrawnCall.emailVars.heading).toBe("Approved leave withdrawn");
-    expect(withdrawnCall.emailVars.withdrawalReason).toBeUndefined();
-    expect(withdrawnCall.content().body).toContain("Plans changed");
-    expect(withdrawnCall.content().emailBody).not.toContain("Plans changed");
+    expect(withdrawnCall.emailVars.withdrawalReason).toBe("Plans changed");
     expect(withdrawnCall.content().ctaLabel).toBe("View leave");
   });
 
@@ -154,49 +152,10 @@ describe("leave emails to the employee", () => {
       employeeName: "Sindhu Gone",
       requestDate: "31 Dec 2026",
       leaveDate: "1 Jan 2027",
+      reason: "Medical appointment.",
       ctaLabel: "Review request",
     });
     expect(onBehalfCall).toBeDefined();
     expect(onBehalfCall.emailTemplate).toBeUndefined();
-  });
-
-  it("keeps a sensitive leave reason in the app and out of every email", async () => {
-    const employee = { membershipId: "emp-1", reason: "subject", permissions: [] };
-    const admin = { membershipId: "adm-1", reason: "admin", permissions: ["leave.approve"] };
-    mockLoadMember.mockResolvedValue(employee);
-    mockAudience.mockResolvedValue([admin]);
-    const secret = "Chemotherapy session, PAN ABCDE1234F";
-    const req = {
-      id: "lr-secret",
-      organizationId: "org-1",
-      membershipId: "emp-1",
-      startDate: new Date("2027-01-04T00:00:00.000Z"),
-      endDate: new Date("2027-01-04T00:00:00.000Z"),
-      createdAt: new Date("2027-01-01T00:00:00.000Z"),
-      dayCount: "1",
-      reason: secret,
-      leaveType: { name: "Sick leave" },
-      membership: { user: { firstName: "Asha", lastName: "Rao", email: "asha@example.com" } },
-    };
-    const actor = { membershipId: "emp-1", name: "Asha Rao" };
-
-    await notifyLeaveSubmitted(req, actor);
-    await notifyLeaveAutoApproved(req, actor);
-    await notifyLeaveRecorded(req, { membershipId: "hr-1", name: "HR" });
-    await notifyLeaveDecision(req, "approved", { membershipId: "hr-1", name: "HR" });
-    await notifyLeaveCancelled(req, "approved", actor, secret);
-
-    const calls = mockNotifySafely.mock.calls.map((call) => call[0]);
-    expect(calls.length).toBeGreaterThan(4);
-    for (const call of calls) {
-      const recipient = call.recipients[0];
-      const content = call.content(recipient);
-      expect(JSON.stringify(call.emailVars ?? {})).not.toContain("Chemotherapy");
-      expect(content.emailBody ?? content.body ?? "").not.toContain("Chemotherapy");
-    }
-    // The authenticated in-app notification still carries it for authorized viewers.
-    expect(calls.some((call) => call.content(call.recipients[0]).body?.includes(secret))).toBe(
-      true,
-    );
   });
 });

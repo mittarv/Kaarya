@@ -351,7 +351,9 @@ export const announcementMailContent = (vars: MailVars) => {
     vars.validUntil ? announcementDetailRow("Valid Until", vars.validUntil) : "",
     vars.requestType ? announcementDetailRow("Request Type", vars.requestType) : "",
     vars.requestNumber ? announcementDetailRow("Request Number", vars.requestNumber) : "",
+    vars.requestSubject ? announcementDetailRow("Subject", vars.requestSubject) : "",
     vars.requestedOn ? announcementDetailRow("Requested On", vars.requestedOn) : "",
+    vars.requestDescription ? announcementDetailRow("Description", vars.requestDescription) : "",
     vars.requestStatus ? announcementDetailRow("Status", vars.requestStatus) : "",
     vars.leaveType ? announcementDetailRow("Leave Type", vars.leaveType) : "",
     vars.requestDate ? announcementDetailRow("Request date", vars.requestDate) : "",
@@ -359,6 +361,8 @@ export const announcementMailContent = (vars: MailVars) => {
     vars.reasonForRejection
       ? announcementDetailRow("Reason for rejection", vars.reasonForRejection)
       : "",
+    vars.withdrawalReason ? announcementDetailRow("Reason", vars.withdrawalReason) : "",
+    vars.reason ? announcementDetailRow("Reason", vars.reason) : "",
     vars.holidayName ? announcementDetailRow("Holiday", vars.holidayName) : "",
     vars.holidayDate ? announcementDetailRow("Date", vars.holidayDate) : "",
     vars.policyName ? announcementDetailRow("Policy Name", vars.policyName, "label") : "",
