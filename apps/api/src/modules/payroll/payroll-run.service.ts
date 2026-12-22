@@ -561,7 +561,9 @@ export const calculateRun = async (
       },
       orderBy: { createdAt: "asc" },
     }),
-    // Instalments on other payslips that were not skipped; this run's are recounted.
+    // Instalments on earlier months' payslips that were not skipped. Later months' drafts
+    // never count, so calculating out of order gives each month its own number; a later
+    // draft picks up an earlier month's change when it is recalculated.
     tx.payslipAdjustment.findMany({
       where: {
         recurringId: { not: null },
@@ -570,7 +572,12 @@ export const calculateRun = async (
           entityId: run.entityId,
           membershipId: { in: targetIds },
           status: { not: "skipped" },
-          runId: { not: run.id },
+          run: {
+            OR: [
+              { periodYear: { lt: run.periodYear } },
+              { periodYear: run.periodYear, periodMonth: { lt: run.periodMonth } },
+            ],
+          },
         },
       },
       select: { recurringId: true, instalments: true },
