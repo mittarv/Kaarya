@@ -1988,7 +1988,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                     )}
                                   </label>
                                   <label className="payrun-field payrun-field-amount">
-                                    <span>{editingRepeat ? "Per month" : "Amount"}</span>
+                                    <span>
+                                      {editingRepeat || (canSetMonths && adjustment.months > 1)
+                                        ? "Per month"
+                                        : "Amount"}
+                                    </span>
                                     <input
                                       ref={adjustmentAmountRef}
                                       type="number"
