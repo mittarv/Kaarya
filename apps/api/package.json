@@ -8,6 +8,7 @@
     "postinstall": "prisma generate",
     "dev": "tsx watch src/main.ts",
     "build": "tsc -p tsconfig.json",
+    "start:billables-relay": "node dist/billables-relay.js",
     "start": "node dist/main.js",
     "check:types": "tsc --noEmit",
     "test": "vitest run",

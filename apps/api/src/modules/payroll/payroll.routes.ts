@@ -10,9 +10,12 @@ import payrollRunRouter from "./payroll-run.routes.js";
 import payrollEmployeeRouter from "./payroll-employee.routes.js";
 import form16Router from "./form16.routes.js";
 
+import billablesRouter from "./billables-read.routes.js";
+
 const router = Router();
 router.use(requireAuth, requireOrgMember);
 
+router.use("/billables", billablesRouter);
 router.use("/runs", payrollRunRouter);
 router.use("/employees", payrollEmployeeRouter);
 router.use("/salary-components", componentRouter);

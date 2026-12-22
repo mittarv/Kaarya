@@ -313,6 +313,8 @@ model Organization {
   employeeCompensations              EmployeeCompensation[]
   reimbursementCategories            ReimbursementCategory[]
   reimbursementClaims                ReimbursementClaim[]
+  billablesGrant                     BillablesGrant?
+  billablesConnection                BillablesConnection?
   reimbursementSettings              ReimbursementSettings?
   externalReimbursementImports       ExternalReimbursementClaimImport[]
   designations                       Designation[]
@@ -3365,4 +3367,44 @@ model BiometricSettings {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@map("hrms_ce_biometric_settings")
+}
+
+model BillablesGrant {
+  organizationId String @id
+  stateHash String @unique @db.Char(64)
+  sessionHash String @db.Char(64)
+  verifierCipher String @db.Text
+  expiresAt DateTime
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+
+  @@map("hrms_ce_billables_grants")
+}
+
+model BillablesConnection {
+  organizationId String @id
+  partnerEntityId String? @db.VarChar(100)
+  providerOrgId String @db.Char(36)
+  clientId String @unique @db.Char(36)
+  apiKeyCipher String @db.Text
+  cursor String @default("0") @db.VarChar(19)
+  nextPoll DateTime @default(now())
+  lastSync DateTime?
+  failures Int @default(0)
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  claims BillablesClaim[]
+
+  @@map("hrms_ce_billables_connections")
+}
+
+model BillablesClaim {
+  organizationId String
+  externalId String @db.Char(36)
+  employeeEmail String? @db.VarChar(320)
+  expenseDate String @db.Char(10)
+  details Json
+  connection BillablesConnection @relation(fields: [organizationId], references: [organizationId], onDelete: Cascade)
+
+  @@id([organizationId, externalId])
+  @@index([organizationId, employeeEmail, expenseDate])
+  @@map("hrms_ce_billables_claims")
 }
