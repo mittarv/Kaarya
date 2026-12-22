@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Download,
   FileSpreadsheet,
+  Gift,
   Info,
   Lock,
   Pencil,
@@ -24,6 +25,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   ACTION_LABEL,
   actionsForSelection,
+  anniversaryLine,
   downloadFromApi,
   formatDays,
   formatMoney,
@@ -31,6 +33,7 @@ import {
   formatShortDate,
   monthHasEnded,
   openPayrollMonths,
+  parseAlertMonths,
   repeatLabel,
   STAGE_LABEL,
   STATUS_LABEL,
@@ -153,6 +156,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [showExcluded, setShowExcluded] = useState(false);
 
   const [customRangeOpen, setCustomRangeOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertsText, setAlertsText] = useState("");
   const now = new Date();
   const defaultCurrentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const defaultStartOfYear = `${now.getFullYear()}-01`;
@@ -351,6 +356,43 @@ export default function OrgPayrollPage({ permissions }: Props) {
       showSuccess(`Payroll for ${res.data.label} is ready for review.`);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not start payroll.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openAlerts = async () => {
+    try {
+      const res = await api<{ success: true; data: { months: number[] } }>(
+        "/api/org/payroll/runs/anniversary-alerts",
+      );
+      setAlertsText(res.data.months.join(", "));
+      setAlertsOpen(true);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not load anniversary alerts.");
+    }
+  };
+
+  const saveAlerts = async () => {
+    const months = parseAlertMonths(alertsText);
+    if (!months) {
+      showError("Enter whole months from 1 to 600, separated by commas, such as 12, 24.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api("/api/org/payroll/runs/anniversary-alerts", {
+        method: "PUT",
+        body: JSON.stringify({ months }),
+      });
+      setAlertsOpen(false);
+      showSuccess(
+        months.length
+          ? `You'll be reminded at ${months.join(", ")} months of service.`
+          : "Anniversary alerts are off.",
+      );
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not save anniversary alerts.");
     } finally {
       setBusy(false);
     }
@@ -918,6 +960,30 @@ export default function OrgPayrollPage({ permissions }: Props) {
     </FormModal>
   );
 
+  const alertsModal = (
+    <FormModal
+      open={alertsOpen}
+      title="Anniversary alerts"
+      description="Payroll lists who reaches these months of service in the month being paid, and people who can edit payroll get a notification. Pay does not change on its own."
+      submitLabel="Save"
+      busy={busy}
+      onClose={() => setAlertsOpen(false)}
+      onSubmit={saveAlerts}
+    >
+      <label className="payrun-field">
+        <span>Months of service</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          value={alertsText}
+          onChange={(event) => setAlertsText(event.target.value)}
+          placeholder="12, 24"
+        />
+      </label>
+      <p className="payrun-hint">Separate months with commas. Leave empty to turn alerts off.</p>
+    </FormModal>
+  );
+
   const customRangeModal = (
     <FormModal
       open={customRangeOpen}
@@ -980,6 +1046,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
             <p>Run monthly payroll, review each payslip, then publish them to employees.</p>
           </div>
           <div className="payrun-header-actions">
+            {canEditPayroll ? (
+              <Button variant="ghost" onClick={openAlerts}>
+                <Gift size={15} aria-hidden /> Anniversary alerts
+              </Button>
+            ) : null}
             {canExport && runs.length > 0 ? (
               <Button
                 variant="ghost"
@@ -1092,6 +1163,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
         )}
         {newRunModal}
         {customRangeModal}
+        {alertsModal}
       </div>
     );
   }
@@ -1239,6 +1311,24 @@ export default function OrgPayrollPage({ permissions }: Props) {
           <div>
             <strong>This payroll is closed</strong>
             <p>{detail.closedMessage}</p>
+          </div>
+        </section>
+      ) : null}
+
+      {detail.anniversaries.length > 0 ? (
+        <section className="payrun-callout">
+          <Gift size={17} aria-hidden />
+          <div>
+            <strong>
+              {detail.anniversaries.length}{" "}
+              {detail.anniversaries.length === 1 ? "person reaches" : "people reach"} a work
+              anniversary in {detail.label}
+            </strong>
+            <ul className="payrun-excluded-list">
+              {detail.anniversaries.map((row) => (
+                <li key={`${row.membershipId}-${row.months}`}>{anniversaryLine(row)}</li>
+              ))}
+            </ul>
           </div>
         </section>
       ) : null}

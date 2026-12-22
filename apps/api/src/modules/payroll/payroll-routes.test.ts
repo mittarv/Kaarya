@@ -25,7 +25,7 @@ const { tx, db } = vi.hoisted(() => {
   };
   const db = {
     payrollRun: { findFirst: vi.fn(), findFirstOrThrow: vi.fn(), findMany: vi.fn() },
-    organization: { findUniqueOrThrow: vi.fn(), findUnique: vi.fn() },
+    organization: { findUniqueOrThrow: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     payslip: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn() },
     salaryComponent: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     salaryTemplateLine: { findMany: vi.fn() },
@@ -106,6 +106,38 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.restoreAllMocks();
+});
+
+describe("anniversary alert months", () => {
+  it("reads the saved months, defaulting to 12", async () => {
+    db.organization.findUniqueOrThrow.mockResolvedValue({ anniversaryAlertMonths: null });
+    const res = await call(payrollRunRouter, "get", "/anniversary-alerts", {});
+    expect(db.organization.findUniqueOrThrow).toHaveBeenCalledWith({
+      where: { id: "o1" },
+      select: { anniversaryAlertMonths: true },
+    });
+    expect(res.body).toEqual({ success: true, data: { months: [12] } });
+  });
+
+  it("saves the months for the signed-in organization", async () => {
+    db.organization.update.mockResolvedValue({});
+    const res = await call(payrollRunRouter, "put", "/anniversary-alerts", {
+      body: { months: [24, 12, 14, 12] },
+    });
+    expect(db.organization.update).toHaveBeenCalledWith({
+      where: { id: "o1" },
+      data: { anniversaryAlertMonths: [12, 14, 24] },
+    });
+    expect(res.body).toEqual({ success: true, data: { months: [12, 14, 24] } });
+  });
+
+  it("refuses months that are not whole numbers from 1 to 600", async () => {
+    const res = await call(payrollRunRouter, "put", "/anniversary-alerts", {
+      body: { months: [0, 12] },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(db.organization.update).not.toHaveBeenCalled();
+  });
 });
 
 describe("payroll adjustment components", () => {

@@ -8,7 +8,12 @@ import { HttpError } from "../../lib/http.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
-import { emailFinalPayslips, notifyPayslipsPublished } from "../notifications/events/payroll.js";
+import {
+  emailFinalPayslips,
+  notifyPayrollAnniversaries,
+  notifyPayslipsPublished,
+} from "../notifications/events/payroll.js";
+import { alertMonths, anniversariesInMonth, MAX_ALERT_MONTHS } from "./anniversaries.js";
 import { COMPENSATION_TIMELINE_STATUSES, decimalToNumber } from "./payroll.helpers.js";
 import {
   assertRunOpen,
@@ -188,9 +193,34 @@ const runResponse = async (req: AuthedRequest, runId: string) => {
     })
     .sort((a, b) => a.employee.name.localeCompare(b.employee.name));
   const closed = locked && Boolean(run.closedAt);
+  const [org, joined] = await Promise.all([
+    prisma.organization.findUniqueOrThrow({
+      where: { id: req.organizationId! },
+      select: { anniversaryAlertMonths: true },
+    }),
+    prisma.membership.findMany({
+      where: {
+        organizationId: req.organizationId!,
+        id: { in: rows.map((row) => row.membershipId) },
+      },
+      select: { id: true, joinedOn: true },
+    }),
+  ]);
+  const joinedOn = new Map(joined.map((row) => [row.id, row.joinedOn]));
+  const anniversaries = anniversariesInMonth(
+    rows.map((row) => ({
+      membershipId: row.membershipId,
+      name: row.employee.name,
+      joinedOn: joinedOn.get(row.membershipId) ?? null,
+    })),
+    alertMonths(org.anniversaryAlertMonths),
+    run.periodYear,
+    run.periodMonth,
+  );
   return {
     ...serializeRun(run, entry.counts, entry.totals),
     excluded,
+    anniversaries,
     periodLocked: locked,
     closed,
     closedMessage: closed ? payrollClosedMessage(run.periodYear, run.periodMonth) : null,
@@ -296,7 +326,9 @@ router.post("/", ...create, async (req: AuthedRequest, res) => {
     entityId: runId,
     description: `Started payroll for ${periodLabel(year, month)}.`,
   });
-  res.status(201).json({ success: true, data: await runResponse(req, runId) });
+  const created = await runResponse(req, runId);
+  void notifyAnniversaries(req, created);
+  res.status(201).json({ success: true, data: created });
 });
 
 /** Custom range bulk download across multiple payroll runs. */
@@ -432,6 +464,50 @@ const handleRangeBulkDownload = async (req: AuthedRequest, res: Response) => {
 router.get("/bulk-download", ...exportCsv, handleRangeBulkDownload);
 router.post("/bulk-download", ...exportCsv, handleRangeBulkDownload);
 
+const notifyAnniversaries = (req: AuthedRequest, run: Awaited<ReturnType<typeof runResponse>>) =>
+  notifyPayrollAnniversaries(
+    { id: run.id, entityId: req.organizationId!, label: run.label },
+    run.anniversaries.length,
+    { membershipId: req.membershipId ?? null, name: null },
+  );
+
+const anniversaryAlertsSchema = z.object({
+  months: z.array(z.number().int().min(1).max(MAX_ALERT_MONTHS)).max(24),
+});
+
+router.get("/anniversary-alerts", ...edit, async (req: AuthedRequest, res) => {
+  const org = await prisma.organization.findUniqueOrThrow({
+    where: { id: req.organizationId! },
+    select: { anniversaryAlertMonths: true },
+  });
+  res.json({ success: true, data: { months: alertMonths(org.anniversaryAlertMonths) } });
+});
+
+router.put("/anniversary-alerts", ...edit, async (req: AuthedRequest, res) => {
+  const parsed = anniversaryAlertsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: `Enter whole months from 1 to ${MAX_ALERT_MONTHS}, such as 12 or 24.`,
+    });
+    return;
+  }
+  const months = alertMonths(parsed.data.months);
+  await prisma.organization.update({
+    where: { id: req.organizationId! },
+    data: { anniversaryAlertMonths: months },
+  });
+  await audit(req, {
+    action: "UPDATE",
+    entityType: "organization",
+    entityId: req.organizationId!,
+    description: months.length
+      ? `Set payroll anniversary alerts to ${months.join(", ")} months.`
+      : "Turned off payroll anniversary alerts.",
+  });
+  res.json({ success: true, data: { months } });
+});
+
 router.get("/adjustment-components", ...edit, (req: AuthedRequest, res, next) => {
   return prisma.salaryComponent
     .findMany({
@@ -480,7 +556,9 @@ router.post("/:id/recalculate", ...edit, async (req: AuthedRequest, res) => {
     entityId: run.id,
     description: `Recalculated draft payslips for ${periodLabel(run.periodYear, run.periodMonth)}.`,
   });
-  res.json({ success: true, data: await runResponse(req, run.id) });
+  const recalculated = await runResponse(req, run.id);
+  void notifyAnniversaries(req, recalculated);
+  res.json({ success: true, data: recalculated });
 });
 
 const actionSchema = z.object({

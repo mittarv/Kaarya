@@ -1,6 +1,9 @@
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../../lib/employee-offboard.js";
 import { logger } from "../../../lib/logger.js";
-import { loadMemberRecipient } from "../../../lib/notification-recipients.js";
+import {
+  loadMemberRecipient,
+  resolvePermissionHolders,
+} from "../../../lib/notification-recipients.js";
 import { prisma } from "../../../lib/prisma.js";
 import { renderPayslipPdf } from "../../payroll/payslip-pdf.js";
 import { loadPayslipDetail, payslipFileName } from "../../payroll/payslip-read.js";
@@ -35,6 +38,37 @@ export const notifyPayslipsPublished = (
         }),
       });
     }
+  });
+
+/** Once per run, tells people who can edit payroll who reaches a work anniversary that month. */
+export const notifyPayrollAnniversaries = (
+  run: { id: string; entityId: string; label: string },
+  count: number,
+  actor: Actor,
+) =>
+  notifyAfter("payroll.anniversaries", async () => {
+    if (count === 0) return;
+    const recipients = await resolvePermissionHolders(prisma, {
+      organizationId: run.entityId,
+      permissions: ["payroll.edit"],
+    });
+    if (!recipients.length) return;
+    await notifySafely({
+      organizationId: run.entityId,
+      type: "payroll.anniversaries",
+      eventKey: `payroll.anniversaries:${run.id}`,
+      actorMembershipId: actor.membershipId,
+      entityType: "payroll_run",
+      entityId: run.id,
+      linkPath: `payroll?run=${run.id}`,
+      recipients,
+      email: () => false,
+      content: () => ({
+        title: `${count} ${count === 1 ? "person reaches" : "people reach"} a work anniversary in ${run.label}`,
+        body: "See who on the payroll run. Pay does not change on its own.",
+        ctaLabel: "Open payroll",
+      }),
+    });
   });
 
 /**
