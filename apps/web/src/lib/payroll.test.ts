@@ -10,6 +10,9 @@ import {
   hasPayslipRangeChanged,
   monthHasEnded,
   openPayrollMonths,
+  anniversaryLine,
+  parseAlertMonths,
+  repeatLabel,
 } from "./payroll";
 
 describe("actionsForSelection", () => {
@@ -105,5 +108,41 @@ describe("formatPayslipMoney", () => {
     assert.equal(formatPayslipMoney(11667, "INR"), "₹11,667.00");
     assert.equal(formatPayslipMoney(8333.5, "INR"), "₹8,333.50");
     assert.equal(formatPayslipMoney(null, "INR"), "—");
+  });
+});
+
+describe("anniversaryLine", () => {
+  it("names the person, the months of service and the day", () => {
+    assert.equal(
+      anniversaryLine({ membershipId: "m1", name: "Asha Rao", months: 12, on: "2026-11-23" }),
+      "Asha Rao · 12 months on 23 Nov",
+    );
+  });
+});
+
+describe("parseAlertMonths", () => {
+  it("reads whole months separated by commas, sorted and without repeats", () => {
+    assert.deepEqual(parseAlertMonths("24, 12,14 ,12"), [12, 14, 24]);
+  });
+
+  it("reads an empty box as no alerts", () => {
+    assert.deepEqual(parseAlertMonths("  "), []);
+  });
+
+  it("refuses anything that is not a whole month from 1 to 600", () => {
+    assert.equal(parseAlertMonths("12, abc"), null);
+    assert.equal(parseAlertMonths("0"), null);
+    assert.equal(parseAlertMonths("1.5"), null);
+    assert.equal(parseAlertMonths("601"), null);
+  });
+});
+
+describe("repeatLabel", () => {
+  it("names this month's instalment", () => {
+    assert.equal(repeatLabel({ instalment: 2, instalments: 1, totalMonths: 6 }), "2 of 6");
+  });
+
+  it("names the instalments recovered together at exit", () => {
+    assert.equal(repeatLabel({ instalment: 3, instalments: 4, totalMonths: 6 }), "3–6 of 6");
   });
 });
