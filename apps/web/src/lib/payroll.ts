@@ -112,6 +112,20 @@ export const editedRepeat = (
   };
 };
 
+/** A saved item with its unsaved edit applied, as Adjust payslip shows it. */
+export const withStagedEdit = <T extends Pick<PayslipAdjustment, "kind" | "amount" | "repeat">>(
+  saved: T,
+  edit: (Pick<PayslipAdjustment, "kind" | "label" | "amount"> & { months?: number }) | undefined,
+  finalSettlement: boolean,
+): T =>
+  edit
+    ? {
+        ...saved,
+        ...edit,
+        ...(saved.repeat ? editedRepeat(saved.repeat, edit, finalSettlement) : {}),
+      }
+    : saved;
+
 /** Someone on the run whose months of service reach an alert month during it. */
 export type RunAnniversary = { membershipId: string; name: string; months: number; on: string };
 
