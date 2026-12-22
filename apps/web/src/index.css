@@ -83441,3 +83441,119 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
     animation: none;
   }
 }
+
+/* Offboarded employee record: summary totals and read-only history sections. */
+.offboarded-summary {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.offboarded-metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.85rem;
+}
+
+.offboarded-metric {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.9rem 1.05rem;
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  background: var(--surface);
+}
+
+.offboarded-metric-label,
+.offboarded-metric-detail {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.offboarded-metric-value {
+  color: var(--text);
+  font-family: var(--heading);
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+
+.offboarded-history-panel {
+  display: grid;
+  gap: 0.85rem;
+}
+
+.offboarded-history-panel .employee-profile-panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.offboarded-history-panel .employee-profile-panel-actions .people-filter-control {
+  width: 11rem;
+}
+
+.exit-cases-table tbody tr.employee-row-clickable {
+  cursor: pointer;
+}
+
+.exit-cases-table tbody tr.employee-row-clickable:hover td {
+  background: var(--surface-hover, #f8fafc);
+}
+
+.exit-cases-table tbody tr.employee-row-clickable:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+}
+
+/* Documents are the whole panel here, not a section under a form. */
+.offboarded-documents .named-documents {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+.offboarded-documents .named-documents-head {
+  margin-top: 0;
+}
+
+.offboarded-subhead {
+  margin: 0.75rem 0 0;
+  font-family: var(--heading);
+  font-size: 1rem;
+}
+
+.offboarded-empty {
+  text-align: center;
+  padding: 1.5rem 0;
+}
+
+.offboarded-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.85rem 1.25rem;
+  margin: 0;
+}
+
+.offboarded-facts dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.offboarded-facts dd {
+  margin: 0.15rem 0 0;
+  color: var(--text);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+.offboarded-facts-wide {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 760px) {
+  .offboarded-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
