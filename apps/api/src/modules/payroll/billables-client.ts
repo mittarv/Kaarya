@@ -78,7 +78,9 @@ export class BillablesClient {
       headers["X-Billables-Client-Id"] = auth.clientId;
     }
     if (body) headers["Content-Type"] = "application/json";
-    const origin = webOrigin(process.env.BILLABLES_API_ORIGIN);
+    const configuredOrigin = process.env.BILLABLES_API_ORIGIN?.trim();
+    if (!configuredOrigin) throw new Error("Billables API origin is not configured.");
+    const origin = webOrigin(configuredOrigin);
     const response = await fetch(`${origin}/integrations/${path}`, {
       method,
       headers,

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import billablesLogo from "../../assets/billables.jpg";
-import { api } from "../../lib/api";
+import { api, ApiError } from "../../lib/api";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
 
@@ -70,19 +70,28 @@ export default function ReimbursementSetupModal({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  async function connect() {
+  const [canReset, setCanReset] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
+  async function connect(reset = false) {
     if (!entityId || busy) return;
     setBusy(true);
+    setError("");
     try {
       const path = `/api/platform/billables/${entityId}`;
       if (connected) {
-        await api(path + "/disconnect", { method: "POST" });
+        await api(path + "/disconnect", {
+          method: "POST",
+          ...(reset ? { body: JSON.stringify({ confirmLocalReset: true }) } : {}),
+        });
         onDisconnected?.();
         onClose();
       } else {
         await beginBillablesConsent(entityId);
       }
     } catch (err) {
+      const needsReset = err instanceof ApiError && err.code === "billables_local_reset_required";
+      setCanReset(needsReset || reset);
+      if (!reset) setConfirmReset(false);
       setError(err instanceof Error ? err.message : "Could not update Billables.");
     } finally {
       setBusy(false);
@@ -202,6 +211,29 @@ export default function ReimbursementSetupModal({
                 {connected ? "Couldn’t disconnect Billables" : "Couldn’t connect to Billables"}
               </strong>
               <p>{error}</p>
+              {canReset && (
+                <>
+                  <p>
+                    Resetting removes this entity’s synced copies from Kaarya. If access is still
+                    active in Billables, remove it there before reconnecting.
+                  </p>
+                  <label className="check">
+                    <input
+                      type="checkbox"
+                      checked={confirmReset}
+                      onChange={(event) => setConfirmReset(event.target.checked)}
+                    />
+                    I want to reset this connection in Kaarya.
+                  </label>
+                  <Button
+                    type="button"
+                    disabled={busy || !confirmReset}
+                    onClick={() => void connect(true)}
+                  >
+                    Reset connection
+                  </Button>
+                </>
+              )}
             </div>
           )}
         </div>
