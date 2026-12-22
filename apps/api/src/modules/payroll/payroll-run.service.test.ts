@@ -140,7 +140,8 @@ const februaryHandlers = (
 
 const savedNet = (calls: Record<string, Args[]>) => {
   const write = calls["payslip.update"]?.[0] ?? calls["payslip.create"]?.[0];
-  return (write?.data as { netPay: number }).netPay;
+  if (!write) throw new Error("No payslip was saved.");
+  return (write.data as { netPay: number }).netPay;
 };
 
 describe("repeating adjustments", () => {
