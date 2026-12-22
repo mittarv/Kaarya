@@ -9,7 +9,6 @@ import LoadingMark from "../ui/LoadingMark";
 type Status = { connected: boolean; lastSync: string | null; syncFailed: boolean };
 type Claim = {
   id: string;
-  billablesEmployee?: string | null;
   employee?: { name: string; employeeNumber: string | null } | null;
   title: string;
   expenseDate: string;
@@ -241,16 +240,7 @@ export default function BillablesReimbursements({
               <tr key={c.id}>
                 {finance && (
                   <td>
-                    {c.employee ? (
-                      c.employee.name || "Name unavailable"
-                    ) : (
-                      <>
-                        Unmatched employee
-                        {c.billablesEmployee && (
-                          <div className="muted billables-claim-text">{c.billablesEmployee}</div>
-                        )}
-                      </>
-                    )}
+                    {c.employee?.name || "—"}
                     {c.employee?.employeeNumber && (
                       <span className="billables-claim-inline muted">
                         {c.employee.employeeNumber}
