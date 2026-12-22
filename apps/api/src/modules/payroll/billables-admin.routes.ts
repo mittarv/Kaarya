@@ -69,7 +69,7 @@ router.post("/callback", async (req, res) => {
     .object({
       state: z.string().regex(/^[\w-]{43}$/),
       ticket: z.string().min(1).max(4096).optional(),
-      error: z.literal("access_denied").optional(),
+      error: z.enum(["access_denied", "provider_unavailable"]).optional(),
     })
     .safeParse(req.body);
   if (!input.success) throw badRequest("Invalid Billables callback.");
@@ -82,6 +82,10 @@ router.post("/callback", async (req, res) => {
   if (!grant || !(await prisma.billablesGrant.deleteMany({ where })).count)
     throw badRequest(
       "This link expired or belongs to another session. Start again from Entity Features.",
+    );
+  if (input.data.error === "provider_unavailable")
+    throw badRequest(
+      "Billables could not start authorization. Return to your entities and try connecting again.",
     );
   if (input.data.error || !input.data.ticket)
     throw badRequest("Billables authorization was cancelled.");

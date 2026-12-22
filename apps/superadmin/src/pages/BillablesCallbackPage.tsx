@@ -26,10 +26,25 @@ export default function BillablesCallbackPage() {
       );
   }, [navigate]);
   return (
-    <main>
-      <h1>Connect Billables</h1>
-      <p role="status">{error || "Verifying the connection…"}</p>
-      {error && <Link to="/platform/organizations">Return to entities</Link>}
+    <main className="billables-connection-result">
+      <section className="card">
+        {error ? (
+          <>
+            <div className="billables-connection-alert" role="alert">
+              <h1>Couldn’t connect to Billables</h1>
+              <p>{error}</p>
+            </div>
+            <Link className="btn-primary" to="/platform/organizations">
+              Return to entities
+            </Link>
+          </>
+        ) : (
+          <div role="status">
+            <h1>Connecting to Billables</h1>
+            <p>Verifying your authorization…</p>
+          </div>
+        )}
+      </section>
     </main>
   );
 }

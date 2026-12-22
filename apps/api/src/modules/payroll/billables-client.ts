@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from "node:crypto";
+import { webOrigin } from "./billables-handoff.js";
 import { z } from "zod";
 
 const organization = z.object({ id: z.uuid(), org_name: z.string() });
@@ -77,7 +78,8 @@ export class BillablesClient {
       headers["X-Billables-Client-Id"] = auth.clientId;
     }
     if (body) headers["Content-Type"] = "application/json";
-    const response = await fetch(`https://api-stage.travelandpayments.com/integrations/${path}`, {
+    const origin = webOrigin(process.env.BILLABLES_API_ORIGIN);
+    const response = await fetch(`${origin}/integrations/${path}`, {
       method,
       headers,
       redirect: "error",

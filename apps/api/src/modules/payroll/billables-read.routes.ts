@@ -112,7 +112,7 @@ async function list(req: AuthedRequest, res: Response, emails: string[] | null, 
     ...(from || to ? { expenseDate: { gte: from, lte: to } } : {}),
     AND: [
       ...(status
-        ? [{ details: { path: "$.status", string_contains: status, mode: "insensitive" as const } }]
+        ? [{ details: { path: "$.status", equals: status, mode: "insensitive" as const } }]
         : []),
       ...(q
         ? [

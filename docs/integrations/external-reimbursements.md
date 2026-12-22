@@ -63,7 +63,7 @@ the installation's API can supply the original verifier to redeem it. Billables
 enforces single-use code exchange. The installation verifies the organization
 mapping and stores the resulting entity credential encrypted. Keep the public
 origin stable for connected entities. This integration uses the
-[Billables staging API](https://api-stage.travelandpayments.com/api-docs/).
+Billables API configured by `BILLABLES_API_ORIGIN`. Set the same HTTPS origin on Kaarya and the relay. For staging, use `https://api-stage.travelandpayments.com` with staging credentials.
 
 In Superadmin, open the entity's Features, select Reimbursements, and choose
 Billables → Connect. During entity creation, choosing Billables opens consent after the entity is saved. Complete

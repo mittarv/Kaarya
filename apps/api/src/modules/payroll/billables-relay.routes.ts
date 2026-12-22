@@ -66,12 +66,14 @@ export function createBillablesRelay(secret: string) {
     const name = Array.from(host + " · " + input.organizationName)
       .slice(0, 80)
       .join("");
-    const authorizationUrl = await client.authorize(
-      partnerEntity(origin, input.organizationId),
-      name,
-      providerState,
-      input.challenge,
-    );
+    const authorizationUrl = await client
+      .authorize(partnerEntity(origin, input.organizationId), name, providerState, input.challenge)
+      .catch(() => null);
+    if (!authorizationUrl) {
+      const params = new URLSearchParams({ state: input.state, error: "provider_unavailable" });
+      res.redirect(303, origin + returnPath + "#" + params);
+      return;
+    }
     res.cookie(cookie, await seal({ ...input, origin, providerState }, "browser", "10m"), {
       ...cookieOptions,
       maxAge: 600000,

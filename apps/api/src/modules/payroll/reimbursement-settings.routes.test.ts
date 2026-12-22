@@ -86,6 +86,15 @@ beforeEach(() => {
 });
 
 describe("entity reimbursement settings", () => {
+  it("rejects settings changes while Billables is connected", async () => {
+    db.billablesConnection.count.mockResolvedValueOnce(1);
+    const result = await saveSettings(categoryRouter, "put", "/settings", {
+      financeThreshold: 1500,
+    });
+    expect(result.statusCode).toBe(409);
+    expect(db.reimbursementSettings.upsert).not.toHaveBeenCalled();
+  });
+
   it("updates only the approval threshold for an external-provider entity", async () => {
     const result = await saveSettings(categoryRouter, "put", "/settings", {
       financeThreshold: 1500,
