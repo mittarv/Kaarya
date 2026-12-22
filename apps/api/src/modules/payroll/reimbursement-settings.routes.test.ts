@@ -5,6 +5,7 @@ const { db } = vi.hoisted(() => ({
   db: {
     reimbursementSettings: { upsert: vi.fn(), findUnique: vi.fn() },
     reimbursementClaim: { count: vi.fn() },
+    billablesConnection: { count: vi.fn() },
     organization: { findUnique: vi.fn(), update: vi.fn() },
     organizationModule: { createMany: vi.fn(), updateMany: vi.fn() },
     $transaction: vi.fn(),
@@ -75,6 +76,7 @@ beforeEach(() => {
   db.reimbursementSettings.upsert.mockResolvedValue(externalSettings);
   db.reimbursementSettings.findUnique.mockResolvedValue({ source: "in_house" });
   db.reimbursementClaim.count.mockResolvedValue(0);
+  db.billablesConnection.count.mockResolvedValue(0);
   db.organization.findUnique.mockResolvedValue({ id: "entity-1", name: "Entity" });
   db.organization.update.mockResolvedValue({
     id: "entity-1",
