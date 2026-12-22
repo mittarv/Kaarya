@@ -64,13 +64,12 @@ async function financeEmails(req: AuthedRequest) {
     where: { organizationId, isEmployed: true, ...(unrestricted ? {} : { OR: filters }) },
     select: { user: { select: { email: true } } },
   });
-  return { emails: members.map((member) => member.user.email.trim().toLowerCase()), unrestricted };
+  return members.map((member) => member.user.email.trim().toLowerCase());
 }
 
 const claimView = z.object({
   id: z.uuid(),
   employeeEmail: z.string().nullable(),
-  employeeName: z.string().nullable().optional(),
   title: z.string(),
   expenseDate: z.iso.date(),
   currency: z.string(),
@@ -80,13 +79,7 @@ const claimView = z.object({
   category: z.string().nullable().optional(),
 });
 
-async function list(
-  req: AuthedRequest,
-  res: Response,
-  emails: string[],
-  finance = false,
-  includeUnmatched = false,
-) {
+async function list(req: AuthedRequest, res: Response, emails: string[], finance = false) {
   const organizationId = req.organizationId!;
   const { page, size, q, status, from, to } = z
     .object({
@@ -119,7 +112,7 @@ async function list(
       : [];
   const where = {
     organizationId,
-    ...(includeUnmatched ? {} : { employeeEmail: { in: emails } }),
+    employeeEmail: { in: emails },
     ...(from || to ? { expenseDate: { gte: from, lte: to } } : {}),
     AND: [
       ...(status
@@ -130,15 +123,13 @@ async function list(
             {
               OR: [
                 { externalId: { contains: q } },
-                ...["title", "description", ...(includeUnmatched ? ["employeeName"] : [])].map(
-                  (field) => ({
-                    details: {
-                      path: "$." + field,
-                      string_contains: q,
-                      mode: "insensitive" as const,
-                    },
-                  }),
-                ),
+                ...["title", "description"].map((field) => ({
+                  details: {
+                    path: "$." + field,
+                    string_contains: q,
+                    mode: "insensitive" as const,
+                  },
+                })),
                 {
                   employeeEmail: {
                     in: matchingMembers.map(({ user }) => user.email.trim().toLowerCase()),
@@ -181,12 +172,11 @@ async function list(
       { employeeNumber, name: [user.firstName, user.lastName].filter(Boolean).join(" ") },
     ]),
   );
-  const claims = result.claims.map(({ employeeEmail, employeeName, ...claim }) => ({
+  const claims = result.claims.map(({ employeeEmail, ...claim }) => ({
     ...claim,
     ...(finance
       ? {
           employee: employees.get(employeeEmail?.trim().toLowerCase() ?? "") ?? null,
-          billablesEmployee: includeUnmatched ? employeeName?.trim() || employeeEmail : undefined,
         }
       : {}),
   }));
@@ -203,7 +193,6 @@ router.get("/me", requirePermission("reimbursement.self.view"), async (req: Auth
   await list(req, res, employee ? [req.user!.email.trim().toLowerCase()] : []);
 });
 router.get("/finance", requireAnyPermission(...ops), async (req: AuthedRequest, res) => {
-  const { emails, unrestricted } = await financeEmails(req);
-  await list(req, res, emails, true, unrestricted);
+  await list(req, res, await financeEmails(req), true);
 });
 export default router;
