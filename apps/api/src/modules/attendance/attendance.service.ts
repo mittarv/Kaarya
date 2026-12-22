@@ -1,10 +1,12 @@
 import { writeAuditLog } from "../../lib/audit.js";
+import { endOfDayInTimeZone, startOfDayInTimeZone } from "../../lib/date-only.js";
 import { HttpError } from "../../lib/http.js";
 import { assertPayrollUnlockedForDates, type PayrollWriteContext } from "../../lib/payroll-lock.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import {
   notifyAttendanceCorrected,
   notifyCompOffCredited,
+  notifyMissedCheckoutSubmitted,
   notifyRegularizationDecision,
   notifyRegularizationSubmitted,
 } from "../notifications/events/attendance.js";
@@ -26,16 +28,18 @@ import {
   isOvernightShift,
 } from "./attendance.constants.js";
 import { withRequestIndex } from "../employees/request-index.js";
+import { punchWorkDate } from "./biometric/biometric.service.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
 const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 const dateKey = (value: Date) => value.toISOString().slice(0, 10);
-const nextIsoDate = (isoDate: string) => {
+const addIsoDays = (isoDate: string, days: number) => {
   const date = toDate(isoDate);
-  date.setUTCDate(date.getUTCDate() + 1);
+  date.setUTCDate(date.getUTCDate() + days);
   return dateKey(date);
 };
+const nextIsoDate = (isoDate: string) => addIsoDays(isoDate, 1);
 
 export const orgTimeZone = async (organizationId: string) => {
   const org = await prisma.organization.findFirst({
@@ -75,11 +79,33 @@ const wallTimeToUtc = (workDate: string, time: string, timeZone: string) => {
   return new Date(utc.getTime() - (zonedAsUtc - utc.getTime()));
 };
 
-const isWithinRegularizationWindow = (workDate: string, now: Date) => {
-  const windowEnd = toDate(workDate);
-  windowEnd.setUTCDate(windowEnd.getUTCDate() + DEFAULT_REGULARIZATION_WINDOW_DAYS);
-  return now <= windowEnd;
+/** The window closes at midnight in the organization's time zone, DEFAULT_REGULARIZATION_WINDOW_DAYS after the work date. */
+const isWithinRegularizationWindow = (workDate: string, now: Date, timeZone: string) =>
+  now <= wallTimeToUtc(addIsoDays(workDate, DEFAULT_REGULARIZATION_WINDOW_DAYS), "00:00", timeZone);
+
+/** Calendar day the check-out falls on: the next day for an overnight shift. */
+const missedCheckoutDate = (record: {
+  workDate: Date;
+  shiftType?: { startTime: string; endTime: string } | null;
+}) => {
+  const workDate = dateKey(record.workDate);
+  return record.shiftType && isOvernightShift(record.shiftType.startTime, record.shiftType.endTime)
+    ? nextIsoDate(workDate)
+    : workDate;
 };
+
+/** When the shift ended; the end of the work day when no shift is assigned. */
+const missedCheckoutShiftEnd = (
+  record: { workDate: Date; shiftType?: { startTime: string; endTime: string } | null },
+  timeZone: string,
+) =>
+  record.shiftType
+    ? wallTimeToUtc(missedCheckoutDate(record), record.shiftType.endTime.slice(0, 5), timeZone)
+    : endOfDayInTimeZone(dateKey(record.workDate), timeZone);
+
+/** Last calendar day a missed check-out can still be fixed. */
+const missedCheckoutFixBy = (workDate: string) =>
+  addIsoDays(workDate, DEFAULT_REGULARIZATION_WINDOW_DAYS - 1);
 
 const isActiveOvernightShift = (
   workDate: string,
@@ -161,7 +187,7 @@ const checkMissedCheckoutEligibility = async (
   if (!openTarget) {
     return { ok: false, message: "This attendance record has no open check-in to close." };
   }
-  if (!isWithinRegularizationWindow(workDate, ctx.now)) {
+  if (!isWithinRegularizationWindow(workDate, ctx.now, ctx.timeZone)) {
     return { ok: false, message: ATTENDANCE_MESSAGES.regularizationWindowClosed };
   }
   if (isActiveOvernightShift(workDate, record.shiftType, ctx.timeZone, ctx.now)) {
@@ -178,6 +204,61 @@ const checkMissedCheckoutEligibility = async (
     throw err;
   }
   return { ok: true, openTarget };
+};
+
+type MissedCheckoutShift = { workDate: Date; shiftType?: Parameters<typeof punchWorkDate>[2] };
+
+/** From the start of the work date to the end of the day the check-out falls on. */
+const shiftPunchRange = (record: MissedCheckoutShift, timeZone: string) => ({
+  gte: startOfDayInTimeZone(dateKey(record.workDate), timeZone),
+  lte: endOfDayInTimeZone(missedCheckoutDate(record), timeZone),
+});
+
+/** Same rule as device pairing: early-morning punches belong to the previous night. */
+const belongsToShift = (record: MissedCheckoutShift, timeZone: string) => {
+  const workDate = dateKey(record.workDate);
+  const overnight = missedCheckoutDate(record) !== workDate;
+  return (punch: { punchedAt: Date }) =>
+    !overnight || punchWorkDate(punch.punchedAt, timeZone, record.shiftType ?? null) === workDate;
+};
+
+/**
+ * Whether the readers the employee punched on during this shift have uploaded punches past its end,
+ * and none of the shift's punches after the open check-in is still unprocessed.
+ * Heartbeats do not move `lastPunchAt`; only attendance uploads do.
+ */
+const biometricShiftReady = async (args: {
+  organizationId: string;
+  membershipId: string;
+  deviceUserIds: string[];
+  record: MissedCheckoutShift;
+  checkIn: Date;
+  timeZone: string;
+}) => {
+  const punches = (
+    await prisma.biometricPunch.findMany({
+      where: {
+        organizationId: args.organizationId,
+        // New punches are stored before they are matched, so look them up by device user ID too.
+        OR: [{ membershipId: args.membershipId }, { deviceUserId: { in: args.deviceUserIds } }],
+        punchedAt: shiftPunchRange(args.record, args.timeZone),
+      },
+      select: { deviceId: true, punchedAt: true, status: true },
+    })
+  ).filter(belongsToShift(args.record, args.timeZone));
+  if (punches.some((punch) => punch.status === "pending" && punch.punchedAt > args.checkIn)) {
+    return false;
+  }
+  const readers = await prisma.biometricDevice.findMany({
+    where: {
+      organizationId: args.organizationId,
+      id: { in: [...new Set(punches.map((punch) => punch.deviceId))] },
+      status: { not: "disabled" },
+    },
+    select: { lastPunchAt: true },
+  });
+  const shiftEnd = missedCheckoutShiftEnd(args.record, args.timeZone);
+  return readers.every((reader) => reader.lastPunchAt && reader.lastPunchAt >= shiftEnd);
 };
 
 export const getOldestMissedCheckout = async (args: {
@@ -212,25 +293,65 @@ export const getOldestMissedCheckout = async (args: {
     openCheckIn: Date;
   }> = [];
 
+  // Loaded once, only if a biometric day needs it.
+  let deviceUserIds: string[] | undefined;
+
   for (const candidate of candidates) {
     const check = await checkMissedCheckoutEligibility(prisma, candidate, {
       today,
       timeZone,
       now,
     });
-    if (check.ok) {
-      eligible.push({ record: candidate, openCheckIn: check.openTarget.checkIn });
+    if (!check.ok) continue;
+    const openSource =
+      check.openTarget.kind === "segment"
+        ? candidate.segments.find((segment) => segment.id === check.openTarget.segment?.id)?.source
+        : candidate.statusSource;
+    if (openSource === "biometric") {
+      deviceUserIds ??= (
+        await prisma.biometricUserMapping.findMany({
+          where: { organizationId: args.organizationId, membershipId: args.membershipId },
+          select: { deviceUserId: true },
+        })
+      ).map((row) => row.deviceUserId);
+      // The real check-out may still be on a reader that has not uploaded punches past the shift end, or waiting to be processed.
+      const ready = await biometricShiftReady({
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        deviceUserIds,
+        record: candidate,
+        checkIn: check.openTarget.checkIn,
+        timeZone,
+      });
+      if (!ready) continue;
     }
+    eligible.push({ record: candidate, openCheckIn: check.openTarget.checkIn });
   }
 
   if (!eligible.length) {
     return null;
   }
 
+  const oldest = eligible[0]!.record;
+  const oldestWorkDate = dateKey(oldest.workDate);
+  const punches = (
+    await prisma.biometricPunch.findMany({
+      where: {
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        punchedAt: shiftPunchRange(oldest, timeZone),
+      },
+      select: { punchedAt: true, status: true },
+      orderBy: { punchedAt: "asc" },
+    })
+  ).filter(belongsToShift(oldest, timeZone));
+
   return {
-    record: eligible[0]!.record,
+    record: oldest,
     openCheckIn: eligible[0]!.openCheckIn,
+    punches,
     remainingCount: eligible.length,
+    fixBy: missedCheckoutFixBy(oldestWorkDate),
     timeZone,
     today,
   };
@@ -408,6 +529,17 @@ export const submitMissedCheckout = async (args: {
     membershipId: args.membershipId,
     startDate: workDate,
     endDate: workDate,
+  });
+
+  await notifyMissedCheckoutSubmitted({
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    attendanceRecordId: args.attendanceRecordId,
+    workDate,
+    checkOut: checkOutDate,
+    timeZone,
+    reason: normalizedReason,
+    actorName: args.actorName,
   });
 
   const record = await prisma.attendanceRecord.findFirstOrThrow({

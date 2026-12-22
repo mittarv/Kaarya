@@ -61,6 +61,58 @@ export const notifyRegularizationSubmitted = (reg: RegularizationNotice) =>
     });
   });
 
+const clockIn = (value: Date, timeZone: string) => {
+  try {
+    return value.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
+  } catch {
+    return value.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  }
+};
+
+/** A missed check-out saves without approval, so the reporting manager (or, failing that, attendance approvers) gets a heads-up to review it. */
+export const notifyMissedCheckoutSubmitted = (args: {
+  organizationId: string;
+  membershipId: string;
+  attendanceRecordId: string;
+  workDate: string;
+  checkOut: Date;
+  timeZone: string;
+  reason: string | null;
+  actorName: string;
+}) =>
+  notifyAfter("attendance.missed_checkout", async () => {
+    const audience = await resolveSubjectAudience(prisma, {
+      organizationId: args.organizationId,
+      subjectMembershipId: args.membershipId,
+      permissions: ["attendance.approve"],
+      includeDepartmentHead: false,
+    });
+    const managers = audience.filter((recipient) => recipient.reason === "manager");
+    const recipients = managers.length
+      ? managers
+      : audience.filter((recipient) => recipient.permissions.length > 0);
+    if (!recipients.length) return;
+    await notifySafely({
+      organizationId: args.organizationId,
+      type: "attendance.missed_checkout",
+      eventKey: `attendance.missed_checkout:${args.attendanceRecordId}`,
+      actorMembershipId: args.membershipId,
+      entityType: "attendance_record",
+      entityId: args.attendanceRecordId,
+      // FYI only: a manager may not have access to the team attendance page.
+      linkPath: null,
+      recipients,
+      content: () => ({
+        title: `${args.actorName} entered a missed check-out`,
+        body: withNote(
+          `Check-out for ${formatDay(args.workDate)} entered as ${clockIn(args.checkOut, args.timeZone)}.`,
+          "Reason",
+          args.reason,
+        ),
+      }),
+    });
+  });
+
 export const notifyRegularizationDecision = (
   reg: RegularizationNotice,
   actor: { membershipId: string | null; name: string | null },
