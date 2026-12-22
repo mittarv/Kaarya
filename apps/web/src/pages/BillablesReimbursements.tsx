@@ -22,6 +22,15 @@ type Page = { total: number; page: number; claims: Claim[] };
 
 const emptyFilters = { q: "", status: "", from: "", to: "" };
 
+function currentMonthFilters() {
+  const today = new Date();
+  const year = today.getFullYear();
+  const month = today.getMonth();
+  const prefix = `${year}-${String(month + 1).padStart(2, "0")}`;
+  const lastDay = new Date(year, month + 1, 0).getDate();
+  return { ...emptyFilters, from: `${prefix}-01`, to: `${prefix}-${lastDay}` };
+}
+
 export default function BillablesReimbursements({
   finance = false,
   children,
@@ -31,9 +40,9 @@ export default function BillablesReimbursements({
 }) {
   const [status, setStatus] = useState<Status | null>(null);
   const [error, setError] = useState("");
-  const [draft, setDraft] = useState(emptyFilters);
-  const [filters, setFilters] = useState(emptyFilters);
-  const [settledFilters, setSettledFilters] = useState(emptyFilters);
+  const [draft, setDraft] = useState(currentMonthFilters);
+  const [filters, setFilters] = useState(draft);
+  const [settledFilters, setSettledFilters] = useState(draft);
   const invalidDateRange = Boolean(draft.from && draft.to && draft.from > draft.to);
   const [applying, setApplying] = useState(false);
   const filtersPending = !invalidDateRange && (applying || draft !== settledFilters);
@@ -185,6 +194,18 @@ export default function BillablesReimbursements({
             }}
           >
             Clear filters
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() => {
+              const month = currentMonthFilters();
+              setDraft(month);
+              setFilters(month);
+              setPage(1);
+            }}
+          >
+            This month
           </Button>
         </div>
       </form>
