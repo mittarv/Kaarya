@@ -93,6 +93,25 @@ export const repeatLabel = ({ instalment, instalments, totalMonths }: PayslipRep
   return `${last > instalment ? `${instalment}–${last}` : instalment} of ${totalMonths}`;
 };
 
+/** What one month takes; at exit a repeating line shows every remaining month together. */
+export const monthlyAmount = ({ amount, repeat }: Pick<PayslipAdjustment, "amount" | "repeat">) =>
+  repeat ? Math.round((amount / repeat.instalments) * 100) / 100 : amount;
+
+/** How a repeating line reads once an unsaved edit is applied. */
+export const editedRepeat = (
+  repeat: PayslipRepeat,
+  edit: { kind: PayslipAdjustment["kind"]; amount: number; months?: number },
+  finalSettlement: boolean,
+) => {
+  const totalMonths = edit.months ?? repeat.totalMonths;
+  const instalments =
+    finalSettlement && edit.kind === "deduction" ? totalMonths - repeat.instalment + 1 : 1;
+  return {
+    amount: Math.round(edit.amount * instalments * 100) / 100,
+    repeat: { instalment: repeat.instalment, instalments, totalMonths },
+  };
+};
+
 /** Someone on the run whose months of service reach an alert month during it. */
 export type RunAnniversary = { membershipId: string; name: string; months: number; on: string };
 
