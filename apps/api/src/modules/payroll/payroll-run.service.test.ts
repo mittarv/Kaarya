@@ -106,9 +106,27 @@ const lineOnDraft = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
+type PaidLine = { recurringId: string; instalments: number; year: number; month: number };
+
+const paidDecemberAndJanuary: PaidLine[] = [
+  { recurringId: "plan1", instalments: 1, year: 2026, month: 12 },
+  { recurringId: "plan1", instalments: 1, year: 2027, month: 1 },
+];
+
+/** Applies the query's `payslip.run` period filter, as the database would. */
+const inPeriodFilter = (where: Record<string, unknown> | undefined, line: PaidLine) => {
+  const run = (where?.payslip as { run?: { OR?: Array<Record<string, any>> } } | undefined)?.run;
+  if (!run?.OR) return true;
+  return run.OR.some(
+    (clause) =>
+      (clause.periodYear?.lt !== undefined && line.year < clause.periodYear.lt) ||
+      (clause.periodYear === line.year && line.month < clause.periodMonth.lt),
+  );
+};
+
 /** February, two laptop instalments already paid in December and January. */
 const februaryHandlers = (
-  options: { draftLines?: unknown[]; leaves?: Date; plans?: unknown[] } = {},
+  options: { draftLines?: unknown[]; leaves?: Date; plans?: unknown[]; paid?: PaidLine[] } = {},
 ): Record<string, Handler> => ({
   "organization.findUniqueOrThrow": () => ({ fiscalYearStartMonth: 4, timezone: "Asia/Kolkata" }),
   "membership.findMany": (args) => (args.where?.AND ? [member(options.leaves ?? null)] : []),
@@ -131,10 +149,9 @@ const februaryHandlers = (
     args.where?.payslipId
       ? (options.draftLines ?? [])
       : args.where?.recurringId
-        ? [
-            { recurringId: "plan1", instalments: 1 },
-            { recurringId: "plan1", instalments: 1 },
-          ]
+        ? (options.paid ?? paidDecemberAndJanuary)
+            .filter((line) => inPeriodFilter(args.where, line))
+            .map(({ recurringId, instalments }) => ({ recurringId, instalments }))
         : [],
 });
 
@@ -187,6 +204,32 @@ describe("repeating adjustments", () => {
       where: { id: { in: ["a1"] } },
     });
     expect(savedNet(calls)).toBe(30000);
+  });
+
+  it("ignores a later month's draft when February is recalculated", async () => {
+    const paid = [
+      ...paidDecemberAndJanuary,
+      { recurringId: "plan1", instalments: 1, year: 2027, month: 3 },
+    ];
+    const { tx, calls } = fakeTx(februaryHandlers({ draftLines: [lineOnDraft()], paid }));
+    await calculateRun(tx, february, { actorUserId: "u1" });
+    expect(calls["payslipAdjustment.update"]?.[0]?.data).toEqual(
+      expect.objectContaining({ amount: 2000, instalment: 3, instalments: 1 }),
+    );
+  });
+
+  it("still recovers every remaining instalment at exit when a later draft exists", async () => {
+    const paid = [
+      ...paidDecemberAndJanuary,
+      { recurringId: "plan1", instalments: 1, year: 2027, month: 3 },
+    ];
+    const { tx, calls } = fakeTx(
+      februaryHandlers({ leaves: new Date("2027-02-28T00:00:00Z"), paid }),
+    );
+    await calculateRun(tx, february, { actorUserId: "u1" });
+    expect(calls["payslipAdjustment.createMany"]?.[0]?.data).toEqual([
+      expect.objectContaining({ amount: 8000, instalment: 3, instalments: 4 }),
+    ]);
   });
 
   it("recovers the four remaining instalments when the person leaves in February", async () => {
