@@ -141,7 +141,7 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
             permissions,
           });
         if (path.endsWith("/claims")) return Response.json(pages.shift());
-        if (path.endsWith("/revoke")) return new Response(null, { status: 204 });
+        if (path.endsWith("/revoke")) return new Response(null, { status: 401 });
         throw new Error("Unexpected fixture request");
       });
       const connect = `/api/platform/billables/${org.id}/connect`;
@@ -204,9 +204,11 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
       expect((await request(mine, employee.token, undefined, other.id)).status).toBe(403);
       await pollBillables(org.id);
       expect(await (await request(mine, employee.token)).json()).toMatchObject({ total: 0 });
-      expect(
-        (await request(`/api/platform/billables/${org.id}/disconnect`, admin.token, {})).ok,
-      ).toBe(true);
+      const disconnect = `/api/platform/billables/${org.id}/disconnect`;
+      const rejected = await request(disconnect, admin.token, {});
+      expect(rejected.status).toBe(409);
+      expect(await prisma.billablesConnection.count({ where: { organizationId: org.id } })).toBe(1);
+      expect((await request(disconnect, admin.token, { confirmLocalReset: true })).ok).toBe(true);
       expect(await prisma.billablesClaim.count({ where: { organizationId: org.id } })).toBe(0);
       expect(
         await prisma.reimbursementSettings.findUnique({ where: { entityId: org.id } }),
