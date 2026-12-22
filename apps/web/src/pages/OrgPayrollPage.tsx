@@ -26,7 +26,6 @@ import {
   ACTION_LABEL,
   actionsForSelection,
   anniversaryLine,
-  editedRepeat,
   downloadFromApi,
   formatDays,
   formatMoney,
@@ -37,6 +36,7 @@ import {
   openPayrollMonths,
   parseAlertMonths,
   repeatLabel,
+  withStagedEdit,
   STAGE_LABEL,
   STATUS_LABEL,
   totalsByCurrency,
@@ -1822,15 +1822,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
                               ...slip.adjustments
                                 .filter((entry) => !excludedPfAdjustments.includes(entry))
                                 .map((entry) => ({
-                                  ...entry,
-                                  ...itemEdits[entry.id],
-                                  ...(entry.repeat && itemEdits[entry.id]
-                                    ? editedRepeat(
-                                        entry.repeat,
-                                        itemEdits[entry.id]!,
-                                        Boolean(slip.finalSettlement),
-                                      )
-                                    : {}),
+                                  ...withStagedEdit(
+                                    entry,
+                                    itemEdits[entry.id],
+                                    Boolean(slip.finalSettlement),
+                                  ),
                                   pending: itemRemovals.includes(entry.id)
                                     ? ("removed" as const)
                                     : itemEdits[entry.id]
@@ -2240,18 +2236,19 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                 <button
                                   type="button"
                                   className="payrun-remove"
-                                  onClick={() =>
-                                    item.sourceId &&
-                                    (item.section === "earning" ||
-                                      item.section === "deduction" ||
-                                      item.section === "reimbursement") &&
-                                    editAdjustment({
-                                      id: item.sourceId,
-                                      kind: item.section,
-                                      label: item.label,
-                                      amount: item.amount,
-                                    })
-                                  }
+                                  onClick={() => {
+                                    const saved = slip.adjustments.find(
+                                      (entry) => entry.id === item.sourceId,
+                                    );
+                                    if (!saved) return;
+                                    editAdjustment(
+                                      withStagedEdit(
+                                        saved,
+                                        itemEdits[saved.id],
+                                        Boolean(slip.finalSettlement),
+                                      ),
+                                    );
+                                  }}
                                   disabled={busy}
                                   aria-label={`Edit ${item.label}`}
                                 >

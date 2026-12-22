@@ -12,6 +12,7 @@ import {
   openPayrollMonths,
   anniversaryLine,
   editedRepeat,
+  withStagedEdit,
   monthlyAmount,
   parseAlertMonths,
   repeatLabel,
@@ -145,6 +146,24 @@ describe("editing a repeating item", () => {
   it("edits the monthly amount, not the total recovered at exit", () => {
     assert.equal(monthlyAmount({ amount: 8000, repeat: recovered }), 2000);
     assert.equal(monthlyAmount({ amount: 2000, repeat: null }), 2000);
+  });
+
+  // Both pencils (Adjust payslip and the payslip line) open the form from this item.
+  it("reopens a final-settlement item per month, with or without an unsaved edit", () => {
+    const saved = { id: "a1", kind: "deduction" as const, label: "Laptop", amount: 8000 };
+    const form = (item: { amount: number; repeat?: typeof recovered | null }) => [
+      monthlyAmount({ amount: item.amount, repeat: item.repeat ?? null }),
+      item.repeat?.totalMonths,
+    ];
+    assert.deepEqual(
+      form(withStagedEdit({ ...saved, repeat: recovered }, undefined, true)),
+      [2000, 6],
+    );
+    const edit = { kind: "deduction" as const, label: "Laptop", amount: 1500, months: 8 };
+    const staged = withStagedEdit({ ...saved, repeat: recovered }, edit, true);
+    assert.equal(staged.amount, 9000);
+    assert.deepEqual(form(staged), [1500, 8]);
+    assert.equal(withStagedEdit({ ...saved, repeat: null }, edit, true).amount, 1500);
   });
 
   it("shows the new total of months", () => {
