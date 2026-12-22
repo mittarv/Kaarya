@@ -66,6 +66,35 @@ describe("entityUrl", () => {
 });
 
 describe("mail rendering", () => {
+  // Gmail lists an inline image as a downloadable file unless an <img> tag references it.
+  it.each([
+    "announcement",
+    "leaveRecorded",
+    "leaveRejected",
+    "leaveWithdrawn",
+    "leaveSubmitted",
+    "policyAcknowledgement",
+    "loginOtp",
+    "profileChangeRequest",
+    "compOffSubmitted",
+    "compOffApproved",
+    "compOffRejected",
+    "serviceRequestSubmitted",
+    "serviceRequestApproved",
+    "serviceRequestRejected",
+    "serviceRequestWithdrawn",
+  ] as const)("shows every embedded image and the entity logo with <img> in %s", (name) => {
+    const { html } = renderMail(
+      name,
+      { firstName: "Asha", code: "012345" },
+      { ...defaultMailBrand(), name: "Acme", logoUrl: "cid:entity-logo@kaarya" },
+      { assetBaseUrl: null },
+    );
+    const cids = ["entity-logo@kaarya", ...mailAttachmentsFor(name).map((art) => art.cid)];
+    for (const cid of cids) expect(html).toContain(`<img src="cid:${cid}"`);
+    expect(html).not.toContain("background-image");
+  });
+
   it("escapes HTML-significant characters", () => {
     expect(escapeHtml(`<b>"Tom" & 'Jerry'</b>`)).toBe(
       "&lt;b&gt;&quot;Tom&quot; &amp; &#39;Jerry&#39;&lt;/b&gt;",
@@ -124,6 +153,7 @@ describe("mail rendering", () => {
       /^https?:\/\/.+\/uploads\/orgs\/o1\/logo\.png$/,
     );
     expect(absoluteLogoUrl("data:image/png;base64,AAAA")).toBeNull();
+    expect(absoluteLogoUrl("https://cdn.example/l.svg?v=1")).toBeNull();
     expect(absoluteLogoUrl(null)).toBeNull();
   });
 
@@ -199,9 +229,7 @@ describe("announcement email template", () => {
     );
     expect(mail.html).toContain("View More Details");
     expect(mail.html).toContain("Sent by Acme Corp");
-    expect(mail.html).toContain(`background-image:url('cid:${ANNOUNCEMENT_ILLUSTRATION_CID}')`);
-    expect(mail.html).toContain(`background="cid:${ANNOUNCEMENT_ILLUSTRATION_CID}"`);
-    expect(mail.html).toContain("v:rect");
+    expect(mail.html).toContain(`<img src="cid:${ANNOUNCEMENT_ILLUSTRATION_CID}"`);
     expect(mail.html).toContain(`src="cid:${KAARYA_MARK_CID}"`);
     expect(mail.html).toContain("@media only screen and (max-width: 600px)");
     expect(mail.html).not.toContain("Christmas");
@@ -343,9 +371,11 @@ describe("announcement email template", () => {
 
     expect(rendered.useHostedImages).toBe(true);
     expect(rendered.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/team-announcement.png')`,
+      `<img src="https://hrms.example.com/brand/email/v1/team-announcement.png"`,
     );
-    expect(rendered.html).toContain('src="https://hrms.example.com/brand/email/v1/kaarya-logo.png"');
+    expect(rendered.html).toContain(
+      'src="https://hrms.example.com/brand/email/v1/kaarya-logo.png"',
+    );
     expect(rendered.html).not.toContain(`cid:${ANNOUNCEMENT_ILLUSTRATION_CID}`);
     expect(rendered.html).not.toContain(`cid:${KAARYA_MARK_CID}`);
     expect(mailAttachmentsFor("announcement", rendered.useHostedImages)).toHaveLength(0);
@@ -416,9 +446,8 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     expect(hosted.html).toContain("Reason for rejection");
     expect(hosted.html).toContain("Insufficient &lt;leave&gt; balance");
     expect(hosted.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/leave-rejected.png')`,
+      `<img src="https://hrms.example.com/brand/email/v1/leave-rejected.png"`,
     );
-    expect(hosted.html).toContain("v:rect");
     expect(hosted.html).toContain("View leave");
     expect(mailAttachmentsFor("leaveRejected", true)).toHaveLength(0);
 
@@ -454,7 +483,7 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     expect(rendered.html).toContain("Asha Rao withdrew a leave request.");
     expect(rendered.html).toContain("Recovered early");
     expect(rendered.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/leave-rejected.png')`,
+      `<img src="https://hrms.example.com/brand/email/v1/leave-rejected.png"`,
     );
     expect(mailAttachmentsFor("leaveWithdrawn", true)).toHaveLength(0);
     expect(mailAttachmentsFor("leaveWithdrawn", false)).toHaveLength(1);
@@ -507,11 +536,15 @@ describe("leaveRecorded email template", () => {
     expect(rendered.html).toContain("Medical &lt;appointment&gt; &amp; checkup.");
     expect(rendered.html).not.toContain("<appointment>");
     expect(rendered.html).toContain("View leave");
-    expect(rendered.html).toContain("This is an automated notification regarding your leave request.");
     expect(rendered.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/leave-recorded.png')`,
+      "This is an automated notification regarding your leave request.",
     );
-    expect(rendered.html).toContain('src="https://hrms.example.com/brand/email/v1/kaarya-logo.png"');
+    expect(rendered.html).toContain(
+      `<img src="https://hrms.example.com/brand/email/v1/leave-recorded.png"`,
+    );
+    expect(rendered.html).toContain(
+      'src="https://hrms.example.com/brand/email/v1/kaarya-logo.png"',
+    );
     expect(mailAttachmentsFor("leaveRecorded", rendered.useHostedImages)).toHaveLength(0);
   });
 
@@ -556,7 +589,8 @@ describe("leaveRecorded email template", () => {
     const audienceVars = {
       ...applicantVars,
       heading: "Leave auto-approved",
-      description: "Dheeraj Guntaka's leave request was automatically approved. View the details below.",
+      description:
+        "Dheeraj Guntaka's leave request was automatically approved. View the details below.",
     };
 
     for (const [vars, expectedHeading] of [
@@ -567,7 +601,7 @@ describe("leaveRecorded email template", () => {
       expect(selected).toBe("leaveRecorded");
       const rendered = renderMail(selected, vars, { ...defaultMailBrand(), name: "SCAMBUSTERR" });
       expect(rendered.html).toContain("LEAVE UPDATE");
-      expect(rendered.html).toContain("background:#eceeff");
+      expect(rendered.html).toContain("background:#e7eaf7");
       expect(rendered.html).toContain(expectedHeading);
       expect(rendered.html).toContain("Leave Type");
       expect(rendered.html).toContain("View leave");
@@ -658,9 +692,8 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     expect(hosted.html).toContain("Reason for rejection");
     expect(hosted.html).toContain("Insufficient &lt;leave&gt; balance");
     expect(hosted.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/leave-rejected.png')`,
+      `<img src="https://hrms.example.com/brand/email/v1/leave-rejected.png"`,
     );
-    expect(hosted.html).toContain("v:rect");
     expect(hosted.html).toContain("View leave");
     expect(mailAttachmentsFor("leaveRejected", true)).toHaveLength(0);
 
@@ -696,7 +729,7 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     expect(rendered.html).toContain("Asha Rao withdrew a leave request.");
     expect(rendered.html).toContain("Recovered early");
     expect(rendered.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/leave-rejected.png')`,
+      `<img src="https://hrms.example.com/brand/email/v1/leave-rejected.png"`,
     );
     expect(mailAttachmentsFor("leaveWithdrawn", true)).toHaveLength(0);
     expect(mailAttachmentsFor("leaveWithdrawn", false)).toHaveLength(1);
@@ -770,9 +803,7 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
       );
       expect(imageHeaders[1], name).toContain("Content-Transfer-Encoding: base64");
 
-      expect(rendered.html, name).toContain(`background-image:url('cid:${expectedCid}')`);
-      expect(rendered.html, name).toContain(`background="cid:${expectedCid}"`);
-      expect(rendered.html, name).toContain(`src="cid:${expectedCid}"`);
+      expect(rendered.html, name).toContain(`<img src="cid:${expectedCid}"`);
       expect(rendered.html, name).toContain(`src="cid:${KAARYA_MARK_CID}"`);
     }
   });
@@ -822,16 +853,13 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     expect(hosted.html).toContain(
       "You&rsquo;re receiving this email because you&rsquo;re part of the announcement audience.",
     );
+    expect(hosted.html).toContain("https://hrms.example.com/scambusterr/knowledge?tab=policies");
     expect(hosted.html).toContain(
-      "https://hrms.example.com/scambusterr/knowledge?tab=policies",
+      `<img src="https://hrms.example.com/brand/email/v1/policy-acknowledgement.png"`,
     );
     expect(hosted.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/policy-acknowledgement.png')`,
+      `<img src="https://hrms.example.com/brand/email/v1/team-announcement.png"`,
     );
-    expect(hosted.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/team-announcement.png')`,
-    );
-    expect(hosted.html).toContain("v:rect");
     expect(mailAttachmentsFor("policyAcknowledgement", true)).toHaveLength(0);
 
     const local = renderMail(
@@ -871,16 +899,16 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     );
 
     expect(raw).toMatch(/^Content-Type:\s*multipart\/related;\s*type="text\/html";/m);
-    const imageHeaders = [
-      ...raw.matchAll(/Content-Type:\s*image\/png[\s\S]*?(?=\r?\n\r?\n)/g),
-    ].map((m) => m[0]);
+    const imageHeaders = [...raw.matchAll(/Content-Type:\s*image\/png[\s\S]*?(?=\r?\n\r?\n)/g)].map(
+      (m) => m[0],
+    );
     expect(imageHeaders).toHaveLength(3);
     expect(imageHeaders[0]).toContain(`Content-ID: <${KAARYA_MARK_CID}>`);
     expect(imageHeaders[1]).toContain(`Content-ID: <${POLICY_ACKNOWLEDGEMENT_ILLUSTRATION_CID}>`);
     expect(imageHeaders[2]).toContain(`Content-ID: <${ANNOUNCEMENT_ILLUSTRATION_CID}>`);
   });
 
-  it("renders loginOtp with Sign-in Code Figma layout, 6-box leading-zero OTP, responsive CSS, VML, and hosted/CID MIME", async () => {
+  it("renders loginOtp with Sign-in Code Figma layout, 6-box leading-zero OTP, responsive CSS, and hosted/CID MIME", async () => {
     const signInSvg = path.resolve(__dirname, "../../../assets/email/source/sign-in-code.svg");
     const signInPng = path.resolve(
       __dirname,
@@ -906,17 +934,16 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     );
     expect(hosted.html).toContain("If you did not request this code, you can ignore this email.");
     expect(hosted.html).not.toContain("Hi ");
-    expect(hosted.html).toContain("v:rect");
     expect(hosted.html).toContain(".email-otp-table");
     expect(hosted.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/sign-in-code.png')`,
+      `<img src="https://hrms.example.com/brand/email/v1/sign-in-code.png"`,
     );
     expect(mailAttachmentsFor("loginOtp", true)).toHaveLength(0);
 
     // Leading zero and digit order preserved across the 6 boxes
-    const boxDigits = [
-      ...hosted.html.matchAll(/class="email-otp-box"[^>]*>([^<]+)<\/td>/g),
-    ].map((m) => m[1]);
+    const boxDigits = [...hosted.html.matchAll(/class="email-otp-box"[^>]*>([^<]+)<\/td>/g)].map(
+      (m) => m[1],
+    );
     expect(boxDigits).toEqual(["0", "4", "5", "3", "2", "1"]);
 
     const local = renderMail(
@@ -948,15 +975,15 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     );
 
     expect(raw).toMatch(/^Content-Type:\s*multipart\/related;\s*type="text\/html";/m);
-    const imageHeaders = [
-      ...raw.matchAll(/Content-Type:\s*image\/png[\s\S]*?(?=\r?\n\r?\n)/g),
-    ].map((m) => m[0]);
+    const imageHeaders = [...raw.matchAll(/Content-Type:\s*image\/png[\s\S]*?(?=\r?\n\r?\n)/g)].map(
+      (m) => m[0],
+    );
     expect(imageHeaders).toHaveLength(2);
     expect(imageHeaders[0]).toContain(`Content-ID: <${KAARYA_MARK_CID}>`);
     expect(imageHeaders[1]).toContain(`Content-ID: <${SIGN_IN_CODE_ILLUSTRATION_CID}>`);
   });
 
-  it("renders Leave Request Submitted with 4-row panel, compact mobile hero, VML, escaping, and hosted/CID MIME", async () => {
+  it("renders Leave Request Submitted with 4-row panel, compact mobile hero, escaping, and hosted/CID MIME", async () => {
     const subSvg = path.resolve(
       __dirname,
       "../../../assets/email/source/leave-request-submitted.svg",
@@ -1004,9 +1031,8 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
       "This is an automated notification to inform you of a pending employee leave request.",
     );
     expect(hosted.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/leave-request-submitted.png')`,
+      `<img src="https://hrms.example.com/brand/email/v1/leave-request-submitted.png"`,
     );
-    expect(hosted.html).toContain("v:rect");
     expect(mailAttachmentsFor("leaveSubmitted", true)).toHaveLength(0);
 
     const local = renderMail(
@@ -1041,15 +1067,15 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
       { includeBrandMark: !local.useHostedImages },
     );
 
-    const imageHeaders = [
-      ...raw.matchAll(/Content-Type:\s*image\/png[\s\S]*?(?=\r?\n\r?\n)/g),
-    ].map((m) => m[0]);
+    const imageHeaders = [...raw.matchAll(/Content-Type:\s*image\/png[\s\S]*?(?=\r?\n\r?\n)/g)].map(
+      (m) => m[0],
+    );
     expect(imageHeaders).toHaveLength(2);
     expect(imageHeaders[0]).toContain(`Content-ID: <${KAARYA_MARK_CID}>`);
     expect(imageHeaders[1]).toContain(`Content-ID: <${LEAVE_REQUEST_SUBMITTED_ILLUSTRATION_CID}>`);
   });
 
-  it("renders Profile Change Request with desktop/mobile heading & copy differences, no details panel, VML, and hosted/CID MIME", async () => {
+  it("renders Profile Change Request with desktop/mobile heading & copy differences, no details panel, and hosted/CID MIME", async () => {
     const pcSvg = path.resolve(
       __dirname,
       "../../../assets/email/source/profile-change-request.svg",
@@ -1092,9 +1118,8 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     );
     expect(hosted.html).not.toContain(">Employee<");
     expect(hosted.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/profile-change-request.png')`,
+      `<img src="https://hrms.example.com/brand/email/v1/profile-change-request.png"`,
     );
-    expect(hosted.html).toContain("v:rect");
     expect(mailAttachmentsFor("profileChangeRequest", true)).toHaveLength(0);
 
     const local = renderMail(
@@ -1127,15 +1152,15 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
       { includeBrandMark: !local.useHostedImages },
     );
 
-    const imageHeaders = [
-      ...raw.matchAll(/Content-Type:\s*image\/png[\s\S]*?(?=\r?\n\r?\n)/g),
-    ].map((m) => m[0]);
+    const imageHeaders = [...raw.matchAll(/Content-Type:\s*image\/png[\s\S]*?(?=\r?\n\r?\n)/g)].map(
+      (m) => m[0],
+    );
     expect(imageHeaders).toHaveLength(2);
     expect(imageHeaders[0]).toContain(`Content-ID: <${KAARYA_MARK_CID}>`);
     expect(imageHeaders[1]).toContain(`Content-ID: <${PROFILE_CHANGE_REQUEST_ILLUSTRATION_CID}>`);
   });
 
-  it("renders Comp-Off Request Submitted reusing Calendar Waiting illustration, 4-row panel, compact mobile hero, VML, and hosted/CID MIME", async () => {
+  it("renders Comp-Off Request Submitted reusing Calendar Waiting illustration, 4-row panel, compact mobile hero, and hosted/CID MIME", async () => {
     const hosted = renderMail(
       "compOffSubmitted",
       {
@@ -1168,9 +1193,8 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     expect(hosted.html).toContain("Worked on a scheduled holiday");
     expect(hosted.html).toContain("Review request");
     expect(hosted.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/leave-request-submitted.png')`,
+      `<img src="https://hrms.example.com/brand/email/v1/leave-request-submitted.png"`,
     );
-    expect(hosted.html).toContain("v:rect");
     expect(mailAttachmentsFor("compOffSubmitted", true)).toHaveLength(0);
 
     const local = renderMail(
@@ -1205,15 +1229,15 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
       { includeBrandMark: !local.useHostedImages },
     );
 
-    const imageHeaders = [
-      ...raw.matchAll(/Content-Type:\s*image\/png[\s\S]*?(?=\r?\n\r?\n)/g),
-    ].map((m) => m[0]);
+    const imageHeaders = [...raw.matchAll(/Content-Type:\s*image\/png[\s\S]*?(?=\r?\n\r?\n)/g)].map(
+      (m) => m[0],
+    );
     expect(imageHeaders).toHaveLength(2);
     expect(imageHeaders[0]).toContain(`Content-ID: <${KAARYA_MARK_CID}>`);
     expect(imageHeaders[1]).toContain(`Content-ID: <${LEAVE_REQUEST_SUBMITTED_ILLUSTRATION_CID}>`);
   });
 
-  it("renders Service Request Submitted with 5-row panel, compact mobile hero, VML, escaping, and hosted/CID MIME", async () => {
+  it("renders Service Request Submitted with 5-row panel, compact mobile hero, escaping, and hosted/CID MIME", async () => {
     const srSvg = path.resolve(
       __dirname,
       "../../../assets/email/source/service-request-submitted.svg",
@@ -1247,9 +1271,7 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     expect(hosted.html).toContain("New service request submitted");
     expect(hosted.html).toContain("email-hero-compact");
     expect(hosted.html).toContain("Hi Laxmi,");
-    expect(hosted.html).toContain(
-      "Sindhu Gone has submitted a service request for your approval.",
-    );
+    expect(hosted.html).toContain("Sindhu Gone has submitted a service request for your approval.");
     expect(hosted.html).toContain("Employee");
     expect(hosted.html).toContain("Request Type");
     expect(hosted.html).toContain("Subject");
@@ -1262,9 +1284,8 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     );
     expect(hosted.html).toContain("Review request");
     expect(hosted.html).toContain(
-      `background-image:url('https://hrms.example.com/brand/email/v1/service-request-submitted.png')`,
+      `<img src="https://hrms.example.com/brand/email/v1/service-request-submitted.png"`,
     );
-    expect(hosted.html).toContain("v:rect");
     expect(mailAttachmentsFor("serviceRequestSubmitted", true)).toHaveLength(0);
 
     const local = renderMail(
@@ -1300,15 +1321,17 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
       { includeBrandMark: !local.useHostedImages },
     );
 
-    const imageHeaders = [
-      ...raw.matchAll(/Content-Type:\s*image\/png[\s\S]*?(?=\r?\n\r?\n)/g),
-    ].map((m) => m[0]);
+    const imageHeaders = [...raw.matchAll(/Content-Type:\s*image\/png[\s\S]*?(?=\r?\n\r?\n)/g)].map(
+      (m) => m[0],
+    );
     expect(imageHeaders).toHaveLength(2);
     expect(imageHeaders[0]).toContain(`Content-ID: <${KAARYA_MARK_CID}>`);
-    expect(imageHeaders[1]).toContain(`Content-ID: <${SERVICE_REQUEST_SUBMITTED_ILLUSTRATION_CID}>`);
+    expect(imageHeaders[1]).toContain(
+      `Content-ID: <${SERVICE_REQUEST_SUBMITTED_ILLUSTRATION_CID}>`,
+    );
   });
 
-  it("renders Comp-Off Approved & Rejected and Service Request Approved & Withdrawn with reused assets, VML, and hosted/CID MIME", async () => {
+  it("renders Comp-Off Approved & Rejected and Service Request Approved & Withdrawn with reused assets, and hosted/CID MIME", async () => {
     const cases = [
       {
         template: "compOffApproved" as const,
@@ -1388,7 +1411,8 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
           requestType: "Bonafide certificate",
           requestNumber: "REQ-2026-00038",
           requestStatus: "Withdrawn",
-          ctaUrl: "https://hrms.example.com/scambusterr/approvals?pane=service-requests&request=sr-2",
+          ctaUrl:
+            "https://hrms.example.com/scambusterr/approvals?pane=service-requests&request=sr-2",
         },
         expectedBadge: "SERVICE REQUEST",
         expectedHeading: "Service Request Withdrawn",
@@ -1409,9 +1433,8 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
       expect(hosted.html, c.template).toContain(c.expectedBadge);
       expect(hosted.html, c.template).toContain(c.expectedHeading);
       expect(hosted.html, c.template).toContain("email-hero-compact");
-      expect(hosted.html, c.template).toContain("v:rect");
       expect(hosted.html, c.template).toContain(
-        `background-image:url('https://hrms.example.com/brand/email/v1/${c.expectedPng}')`,
+        `<img src="https://hrms.example.com/brand/email/v1/${c.expectedPng}"`,
       );
       for (const label of c.expectedDetails) {
         expect(hosted.html, `${c.template}:${label}`).toContain(label);

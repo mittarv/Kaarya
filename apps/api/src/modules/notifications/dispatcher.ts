@@ -97,11 +97,15 @@ export const dispatchDueEmails = async () => {
         vars.template === "serviceRequestWithdrawn"
           ? vars.template
           : "notification";
-      const rendered = renderMail(template, vars, await brandFor(row.organizationId));
+      const brand = await brandFor(row.organizationId);
+      const rendered = renderMail(template, vars, brand);
       await deliverMail(
         mailer,
         { to: row.toEmail, subject: row.subject, html: rendered.html },
-        mailAttachmentsFor(template, rendered.useHostedImages),
+        [
+          ...(brand.logo ? [brand.logo] : []),
+          ...mailAttachmentsFor(template, rendered.useHostedImages),
+        ],
         { includeBrandMark: !rendered.useHostedImages },
       );
       await prisma.notificationEmail.update({

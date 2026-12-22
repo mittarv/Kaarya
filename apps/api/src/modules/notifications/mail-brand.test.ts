@@ -15,7 +15,12 @@ vi.mock("../../lib/instance-branding.js", async (importOriginal) => ({
   getInstanceName: vi.fn(async () => "MittArv"),
 }));
 
+vi.mock("../../lib/storage/create-logo-storage.js", () => ({
+  loadOrgRasterLogo: vi.fn(async () => null),
+}));
+
 import { prisma } from "../../lib/prisma.js";
+import { loadOrgRasterLogo } from "../../lib/storage/create-logo-storage.js";
 import { resolveMailBrand } from "./mail-brand.js";
 
 const findOrganization = vi.mocked(prisma.organization.findUnique);
@@ -52,6 +57,24 @@ describe("resolveMailBrand", () => {
 
     const brand = await resolveMailBrand("o1");
     expect(brand.logoUrl).toMatch(/^https?:\/\/.+\/uploads\/orgs\/o1\/companies\/c1\/logo\.png$/);
+  });
+
+  it("embeds a stored logo so it does not depend on a public URL", async () => {
+    findOrganization.mockResolvedValue({
+      name: "Acme",
+      logoUrl: "/uploads/orgs/o1/logo.png",
+    } as never);
+    const png = Buffer.from([0x89, 0x50, 0x4e, 0x47]);
+    vi.mocked(loadOrgRasterLogo).mockResolvedValueOnce(png);
+
+    const brand = await resolveMailBrand("o1");
+    expect(loadOrgRasterLogo).toHaveBeenLastCalledWith("o1", "/uploads/orgs/o1/logo.png");
+    expect(brand.logoUrl).toBe(`cid:${brand.logo?.cid}`);
+    expect(brand.logo).toMatchObject({
+      content: png,
+      contentType: "image/png",
+      contentDisposition: "inline",
+    });
   });
 
   it("has no logo when neither the entity nor its company uploaded one", async () => {

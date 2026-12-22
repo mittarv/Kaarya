@@ -1,7 +1,6 @@
 import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
-import { getLogoStorage } from "../../lib/storage/create-logo-storage.js";
-import { isInlineLogoUrl, parseInlineLogoDataUrl } from "../../lib/storage/logo-mime.js";
+import { loadOrgRasterLogo } from "../../lib/storage/create-logo-storage.js";
 import { amountInWords } from "./amount-in-words.js";
 import { formatPayrollMoneyExact } from "./money-display.js";
 import type { PayslipDetail } from "./serialize-payslip.js";
@@ -57,19 +56,8 @@ const initials = (name: string) =>
       .toUpperCase(),
   );
 
-const loadLogo = async (slip: PayslipDetail) => {
-  const url = slip.company.logoUrl;
-  if (!url) return null;
-  try {
-    if (isInlineLogoUrl(url)) {
-      const { mime, buffer } = parseInlineLogoDataUrl(url);
-      return mime === "image/png" || mime === "image/jpeg" ? buffer : null;
-    }
-    return await getLogoStorage().readOrgRasterLogo(slip.entityId, url);
-  } catch {
-    return null;
-  }
-};
+const loadLogo = async (slip: PayslipDetail) =>
+  slip.company.logoUrl ? loadOrgRasterLogo(slip.entityId, slip.company.logoUrl) : null;
 
 /** Render one page for the drawer, ZIP and email download paths. */
 export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => {
