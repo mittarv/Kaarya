@@ -705,6 +705,10 @@ export type MissedCheckoutPrompt = {
   record: AttendanceRecord;
   openCheckIn: string;
   remainingCount: number;
+  /** Last day (YYYY-MM-DD) the missed check-out can still be fixed. */
+  fixBy?: string;
+  /** That day's raw biometric device punches, oldest first. */
+  punches?: Array<{ punchedAt: string; status: string }>;
   timeZone: string;
 };
 
