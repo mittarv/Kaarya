@@ -15,7 +15,10 @@ import {
 const detailInclude = {
   run: { select: { periodYear: true, periodMonth: true, periodStart: true, periodEnd: true } },
   items: true,
-  adjustments: { orderBy: { createdAt: "asc" as const } },
+  adjustments: {
+    orderBy: { createdAt: "asc" as const },
+    include: { recurring: { select: { totalMonths: true } } },
+  },
   membership: {
     select: {
       profile: {

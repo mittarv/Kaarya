@@ -79,8 +79,38 @@ export type PayslipAdjustment = {
   note: string | null;
   /** YYYY-MM of the published month this corrects, for arrears added automatically. */
   arrearsFor: string | null;
+  /** Set when the line repeats over several payslips. */
+  repeat?: PayslipRepeat | null;
   createdAt: string | null;
   employeePf?: boolean;
+};
+
+export type PayslipRepeat = { instalment: number; instalments: number; totalMonths: number };
+
+/** "2 of 6", or "3–6 of 6" when a leaver's remaining instalments are taken together. */
+export const repeatLabel = ({ instalment, instalments, totalMonths }: PayslipRepeat) => {
+  const last = instalment + instalments - 1;
+  return `${last > instalment ? `${instalment}–${last}` : instalment} of ${totalMonths}`;
+};
+
+/** Someone on the run whose months of service reach an alert month during it. */
+export type RunAnniversary = { membershipId: string; name: string; months: number; on: string };
+
+export const anniversaryLine = ({ name, months, on }: RunAnniversary) =>
+  `${name} · ${months} months on ${new Date(`${on}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`;
+
+export const MAX_ALERT_MONTHS = 600;
+
+/** "12, 24" → [12, 24]; null when any part is not a whole month from 1 to 600. */
+export const parseAlertMonths = (text: string): number[] | null => {
+  const parts = text
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const months = parts.map(Number);
+  if (months.some((value) => !Number.isInteger(value) || value < 1 || value > MAX_ALERT_MONTHS))
+    return null;
+  return [...new Set(months)].sort((a, b) => a - b);
 };
 
 export type PayslipDetail = PayslipSummary & {
@@ -160,6 +190,7 @@ export type PayrollRun = {
 };
 
 export type PayrollRunDetail = PayrollRun & {
+  anniversaries: RunAnniversary[];
   periodLocked: boolean;
   /** Settled and locked on publish; read-only until the period is unlocked. */
   closed: boolean;

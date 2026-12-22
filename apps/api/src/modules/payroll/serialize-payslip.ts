@@ -313,6 +313,9 @@ export const serializePayslipDetail = (
       taxable: boolean;
       note: string | null;
       arrearsFor: string | null;
+      instalment?: number | null;
+      instalments?: number | null;
+      recurring?: { totalMonths: number } | null;
       createdAt: Date;
     }>;
   },
@@ -367,6 +370,14 @@ export const serializePayslipDetail = (
         taxable: adjustment.taxable,
         note: adjustment.note,
         arrearsFor: adjustment.arrearsFor,
+        // Which instalments of a repeating line this is, for Finance's view.
+        repeat: adjustment.recurring
+          ? {
+              instalment: adjustment.instalment ?? 1,
+              instalments: adjustment.instalments ?? 1,
+              totalMonths: adjustment.recurring.totalMonths,
+            }
+          : null,
         createdAt: iso(adjustment.createdAt),
         ...(row.status === "draft"
           ? { employeePf: adjustment.kind === "deduction" && isEmployeePf(adjustment.label) }

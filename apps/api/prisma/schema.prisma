@@ -270,37 +270,39 @@ model InstanceStaffPanel {
 }
 
 model Organization {
-  id                    String    @id @default(uuid())
-  name                  String    @unique
-  slug                  String    @unique
-  subdomain             String    @unique
-  status                OrgStatus @default(ACTIVE)
-  googleLoginEnabled    Boolean   @default(false)
-  googleClientId        String?
-  googleClientSecret    String?   @db.Text
-  legalName             String?
-  logoUrl               String?
-  industry              String?
-  website               String?
-  phone                 String?
-  timezone              String?   @default("Asia/Kolkata")
-  currency              String?   @default("INR")
-  country               String?
-  operatingCountry      String?
-  city                  String?
-  addressLine1          String?
-  addressLine2          String?
-  postalCode            String?
-  taxId                 String?
-  registrationNumber    String?
-  cin                   String?
-  fiscalYearStartMonth  Int?
-  onboardingComplete    Boolean   @default(false)
-  setupAccessReviewedAt DateTime?
-  auditRetentionYears   Int       @default(1)
-  createdByUserId       String?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  id                     String    @id @default(uuid())
+  name                   String    @unique
+  slug                   String    @unique
+  subdomain              String    @unique
+  status                 OrgStatus @default(ACTIVE)
+  googleLoginEnabled     Boolean   @default(false)
+  googleClientId         String?
+  googleClientSecret     String?   @db.Text
+  legalName              String?
+  logoUrl                String?
+  industry               String?
+  website                String?
+  phone                  String?
+  timezone               String?   @default("Asia/Kolkata")
+  currency               String?   @default("INR")
+  country                String?
+  operatingCountry       String?
+  city                   String?
+  addressLine1           String?
+  addressLine2           String?
+  postalCode             String?
+  taxId                  String?
+  registrationNumber     String?
+  cin                    String?
+  fiscalYearStartMonth   Int?
+  /// Months of service Finance is reminded about in payroll; null means [12].
+  anniversaryAlertMonths Json?
+  onboardingComplete     Boolean   @default(false)
+  setupAccessReviewedAt  DateTime?
+  auditRetentionYears    Int       @default(1)
+  createdByUserId        String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
   createdBy                          User?                               @relation("OrganizationCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   memberships                        Membership[]
@@ -1846,13 +1848,43 @@ model PayslipAdjustment {
   note            String?  @db.VarChar(500)
   /// YYYY-MM of the published month this pays the difference for, after a backdated salary change.
   arrearsFor      String?  @db.Char(7)
+  /// The plan this line repeats, and which of its instalments it covers.
+  recurringId     String?  @db.Char(36)
+  instalment      Int?
+  instalments     Int?
   createdByUserId String
   createdAt       DateTime @default(now())
 
-  payslip Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+  payslip   Payslip                     @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+  recurring PayrollRecurringAdjustment? @relation(fields: [recurringId], references: [id], onDelete: SetNull)
 
   @@index([payslipId], map: "hrms_ce_payslip_adjustments_slip_idx")
+  @@index([recurringId], map: "hrms_ce_payslip_adjustments_recurring_idx")
   @@map("hrms_ce_payslip_adjustments")
+}
+
+/// A payslip line Finance asked to repeat for a number of months. Each payroll
+/// calculation adds the next instalment to the person's draft until all are paid.
+model PayrollRecurringAdjustment {
+  id              String    @id @default(uuid(7)) @db.Char(36)
+  entityId        String
+  membershipId    String
+  kind            String    @db.VarChar(16)
+  label           String    @db.VarChar(120)
+  amount          Decimal   @db.Decimal(18, 2)
+  taxable         Boolean   @default(true)
+  totalMonths     Int
+  /// YYYY-MM of the first payslip it belongs on.
+  startsFrom      String    @db.Char(7)
+  stoppedAt       DateTime?
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  adjustments PayslipAdjustment[]
+
+  @@index([entityId, membershipId], map: "hrms_ce_payroll_recurring_adj_member_idx")
+  @@map("hrms_ce_payroll_recurring_adjustments")
 }
 
 model CompOffCredit {
