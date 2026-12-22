@@ -105,7 +105,560 @@ export const mailLayout = (
 </html>`;
 };
 
+/**
+ * Responsive standalone layout for the Announcement Email design (desktop + mobile).
+ * `brandName` and `brandLogo` must already be HTML-escaped.
+ */
+export const announcementMailLayout = (
+  brandName: string,
+  brandLogo: string | null,
+  content: {
+    subject: string;
+    badge: string;
+    mobileBadge?: string;
+    heading: string;
+    mobileHeading?: string;
+    compactMobileHero?: boolean;
+    /** Page-coloured card with a left-aligned footnote, instead of the white leave/admin card. */
+    neutralCard?: boolean;
+    greeting: string;
+    description: string;
+    mobileDescription?: string;
+    detailsRows: string;
+    customBodyHtml?: string;
+    ctaUrl: string;
+    ctaLabel: string;
+    mobileCtaLabel?: string;
+    footnote: string;
+    mobileFootnote?: string;
+    illustrationSrc: string;
+    mobileIllustrationSrc?: string;
+    kaaryaLogoSrc: string;
+  },
+) => {
+  const pageBg = "#eeeff2";
+  const cardBg = content.neutralCard ? pageBg : "#ffffff";
+  const heroBg = "#e7eaf7";
+  const panelBg = "#e9eaf8";
+  const primary = "#4255cb";
+  const badgeInk = "#2a3878";
+  const ink = "#282c34";
+  const muted = "#434956";
+  const body = content.neutralCard ? "#667085" : muted;
+  const line = "#e5e7eb";
+  const hasMobileArt = Boolean(
+    content.mobileIllustrationSrc && content.mobileIllustrationSrc !== content.illustrationSrc,
+  );
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+    <meta name="supported-color-schemes" content="light" />
+    <title>${content.heading}</title>
+    <style>
+      @media only screen and (max-width: 600px) {
+        .email-outer { padding: 20px 12px 28px !important; }
+        .email-hero-pad { padding: 24px 20px 16px !important; }
+        .email-hero-col { display: block !important; width: 100% !important; text-align: center !important; padding-right: 0 !important; }
+        .email-badge-wrap { margin: 0 auto 14px !important; }
+        .email-heading { font-size: 32px !important; line-height: 40px !important; text-align: center !important; }
+        .email-art-col { display: block !important; width: 100% !important; text-align: center !important; padding-top: 12px !important; }
+        .email-art { margin: 0 auto !important; width: 168px !important; height: 140px !important; }
+        .email-desktop-only { display: none !important; max-height: 0 !important; overflow: hidden !important; }
+        .email-mobile-only { display: block !important; max-height: none !important; overflow: visible !important; font-size: inherit !important; line-height: inherit !important; }
+        .email-mobile-only-inline { display: inline !important; font-size: inherit !important; line-height: inherit !important; }
+        .email-art-mobile { display: block !important; }
+        .email-body-pad { padding: 24px 20px 24px !important; }
+        .email-footnote-start { text-align: left !important; }
+        .email-cta-table { width: 100% !important; }
+        .email-cta-link { display: block !important; text-align: center !important; }
+        .email-otp-wrap { width: 100% !important; }
+        .email-otp-wrap-pad { padding: 12px 10px !important; }
+        .email-otp-table { width: 100% !important; table-layout: fixed !important; }
+        .email-otp-cell { padding: 0 3px !important; width: 16.66% !important; }
+        .email-otp-box { width: 100% !important; height: 42px !important; font-size: 20px !important; line-height: 42px !important; }
+        .email-hero-compact .email-hero-col { display: table-cell !important; width: auto !important; text-align: left !important; padding-right: 10px !important; }
+        .email-hero-compact .email-badge-wrap { margin: 0 0 10px !important; }
+        .email-hero-compact .email-heading { font-size: 24px !important; line-height: 32px !important; text-align: left !important; }
+        .email-hero-compact .email-art-col { display: table-cell !important; width: 84px !important; text-align: right !important; padding-top: 0 !important; }
+        .email-hero-compact .email-art { margin: 0 0 0 auto !important; width: 84px !important; height: 70px !important; }
+      }
+    </style>
+  </head>
+  <body style="margin:0;padding:0;background:${pageBg};">
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;">${content.heading}</div>
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${pageBg}" style="background:${pageBg};">
+      <tr>
+        <td align="center" class="email-outer" style="padding:32px 16px 36px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:600px;">
+            <tr>
+              <td style="padding:0 0 16px;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    ${brandLogo ? `<td valign="middle" style="padding-right:10px;"><img src="${brandLogo}" alt="" height="32" style="display:block;height:32px;width:auto;max-width:160px;border:0;" /></td>` : ""}
+                    <td valign="middle" style="font-family:${FONT};font-size:16px;font-weight:600;line-height:24px;color:${ink};word-break:break-word;">${brandName}</td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td bgcolor="${cardBg}" style="background:${cardBg};border:1px solid ${line};border-radius:20px;overflow:hidden;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td bgcolor="${heroBg}" class="email-hero-pad" style="background:${heroBg};border-radius:20px 20px 0 0;padding:28px 32px 24px;">
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"${content.compactMobileHero ? ' class="email-hero-compact"' : ""}>
+                        <tr>
+                          <td class="email-hero-col" valign="middle" style="padding-right:16px;">
+                            <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="email-badge-wrap" style="margin:0 0 14px;">
+                              <tr>
+                                <td bgcolor="#ffffff" style="background:#ffffff;border-radius:999px;padding:4px 10px;font-family:${FONT};font-size:12px;font-weight:400;line-height:20px;color:${badgeInk};text-transform:uppercase;">
+                                  ${
+                                    content.mobileBadge && content.mobileBadge !== content.badge
+                                      ? `<span class="email-desktop-only">${content.badge}</span><!--[if !mso]><!--><span class="email-mobile-only-inline" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:0;line-height:0;">${content.mobileBadge}</span><!--<![endif]-->`
+                                      : content.badge
+                                  }
+                                </td>
+                              </tr>
+                            </table>
+                            <h1 class="email-heading" style="margin:0;font-family:${FONT};font-size:36px;font-weight:700;letter-spacing:-0.72px;line-height:44px;color:${ink};word-break:break-word;">${
+                              content.mobileHeading && content.mobileHeading !== content.heading
+                                ? `<span class="email-desktop-only">${content.heading}</span><!--[if !mso]><!--><span class="email-mobile-only-inline" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:0;line-height:0;">${content.mobileHeading}</span><!--<![endif]-->`
+                                : content.heading
+                            }</h1>
+                          </td>
+                          <td class="email-art-col" width="190" align="right" valign="middle" style="width:190px;">
+                            <img src="${content.illustrationSrc}" alt="" width="184" height="153" class="${hasMobileArt ? "email-art email-desktop-only" : "email-art"}" style="display:block;width:184px;height:153px;margin-left:auto;border:0;" />
+                            ${
+                              hasMobileArt
+                                ? `<!--[if !mso]><!--><img src="${content.mobileIllustrationSrc}" alt="" width="168" height="140" class="email-art email-art-mobile" style="display:none;mso-hide:all;width:168px;height:140px;border:0;" /><!--<![endif]-->`
+                                : ""
+                            }
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                  <tr>
+                    <td class="email-body-pad" style="padding:26px 32px 28px;">
+                      ${
+                        content.greeting
+                          ? `<p style="margin:0 0 8px;font-family:${FONT};font-size:16px;font-weight:600;line-height:24px;color:${ink};">${content.greeting}</p>`
+                          : ""
+                      }
+                      ${
+                        content.mobileDescription &&
+                        content.mobileDescription !== content.description
+                          ? `<p class="email-desktop-only" style="margin:0 0 20px;font-family:${FONT};font-size:16px;line-height:24px;color:${body};word-break:break-word;">${content.description}</p><!--[if !mso]><!--><p class="email-mobile-only" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:0;line-height:0;margin:0 0 20px;font-family:${FONT};color:${body};word-break:break-word;">${content.mobileDescription}</p><!--<![endif]-->`
+                          : `<p style="margin:0 0 20px;font-family:${FONT};font-size:16px;line-height:24px;color:${body};word-break:break-word;">${content.description}</p>`
+                      }
+                      ${content.customBodyHtml ?? ""}
+                      ${
+                        content.detailsRows
+                          ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${panelBg}" style="background:${panelBg};border-radius:6px;margin:0 0 24px;">
+                        <tr>
+                          <td style="padding:14px 22px;">
+                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                              ${content.detailsRows}
+                            </table>
+                          </td>
+                        </tr>
+                      </table>`
+                          : ""
+                      }
+                      ${
+                        content.ctaUrl
+                          ? `<table role="presentation" align="center" cellpadding="0" cellspacing="0" border="0" class="email-cta-table" style="margin:4px auto 22px;">
+                        <tr>
+                          <td bgcolor="${primary}" align="center" style="border-radius:8px;background:${primary};">
+                            <a class="email-cta-link" href="${content.ctaUrl}" target="_blank" style="display:inline-block;min-width:148px;padding:12px 16px;font-family:${FONT};font-size:16px;font-weight:600;line-height:24px;text-align:center;color:#ffffff;text-decoration:none;border-radius:8px;">${
+                              content.mobileCtaLabel && content.mobileCtaLabel !== content.ctaLabel
+                                ? `<span class="email-desktop-only">${content.ctaLabel}</span><!--[if !mso]><!--><span class="email-mobile-only-inline" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:0;line-height:0;">${content.mobileCtaLabel}</span><!--<![endif]-->`
+                                : content.ctaLabel
+                            }</a>
+                          </td>
+                        </tr>
+                      </table>`
+                          : ""
+                      }
+                      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td align="${content.neutralCard ? "left" : "center"}"${content.compactMobileHero ? "" : ' class="email-footnote-start"'} style="border-top:1px solid ${line};padding-top:16px;font-family:${FONT};font-size:14px;line-height:20px;color:${muted};">
+                            ${
+                              content.mobileFootnote && content.mobileFootnote !== content.footnote
+                                ? `<span class="email-desktop-only">${content.footnote}</span><!--[if !mso]><!--><span class="email-mobile-only-inline" style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:0;line-height:0;">${content.mobileFootnote}</span><!--<![endif]-->`
+                                : content.footnote
+                            }
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:20px 16px 0;font-family:${FONT};font-size:12px;line-height:18px;color:${muted};">
+                Sent by ${brandName}
+              </td>
+            </tr>
+            <tr>
+              <td align="center" style="padding:6px 0 0;">
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                  <tr>
+                    <td valign="middle" style="padding-right:6px;font-family:${FONT};font-size:12px;line-height:20px;color:${muted};">Powered by</td>
+                    <td valign="middle"><img src="${content.kaaryaLogoSrc}" alt="Kaarya" width="70" height="20" style="display:block;width:70px;height:20px;border:0;" /></td>
+                  </tr>
+                </table>
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>
+    </table>
+  </body>
+</html>`;
+};
+
+const DETAIL_PLAIN = "font-size:14px;font-weight:400;color:#434956;";
+const DETAIL_STRONG = "font-size:16px;font-weight:600;color:#282c34;";
+
+const announcementDetailRow = (
+  label: string,
+  value: string,
+  emphasis: "label" | "value" = "value",
+) =>
+  `<tr>
+    <td valign="middle" width="36%" style="width:36%;padding:7px 8px 7px 0;font-family:${FONT};line-height:22px;${emphasis === "label" ? DETAIL_STRONG : DETAIL_PLAIN}">${label}</td>
+    <td valign="middle" width="12%" style="width:12%;padding:7px 8px 7px 0;font-family:${FONT};line-height:22px;${DETAIL_STRONG}">-</td>
+    <td valign="middle" style="padding:7px 0;font-family:${FONT};line-height:22px;${emphasis === "label" ? DETAIL_PLAIN : DETAIL_STRONG}word-break:break-word;">${value}</td>
+  </tr>`;
+
+export const announcementMailContent = (vars: MailVars) => {
+  const hasHoliday = Boolean(vars.holidayName || vars.holidayDate);
+  const detailsRows = [
+    vars.employeeName ? announcementDetailRow("Employee", vars.employeeName) : "",
+    vars.workedOn ? announcementDetailRow("Worked On", vars.workedOn) : "",
+    vars.requestedCompOffDate
+      ? announcementDetailRow("Requested comp-off date", vars.requestedCompOffDate)
+      : "",
+    vars.approvedCompOff ? announcementDetailRow("Approved Comp-Off", vars.approvedCompOff) : "",
+    vars.requestedCompOff ? announcementDetailRow("Requested Comp-Off", vars.requestedCompOff) : "",
+    vars.approvedBy ? announcementDetailRow("Approved By", vars.approvedBy) : "",
+    vars.rejectedBy ? announcementDetailRow("Rejected By", vars.rejectedBy) : "",
+    vars.validUntil ? announcementDetailRow("Valid Until", vars.validUntil) : "",
+    vars.requestType ? announcementDetailRow("Request Type", vars.requestType) : "",
+    vars.requestNumber ? announcementDetailRow("Request Number", vars.requestNumber) : "",
+    vars.requestedOn ? announcementDetailRow("Requested On", vars.requestedOn) : "",
+    vars.requestStatus ? announcementDetailRow("Status", vars.requestStatus) : "",
+    vars.leaveType ? announcementDetailRow("Leave Type", vars.leaveType) : "",
+    vars.requestDate ? announcementDetailRow("Request date", vars.requestDate) : "",
+    vars.leaveDate ? announcementDetailRow("Leave date", vars.leaveDate) : "",
+    vars.reasonForRejection
+      ? announcementDetailRow("Reason for rejection", vars.reasonForRejection)
+      : "",
+    vars.holidayName ? announcementDetailRow("Holiday", vars.holidayName) : "",
+    vars.holidayDate ? announcementDetailRow("Date", vars.holidayDate) : "",
+    vars.policyName ? announcementDetailRow("Policy Name", vars.policyName, "label") : "",
+    vars.policyVersion ? announcementDetailRow("Policy Version", vars.policyVersion, "label") : "",
+    vars.actionRequired
+      ? announcementDetailRow("Action Required", vars.actionRequired, "label")
+      : "",
+  ]
+    .filter(Boolean)
+    .join("");
+  const heading = vars.heading || (hasHoliday ? "Holiday announcement" : "Team announcement");
+  const description =
+    vars.description ||
+    (hasHoliday
+      ? "We&rsquo;re sharing a holiday update with the team. Open the announcement for the full details."
+      : vars.body ||
+        "We&rsquo;re sharing an update with the team. Open the announcement for the full details.");
+
+  return {
+    subject: vars.subject || heading,
+    badge: vars.badge || "TEAM UPDATE",
+    mobileBadge: vars.mobileBadge || "",
+    heading,
+    mobileHeading: vars.mobileHeading || "",
+    greeting: `Hi ${vars.firstName || "there"},`,
+    description,
+    mobileDescription: vars.mobileDescription || "",
+    detailsRows,
+    ctaUrl: vars.ctaUrl || "",
+    ctaLabel: vars.ctaLabel || "View More Details",
+    mobileCtaLabel: vars.mobileCtaLabel || "",
+    footnote:
+      vars.footnote ||
+      "You&rsquo;re receiving this email because you&rsquo;re part of the announcement audience.",
+    mobileFootnote: vars.mobileFootnote || "",
+  };
+};
+
+export const renderOtpCodeBoxes = (escapedCode: string) => {
+  const digits = [...escapedCode.trim()];
+  if (!digits.length) return "";
+  const cells = digits
+    .map(
+      (digit) =>
+        `<td class="email-otp-cell" align="center" valign="middle" style="padding:0 2px;">
+          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+            <tr>
+              <td class="email-otp-box" width="36" height="36" align="center" valign="middle" bgcolor="#ffffff" style="width:36px;height:36px;background:#ffffff;border-radius:6px;font-family:${FONT};font-size:28px;font-weight:700;line-height:36px;color:#282c34;text-align:center;">${digit}</td>
+            </tr>
+          </table>
+        </td>`,
+    )
+    .join("");
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" class="email-otp-wrap" bgcolor="#e9eaf8" style="background:#e9eaf8;border-radius:6px;margin:0 0 24px;">
+    <tr>
+      <td class="email-otp-wrap-pad" style="padding:20px;">
+        <table role="presentation" cellpadding="0" cellspacing="0" border="0" class="email-otp-table">
+          <tr>${cells}</tr>
+        </table>
+      </td>
+    </tr>
+  </table>`;
+};
+
 export const mailTemplates = {
+  compOffApproved: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "LEAVE UPDATE",
+      heading: vars.heading || "Comp-Off Request Approved",
+      description:
+        vars.description || "Your Comp-Off request has been approved. View the details below.",
+      ctaLabel: vars.ctaLabel || "View comp off",
+      footnote:
+        vars.footnote || "This is an automated notification regarding your Comp-Off request.",
+    });
+    return { subject: content.subject, title: content.heading, body: content.description };
+  },
+  compOffRejected: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "LEAVE UPDATE",
+      heading: vars.heading || "Comp-Off Request Rejected",
+      description:
+        vars.description ||
+        "Your Comp-Off request has been reviewed and rejected. Please check the details below.",
+      ctaLabel: vars.ctaLabel || "View comp off",
+      footnote:
+        vars.footnote || "This is an automated notification regarding your Comp-Off request.",
+    });
+    return { subject: content.subject, title: content.heading, body: content.description };
+  },
+  serviceRequestApproved: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "SERVICE REQUEST",
+      heading: vars.heading || "Service Request Approved",
+      description:
+        vars.description ||
+        (vars.requestType
+          ? `Your service request for ${vars.requestType} has been approved.`
+          : "Your service request has been approved."),
+      ctaLabel: vars.ctaLabel || "View request",
+      footnote:
+        vars.footnote || "This is an automated notification regarding your service request.",
+    });
+    return { subject: content.subject, title: content.heading, body: content.description };
+  },
+  serviceRequestRejected: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "SERVICE REQUEST",
+      heading: vars.heading || "Service Request Rejected",
+      description:
+        vars.description ||
+        (vars.requestType
+          ? `Your service request for ${vars.requestType} has been reviewed and rejected. Please check the details below.`
+          : "Your service request has been reviewed and rejected. Please check the details below."),
+      ctaLabel: vars.ctaLabel || "View request",
+      footnote:
+        vars.footnote || "This is an automated notification regarding your service request.",
+    });
+    return { subject: content.subject, title: content.heading, body: content.description };
+  },
+  serviceRequestWithdrawn: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "SERVICE REQUEST",
+      heading: vars.heading || "Service Request Withdrawn",
+      description:
+        vars.description ||
+        (vars.employeeName && vars.requestType
+          ? `${vars.employeeName} has withdrawn their service request for ${vars.requestType}. No further action is required.`
+          : "A service request has been withdrawn. No further action is required."),
+      ctaLabel: vars.ctaLabel || "View request",
+      footnote:
+        vars.footnote || "This is an automated notification regarding a withdrawn service request.",
+    });
+    return { subject: content.subject, title: content.heading, body: content.description };
+  },
+  compOffSubmitted: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "LEAVE UPDATE",
+      heading: vars.heading || "New Comp-Off Request Submitted",
+      description:
+        vars.description ||
+        (vars.employeeName
+          ? `${vars.employeeName} has submitted a Compensatory off request for your approval.`
+          : "An employee has submitted a Compensatory off request for your approval."),
+      ctaLabel: vars.ctaLabel || "Review request",
+      footnote:
+        vars.footnote || "This notification has been sent to you for review and necessary action.",
+    });
+    return {
+      subject: content.subject,
+      title: content.heading,
+      body: content.description,
+    };
+  },
+  serviceRequestSubmitted: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "SERVICE REQUEST",
+      heading: vars.heading || "New service request submitted",
+      description:
+        vars.description ||
+        (vars.employeeName
+          ? `${vars.employeeName} has submitted a service request for your approval.`
+          : "An employee has submitted a service request for your approval."),
+      ctaLabel: vars.ctaLabel || "Review request",
+      footnote:
+        vars.footnote || "This notification has been sent to you for review and necessary action.",
+    });
+    return {
+      subject: content.subject,
+      title: content.heading,
+      body: content.description,
+    };
+  },
+  leaveSubmitted: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "LEAVE UPDATE",
+      heading: vars.heading || "New Leave Request Submitted",
+      description:
+        vars.description ||
+        (vars.employeeName
+          ? `${vars.employeeName} has submitted a leave request for your approval.`
+          : "An employee has submitted a leave request for your approval."),
+      ctaLabel: vars.ctaLabel || "Review request",
+      footnote:
+        vars.footnote ||
+        "This is an automated notification to inform you of a pending employee leave request.",
+    });
+    return {
+      subject: content.subject,
+      title: content.heading,
+      body: content.description,
+    };
+  },
+  profileChangeRequest: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "PROFILE UPDATE",
+      heading: vars.heading || "Profile Change Request",
+      description:
+        vars.description ||
+        (vars.employeeName
+          ? `${vars.employeeName} has requested an update to their profile details. Please review and approve the changes.`
+          : "An employee has requested an update to their profile details. Please review and approve the changes."),
+      ctaLabel: vars.ctaLabel || "Review request",
+      footnote:
+        vars.footnote || "This notification has been sent to you for review and necessary action.",
+    });
+    return {
+      subject: content.subject,
+      title: content.heading,
+      body: content.description,
+    };
+  },
+  policyAcknowledgement: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "POLICY UPDATE",
+      heading: vars.heading || "Acknowledge New Policy",
+      description:
+        vars.description ||
+        (vars.policyName
+          ? `${vars.policyName} is waiting for your acknowledgement.`
+          : "A policy is waiting for your acknowledgement."),
+      ctaLabel: vars.ctaLabel || "Review Policy",
+      footnote:
+        vars.footnote ||
+        "This notification is a reminder to review and acknowledge the assigned policies.",
+    });
+    return {
+      subject: content.subject,
+      title: content.heading,
+      body: content.description,
+    };
+  },
+  leaveRejected: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "LEAVE UPDATE",
+      heading: vars.heading || "Leave request rejected",
+      description:
+        vars.description ||
+        "Your leave request has been reviewed and rejected. Please check the details below.",
+      ctaLabel: vars.ctaLabel || "View leave",
+      footnote: vars.footnote || "This is an automated notification regarding your leave request.",
+    });
+    return {
+      subject: content.subject,
+      title: content.heading,
+      body: content.description,
+    };
+  },
+  leaveWithdrawn: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "LEAVE UPDATE",
+      heading: vars.heading || "Leave request withdrawn",
+      description:
+        vars.description || "A leave request has been withdrawn. View the details below.",
+      ctaLabel: vars.ctaLabel || "View leave",
+      footnote: vars.footnote || "This is an automated notification regarding your leave request.",
+    });
+    return {
+      subject: content.subject,
+      title: content.heading,
+      body: content.description,
+    };
+  },
+  leaveRecorded: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent({
+      ...vars,
+      badge: vars.badge || "LEAVE UPDATE",
+      heading: vars.heading || "Leave recorded successfully",
+      description:
+        vars.description ||
+        "Your leave request has been successfully recorded. View the details below.",
+      ctaLabel: vars.ctaLabel || "View leave",
+      footnote: vars.footnote || "This is an automated notification regarding your leave request.",
+    });
+    return {
+      subject: content.subject,
+      title: content.heading,
+      body: content.description,
+    };
+  },
+  announcement: (vars: MailVars, _ui: MailUi): MailContent => {
+    const content = announcementMailContent(vars);
+    return {
+      subject: content.subject,
+      title: content.heading,
+      body: content.description,
+    };
+  },
   superadminWelcome: (vars: MailVars, ui: MailUi): MailContent => ({
     subject: "Your Kaarya superadmin is ready",
     title: `Welcome, ${vars.firstName}`,
@@ -187,10 +740,8 @@ export const mailTemplates = {
     subject: `Your ${vars.orgName} sign-in code`,
     title: "Your sign-in code",
     body:
-      ui.p(
-        `Use this code to sign in to ${ui.strong(vars.orgName)}. It expires in ${vars.expiresIn}.`,
-      ) +
-      ui.code(vars.code) +
+      ui.p(`Use this code to sign in to ${vars.orgName}. It expires in ${vars.expiresIn}.`) +
+      renderOtpCodeBoxes(vars.code || "") +
       ui.note("If you did not request this code, you can ignore this email."),
   }),
   finalPayslip: (vars: MailVars, ui: MailUi): MailContent => ({

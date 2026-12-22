@@ -44,6 +44,16 @@ export const notifyProfileChangeSubmitted = (change: ProfileChangeNotice, actor:
       entityId: change.id,
       linkPath: "approvals?pane=profile-changes",
       recipients: reviewers,
+      emailTemplate: "profileChangeRequest",
+      emailVars: {
+        heading: "Profile Change Request",
+        mobileHeading: "Profile Changes Pending",
+        description: `${change.employeeName} has requested an update to their profile details. Please review and approve the changes.`,
+        mobileDescription: `${change.employeeName} has requested a change to their profile details. Your approval is required.`,
+        employeeName: change.employeeName,
+        ctaLabel: "Review request",
+        footnote: "This notification has been sent to you for review and necessary action.",
+      },
       content: () => ({
         title: "Profile change pending",
         body: `${change.employeeName} submitted a ${change.section} update for approval.`,
