@@ -114,20 +114,30 @@ Keep the MinIO endpoint reachable by the API. Avatar URLs use the configured pub
 
 Same-origin routing in production:
 
-| Path               | Target                       |
-| ------------------ | ---------------------------- |
-| `/api`             | HRMS API                     |
-| `/uploads`         | HRMS API (local driver only) |
-| `/`, `/superadmin` | HRMS frontend                |
+| Path               | Target        |
+| ------------------ | ------------- |
+| `/api`             | HRMS API      |
+| `/uploads`         | HRMS API      |
+| `/`, `/superadmin` | HRMS frontend |
 
-Both drivers serve entity and company logos through `/api/branding`. The `/uploads` path is still used by older clients and locally stored avatars.
+Keep both API routes on the application hostname, ahead of any frontend
+catch-all. Both drivers serve entity and company logos through `/api/branding`.
+With object storage, the API redirects legacy public logo and avatar paths under
+`/uploads` to the configured public image URL. If a legacy image request returns
+`200 text/html`, the proxy sent it to the frontend instead of the API.
 
 ## Migrating from local disk to a bucket
 
-1. Configure the `s3` driver in a staging environment.
-2. Copy existing files from the upload volume to the bucket, preserving keys under `orgs/`.
-3. Retain the existing public URL prefix or update stored `logoUrl` values if it changed.
-4. Verify existing employee documents and logos with the bucket enabled, then remove the uploads PVC and scale beyond one replica.
+1. Back up the upload volume and inventory the saved public image paths and
+   private file keys.
+2. Copy logos and avatars with their existing keys under `orgs/` and `users/`.
+   Copy private files separately to authenticated storage using their existing
+   keys. Give anonymous access only to the public objects. Do not copy the entire
+   uploads tree to an anonymously readable bucket.
+3. Enable object storage in staging and keep `/api` and `/uploads` routed to the API.
+   Verify that saved logos, avatars, and a new upload return image content and
+   that existing private files still download through authenticated routes.
+4. Keep the original volume or a verified backup until the migration is complete.
 
 ## Limits
 
