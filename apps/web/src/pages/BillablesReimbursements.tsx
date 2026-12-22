@@ -227,10 +227,10 @@ export default function BillablesReimbursements({
         <table className="data-table billables-claim-table">
           <thead>
             <tr>
-              <th>Claim title</th>
-              <th className="billables-claim-folded">Description</th>
               {finance && <th>Employee name</th>}
               {finance && <th className="billables-claim-folded">Employee ID</th>}
+              <th>Claim title</th>
+              <th className="billables-claim-folded">Description</th>
               <th>Expense date</th>
               <th className="billables-claim-amount">Amount</th>
               <th>Status</th>
@@ -239,15 +239,6 @@ export default function BillablesReimbursements({
           <tbody>
             {data?.claims.map((c) => (
               <tr key={c.id}>
-                <td className="billables-claim-text">
-                  {c.title || "Untitled reimbursement"}
-                  {c.description && (
-                    <span className="billables-claim-inline muted">{c.description}</span>
-                  )}
-                </td>
-                <td className="billables-claim-text billables-claim-folded">
-                  {c.description || "—"}
-                </td>
                 {finance && (
                   <td>
                     {c.employee?.name || c.billablesEmployee || "Name unavailable"}
@@ -264,6 +255,15 @@ export default function BillablesReimbursements({
                     {c.employee?.employeeNumber || "—"}
                   </td>
                 )}
+                <td className="billables-claim-text">
+                  {c.title || "Untitled reimbursement"}
+                  {c.description && (
+                    <span className="billables-claim-inline muted">{c.description}</span>
+                  )}
+                </td>
+                <td className="billables-claim-text billables-claim-folded">
+                  {c.description || "—"}
+                </td>
                 <td className="billables-claim-short">{c.expenseDate}</td>
                 <td className="billables-claim-amount billables-claim-short">
                   {c.currency} {c.amount.toLocaleString()}
