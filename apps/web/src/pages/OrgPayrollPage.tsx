@@ -9,6 +9,7 @@ import {
   ChevronRight,
   Download,
   FileSpreadsheet,
+  Gift,
   Info,
   Lock,
   Pencil,
@@ -24,13 +25,18 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   ACTION_LABEL,
   actionsForSelection,
+  anniversaryLine,
   downloadFromApi,
   formatDays,
   formatMoney,
   formatPayslipMoney,
   formatShortDate,
   monthHasEnded,
+  monthlyAmount,
   openPayrollMonths,
+  parseAlertMonths,
+  repeatLabel,
+  withStagedEdit,
   STAGE_LABEL,
   STATUS_LABEL,
   totalsByCurrency,
@@ -61,9 +67,13 @@ type PendingAction = { action: PayslipAction; ids: string[] };
 type AdjustmentComponent = Pick<SalaryComponent, "name" | "componentType"> & {
   employeePf: boolean;
 };
-type AdjustmentDraft = Pick<PayslipAdjustment, "kind" | "label"> & { amount: string };
-const emptyAdjustment: AdjustmentDraft = { kind: "earning", label: "", amount: "" };
-type ItemDraft = Pick<PayslipAdjustment, "kind" | "label" | "amount">;
+type AdjustmentDraft = Pick<PayslipAdjustment, "kind" | "label"> & {
+  amount: string;
+  months: number;
+};
+const emptyAdjustment: AdjustmentDraft = { kind: "earning", label: "", amount: "", months: 1 };
+const MAX_REPEAT_MONTHS = 60;
+type ItemDraft = Pick<PayslipAdjustment, "kind" | "label" | "amount"> & { months?: number };
 const parseDays = (draft: string) => (draft.trim() === "" ? 0 : Number(draft));
 const validDays = (value: number) =>
   Number.isFinite(value) && value >= 0 && value <= 31 && Math.round(value * 2) === value * 2;
@@ -148,6 +158,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [showExcluded, setShowExcluded] = useState(false);
 
   const [customRangeOpen, setCustomRangeOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertsText, setAlertsText] = useState("");
   const now = new Date();
   const defaultCurrentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const defaultStartOfYear = `${now.getFullYear()}-01`;
@@ -185,6 +197,10 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [itemAdds, setItemAdds] = useState<Array<ItemDraft & { id: string }>>([]);
   const [itemEdits, setItemEdits] = useState<Record<string, ItemDraft>>({});
   const [itemRemovals, setItemRemovals] = useState<string[]>([]);
+  // Repeating lines whose removal also stops the remaining months.
+  const [stopPlans, setStopPlans] = useState<string[]>([]);
+  const [repeatToRemove, setRepeatToRemove] = useState<PayslipAdjustment | null>(null);
+  const [stopRepeat, setStopRepeat] = useState(false);
   const newItemSeq = useRef(0);
   const [editingAdjustment, setEditingAdjustment] = useState<Pick<
     PayslipAdjustment,
@@ -347,6 +363,43 @@ export default function OrgPayrollPage({ permissions }: Props) {
     }
   };
 
+  const openAlerts = async () => {
+    try {
+      const res = await api<{ success: true; data: { months: number[] } }>(
+        "/api/org/payroll/runs/anniversary-alerts",
+      );
+      setAlertsText(res.data.months.join(", "));
+      setAlertsOpen(true);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not load anniversary alerts.");
+    }
+  };
+
+  const saveAlerts = async () => {
+    const months = parseAlertMonths(alertsText);
+    if (!months) {
+      showError("Enter whole months from 1 to 600, separated by commas, such as 12, 24.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api("/api/org/payroll/runs/anniversary-alerts", {
+        method: "PUT",
+        body: JSON.stringify({ months }),
+      });
+      setAlertsOpen(false);
+      showSuccess(
+        months.length
+          ? `You'll be reminded at ${months.join(", ")} months of service.`
+          : "Anniversary alerts are off.",
+      );
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not save anniversary alerts.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const recalculate = async () => {
     if (!detail) return;
     setBusy(true);
@@ -502,6 +555,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
         setItemAdds([]);
         setItemEdits({});
         setItemRemovals([]);
+        setStopPlans([]);
       }
     } catch (err) {
       if (ticket === slipTicket.current) {
@@ -567,6 +621,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
     setItemAdds([]);
     setItemEdits({});
     setItemRemovals([]);
+    setStopPlans([]);
     cancelEditAdjustment();
   };
 
@@ -607,9 +662,12 @@ export default function OrgPayrollPage({ permissions }: Props) {
     // parallel. Whatever is left after a failure stays pending.
     for (const id of itemRemovals) {
       // oxlint-disable-next-line no-await-in-loop -- saves must run in order
-      const ok = await editSlip(`/adjustments/${id}`, { method: "DELETE" });
+      const ok = await editSlip(`/adjustments/${id}${stopPlans.includes(id) ? "?stop=true" : ""}`, {
+        method: "DELETE",
+      });
       if (!ok) return;
       setItemRemovals((current) => current.filter((entry) => entry !== id));
+      setStopPlans((current) => current.filter((entry) => entry !== id));
       setItemEdits(({ [id]: _removed, ...rest }) => rest);
     }
     for (const [id, item] of Object.entries(itemEdits)) {
@@ -631,6 +689,14 @@ export default function OrgPayrollPage({ permissions }: Props) {
     showSuccess("Payslip updated.");
   };
 
+  // Editing: a saved repeating item keeps the months already taken as its lowest.
+  const editingRepeat =
+    slip?.adjustments.find((entry) => entry.id === editingAdjustment?.id)?.repeat ?? null;
+  const canSetMonths =
+    adjustment.kind !== "reimbursement" &&
+    (!editingAdjustment || editingAdjustment.id.startsWith("new-") || Boolean(editingRepeat));
+  const minMonths = editingRepeat?.instalment ?? 1;
+
   const stageAdjustment = () => {
     const amount = Number(adjustment.amount);
     if (!selectedAdjustment || selectedAdjustment.disabled) {
@@ -647,10 +713,17 @@ export default function OrgPayrollPage({ permissions }: Props) {
       showError("Enter an amount greater than zero.");
       return;
     }
+    if (canSetMonths && adjustment.months < minMonths) {
+      showError(`${minMonths} months are already taken, counting this payslip.`);
+      return;
+    }
     const item: ItemDraft = {
       kind: adjustment.kind,
       label: adjustment.label.trim(),
       amount: Math.round(amount * 100) / 100,
+      ...(canSetMonths && (editingRepeat || adjustment.months > 1)
+        ? { months: adjustment.months }
+        : {}),
     };
     const editingId = editingAdjustment?.id;
     if (!editingId) {
@@ -666,18 +739,28 @@ export default function OrgPayrollPage({ permissions }: Props) {
         saved &&
         saved.kind === item.kind &&
         saved.label === item.label &&
-        saved.amount === item.amount;
+        monthlyAmount(saved) === item.amount &&
+        saved.repeat?.totalMonths === item.months;
       setItemEdits(({ [editingId]: _previous, ...rest }) =>
         unchanged ? rest : { ...rest, [editingId]: item },
       );
     }
-    setAdjustment({ kind: adjustment.kind, label: "", amount: "" });
+    setAdjustment({ kind: adjustment.kind, label: "", amount: "", months: 1 });
     setEditingAdjustment(null);
     setItemFormOpen(false);
   };
 
-  const editAdjustment = (item: Pick<PayslipAdjustment, "id" | "kind" | "label" | "amount">) => {
-    setAdjustment({ kind: item.kind, label: item.label, amount: String(item.amount) });
+  const editAdjustment = (
+    item: Pick<PayslipAdjustment, "id" | "kind" | "label" | "amount" | "repeat"> & {
+      months?: number;
+    },
+  ) => {
+    setAdjustment({
+      kind: item.kind,
+      label: item.label,
+      amount: String(monthlyAmount(item)),
+      months: item.repeat?.totalMonths ?? item.months ?? 1,
+    });
     setEditingAdjustment({ id: item.id, kind: item.kind, label: item.label });
     setAdjustOpen(true);
     setItemFormOpen(true);
@@ -694,7 +777,13 @@ export default function OrgPayrollPage({ permissions }: Props) {
     setItemFormOpen(false);
   };
 
-  const stageRemoval = (id: string) => {
+  const stageRemoval = (id: string, decided = false) => {
+    const saved = slip?.adjustments.find((entry) => entry.id === id);
+    if (saved?.repeat && !decided) {
+      setStopRepeat(false);
+      setRepeatToRemove(saved);
+      return;
+    }
     if (id === editingAdjustment?.id) cancelEditAdjustment();
     if (id.startsWith("new-")) {
       setItemAdds((current) => current.filter((entry) => entry.id !== id));
@@ -714,8 +803,10 @@ export default function OrgPayrollPage({ permissions }: Props) {
     });
   };
 
-  const undoRemoval = (id: string) =>
+  const undoRemoval = (id: string) => {
     setItemRemovals((current) => current.filter((entry) => entry !== id));
+    setStopPlans((current) => current.filter((entry) => entry !== id));
+  };
 
   const downloadSlip = async (id: string) => {
     if (!detail || downloading) return;
@@ -888,6 +979,30 @@ export default function OrgPayrollPage({ permissions }: Props) {
     </FormModal>
   );
 
+  const alertsModal = (
+    <FormModal
+      open={alertsOpen}
+      title="Anniversary alerts"
+      description="Payroll lists who reaches these months of service in the month being paid, and people who can edit payroll get a notification. Pay does not change on its own."
+      submitLabel="Save"
+      busy={busy}
+      onClose={() => setAlertsOpen(false)}
+      onSubmit={saveAlerts}
+    >
+      <label className="payrun-field">
+        <span>Months of service</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          value={alertsText}
+          onChange={(event) => setAlertsText(event.target.value)}
+          placeholder="12, 24"
+        />
+      </label>
+      <p className="payrun-hint">Separate months with commas. Leave empty to turn alerts off.</p>
+    </FormModal>
+  );
+
   const customRangeModal = (
     <FormModal
       open={customRangeOpen}
@@ -950,6 +1065,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
             <p>Run monthly payroll, review each payslip, then publish them to employees.</p>
           </div>
           <div className="payrun-header-actions">
+            {canEditPayroll ? (
+              <Button variant="ghost" onClick={openAlerts}>
+                <Gift size={15} aria-hidden /> Anniversary alerts
+              </Button>
+            ) : null}
             {canExport && runs.length > 0 ? (
               <Button
                 variant="ghost"
@@ -1062,6 +1182,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
         )}
         {newRunModal}
         {customRangeModal}
+        {alertsModal}
       </div>
     );
   }
@@ -1209,6 +1330,24 @@ export default function OrgPayrollPage({ permissions }: Props) {
           <div>
             <strong>This payroll is closed</strong>
             <p>{detail.closedMessage}</p>
+          </div>
+        </section>
+      ) : null}
+
+      {detail.anniversaries.length > 0 ? (
+        <section className="payrun-callout">
+          <Gift size={17} aria-hidden />
+          <div>
+            <strong>
+              {detail.anniversaries.length}{" "}
+              {detail.anniversaries.length === 1 ? "person reaches" : "people reach"} a work
+              anniversary in {detail.label}
+            </strong>
+            <ul className="payrun-excluded-list">
+              {detail.anniversaries.map((row) => (
+                <li key={`${row.membershipId}-${row.months}`}>{anniversaryLine(row)}</li>
+              ))}
+            </ul>
           </div>
         </section>
       ) : null}
@@ -1674,16 +1813,20 @@ export default function OrgPayrollPage({ permissions }: Props) {
                           ) : null}
 
                           <div className="payrun-adjust-group">
-                            <h4>One-off items</h4>
+                            <h4>Items</h4>
                             <p className="payrun-hint">
-                              For this month only. Regular pay belongs in Salary Structure.
+                              For this month, or repeated for a set number of months. Regular pay
+                              belongs in Salary Structure.
                             </p>
                             {[
                               ...slip.adjustments
                                 .filter((entry) => !excludedPfAdjustments.includes(entry))
                                 .map((entry) => ({
-                                  ...entry,
-                                  ...itemEdits[entry.id],
+                                  ...withStagedEdit(
+                                    entry,
+                                    itemEdits[entry.id],
+                                    Boolean(slip.finalSettlement),
+                                  ),
                                   pending: itemRemovals.includes(entry.id)
                                     ? ("removed" as const)
                                     : itemEdits[entry.id]
@@ -1704,10 +1847,29 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                       ? "Deduction"
                                       : "Reimbursement"}
                                 </span>
-                                <span className="payrun-adjust-label">{entry.label}</span>
+                                <span className="payrun-adjust-label">
+                                  {entry.label}
+                                  {"repeat" in entry && entry.repeat ? (
+                                    <span className="payrun-adjust-repeat">
+                                      {" "}
+                                      · {repeatLabel(entry.repeat)}
+                                    </span>
+                                  ) : "months" in entry && entry.months ? (
+                                    <span className="payrun-adjust-repeat">
+                                      {" "}
+                                      · {entry.months} months
+                                    </span>
+                                  ) : null}
+                                </span>
                                 {entry.pending ? (
                                   <span className="payrun-adjust-state is-unsaved">
-                                    {entry.pending === "removed" ? "Will be removed" : "Not saved"}
+                                    {entry.pending === "removed"
+                                      ? stopPlans.includes(entry.id)
+                                        ? "Will stop"
+                                        : "repeat" in entry && entry.repeat
+                                          ? "Skipped this month"
+                                          : "Will be removed"
+                                      : "Not saved"}
                                   </span>
                                 ) : null}
                                 <strong>{formatMoney(entry.amount, slip.currency)}</strong>
@@ -1764,7 +1926,9 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                       role="radio"
                                       aria-checked={adjustment.kind === kind}
                                       className={adjustment.kind === kind ? "is-active" : ""}
-                                      disabled={busy}
+                                      disabled={
+                                        busy || (kind === "reimbursement" && Boolean(editingRepeat))
+                                      }
                                       onClick={() =>
                                         setAdjustment((current) =>
                                           current.kind === kind
@@ -1820,7 +1984,11 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                     )}
                                   </label>
                                   <label className="payrun-field payrun-field-amount">
-                                    <span>Amount</span>
+                                    <span>
+                                      {editingRepeat || (canSetMonths && adjustment.months > 1)
+                                        ? "Per month"
+                                        : "Amount"}
+                                    </span>
                                     <input
                                       ref={adjustmentAmountRef}
                                       type="number"
@@ -1837,6 +2005,71 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                       placeholder="0"
                                     />
                                   </label>
+                                  {canSetMonths ? (
+                                    <div className="payrun-field payrun-months">
+                                      <span id="payrun-months-label">Months</span>
+                                      <span
+                                        className="payrun-adjust-stepper"
+                                        role="group"
+                                        aria-labelledby="payrun-months-label"
+                                      >
+                                        <button
+                                          type="button"
+                                          aria-label="One month fewer"
+                                          disabled={busy || adjustment.months <= minMonths}
+                                          onClick={() =>
+                                            setAdjustment((current) => ({
+                                              ...current,
+                                              months: Math.max(minMonths, current.months - 1),
+                                            }))
+                                          }
+                                        >
+                                          −
+                                        </button>
+                                        <input
+                                          type="number"
+                                          min={minMonths}
+                                          max={MAX_REPEAT_MONTHS}
+                                          step={1}
+                                          aria-labelledby="payrun-months-label"
+                                          value={adjustment.months}
+                                          disabled={busy}
+                                          onChange={(event) => {
+                                            const months = Math.trunc(Number(event.target.value));
+                                            setAdjustment((current) => ({
+                                              ...current,
+                                              months: Number.isFinite(months)
+                                                ? Math.min(MAX_REPEAT_MONTHS, Math.max(1, months))
+                                                : 1,
+                                            }));
+                                          }}
+                                          // On blur, so typing 12 is not cut short at 1.
+                                          onBlur={() =>
+                                            setAdjustment((current) => ({
+                                              ...current,
+                                              months: Math.max(minMonths, current.months),
+                                            }))
+                                          }
+                                        />
+                                        <button
+                                          type="button"
+                                          aria-label="One month more"
+                                          disabled={busy || adjustment.months >= MAX_REPEAT_MONTHS}
+                                          onClick={() =>
+                                            setAdjustment((current) => ({
+                                              ...current,
+                                              months: Math.min(
+                                                MAX_REPEAT_MONTHS,
+                                                current.months + 1,
+                                              ),
+                                            }))
+                                          }
+                                        >
+                                          +
+                                        </button>
+                                      </span>
+                                    </div>
+                                  ) : null}
                                   <div className="payrun-edit-actions">
                                     <Button
                                       className="btn-sm"
@@ -1878,10 +2111,16 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                     : adjustment.kind === "deduction"
                                       ? "Taken off this month's pay."
                                       : "Extra pay this month, such as a bonus or arrears. Counted in gross and taxed."}{" "}
-                                  One-off amounts for this month only. Recurring pay belongs in
-                                  Salary Structure.
+                                  {isReimbursement
+                                    ? "One-off, for this month only."
+                                    : editingRepeat
+                                      ? `Months is the total. ${minMonths} ${minMonths === 1 ? "is" : "are"} already taken, counting this payslip. Changes apply to this payslip and later ones.`
+                                      : adjustment.months > 1
+                                        ? `Added to this and the next ${adjustment.months - 1} payslip${adjustment.months === 2 ? "" : "s"}.${adjustment.kind === "deduction" ? " If the person leaves first, any deduction left is recovered in the full and final settlement." : ""}`
+                                        : `For this month only.${canSetMonths ? " Set Months to repeat it on later payslips." : ""}`}
                                 </p>
-                                {adjustment.kind === "earning" &&
+                                {!editingRepeat &&
+                                adjustment.kind === "earning" &&
                                 /reimburs/i.test(adjustment.label) ? (
                                   <div className="payrun-edit-row">
                                     <p className="payrun-hint payrun-hint-warning" role="status">
@@ -1997,18 +2236,19 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                 <button
                                   type="button"
                                   className="payrun-remove"
-                                  onClick={() =>
-                                    item.sourceId &&
-                                    (item.section === "earning" ||
-                                      item.section === "deduction" ||
-                                      item.section === "reimbursement") &&
-                                    editAdjustment({
-                                      id: item.sourceId,
-                                      kind: item.section,
-                                      label: item.label,
-                                      amount: item.amount,
-                                    })
-                                  }
+                                  onClick={() => {
+                                    const saved = slip.adjustments.find(
+                                      (entry) => entry.id === item.sourceId,
+                                    );
+                                    if (!saved) return;
+                                    editAdjustment(
+                                      withStagedEdit(
+                                        saved,
+                                        itemEdits[saved.id],
+                                        Boolean(slip.finalSettlement),
+                                      ),
+                                    );
+                                  }}
                                   disabled={busy}
                                   aria-label={`Edit ${item.label}`}
                                 >
@@ -2108,6 +2348,42 @@ export default function OrgPayrollPage({ permissions }: Props) {
             ) : null}
           </div>
         }
+      />
+
+      <ConfirmDialog
+        open={Boolean(repeatToRemove)}
+        title={`Remove ${repeatToRemove?.label ?? ""}?`}
+        description={
+          <div className="payrun-confirm">
+            <p>
+              {repeatToRemove?.repeat
+                ? `This is month ${repeatLabel(repeatToRemove.repeat)}. ${
+                    stopRepeat
+                      ? "Nothing more is added on later payslips."
+                      : "Skipping it moves the remaining months one month later."
+                  }`
+                : ""}
+            </p>
+            <label className="payrun-confirm-check">
+              <input
+                type="checkbox"
+                checked={stopRepeat}
+                onChange={(event) => setStopRepeat(event.target.checked)}
+              />
+              Stop the remaining months too
+            </label>
+          </div>
+        }
+        confirmLabel={stopRepeat ? "Stop repeating" : "Skip this month"}
+        danger={stopRepeat}
+        onClose={() => setRepeatToRemove(null)}
+        onConfirm={() => {
+          const row = repeatToRemove;
+          if (!row) return;
+          stageRemoval(row.id, true);
+          if (stopRepeat) setStopPlans((current) => [...current, row.id]);
+          setRepeatToRemove(null);
+        }}
       />
 
       <ConfirmDialog

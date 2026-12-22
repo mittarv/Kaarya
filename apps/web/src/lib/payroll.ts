@@ -79,8 +79,71 @@ export type PayslipAdjustment = {
   note: string | null;
   /** YYYY-MM of the published month this corrects, for arrears added automatically. */
   arrearsFor: string | null;
+  /** Set when the line repeats over several payslips. */
+  repeat?: PayslipRepeat | null;
   createdAt: string | null;
   employeePf?: boolean;
+};
+
+export type PayslipRepeat = { instalment: number; instalments: number; totalMonths: number };
+
+/** "2 of 6", or "3–6 of 6" when a leaver's remaining instalments are taken together. */
+export const repeatLabel = ({ instalment, instalments, totalMonths }: PayslipRepeat) => {
+  const last = instalment + instalments - 1;
+  return `${last > instalment ? `${instalment}–${last}` : instalment} of ${totalMonths}`;
+};
+
+/** What one month takes; at exit a repeating line shows every remaining month together. */
+export const monthlyAmount = ({ amount, repeat }: Pick<PayslipAdjustment, "amount" | "repeat">) =>
+  repeat ? Math.round((amount / repeat.instalments) * 100) / 100 : amount;
+
+/** How a repeating line reads once an unsaved edit is applied. */
+export const editedRepeat = (
+  repeat: PayslipRepeat,
+  edit: { kind: PayslipAdjustment["kind"]; amount: number; months?: number },
+  finalSettlement: boolean,
+) => {
+  const totalMonths = edit.months ?? repeat.totalMonths;
+  const instalments =
+    finalSettlement && edit.kind === "deduction" ? totalMonths - repeat.instalment + 1 : 1;
+  return {
+    amount: Math.round(edit.amount * instalments * 100) / 100,
+    repeat: { instalment: repeat.instalment, instalments, totalMonths },
+  };
+};
+
+/** A saved item with its unsaved edit applied, as Adjust payslip shows it. */
+export const withStagedEdit = <T extends Pick<PayslipAdjustment, "kind" | "amount" | "repeat">>(
+  saved: T,
+  edit: (Pick<PayslipAdjustment, "kind" | "label" | "amount"> & { months?: number }) | undefined,
+  finalSettlement: boolean,
+): T =>
+  edit
+    ? {
+        ...saved,
+        ...edit,
+        ...(saved.repeat ? editedRepeat(saved.repeat, edit, finalSettlement) : {}),
+      }
+    : saved;
+
+/** Someone on the run whose months of service reach an alert month during it. */
+export type RunAnniversary = { membershipId: string; name: string; months: number; on: string };
+
+export const anniversaryLine = ({ name, months, on }: RunAnniversary) =>
+  `${name} · ${months} months on ${new Date(`${on}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`;
+
+export const MAX_ALERT_MONTHS = 600;
+
+/** "12, 24" → [12, 24]; null when any part is not a whole month from 1 to 600. */
+export const parseAlertMonths = (text: string): number[] | null => {
+  const parts = text
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const months = parts.map(Number);
+  if (months.some((value) => !Number.isInteger(value) || value < 1 || value > MAX_ALERT_MONTHS))
+    return null;
+  return [...new Set(months)].sort((a, b) => a - b);
 };
 
 export type PayslipDetail = PayslipSummary & {
@@ -160,6 +223,7 @@ export type PayrollRun = {
 };
 
 export type PayrollRunDetail = PayrollRun & {
+  anniversaries: RunAnniversary[];
   periodLocked: boolean;
   /** Settled and locked on publish; read-only until the period is unlocked. */
   closed: boolean;

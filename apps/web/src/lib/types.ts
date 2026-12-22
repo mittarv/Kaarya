@@ -1174,6 +1174,7 @@ export type ExitClearanceRun = {
   status: "open" | "completed";
   items: ExitClearanceItem[];
   completedAt?: string | null;
+  completedByName?: string | null;
 };
 
 export type ExitClearanceTemplateItem = {
@@ -1207,6 +1208,8 @@ export type ExitSettlementCase = {
   notes?: string | null;
   amounts?: ExitSettlementAmounts | null;
   completedAt?: string | null;
+  completedByName?: string | null;
+  document?: { id: string; title: string; fileName: string } | null;
 };
 
 export type ExitCase = {
@@ -1259,6 +1262,7 @@ export type ExitCase = {
   } | null;
   acknowledgedBy?: {
     id: string;
+    name?: string | null;
     user?: {
       firstName?: string | null;
       lastName?: string | null;
@@ -1267,6 +1271,7 @@ export type ExitCase = {
   } | null;
   closedBy?: {
     id: string;
+    name?: string | null;
     user?: {
       firstName?: string | null;
       lastName?: string | null;

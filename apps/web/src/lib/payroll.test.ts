@@ -10,6 +10,12 @@ import {
   hasPayslipRangeChanged,
   monthHasEnded,
   openPayrollMonths,
+  anniversaryLine,
+  editedRepeat,
+  withStagedEdit,
+  monthlyAmount,
+  parseAlertMonths,
+  repeatLabel,
 } from "./payroll";
 
 describe("actionsForSelection", () => {
@@ -105,5 +111,90 @@ describe("formatPayslipMoney", () => {
     assert.equal(formatPayslipMoney(11667, "INR"), "₹11,667.00");
     assert.equal(formatPayslipMoney(8333.5, "INR"), "₹8,333.50");
     assert.equal(formatPayslipMoney(null, "INR"), "—");
+  });
+});
+
+describe("anniversaryLine", () => {
+  it("names the person, the months of service and the day", () => {
+    assert.equal(
+      anniversaryLine({ membershipId: "m1", name: "Asha Rao", months: 12, on: "2026-11-23" }),
+      "Asha Rao · 12 months on 23 Nov",
+    );
+  });
+});
+
+describe("parseAlertMonths", () => {
+  it("reads whole months separated by commas, sorted and without repeats", () => {
+    assert.deepEqual(parseAlertMonths("24, 12,14 ,12"), [12, 14, 24]);
+  });
+
+  it("reads an empty box as no alerts", () => {
+    assert.deepEqual(parseAlertMonths("  "), []);
+  });
+
+  it("refuses anything that is not a whole month from 1 to 600", () => {
+    assert.equal(parseAlertMonths("12, abc"), null);
+    assert.equal(parseAlertMonths("0"), null);
+    assert.equal(parseAlertMonths("1.5"), null);
+    assert.equal(parseAlertMonths("601"), null);
+  });
+});
+
+describe("editing a repeating item", () => {
+  const recovered = { instalment: 3, instalments: 4, totalMonths: 6 };
+
+  it("edits the monthly amount, not the total recovered at exit", () => {
+    assert.equal(monthlyAmount({ amount: 8000, repeat: recovered }), 2000);
+    assert.equal(monthlyAmount({ amount: 2000, repeat: null }), 2000);
+  });
+
+  // Both pencils (Adjust payslip and the payslip line) open the form from this item.
+  it("reopens a final-settlement item per month, with or without an unsaved edit", () => {
+    const saved = { id: "a1", kind: "deduction" as const, label: "Laptop", amount: 8000 };
+    const form = (item: { amount: number; repeat?: typeof recovered | null }) => [
+      monthlyAmount({ amount: item.amount, repeat: item.repeat ?? null }),
+      item.repeat?.totalMonths,
+    ];
+    assert.deepEqual(
+      form(withStagedEdit({ ...saved, repeat: recovered }, undefined, true)),
+      [2000, 6],
+    );
+    const edit = { kind: "deduction" as const, label: "Laptop", amount: 1500, months: 8 };
+    const staged = withStagedEdit({ ...saved, repeat: recovered }, edit, true);
+    assert.equal(staged.amount, 9000);
+    assert.deepEqual(form(staged), [1500, 8]);
+    assert.equal(withStagedEdit({ ...saved, repeat: null }, edit, true).amount, 1500);
+  });
+
+  it("shows the new total of months", () => {
+    assert.deepEqual(
+      editedRepeat(
+        { instalment: 3, instalments: 1, totalMonths: 6 },
+        { kind: "deduction", amount: 2000, months: 8 },
+        false,
+      ),
+      { amount: 2000, repeat: { instalment: 3, instalments: 1, totalMonths: 8 } },
+    );
+  });
+
+  it("recovers the new remainder in a final settlement, for deductions only", () => {
+    assert.deepEqual(
+      editedRepeat(recovered, { kind: "deduction", amount: 2000, months: 8 }, true),
+      { amount: 12000, repeat: { instalment: 3, instalments: 6, totalMonths: 8 } },
+    );
+    assert.equal(
+      editedRepeat(recovered, { kind: "earning", amount: 2000, months: 8 }, true).amount,
+      2000,
+    );
+  });
+});
+
+describe("repeatLabel", () => {
+  it("names this month's instalment", () => {
+    assert.equal(repeatLabel({ instalment: 2, instalments: 1, totalMonths: 6 }), "2 of 6");
+  });
+
+  it("names the instalments recovered together at exit", () => {
+    assert.equal(repeatLabel({ instalment: 3, instalments: 4, totalMonths: 6 }), "3–6 of 6");
   });
 });

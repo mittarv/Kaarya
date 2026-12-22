@@ -32,9 +32,11 @@ import {
   canApply,
   earlierStints,
   fiscalStartMonth,
+  isFinalSettlement,
   maskAccountNumber,
   payStartDate,
   periodHasEnded,
+  periodKey,
   periodLabel,
   PAYSLIP_TRANSITIONS,
   payrollClosedMessage,
@@ -44,6 +46,7 @@ import {
   blockingNotes,
 } from "./payroll-run.rules.js";
 import { payslipCompany } from "./serialize-payslip.js";
+import { instalmentsTakenOutside, recurringLineDue } from "./recurring-adjustments.js";
 
 type Tx = Prisma.TransactionClient;
 
@@ -111,6 +114,15 @@ const rosterForPeriod = (
     select: rosterSelect,
     orderBy: [{ employeeNumber: "asc" }, { createdAt: "asc" }],
   });
+
+type RecurringFields = {
+  kind: string;
+  label: string;
+  taxable: boolean;
+  amount: number;
+  instalment: number;
+  instalments: number;
+};
 
 const currentStint = (
   member: Pick<RosterMember, "joinedOn" | "rejoinedOn" | "lastWorkingDay">,
@@ -398,6 +410,16 @@ export const calculateRun = async (
     .map((member) => existingByMember.get(member.id)?.id)
     .filter((id): id is string => Boolean(id));
 
+  const thisMonth = periodKey(run.periodYear, run.periodMonth);
+  const groupBy = <T extends { membershipId: string }>(rows: T[]) => {
+    const map = new Map<string, T[]>();
+    for (const row of rows) {
+      const list = map.get(row.membershipId) ?? [];
+      list.push(row);
+      map.set(row.membershipId, list);
+    }
+    return map;
+  };
   // Arrears look back over the same window the yearly payout does, so the salary
   // versions and leave loaded here cover every month that can be corrected.
   const bucketStart = earliestPayoutStart(run.periodYear, run.periodMonth);
@@ -412,6 +434,8 @@ export const calculateRun = async (
     arrearsElsewhere,
     payrollOnlyComponents,
     paidOnceItems,
+    recurringPlans,
+    recurringPaid,
   ] = await Promise.all([
     tx.employeeCompensation.findMany({
       where: {
@@ -528,17 +552,37 @@ export const calculateRun = async (
       },
       select: { componentId: true, payslip: { select: { membershipId: true } } },
     }),
+    tx.payrollRecurringAdjustment.findMany({
+      where: {
+        entityId: run.entityId,
+        membershipId: { in: targetIds },
+        stoppedAt: null,
+        startsFrom: { lte: thisMonth },
+      },
+      orderBy: { createdAt: "asc" },
+    }),
+    tx.payslipAdjustment.findMany({
+      where: {
+        recurringId: { not: null },
+        amount: { gt: 0 },
+        payslip: {
+          entityId: run.entityId,
+          membershipId: { in: targetIds },
+          ...instalmentsTakenOutside(run),
+        },
+      },
+      select: { recurringId: true, instalments: true },
+    }),
   ]);
+  const plansByMember = groupBy(recurringPlans);
+  const instalmentsUsed = new Map<string, number>();
+  for (const row of recurringPaid) {
+    instalmentsUsed.set(
+      row.recurringId!,
+      (instalmentsUsed.get(row.recurringId!) ?? 0) + (row.instalments ?? 1),
+    );
+  }
 
-  const groupBy = <T extends { membershipId: string }>(rows: T[]) => {
-    const map = new Map<string, T[]>();
-    for (const row of rows) {
-      const list = map.get(row.membershipId) ?? [];
-      list.push(row);
-      map.set(row.membershipId, list);
-    }
-    return map;
-  };
   const compensationsByMember = groupBy(compensations);
   const leavesByMember = groupBy(leaves);
   const claimsByMember = groupBy(claims);
@@ -623,6 +667,58 @@ export const calculateRun = async (
         arrearsFor: line.key,
         currency: line.currency,
       }));
+    // Repeating lines are refreshed from their plan each time; a line Finance
+    // removed for this month stays at zero, so the plan runs a month longer.
+    const recurringOnDraft = new Map(
+      slipAdjustments.filter((row) => row.recurringId).map((row) => [row.recurringId!, row]),
+    );
+    const finalSettlement = isFinalSettlement(lastWorkingDay, period);
+    const recurringSet = new Map<string, RecurringFields>();
+    const recurringToAdd: Array<RecurringFields & { id: string; recurringId: string }> = [];
+    const recurringToDrop: string[] = [];
+    const plans = plansByMember.get(member.id) ?? [];
+    for (const plan of plans) {
+      const row = recurringOnDraft.get(plan.id);
+      if (row && (decimalToNumber(row.amount) ?? 0) <= 0) continue;
+      const due = recurringLineDue(
+        {
+          kind: plan.kind === "deduction" ? "deduction" : "earning",
+          amount: decimalToNumber(plan.amount) ?? 0,
+          totalMonths: plan.totalMonths,
+          startsFrom: plan.startsFrom,
+          stopped: false,
+        },
+        { period: thisMonth, used: instalmentsUsed.get(plan.id) ?? 0, finalSettlement },
+      );
+      if (!due) {
+        if (row) recurringToDrop.push(row.id);
+        continue;
+      }
+      const fields = {
+        kind: plan.kind,
+        label: plan.label,
+        taxable: plan.taxable,
+        amount: due.amount,
+        instalment: due.instalment,
+        instalments: due.instalments,
+      };
+      if (row) recurringSet.set(row.id, fields);
+      else recurringToAdd.push({ id: randomUUID(), recurringId: plan.id, ...fields });
+    }
+    for (const [recurringId, row] of recurringOnDraft) {
+      if (
+        (decimalToNumber(row.amount) ?? 0) > 0 &&
+        !plans.some((plan) => plan.id === recurringId)
+      ) {
+        recurringToDrop.push(row.id);
+      }
+    }
+    const draftLines = [
+      ...slipAdjustments
+        .filter((row) => !recurringToDrop.includes(row.id))
+        .map((row) => ({ ...row, ...recurringSet.get(row.id) })),
+      ...recurringToAdd,
+    ];
     const monthSlices = slices.filter(
       (slice) =>
         slice.effectiveFrom <= period.end &&
@@ -686,7 +782,7 @@ export const calculateRun = async (
       excludedComponentIds: new Set(componentIdList(slip?.excludedComponentIds)),
       payrollDeductions,
       paidOnceComponentIds: paidOnceByMember.get(member.id),
-      adjustments: slipAdjustments
+      adjustments: draftLines
         .filter((row) => (decimalToNumber(row.amount) ?? 0) > 0)
         .map((row) => ({
           id: row.id,
@@ -798,6 +894,21 @@ export const calculateRun = async (
           taxable: line.taxable,
           note: line.note,
           arrearsFor: line.arrearsFor,
+          createdByUserId: options.actorUserId,
+        })),
+      });
+    }
+    for (const [id, data] of recurringSet) {
+      await tx.payslipAdjustment.update({ where: { id }, data });
+    }
+    if (recurringToDrop.length > 0) {
+      await tx.payslipAdjustment.deleteMany({ where: { id: { in: recurringToDrop } } });
+    }
+    if (recurringToAdd.length > 0) {
+      await tx.payslipAdjustment.createMany({
+        data: recurringToAdd.map((line) => ({
+          ...line,
+          payslipId,
           createdByUserId: options.actorUserId,
         })),
       });
