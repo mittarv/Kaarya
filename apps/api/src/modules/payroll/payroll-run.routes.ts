@@ -871,6 +871,7 @@ const editDraft = async (
   change: (
     tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
     payslip: { id: string; membershipId: string },
+    run: { entityId: string; periodYear: number; periodMonth: number },
   ) => Promise<void | string>,
 ) => {
   const run = await findRun(req);
@@ -890,7 +891,7 @@ const editDraft = async (
       if (payslip.status !== "draft") {
         throw new HttpError(409, "Only draft payslips can be changed. Reopen it first.");
       }
-      const changedAdjustmentId = await change(tx, payslip);
+      const changedAdjustmentId = await change(tx, payslip, run);
       const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
       await calculateRun(tx, fresh, {
         actorUserId: req.user!.id,
@@ -983,8 +984,15 @@ const adjustmentSchema = z.object({
   note: z.string().trim().max(500).optional().nullable(),
 });
 
+const newAdjustmentSchema = adjustmentSchema
+  .extend({ months: z.number().int().min(1).max(60).optional() })
+  .refine(
+    (value) => (value.months ?? 1) === 1 || value.kind !== "reimbursement",
+    "A reimbursement cannot repeat. Add it on each payslip instead.",
+  );
+
 router.post("/:id/payslips/:payslipId/adjustments", ...edit, async (req: AuthedRequest, res) => {
-  const parsed = adjustmentSchema.safeParse(req.body);
+  const parsed = newAdjustmentSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
       success: false,
@@ -992,18 +1000,38 @@ router.post("/:id/payslips/:payslipId/adjustments", ...edit, async (req: AuthedR
     });
     return;
   }
-  const done = await editDraft(req, res, async (tx, payslip) => {
+  const done = await editDraft(req, res, async (tx, payslip, run) => {
     const count = await tx.payslipAdjustment.count({ where: { payslipId: payslip.id } });
     if (count >= 50) throw new HttpError(409, "A payslip can have at most 50 adjustments.");
+    const taxable = adjustmentTaxable(parsed.data.kind, parsed.data.taxable);
+    // More than one month saves a plan; payroll adds the later instalments itself.
+    const plan =
+      (parsed.data.months ?? 1) > 1
+        ? await tx.payrollRecurringAdjustment.create({
+            data: {
+              entityId: run.entityId,
+              membershipId: payslip.membershipId,
+              kind: parsed.data.kind,
+              label: parsed.data.label,
+              amount: parsed.data.amount,
+              taxable,
+              totalMonths: parsed.data.months!,
+              startsFrom: periodKey(run.periodYear, run.periodMonth),
+              createdByUserId: req.user!.id,
+            },
+            select: { id: true },
+          })
+        : null;
     const adjustment = await tx.payslipAdjustment.create({
       data: {
         payslipId: payslip.id,
         kind: parsed.data.kind,
         label: parsed.data.label,
         amount: parsed.data.amount,
-        taxable: adjustmentTaxable(parsed.data.kind, parsed.data.taxable),
+        taxable,
         note: parsed.data.note || null,
         createdByUserId: req.user!.id,
+        ...(plan ? { recurringId: plan.id, instalment: 1, instalments: 1 } : {}),
       },
       select: { id: true },
     });
@@ -1016,14 +1044,22 @@ router.delete(
   "/:id/payslips/:payslipId/adjustments/:adjustmentId",
   ...edit,
   async (req: AuthedRequest, res) => {
-    const done = await editDraft(req, res, async (tx, payslip) => {
+    const done = await editDraft(req, res, async (tx, payslip, run) => {
       const where = { id: paramId(req.params.adjustmentId), payslipId: payslip.id };
       const adjustment = await tx.payslipAdjustment.findFirst({
         where,
-        select: { arrearsFor: true },
+        select: { arrearsFor: true, recurringId: true },
       });
       if (!adjustment) throw new HttpError(404, "Adjustment not found.");
-      if (adjustment.arrearsFor) {
+      // A repeating line is skipped for this month (kept at zero, so the plan runs
+      // a month longer) unless Finance asked to stop the plan altogether.
+      if (adjustment.recurringId && req.query.stop === "true") {
+        await tx.payrollRecurringAdjustment.updateMany({
+          where: { id: adjustment.recurringId, entityId: run.entityId },
+          data: { stoppedAt: new Date() },
+        });
+        await tx.payslipAdjustment.deleteMany({ where });
+      } else if (adjustment.arrearsFor || adjustment.recurringId) {
         await tx.payslipAdjustment.updateMany({ where, data: { amount: 0 } });
       } else {
         await tx.payslipAdjustment.deleteMany({ where });
@@ -1046,13 +1082,33 @@ router.patch(
       return;
     }
     const done = await editDraft(req, res, async (tx, payslip) => {
+      const where = {
+        id: paramId(req.params.adjustmentId),
+        payslipId: payslip.id,
+        amount: { gt: 0 },
+      };
+      const line = {
+        kind: parsed.data.kind,
+        label: parsed.data.label,
+        amount: parsed.data.amount,
+        taxable: adjustmentTaxable(parsed.data.kind, parsed.data.taxable),
+      };
+      const existing = await tx.payslipAdjustment.findFirst({
+        where,
+        select: { id: true, recurringId: true },
+      });
+      if (!existing) throw new HttpError(404, "Adjustment not found.");
+      // Editing a repeating line changes the plan, so later months follow it.
+      if (existing.recurringId) {
+        await tx.payrollRecurringAdjustment.update({
+          where: { id: existing.recurringId },
+          data: line,
+        });
+      }
       const updated = await tx.payslipAdjustment.updateMany({
-        where: { id: paramId(req.params.adjustmentId), payslipId: payslip.id, amount: { gt: 0 } },
+        where,
         data: {
-          kind: parsed.data.kind,
-          label: parsed.data.label,
-          amount: parsed.data.amount,
-          taxable: adjustmentTaxable(parsed.data.kind, parsed.data.taxable),
+          ...line,
           ...(parsed.data.note !== undefined ? { note: parsed.data.note || null } : {}),
         },
       });
