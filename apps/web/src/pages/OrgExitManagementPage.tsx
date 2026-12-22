@@ -149,6 +149,7 @@ export default function OrgExitManagementPage({
   onPeopleRosterChange,
   onOffboardHandled,
   onCaseClosed,
+  onOpenPerson,
 }: {
   permissions: string[];
   embedded?: boolean;
@@ -157,6 +158,8 @@ export default function OrgExitManagementPage({
   initialOffboardMembershipId?: string | null;
   initialPeopleRoster?: PeopleExitRoster | null;
   onPeopleRosterChange?: (roster: PeopleExitRoster | null) => void;
+  /** Opens an offboarded person's read-only record and history. */
+  onOpenPerson?: (memberId: string) => void;
   onOffboardHandled?: () => void;
   onCaseClosed?: () => void;
 }) {
@@ -2274,65 +2277,93 @@ export default function OrgExitManagementPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {rosterPeople!.members.map((member) => (
-                      <tr key={member.id}>
-                        <td>
-                          <div className="people-name-cell">
-                            <strong>
-                              {[member.firstName, member.lastName]
-                                .filter(Boolean)
-                                .join(" ")
-                                .trim() || member.email}
-                            </strong>
-                            <span className="muted">{member.email}</span>
-                          </div>
-                        </td>
-                        <td>{member.employeeNumber || "—"}</td>
-                        <td>{member.department || "—"}</td>
-                        <td>{member.designation || member.roleName || "—"}</td>
-                        <td>
-                          <div className="people-status-cell">
-                            <span
-                              className={`status-pill people-status-pill${
-                                member.employmentStatus === "exited" ? " is-attention" : ""
-                              }`}
-                            >
-                              {member.employmentStatus === "exited"
-                                ? "Offboarded"
-                                : member.employmentStatus.replace(/_/g, " ")}
-                            </span>
+                    {rosterPeople!.members.map((member) => {
+                      const canOpen = tab === "offboarded" && Boolean(onOpenPerson);
+                      const name =
+                        [member.firstName, member.lastName].filter(Boolean).join(" ").trim() ||
+                        member.email;
+                      return (
+                        <tr
+                          key={member.id}
+                          className={canOpen ? "is-clickable employee-row-clickable" : undefined}
+                          tabIndex={canOpen ? 0 : undefined}
+                          aria-label={canOpen ? `Open ${name}'s employee record` : undefined}
+                          onClick={canOpen ? () => onOpenPerson!(member.id) : undefined}
+                          onKeyDown={
+                            canOpen
+                              ? (event) => {
+                                  if (
+                                    event.target !== event.currentTarget ||
+                                    (event.key !== "Enter" && event.key !== " ")
+                                  ) {
+                                    return;
+                                  }
+                                  event.preventDefault();
+                                  onOpenPerson!(member.id);
+                                }
+                              : undefined
+                          }
+                        >
+                          <td>
+                            <div className="people-name-cell">
+                              <strong>
+                                {[member.firstName, member.lastName]
+                                  .filter(Boolean)
+                                  .join(" ")
+                                  .trim() || member.email}
+                              </strong>
+                              <span className="muted">{member.email}</span>
+                            </div>
+                          </td>
+                          <td>{member.employeeNumber || "—"}</td>
+                          <td>{member.department || "—"}</td>
+                          <td>{member.designation || member.roleName || "—"}</td>
+                          <td>
+                            <div className="people-status-cell">
+                              <span
+                                className={`status-pill people-status-pill${
+                                  member.employmentStatus === "exited" ? " is-attention" : ""
+                                }`}
+                              >
+                                {member.employmentStatus === "exited"
+                                  ? "Offboarded"
+                                  : member.employmentStatus.replace(/_/g, " ")}
+                              </span>
+                              {member.openExitCase ? (
+                                <button
+                                  type="button"
+                                  className="people-exit-chip"
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    selectExitTab("cases");
+                                    void loadCaseDetail(member.openExitCase!.id);
+                                  }}
+                                >
+                                  Offboarding ·{" "}
+                                  {EXIT_STAGE_LABEL[member.openExitCase.status] ||
+                                    member.openExitCase.status.replace(/_/g, " ")}
+                                </button>
+                              ) : null}
+                            </div>
+                          </td>
+                          <td>
                             {member.openExitCase ? (
                               <button
                                 type="button"
-                                className="people-exit-chip"
-                                onClick={() => {
+                                className="text-btn"
+                                onClick={(event) => {
+                                  event.stopPropagation();
                                   selectExitTab("cases");
                                   void loadCaseDetail(member.openExitCase!.id);
                                 }}
                               >
-                                Offboarding ·{" "}
-                                {EXIT_STAGE_LABEL[member.openExitCase.status] ||
-                                  member.openExitCase.status.replace(/_/g, " ")}
+                                Open case
                               </button>
                             ) : null}
-                          </div>
-                        </td>
-                        <td>
-                          {member.openExitCase ? (
-                            <button
-                              type="button"
-                              className="text-btn"
-                              onClick={() => {
-                                selectExitTab("cases");
-                                void loadCaseDetail(member.openExitCase!.id);
-                              }}
-                            >
-                              Open case
-                            </button>
-                          ) : null}
-                        </td>
-                      </tr>
-                    ))}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

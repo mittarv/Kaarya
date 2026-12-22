@@ -24,6 +24,13 @@ import OrgNamedDocuments, { type OrgNamedDocumentsHandle } from "../ui/OrgNamedD
 import OrgEmployeeCenterCard from "../ui/OrgEmployeeCenterCard";
 import OrgEmployeePayslips from "../ui/OrgEmployeePayslips";
 import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
+import {
+  AttendanceHistoryPanel,
+  ExitCaseHistoryPanel,
+  LeaveHistoryPanel,
+  OffboardedSummary,
+  useOffboardedHistory,
+} from "../ui/OrgEmployeeHistory";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import { employeeCompletionSections } from "../lib/employee-profile-completion";
 import {
@@ -64,6 +71,17 @@ type Props = {
 };
 
 const blank = (value: string | null | undefined) => value || "";
+
+/** Documents outside the identity and bank sections (offer letter, contract, resume, …). */
+const OTHER_DOCUMENT_TYPES = [
+  "offer_letter",
+  "employment_contract",
+  "resume",
+  "education_certificate",
+  "experience_letter",
+  "salary_slip",
+  "other",
+];
 
 const personPath = (inviteId?: string, personId?: string) =>
   inviteId ? `/api/org/employees/invites/${inviteId}` : `/api/org/employees/${personId}`;
@@ -177,7 +195,11 @@ export default function OrgEmployeePage({
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
   const [person, setPerson] = useState<PersonRecord | null>(null);
-  const canEdit = !readOnly && permissions.includes("people.edit") && (person?.canEdit ?? true);
+  const exited = person?.employmentStatus === "exited";
+  /** Reactivation still needs edit rights, but an offboarded record itself is read-only. */
+  const canEditRecord =
+    !readOnly && permissions.includes("people.edit") && (person?.canEdit ?? true);
+  const canEdit = canEditRecord && !exited;
   const canOffboard = !readOnly && permissions.includes("exit.create_offboarding");
   const canAssignLegalEntity =
     !readOnly &&
@@ -454,7 +476,8 @@ export default function OrgEmployeePage({
     !pending &&
     Boolean(person?.membershipId) &&
     (permissions.includes("payroll.view") || permissions.includes("payroll.export"));
-  const groups = adminEmployeeNavGroups(pending);
+  const groups = adminEmployeeNavGroups(pending, exited && !pending);
+  const offboardedHistory = useOffboardedHistory(person?.membershipId, exited && !pending);
   const visibleIds = groups.flatMap((group) => group.items.map((item) => item.id));
   const activeSection = visibleIds.includes(section) ? section : "job";
 
@@ -860,8 +883,16 @@ export default function OrgEmployeePage({
         workLocation={person.primaryWorkLocation || person.workLocation}
         employmentType={person.employmentType}
         reportsToName={person.reportsTo?.name}
-        completionSections={completionSections}
+        completionSections={exited ? [] : completionSections}
       />
+
+      {exited && !pending ? (
+        <OffboardedSummary
+          person={person}
+          history={offboardedHistory}
+          onOpenExitCase={() => requestSection("exit")}
+        />
+      ) : null}
 
       <div className="profile-tabs-card">
         <EmployeeProfileNav
@@ -877,7 +908,41 @@ export default function OrgEmployeePage({
           className={`employee-profile-panel${activeSection === "bank" ? " is-bank-layout" : ""}`}
           aria-label={sectionTitle}
         >
-          {activeSection === "payslips" && !pending && person.membershipId ? (
+          {activeSection === "attendance" && person.membershipId ? (
+            <div className="employee-profile-scroll">
+              <AttendanceHistoryPanel person={person} permissions={permissions} />
+            </div>
+          ) : activeSection === "leave" && person.membershipId ? (
+            <div className="employee-profile-scroll">
+              <LeaveHistoryPanel membershipId={person.membershipId} history={offboardedHistory} />
+            </div>
+          ) : activeSection === "exit" ? (
+            <div className="employee-profile-scroll">
+              <ExitCaseHistoryPanel history={offboardedHistory} />
+            </div>
+          ) : activeSection === "documents" && personId ? (
+            <>
+              <ProfilePanelHead
+                activeSection={activeSection}
+                canEdit={false}
+                editing={false}
+                saving={false}
+                onStartEdit={startEdit}
+                onCancel={onCancel}
+              />
+              <div className="employee-profile-scroll offboarded-documents">
+                <OrgNamedDocuments
+                  endpoint={`/api/org/employees/${personId}/documents`}
+                  canEdit={false}
+                  canView={permissions.includes("documents.read")}
+                  includeTypes={OTHER_DOCUMENT_TYPES}
+                  title=""
+                  hint="Offer letters, contracts and other files kept on record. View only."
+                  showRejectedHighlight={false}
+                />
+              </div>
+            </>
+          ) : activeSection === "payslips" && !pending && person.membershipId ? (
             <>
               <ProfilePanelHead
                 activeSection={activeSection}
@@ -1017,7 +1082,7 @@ export default function OrgEmployeePage({
       {!pending && personId ? (
         <OrgEmployeeOffboard
           person={person}
-          canEdit={canEdit}
+          canEdit={canEditRecord}
           canOffboard={canOffboard}
           canOffboardImmediately={!readOnly && permissions.includes("exit.bypass_offboarding")}
           onChanged={(next) => {

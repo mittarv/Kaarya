@@ -88,9 +88,7 @@ export function EmployeeProfileNav({
   variant?: "horizontal" | "vertical";
 }) {
   const isHorizontal = variant === "horizontal";
-  const items = groups
-    .flatMap((group) => group.items)
-    .filter((item) => !isHorizontal || item.id !== "documents");
+  const items = groups.flatMap((group) => group.items);
 
   return (
     <nav
@@ -190,6 +188,7 @@ export function ProfileCompletionSummary({
   const { totalCount, completedCount, remainingCount, percent, allCompleted, badgeLabel } =
     summarizeProfileCompletion(sections);
   const unitLabel = totalCount === 1 ? "section" : "sections";
+  if (!totalCount) return null;
 
   return (
     <div className="employee-hero-right">
@@ -479,7 +478,9 @@ export function ProfilePanelHead({
               ? "Custom fields"
               : activeSection === "payslips"
                 ? "Payslips"
-                : null;
+                : activeSection === "documents"
+                  ? "Other Documents"
+                  : null;
   if (!heading && !canEdit && !pendingBadges?.length) return null;
   return (
     <div className="employee-profile-panel-head">

@@ -810,8 +810,15 @@ function OrgWorkspacePage() {
             permissions={permissions}
             readOnly={new URLSearchParams(location.search).get("view") === "directory"}
             onClose={() => {
-              const directory = new URLSearchParams(location.search).get("view") === "directory";
-              navigate(directory ? `${navTo("people")}?view=directory` : navTo("people"));
+              const params = new URLSearchParams(location.search);
+              const directory = params.get("view") === "directory";
+              navigate(
+                directory
+                  ? `${navTo("people")}?view=directory`
+                  : params.get("from") === "offboarded"
+                    ? `${navTo("people")}?tab=exit&roster=offboarded`
+                    : navTo("people"),
+              );
             }}
           />
         ) : (
@@ -1874,6 +1881,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     onPeopleRosterChange={(next) => setExitRoster(next ?? "cases")}
                     onOffboardHandled={() => setOffboardAction(false)}
                     onCaseClosed={() => setExitCaseId("")}
+                    onOpenPerson={(memberId) =>
+                      navigate(`${orgPath(orgSlug, `people/${memberId}`)}?from=offboarded`)
+                    }
                   />
                 </Suspense>
               </div>

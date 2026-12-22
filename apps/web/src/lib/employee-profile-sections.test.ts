@@ -11,6 +11,7 @@ import {
   filterVisibleProfileBadges,
   formatMissingRequiredDocumentsError,
   identityUploadHighlightStatus,
+  isSectionEditable,
   isWorkEmailEditable,
   mergePendingDocumentBadges,
   missingRequiredDocuments,
@@ -98,6 +99,17 @@ describe("employee profile sections", () => {
       adminEmployed.flatMap((group) => group.items.map((item) => item.id)),
       ["job", "personal", "identity", "bank", "payslips"],
     );
+    const adminExited = adminEmployeeNavGroups(false, true);
+    assert.deepEqual(
+      adminExited.map((group) => [group.label, group.items.map((item) => item.id)]),
+      [
+        ["Information", ["job", "personal", "identity"]],
+        ["Additional", ["bank", "documents", "payslips"]],
+        ["History", ["attendance", "leave", "exit"]],
+      ],
+    );
+    assert.equal(isSectionEditable("attendance"), false);
+    assert.equal(isSectionEditable("exit"), false);
     const adminInvite = adminEmployeeNavGroups(true);
     assert.deepEqual(
       adminInvite.flatMap((group) => group.items.map((item) => item.id)),
