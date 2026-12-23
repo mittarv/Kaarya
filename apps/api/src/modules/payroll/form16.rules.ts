@@ -2,11 +2,18 @@ export const FORM16_DOCUMENT_TYPES = ["form16_part_a", "form16_part_b", "form16_
 
 export type Form16DocumentType = (typeof FORM16_DOCUMENT_TYPES)[number];
 
-export const FORM16_TYPE_LABEL: Record<Form16DocumentType, string> = {
-  form16_part_a: "Form 16 – Part A",
-  form16_part_b: "Form 16 – Part B",
-  form16_combined: "Form 16 – Combined",
+const PART_LABEL: Record<Form16DocumentType, string> = {
+  form16_part_a: "Part A",
+  form16_part_b: "Part B",
+  form16_combined: "Combined",
 };
+
+/** The certificate is Form 16 up to FY 2025-26, and Form 130 from tax year 2026-27. */
+export const form16Name = (financialYear: string) =>
+  Number(financialYear.slice(0, 4)) >= 2026 ? "Form 130" : "Form 16";
+
+export const form16TypeLabel = (type: string, financialYear: string) =>
+  `${form16Name(financialYear)} – ${PART_LABEL[type as Form16DocumentType] ?? type}`;
 
 export const FORM16_STATUSES = ["draft", "published", "superseded", "withdrawn"] as const;
 
@@ -54,7 +61,7 @@ export const financialYearOf = (date: Date) => {
 };
 
 /**
- * Form 16 is issued after the year closes, so the newest year offered is the last
+ * The certificate is issued after the year closes, so the newest year offered is the last
  * completed one.
  */
 export const completedFinancialYears = (today: Date, count = FORM16_YEARS_SHOWN) => {
@@ -147,13 +154,13 @@ const containsToken = (haystack: string, needle: string) => {
 };
 
 /**
- * Year ranges and the words "Form 16" / "Part A" are in most file names and would
- * otherwise read as short numeric Employee IDs such as "26" or "16".
+ * Year ranges and the words "Form 130", the older "Form 16" and "Part A" are in most
+ * file names and would otherwise read as short numeric Employee IDs such as "26" or "130".
  */
 const stripBoilerplate = (name: string) =>
   name
     .replace(/\d{4}\s*[-_/]\s*\d{2,4}/g, " ")
-    .replace(/FORM\s*[-_]?\s*16[AB]?/g, " ")
+    .replace(/FORM\s*[-_]?\s*(?:16[AB]?|130)/g, " ")
     .replace(/PART\s*[-_]?\s*[AB]\b/g, " ")
     .replace(/\bFY\b/g, " ");
 
@@ -203,7 +210,7 @@ export type ClassifyContext = {
   eligible: ReadonlySet<string>;
   /** Members who already have a draft or published document of this type and year. */
   existing: ReadonlySet<string>;
-  /** Members holding the other Form 16 layout (combined vs Part A/B) for the year. */
+  /** Members holding the other Form 130 layout (combined vs Part A/B) for the year. */
   conflicting: ReadonlySet<string>;
 };
 
@@ -239,7 +246,7 @@ export const classifyAssignedFile = (
     return {
       ...base,
       result: "exists",
-      message: `${name} already has a Form 16 in the other layout (Part A + Part B vs Combined) for ${financialYearLabel(ctx.financialYear)}. Withdraw it first.`,
+      message: `${name} already has a ${form16Name(ctx.financialYear)} in the other layout (Part A + Part B vs Combined) for ${financialYearLabel(ctx.financialYear)}. Withdraw it first.`,
     };
   }
   if (ctx.existing.has(membershipId)) {
@@ -312,5 +319,5 @@ export const form16DownloadName = (input: {
   const name = (input.employeeName ?? "").replace(/[^A-Za-z0-9._-]/g, "_");
   const who = [num, name].filter(Boolean).join("_");
   const version = input.version && input.version > 1 ? `_v${input.version}` : "";
-  return `${["Form16", part, `FY${input.financialYear}`, who].filter(Boolean).join("_")}${version}.pdf`;
+  return `${[form16Name(input.financialYear).replace(" ", ""), part, `FY${input.financialYear}`, who].filter(Boolean).join("_")}${version}.pdf`;
 };
