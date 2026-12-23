@@ -139,6 +139,15 @@ export class BillablesClient {
         organization,
         partnerOrgId: z.literal(organizationId),
         permissions: z.array(z.string()),
+        projects: z
+          .array(
+            z.object({
+              id: z.uuid(),
+              name: z.string().optional(),
+              permissions: z.array(z.string()),
+            }),
+          )
+          .nullish(),
       })
       .parse(await response.json());
     if (
@@ -147,6 +156,7 @@ export class BillablesClient {
     ) {
       throw new Error("Billables organization or permission mismatch.");
     }
+    return connection;
   }
 
   async claims(auth: Credentials, position: string, wait: 0 | 20 = 0) {
