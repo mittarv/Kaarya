@@ -21,6 +21,8 @@ import { checkFormula, formulaReferences } from "./formula-eval.js";
 import { COMPONENT_STATUSES, DELETED_TEMPLATE_STATUS, decimalToNumber } from "./payroll.helpers.js";
 import { serializeSalaryComponent } from "./serialize-payroll.js";
 
+import { salaryTdsId } from "./salary-tds.js";
+
 const router = Router();
 const payrollOn = requireModuleEnabled("payroll");
 const read = [
@@ -297,6 +299,29 @@ router.get("/", ...read, async (req: AuthedRequest, res) => {
   const appliesIn = typeof req.query.appliesIn === "string" ? req.query.appliesIn : undefined;
   const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
 
+  const entityId = req.organizationId!;
+  const id = salaryTdsId(entityId);
+  if (
+    !(await prisma.salaryComponent.findFirst({ where: { id, entityId }, select: { id: true } }))
+  ) {
+    await prisma.salaryComponent.createMany({
+      skipDuplicates: true,
+      data: {
+        id,
+        entityId,
+        name: "TDS (India)",
+        nameKey: "system:india-salary-tds:" + id,
+        componentType: "deduction",
+        calculationMethod: "fixed",
+        defaultAmount: 0,
+        taxable: false,
+        appliesToAll: true,
+        status: "inactive",
+        description:
+          "Salary tax calculated on the payslip. Configure the effective tax rate and prior-employer amounts when assigning salary.",
+      },
+    });
+  }
   const rows = await prisma.salaryComponent.findMany({
     where: {
       entityId: req.organizationId!,
@@ -426,6 +451,14 @@ router.get("/:id", ...read, async (req: AuthedRequest, res) => {
 });
 
 router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
+  if (paramId(req.params.id) === salaryTdsId(req.organizationId!)) {
+    res.status(400).json({
+      success: false,
+      message:
+        "Use the status control for the built-in TDS deduction. Set employee rates during salary assignment.",
+    });
+    return;
+  }
   const parsed = componentSchema.safeParse(req.body);
   if (!parsed.success) {
     res
@@ -564,6 +597,14 @@ router.patch("/:id/status", ...manage, async (req: AuthedRequest, res) => {
 });
 
 router.delete("/:id", ...manage, async (req: AuthedRequest, res) => {
+  if (paramId(req.params.id) === salaryTdsId(req.organizationId!)) {
+    res.status(400).json({
+      success: false,
+      message:
+        "Use the status control for the built-in TDS deduction. Set employee rates during salary assignment.",
+    });
+    return;
+  }
   const entityId = req.organizationId!;
   const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.salaryComponent.findFirst({

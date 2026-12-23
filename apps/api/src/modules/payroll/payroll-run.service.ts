@@ -1,3 +1,5 @@
+import { salaryTdsId, indianTaxYear, tdsDeclaration } from "./salary-tds.js";
+import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { endOfDayInTimeZone, todayInTimeZone } from "../../lib/date-only.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
@@ -288,7 +290,12 @@ const asStructureType = (value: string): StructureComponentType | null =>
 export const componentIdList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
 
+const declarationSnapshot = z.object({
+  salaryTds: tdsDeclaration.extend({ year: z.number().int() }),
+});
+
 const compensationSlice = (row: {
+  templateSnapshot?: unknown;
   id: string;
   createdAt: Date;
   effectiveFrom: Date;
@@ -310,6 +317,7 @@ const compensationSlice = (row: {
     component?: { code: string | null } | null;
   }>;
 }): ArrearsVersion => ({
+  salaryTds: declarationSnapshot.safeParse(row.templateSnapshot).data?.salaryTds,
   compensationId: row.id,
   createdAt: row.createdAt,
   effectiveFrom: toDateOnly(row.effectiveFrom),
@@ -574,6 +582,44 @@ export const calculateRun = async (
       select: { recurringId: true, instalments: true },
     }),
   ]);
+  const tdsId = salaryTdsId(run.entityId);
+  const tdsEnabled = Boolean(
+    await tx.salaryComponent.findFirst({
+      where: { id: tdsId, entityId: run.entityId, status: "active", deletedAt: null },
+      select: { id: true },
+    }),
+  );
+  const tdsHistory = new Map<string, { taxableIncome: number; withheld: number }>();
+  if (tdsEnabled) {
+    const year = indianTaxYear(run.periodYear, run.periodMonth);
+    const history = await tx.payslip.findMany({
+      where: {
+        entityId: run.entityId,
+        membershipId: { in: targetIds },
+        currency: "INR",
+        status: { in: ["finalized", "published"] },
+        run: { periodStart: { gte: new Date(Date.UTC(year, 3, 1)), lt: toDate(period.start) } },
+      },
+      select: {
+        membershipId: true,
+        items: {
+          where: {
+            OR: [
+              { componentId: tdsId, section: "deduction" },
+              { taxable: true, section: { in: ["earning", "reimbursement"] } },
+            ],
+          },
+          select: { componentId: true, amount: true },
+        },
+      },
+    });
+    for (const slip of history) {
+      const totals = tdsHistory.get(slip.membershipId) ?? { taxableIncome: 0, withheld: 0 };
+      for (const item of slip.items)
+        totals[item.componentId === tdsId ? "withheld" : "taxableIncome"] += Number(item.amount);
+      tdsHistory.set(slip.membershipId, totals);
+    }
+  }
   const plansByMember = groupBy(recurringPlans);
   const instalmentsUsed = new Map<string, number>();
   for (const row of recurringPaid) {
@@ -780,6 +826,11 @@ export const calculateRun = async (
       manualLopDays: slip ? (decimalToNumber(slip.manualLopDays) ?? 0) : 0,
       extraDays: slip ? (decimalToNumber(slip.extraDays) ?? 0) : 0,
       excludedComponentIds: new Set(componentIdList(slip?.excludedComponentIds)),
+      tds: {
+        id: tdsId,
+        enabled: tdsEnabled,
+        ...(tdsHistory.get(member.id) ?? { taxableIncome: 0, withheld: 0 }),
+      },
       payrollDeductions,
       paidOnceComponentIds: paidOnceByMember.get(member.id),
       adjustments: draftLines

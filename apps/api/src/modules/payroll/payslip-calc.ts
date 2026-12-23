@@ -1,3 +1,4 @@
+import { salaryTdsInstalment, indianTaxYear, type SalaryTds } from "./salary-tds.js";
 import { isReferenceOnlyBase, roundMoney, type CalculationMethod } from "./calculation-engine.js";
 import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
 
@@ -49,6 +50,7 @@ export type CompensationSliceLine = {
 };
 
 export type CompensationSlice = {
+  salaryTds?: SalaryTds & { year: number };
   compensationId: string;
   effectiveFrom: string;
   effectiveTo: string | null;
@@ -86,6 +88,7 @@ export type PayslipReimbursementInput = {
 export type EmploymentStintInput = { from: string | null; to: string };
 
 export type PayslipCalcInput = {
+  tds?: { id: string; enabled: boolean; taxableIncome: number; withheld: number };
   year: number;
   month: number;
   /** 1–12. */
@@ -422,6 +425,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     const lost = days.lop + days.manual;
     for (const line of payableLines(slice, excluded)) {
       if (asPayFrequency(line.payFrequency) !== "monthly") continue;
+      if (line.componentId === input.tds?.id) continue;
       const rate = line.annualAmount / 12;
       accumulate(slice, line, "monthly", rate, (rate * paid) / period.days);
       if (line.componentType === "earning") lopAmount += (rate * lost) / period.days;
@@ -606,6 +610,57 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       sortOrder: 20_000 + index,
     });
   });
+
+  const tds = input.tds;
+  const declaration = latestPaid?.salaryTds;
+  if (tds?.enabled && declaration && latestPaid && !excluded.has(tds.id)) {
+    const year = indianTaxYear(input.year, input.month);
+    if (declaration.year !== year || currency !== "INR") {
+      notes.push({
+        code: "payroll_deduction_failed",
+        message:
+          "Review the employee's Indian TDS declaration for this April–March tax year before closing payroll.",
+      });
+    } else {
+      const yearEnd = isoDate(year + 1, 3, 31);
+      const end =
+        input.lastWorkingDay && input.lastWorkingDay < yearEnd ? input.lastWorkingDay : yearEnd;
+      const months = Math.max(
+        1,
+        (Number(end.slice(0, 4)) - input.year) * 12 + Number(end.slice(5, 7)) - input.month + 1,
+      );
+      const taxableThisMonth = sumMoney(
+        items
+          .filter(
+            (item) =>
+              item.taxable && (item.section === "earning" || item.section === "reimbursement"),
+          )
+          .map((item) => item.amount),
+      );
+      const annualRecurring = sumMoney(
+        payableLines(latestPaid, excluded)
+          .filter(
+            (line) =>
+              line.componentType === "earning" && line.taxable && line.payFrequency !== "once",
+          )
+          .map((line) => line.annualAmount),
+      );
+      const income = tds.taxableIncome + taxableThisMonth + (annualRecurring * (months - 1)) / 12;
+      const amount = salaryTdsInstalment(declaration, income, tds.withheld, months);
+      items.push({
+        section: "deduction",
+        source: "payroll",
+        label: "TDS (India)",
+        componentId: tds.id,
+        sourceId: null,
+        payFrequency: "monthly",
+        monthlyRate: null,
+        amount,
+        taxable: false,
+        sortOrder: 7900,
+      });
+    }
+  }
 
   items.sort(
     (a, b) => SECTION_ORDER[a.section] - SECTION_ORDER[b.section] || a.sortOrder - b.sortOrder,

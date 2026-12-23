@@ -77,6 +77,7 @@ function SalaryEditDeleteActions({
 const COMPONENT_TAB_ORDER: ComponentType[] = ["earning", "deduction", "employer_contribution"];
 
 const describeComponentRule = (c: SalaryComponent, currency: string) => {
+  if (c.isSalaryTds) return "Effective income tax rate + cess";
   switch (c.calculationMethod) {
     case "percent_of_ctc":
       return c.defaultPercent ? `${Number(c.defaultPercent)}% of CTC` : "Percentage of CTC";
@@ -940,10 +941,20 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                             </td>
                             {canComponents ? (
                               <td className="salary-td-actions">
-                                <SalaryEditDeleteActions
-                                  onEdit={() => openEditComponent(row)}
-                                  onDelete={() => setDeleteComponentFor(row)}
-                                />
+                                {row.isSalaryTds ? (
+                                  <button
+                                    type="button"
+                                    className="salary-action-edit"
+                                    onClick={() => void toggleComponentStatus(row)}
+                                  >
+                                    {row.status === "active" ? "Deactivate" : "Activate"}
+                                  </button>
+                                ) : (
+                                  <SalaryEditDeleteActions
+                                    onEdit={() => openEditComponent(row)}
+                                    onDelete={() => setDeleteComponentFor(row)}
+                                  />
+                                )}
                               </td>
                             ) : null}
                           </tr>
