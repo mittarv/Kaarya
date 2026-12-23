@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { formatAmount } from "../lib/salary-structure";
 import { slabProblem, type TdsYear } from "../lib/salary-tds";
 import FieldLabel from "./FieldLabel";
 import FormModal from "./FormModal";
 import Select from "./Select";
+import SlabRows from "./SlabRows";
 
 type Props = { years: TdsYear[]; onClose: () => void; onSaved: () => Promise<void> };
 
@@ -28,12 +27,6 @@ export default function TdsSettingsModal({ years, onClose, onSaved }: Props) {
   const [busy, setBusy] = useState(false);
   const problem = slabProblem(form.slabs);
   const copiedFrom = years.find((row) => row.year === year.settingsYear)?.label;
-
-  const setSlab = (index: number, patch: Partial<{ upTo: string; rate: string }>) =>
-    setForm((f) => ({
-      ...f,
-      slabs: f.slabs.map((slab, i) => (i === index ? { ...slab, ...patch } : slab)),
-    }));
 
   const save = async () => {
     setBusy(true);
@@ -121,85 +114,15 @@ export default function TdsSettingsModal({ years, onClose, onSaved }: Props) {
         {amount("cess", "Health and education cess")}
       </div>
 
-      <div className="tds-slabs" role="group" aria-label="Tax slabs">
-        <span className="sal-label">From</span>
-        <span className="sal-label">Up to</span>
-        <span className="sal-label">Tax rate</span>
-        <span />
-        {form.slabs.map((slab, index) => {
-          const last = index === form.slabs.length - 1;
-          const from = index === 0 ? 0 : Number(form.slabs[index - 1]!.upTo);
-          return (
-            // eslint-disable-next-line react/no-array-index-key
-            <div className="tds-slab" key={index}>
-              <span>{formatAmount(from, "INR")}</span>
-              {last ? (
-                <span>No limit</span>
-              ) : (
-                <span className="sal-unit-input is-wide">
-                  <span>₹</span>
-                  <input
-                    type="number"
-                    min="0"
-                    step="any"
-                    required
-                    aria-label={`Slab ${index + 1} up to`}
-                    value={slab.upTo}
-                    onChange={(e) => setSlab(index, { upTo: e.target.value })}
-                  />
-                </span>
-              )}
-              <span className="sal-unit-input is-wide">
-                <input
-                  type="number"
-                  min="0"
-                  max="100"
-                  step="any"
-                  required
-                  aria-label={`Slab ${index + 1} tax rate`}
-                  value={slab.rate}
-                  onChange={(e) => setSlab(index, { rate: e.target.value })}
-                />
-                <span>%</span>
-              </span>
-              {last ? null : (
-                <button
-                  type="button"
-                  className="salary-action-deactivate"
-                  aria-label={`Remove slab ${index + 1}`}
-                  onClick={() =>
-                    setForm({ ...form, slabs: form.slabs.filter((_, i) => i !== index) })
-                  }
-                >
-                  <Trash2 size={14} aria-hidden />
-                </button>
-              )}
-            </div>
-          );
-        })}
-      </div>
-      <button
-        type="button"
-        className="sal-btn-secondary tds-add"
-        disabled={form.slabs.length >= 12}
-        onClick={() =>
-          setForm({
-            ...form,
-            slabs: [
-              ...form.slabs.slice(0, -1),
-              { upTo: "", rate: "" },
-              form.slabs[form.slabs.length - 1]!,
-            ],
-          })
+      <SlabRows
+        slabs={form.slabs.map((slab) => ({ upTo: slab.upTo, value: slab.rate }))}
+        valueLabel="Tax rate"
+        unit="%"
+        problem={problem}
+        onChange={(slabs) =>
+          setForm({ ...form, slabs: slabs.map(({ upTo, value }) => ({ upTo, rate: value })) })
         }
-      >
-        <Plus size={15} aria-hidden /> Add slab
-      </button>
-      {problem ? (
-        <p className="sal-foot-hints sal-foot-error" role="status">
-          {problem}
-        </p>
-      ) : null}
+      />
     </FormModal>
   );
 }

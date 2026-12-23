@@ -914,7 +914,8 @@ model SalaryComponent {
   prorate              Boolean   @default(true)
   /// Base for percent_of_component defaults and payroll-only items.
   referenceComponentId String?
-  /// Built-in TDS row only: slabs, standard deduction and cess by tax year, e.g. {"2026": {...}}.
+  /// Built-in rows only. TDS: slabs, standard deduction and cess by tax year, e.g. {"2026": {...}}.
+  /// Professional Tax: {"slabs": [...]} on the month's gross.
   tdsSettings          Json?
   deletedAt            DateTime?
   deletedByUserId      String?

@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { z } from "zod";
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import { normalizeNameKey } from "../../lib/names.js";
@@ -19,6 +19,11 @@ import {
 } from "./calculation-engine.js";
 import { checkFormula, formulaReferences } from "./formula-eval.js";
 import { COMPONENT_STATUSES, DELETED_TEMPLATE_STATUS, decimalToNumber } from "./payroll.helpers.js";
+import {
+  professionalTaxId,
+  professionalTaxSchema,
+  professionalTaxSlabsFor,
+} from "./professional-tax.js";
 import { serializeSalaryComponent } from "./serialize-payroll.js";
 
 import {
@@ -117,6 +122,36 @@ const componentSchema = z
 
 type ComponentInput = z.infer<typeof componentSchema>;
 type Db = Prisma.TransactionClient | typeof prisma;
+
+type BuiltIn = {
+  id: string;
+  name: string;
+  nameKey: string;
+  appliesIn: string;
+  description: string;
+};
+
+/** Items payroll works out by itself. Every organization has them, switched off to start with. */
+const builtIns = (entityId: string): { tds: BuiltIn; professionalTax: BuiltIn } => {
+  const tds = salaryTdsId(entityId);
+  const professionalTax = professionalTaxId(entityId);
+  return {
+    tds: {
+      id: tds,
+      name: "TDS (India)",
+      nameKey: "system:india-salary-tds:" + tds,
+      appliesIn: "structure",
+      description: "Income tax on salary, worked out on each payslip from the tax slabs.",
+    },
+    professionalTax: {
+      id: professionalTax,
+      name: "Professional Tax (India)",
+      nameKey: "system:professional-tax:" + professionalTax,
+      appliesIn: "payroll",
+      description: "State tax on salary, taken every month from the slabs for that month's gross.",
+    },
+  };
+};
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 const live = { deletedAt: null } as const;
@@ -306,25 +341,23 @@ router.get("/", ...read, async (req: AuthedRequest, res) => {
   const search = typeof req.query.search === "string" ? req.query.search.trim() : "";
 
   const entityId = req.organizationId!;
-  const id = salaryTdsId(entityId);
-  if (
-    !(await prisma.salaryComponent.findFirst({ where: { id, entityId }, select: { id: true } }))
-  ) {
+  const items = Object.values(builtIns(entityId));
+  const found = await prisma.salaryComponent.count({
+    where: { entityId, id: { in: items.map((item) => item.id) } },
+  });
+  if (found < items.length) {
     await prisma.salaryComponent.createMany({
       skipDuplicates: true,
-      data: {
-        id,
+      data: items.map((item) => ({
+        ...item,
         entityId,
-        name: "TDS (India)",
-        nameKey: "system:india-salary-tds:" + id,
         componentType: "deduction",
         calculationMethod: "fixed",
         defaultAmount: 0,
         taxable: false,
         appliesToAll: true,
         status: "inactive",
-        description: "Income tax on salary, worked out on each payslip from the tax slabs.",
-      },
+      })),
     });
   }
   const rows = await prisma.salaryComponent.findMany({
@@ -456,8 +489,11 @@ router.get("/:id", ...read, async (req: AuthedRequest, res) => {
 });
 
 router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
-  if (paramId(req.params.id) === salaryTdsId(req.organizationId!)) {
-    res.status(400).json({ success: false, message: "Edit TDS (India) from its own form." });
+  const builtIn = Object.values(builtIns(req.organizationId!)).find(
+    (item) => item.id === paramId(req.params.id),
+  );
+  if (builtIn) {
+    res.status(400).json({ success: false, message: `Edit ${builtIn.name} from its own form.` });
     return;
   }
   const parsed = componentSchema.safeParse(req.body);
@@ -566,36 +602,69 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: serializeSalaryComponent(row) });
 });
 
-/** Bring TDS (India) back after it was deleted. Its saved slabs come back with it. */
-router.post("/tds", ...manage, async (req: AuthedRequest, res) => {
-  const entityId = req.organizationId!;
-  const id = salaryTdsId(entityId);
-  const { count } = await prisma.salaryComponent.updateMany({
-    where: { id, entityId, deletedAt: { not: null } },
-    data: {
-      deletedAt: null,
-      deletedByUserId: null,
-      status: "inactive",
-      nameKey: "system:india-salary-tds:" + id,
-    },
-  });
-  if (count === 0) {
-    res.status(409).json({ success: false, message: "TDS (India) is already in the list." });
+/** Bring a built-in item back after it was deleted. Its saved slabs come back with it. */
+const addBack =
+  (key: keyof ReturnType<typeof builtIns>) => async (req: AuthedRequest, res: Response) => {
+    const entityId = req.organizationId!;
+    const { id, name, nameKey } = builtIns(entityId)[key];
+    const { count } = await prisma.salaryComponent.updateMany({
+      where: { id, entityId, deletedAt: { not: null } },
+      data: { deletedAt: null, deletedByUserId: null, status: "inactive", nameKey },
+    });
+    if (count === 0) {
+      res.status(409).json({ success: false, message: `${name} is already in the list.` });
+      return;
+    }
+    await writeAuditLog(prisma, {
+      organizationId: entityId,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "CREATE",
+      entityType: "salary_component",
+      entityId: id,
+      module: "payroll",
+      feature: "salary_structure",
+      description: `Added ${name} back.`,
+    });
+    const row = await prisma.salaryComponent.findUniqueOrThrow({ where: { id } });
+    res.status(201).json({ success: true, data: serializeSalaryComponent(row) });
+  };
+
+router.post("/tds", ...manage, addBack("tds"));
+router.post("/professional-tax", ...manage, addBack("professionalTax"));
+
+router.put("/professional-tax/settings", ...manage, async (req: AuthedRequest, res) => {
+  const parsed = professionalTaxSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
     return;
   }
+  const entityId = req.organizationId!;
+  const id = professionalTaxId(entityId);
+  const existing = await prisma.salaryComponent.findFirst({ where: { id, entityId, ...live } });
+  if (!existing) {
+    res.status(404).json({ success: false, message: "Component not found." });
+    return;
+  }
+  const row = await prisma.salaryComponent.update({
+    where: { id },
+    data: { tdsSettings: parsed.data },
+  });
   await writeAuditLog(prisma, {
     organizationId: entityId,
     actorUserId: req.user!.id,
     actorName: actorDisplayName(req.user!),
-    action: "CREATE",
+    action: "UPDATE",
     entityType: "salary_component",
     entityId: id,
     module: "payroll",
     feature: "salary_structure",
-    description: "Added TDS (India) back.",
+    description: "Updated Professional Tax (India) slabs.",
+    ...snapshotDiff({ slabs: professionalTaxSlabsFor(existing.tdsSettings) }, parsed.data),
   });
-  const row = await prisma.salaryComponent.findUniqueOrThrow({ where: { id } });
-  res.status(201).json({ success: true, data: serializeSalaryComponent(row) });
+  res.json({ success: true, data: serializeSalaryComponent(row) });
 });
 
 router.put("/tds/settings", ...manage, async (req: AuthedRequest, res) => {

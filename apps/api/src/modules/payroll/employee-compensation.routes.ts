@@ -21,7 +21,12 @@ import { maskCompensationAmounts } from "./compensation-mask.js";
 import { lockCompensationTimeline, promoteDueCompensations } from "./compensation-lifecycle.js";
 import { arrearsWarning } from "./arrears.js";
 import { planCompensationRevision, reviewCompensation } from "./compensation-review.js";
-import { estimateArrears } from "./payroll-run.service.js";
+import { estimateArrears, loadSalaryVersions } from "./payroll-run.service.js";
+import {
+  isProfessionalTaxLabel,
+  professionalTaxId,
+  professionalTaxSlabsFor,
+} from "./professional-tax.js";
 import {
   asPayFrequency,
   lineRefResolver,
@@ -55,6 +60,7 @@ import { currentStint } from "./payroll-run.rules.js";
 import {
   currentTaxYear,
   indianTaxYear,
+  isTdsLabel,
   salaryTdsId,
   taxYearLabel,
   tdsDetailsFor,
@@ -567,6 +573,39 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
   const savedTds = parsed.data.salaryTds
     ? null
     : await loadTdsDetails(req.organizationId!, member.id, taxYear);
+  const salary = {
+    compensationId: "preview",
+    effectiveFrom: parsed.data.effectiveFrom,
+    effectiveTo: null,
+    annualCtc: parsed.data.annualCtc,
+    currency: template.currency,
+    lines: calc.lines.map((line) => ({
+      componentId: line.componentId,
+      name: line.componentName,
+      componentType: line.componentType,
+      annualAmount: line.annualAmount,
+      taxable: line.taxable ?? line.componentType === "earning",
+      payFrequency: line.payFrequency ?? "monthly",
+      sortOrder: line.sortOrder ?? 0,
+      // Tell the calculator which lines only describe a base and are never paid.
+      calculationMethod: line.calculationMethod,
+      referenceComponentId: line.referenceComponentId ?? null,
+      percent: line.percent ?? null,
+    })),
+  };
+  const [versions, arrears, professionalTax] = await Promise.all([
+    loadSalaryVersions(prisma, req.organizationId!, member.id, `${taxYear}-04-01`),
+    estimateArrears(prisma, req.organizationId!, member.id, salary),
+    prisma.salaryComponent.findFirst({
+      where: {
+        id: professionalTaxId(req.organizationId!),
+        entityId: req.organizationId!,
+        status: "active",
+        deletedAt: null,
+      },
+      select: { tdsSettings: true },
+    }),
+  ]);
   // The estimate shows figures behind the saved details, so it needs the same right as they do.
   const tds =
     savedTds && !compensationReveal(req)
@@ -574,28 +613,19 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
       : await estimateTds(prisma, {
           entityId: req.organizationId!,
           member,
-          salary: {
-            annualCtc: parsed.data.annualCtc,
-            currency: template.currency,
-            effectiveFrom: parsed.data.effectiveFrom,
-            lines: calc.lines.map((line) => ({
-              componentId: line.componentId,
-              name: line.componentName,
-              componentType: line.componentType,
-              annualAmount: line.annualAmount,
-              taxable: line.taxable ?? line.componentType === "earning",
-              payFrequency: line.payFrequency ?? "monthly",
-              sortOrder: line.sortOrder ?? 0,
-              // Tell the calculator which lines only describe a base and are never paid.
-              calculationMethod: line.calculationMethod,
-              referenceComponentId: line.referenceComponentId ?? null,
-              percent: line.percent ?? null,
-            })),
-          },
+          salary,
+          versions,
+          arrears: arrears
+            .filter((line) => line.currency === salary.currency)
+            .reduce((total, line) => total + line.amount, 0),
           details: parsed.data.salaryTds ?? savedTds,
           taxYear,
           today: todayInTimeZone("Asia/Kolkata"),
         });
+  const professionalTaxSlabs =
+    professionalTax && template.currency === "INR"
+      ? professionalTaxSlabsFor(professionalTax.tdsSettings)
+      : null;
   const replacement = await prisma.employeeCompensation.findFirst({
     where: {
       entityId: req.organizationId!,
@@ -615,9 +645,18 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
       currency: template.currency,
       effectiveFrom: parsed.data.effectiveFrom,
       allocationTotal: calc.allocationTotal,
-      lines: calc.lines,
+      /** Tax lines that payroll works out by itself are not deducted from the salary too. */
+      lines: calc.lines.filter(
+        (line) =>
+          line.componentType !== "deduction" ||
+          !(
+            (professionalTaxSlabs && isProfessionalTaxLabel(line.componentName)) ||
+            (tds && isTdsLabel(line.componentName))
+          ),
+      ),
       optionalComponents,
       tds,
+      professionalTaxSlabs,
       replacement,
     },
   });

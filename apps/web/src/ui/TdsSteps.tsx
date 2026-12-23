@@ -31,18 +31,16 @@ export default function TdsSteps({ working: w }: { working: TdsWorking }) {
     <div className="tds-steps">
       <Rows
         rows={[
-          ...step(`Gross earnings from ${w.previousCompany}`, w.previousPay),
-          ...step("Salary on earlier payslips", w.paidIncome),
-          ...step("Salary paid before Kaarya", w.ownPay),
-          ["Taxable salary this month", money(w.thisMonth)],
-          ...step("Expected salary until March", w.expected),
           [
-            w.previousPay ? "Salary from both companies" : "Salary from this company",
-            money(w.income),
-            "total",
+            `Gross earnings from other company${w.previousCompany ? ` (${w.previousCompany})` : ""}`,
+            money(w.previousPay),
           ],
+          ["Gross earnings from our company (payslips)", money(w.paidIncome)],
+          ...step("Salary paid before Kaarya", w.ownPay),
+          ["Expected salary until March", money(w.thisMonth + w.expected)],
+          ["Annual taxable income", money(w.income), "total"],
           ...step("Standard deduction", w.standardDeduction, less),
-          ["Taxable salary", money(w.taxable), "total"],
+          ["Income after standard deduction", money(w.taxable), "total"],
         ]}
       />
       {w.slabs.length ? (
@@ -79,15 +77,14 @@ export default function TdsSteps({ working: w }: { working: TdsWorking }) {
           ...step(`Cess at ${w.cessRate}%`, w.cess),
           ["TDS for the tax year", money(w.total), "total"],
           ...step("Already deducted in payslips", w.withheld, less),
+          ...step("TDS on payslips not finalized yet", w.withheldLater ?? 0, less),
           ...step("Deducted before Kaarya", w.ownTax, less),
           ...step(`Deducted by ${w.previousCompany}`, w.previousTax, less),
           ["Left to deduct", money(w.due), "total"],
         ]}
       >
         <div className="is-result">
-          <dt>
-            TDS this month ({w.months} {w.months === 1 ? "month" : "months"} left)
-          </dt>
+          <dt>TDS per month</dt>
           <dd>{money(w.amount)}</dd>
         </div>
       </Rows>

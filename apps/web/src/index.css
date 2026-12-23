@@ -51963,6 +51963,21 @@ label.sal-add-field {
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent);
 }
 
+.sal-gross {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.9rem;
+}
+
+.sal-gross .sal-money-field {
+  justify-content: space-between;
+  background: var(--bg);
+}
+
+.sal-gross .sal-field-note {
+  margin: 0;
+}
+
 /* As specific as the global input rule, so that rule does not draw a second box in this one. */
 .sal-money-field
   input:not([type="checkbox"]):not([type="color"]):not([type="file"]):not([type="radio"]) {
