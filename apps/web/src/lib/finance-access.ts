@@ -24,7 +24,7 @@ export const PAYROLL_RUN_PERMISSIONS = [
   "payroll.export",
 ] as const;
 
-/** Form 16 administration. Own Form 16 (`form16.self.view`) is not included. */
+/** Form 130 administration. Own Form 130 (`form16.self.view`) is not included. */
 export const FORM16_ACCESS_PERMISSIONS = ["form16.view", "form16.manage"] as const;
 
 export const FINANCE_ACCESS_PERMISSIONS = [

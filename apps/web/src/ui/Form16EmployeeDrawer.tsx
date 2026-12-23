@@ -57,7 +57,7 @@ export default function Form16EmployeeDrawer({
       );
       setHistory(res.data);
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not load Form 16 history.");
+      showError(err instanceof Error ? err.message : "Could not load Form 130 history.");
       onClose();
     }
   }, [financialYear, membershipId, onClose, showError]);
@@ -93,7 +93,7 @@ export default function Form16EmployeeDrawer({
       const empName = (history?.employee.name ?? "").replace(/[^A-Za-z0-9._-]/g, "_");
       const who = [num, empName].filter(Boolean).join("_");
       const version = doc.version > 1 ? `_v${doc.version}` : "";
-      const fallbackName = `${["Form16", part, `FY${doc.financialYear}`, who].filter(Boolean).join("_")}${version}.pdf`;
+      const fallbackName = `${["Form130", part, `FY${doc.financialYear}`, who].filter(Boolean).join("_")}${version}.pdf`;
       await downloadFromApi(`${BASE}/documents/${doc.id}/file`, fallbackName);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not download the file.");
@@ -188,15 +188,15 @@ export default function Form16EmployeeDrawer({
       else
         showSuccess(
           res.data.published
-            ? "Revised Form 16 published. The employee has been notified."
-            : "Revised Form 16 saved as a draft.",
+            ? "Revised Form 130 published. The employee has been notified."
+            : "Revised Form 130 saved as a draft.",
         );
       setReplaceTarget(null);
       setReplaceFile(null);
       setReplaceReason("");
       afterChange(res.data.history);
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not upload the revised Form 16.");
+      showError(err instanceof Error ? err.message : "Could not upload the revised Form 130.");
     } finally {
       setBusy(null);
     }
@@ -212,12 +212,12 @@ export default function Form16EmployeeDrawer({
           className="payrun-drawer form16-drawer"
           role="dialog"
           aria-modal="true"
-          aria-label="Form 16 documents"
+          aria-label="Form 130 documents"
           onClick={(event) => event.stopPropagation()}
         >
           <header className="payrun-drawer-head">
             <div>
-              <strong>{history?.employee.name ?? "Form 16"}</strong>
+              <strong>{history?.employee.name ?? "Form 130"}</strong>
               <span>
                 {[
                   history?.employee.employeeNumber,
@@ -251,7 +251,7 @@ export default function Form16EmployeeDrawer({
               <div className="form16-history">
                 {history.employee.exited ? (
                   <p className="payrun-hint">
-                    Former employee. Their Form 16 stays on record and can be downloaded here.
+                    Former employee. Their Form 130 stays on record and can be downloaded here.
                   </p>
                 ) : null}
                 {!history.employee.hasPan ? (
@@ -387,7 +387,7 @@ export default function Form16EmployeeDrawer({
 
       <FormModal
         open={replaceTarget !== null}
-        title={`Replace ${replaceTarget?.documentLabel ?? "Form 16"}`}
+        title={`Replace ${replaceTarget?.documentLabel ?? "Form 130"}`}
         description="The revised PDF becomes a new version. Once published, the employee sees only the latest one; earlier versions stay on record."
         busy={busy === "replace"}
         submitLabel={replacePublish ? "Upload and publish" : "Upload as draft"}
@@ -425,7 +425,7 @@ export default function Form16EmployeeDrawer({
 
       <ConfirmDialog
         open={withdrawTarget !== null}
-        title={`Withdraw ${withdrawTarget?.documentLabel ?? "Form 16"}?`}
+        title={`Withdraw ${withdrawTarget?.documentLabel ?? "Form 130"}?`}
         danger
         confirmLabel="Withdraw"
         busy={busy === "withdraw"}

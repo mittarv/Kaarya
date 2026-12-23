@@ -713,7 +713,7 @@ function OrgWorkspacePage() {
         </Suspense>
       ) : null}
       {section === "form16" ? (
-        <Suspense fallback={<LoadingMark label="Loading Form 16" />}>
+        <Suspense fallback={<LoadingMark label="Loading Form 130" />}>
           <OrgForm16Page permissions={permissions} />
         </Suspense>
       ) : null}
