@@ -336,6 +336,112 @@ describe("leave by email message processing and setup", () => {
     expect(typeContent?.({} as never).body).toContain("the leave type was not mentioned");
   });
 
+  it("files an explicit unpaid leave request against the entity unpaid type", async () => {
+    const leaveTypes = [
+      {
+        id: "sick-1",
+        name: "Sick Leave",
+        status: "active",
+        compOff: false,
+        code: "SL",
+        paid: true,
+      },
+      {
+        id: "up-1",
+        name: "Unpaid leaves",
+        status: "active",
+        compOff: false,
+        code: "UP",
+        paid: false,
+      },
+    ];
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes,
+      uidValidity: 10,
+      uid: 28,
+      source: source(
+        "Leave request",
+        [
+          "Hi Team,",
+          "I would like to request unpaid leave for personal reasons.",
+          "From: 28 Dec",
+          "To: 29 Dec",
+          "Leave type: Unpaid Leave",
+          "Thank you.",
+        ].join("\n"),
+        { date: "Wed, 23 Dec 2026 12:27:00 +0530" },
+      ),
+      receivedAt: new Date("2026-12-23T06:57:00.000Z"),
+    });
+
+    expect(db.createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        leaveTypeId: "up-1",
+        startDate: "2026-12-28",
+        endDate: "2026-12-29",
+        allowUnassignedUnpaid: true,
+      }),
+    );
+    expect(db.activityUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ result: "processed", leaveRequestIds: ["leave-req-1"] }),
+      }),
+    );
+  });
+
+  it("creates the email unpaid type when the employee asks for unpaid leave and none is configured", async () => {
+    db.members.mockResolvedValue([
+      {
+        id: "member-1",
+        userId: "user-1",
+        user: { email: "employee@example.com", firstName: "Emp", lastName: "One" },
+      },
+    ]);
+
+    await processLeaveEmailMessage({
+      organizationId: "entity-1",
+      timezone: "Asia/Kolkata",
+      aliasAddress: "leaves@example.com",
+      leaveTypes: [
+        {
+          id: "sick-1",
+          name: "Sick Leave",
+          status: "active",
+          compOff: false,
+          code: "SL",
+          paid: true,
+        },
+      ],
+      uidValidity: 10,
+      uid: 29,
+      source: source("Leave request", "Leave type: Unpaid Leave\nFrom: 28 Dec\nTo: 29 Dec", {
+        date: "Wed, 23 Dec 2026 12:27:00 +0530",
+      }),
+      receivedAt: new Date("2026-12-23T06:57:00.000Z"),
+    });
+
+    expect(db.unpaidTypeUpsert).toHaveBeenCalled();
+    expect(db.createRequest).toHaveBeenCalledWith(
+      expect.objectContaining({
+        leaveTypeId: "email-lop",
+        startDate: "2026-12-28",
+        endDate: "2026-12-29",
+        allowUnassignedUnpaid: true,
+      }),
+    );
+  });
+
   it("does not apply leave that misses the minimum notice period, and applies leave that meets it", async () => {
     const leaveTypes = [
       {

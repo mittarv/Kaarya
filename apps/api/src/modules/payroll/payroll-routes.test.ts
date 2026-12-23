@@ -23,6 +23,8 @@ const { tx, db } = vi.hoisted(() => {
     employeeCompensationLine: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     salaryTemplate: { update: vi.fn(), findFirst: vi.fn(), delete: vi.fn() },
     auditLog: { create: vi.fn() },
+    employeeTds: { findMany: vi.fn().mockResolvedValue([]), create: vi.fn() },
+    $queryRaw: vi.fn(),
   };
   const db = {
     payrollRun: { findFirst: vi.fn(), findFirstOrThrow: vi.fn(), findMany: vi.fn() },
@@ -32,9 +34,11 @@ const { tx, db } = vi.hoisted(() => {
     salaryTemplateLine: { findMany: vi.fn() },
     membership: { findFirst: vi.fn(), findMany: vi.fn() },
     employeeCompensation: { findFirst: vi.fn(), findMany: vi.fn() },
+    payslipItem: { findMany: vi.fn().mockResolvedValue([]) },
     salaryTemplate: { findFirst: vi.fn(), create: vi.fn() },
     user: { findMany: vi.fn() },
     auditLog: { create: vi.fn() },
+    employeeTds: { findMany: vi.fn().mockResolvedValue([]) },
     $transaction: (work: (client: typeof tx) => unknown) => work(tx),
   };
   return { tx, db };
@@ -50,6 +54,8 @@ import * as employeeAccess from "../../lib/employee-access.js";
 import { HttpError } from "../../lib/http.js";
 import salaryComponentRouter from "./salary-component.routes.js";
 import salaryTemplateRouter from "./salary-template.routes.js";
+import { DEFAULT_PROFESSIONAL_TAX_SLABS } from "./professional-tax.js";
+import { currentTaxYear } from "./salary-tds.js";
 
 type Method = "get" | "post" | "put" | "patch" | "delete";
 
@@ -465,6 +471,8 @@ describe("same-date salary corrections", () => {
   beforeEach(() => {
     vi.spyOn(employeeAccess, "ensureMemberAccessible").mockResolvedValue({} as never);
     vi.spyOn(payrollService, "estimateArrears").mockResolvedValue([]);
+    vi.spyOn(payrollService, "loadSalaryVersions").mockResolvedValue([]);
+    db.salaryComponent.findFirst.mockReset().mockResolvedValue(null);
     db.membership.findFirst.mockResolvedValue({ id: membershipId, organizationId: "o1" });
     db.salaryTemplate.findFirst.mockReset().mockResolvedValue({
       id: templateId,
@@ -511,6 +519,121 @@ describe("same-date salary corrections", () => {
       changeReason: "Correction",
     });
     tx.salaryTemplate.findFirst.mockResolvedValue({ id: templateId });
+  });
+
+  describe("TDS details", () => {
+    const year = currentTaxYear();
+    const details = {
+      ownPay: 0,
+      ownTax: 0,
+      previousCompany: "Acme",
+      previousPay: 370_000,
+      previousTax: 30_000,
+    };
+    const assign = (salaryTds?: unknown) =>
+      call(compensationRouter, "post", "/", {
+        body: { ...body, confirm: true, replaceVersionId: previousId, salaryTds },
+      });
+
+    it("keeps saved details when a raise does not send new ones", async () => {
+      expect((await assign()).statusCode).toBe(201);
+      expect(tx.employeeTds.create).not.toHaveBeenCalled();
+    });
+
+    it("saves new details for the tax year and records who changed what", async () => {
+      tx.salaryComponent.findFirst.mockResolvedValue({ id: "tds" });
+      tx.employeeTds.findMany.mockResolvedValueOnce([
+        { taxYear: year, details: { ...details, previousPay: 300_000, previousTax: 10_000 } },
+      ]);
+      expect((await assign(details)).statusCode).toBe(201);
+      expect(tx.employeeTds.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          entityId: "o1",
+          membershipId,
+          taxYear: year,
+          details,
+          createdByUserId: "u1",
+        }),
+      });
+      expect(tx.auditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          resourceType: "employee_tds",
+          changedFields: ["tdsPreviousPay", "tdsPreviousTax"],
+          updatedValues: { tdsPreviousPay: "[redacted]", tdsPreviousTax: "[redacted]" },
+        }),
+      });
+    });
+
+    it("does nothing when the same details are saved again", async () => {
+      tx.salaryComponent.findFirst.mockResolvedValue({ id: "tds" });
+      tx.employeeTds.findMany.mockResolvedValueOnce([{ taxYear: year, details }]);
+      await assign(details);
+      expect(tx.employeeTds.create).not.toHaveBeenCalled();
+    });
+
+    it("refuses details while TDS (India) is off", async () => {
+      tx.salaryComponent.findFirst.mockResolvedValue(null);
+      expect((await assign(details)).body).toMatchObject({ code: "invalid_tds_assignment" });
+    });
+
+    it("estimates TDS on what is paid, not on a Gross line that only describes it", async () => {
+      const line = (id: string, name: string, percent: string, base: string | null) => ({
+        componentId: id,
+        component: { name, componentType: "earning", payFrequency: "monthly", taxable: true },
+        calculationMethod: base ? "percent_of_component" : "percent_of_ctc",
+        referenceComponentId: base,
+        percent,
+        sortOrder: 0,
+      });
+      db.salaryTemplate.findFirst.mockResolvedValue({
+        id: templateId,
+        name: "Monthly salary",
+        status: "active",
+        currency: "INR",
+        version: 1,
+        lines: [
+          line("gross", "Monthly Gross", "100", null),
+          line("basic", "Basic", "50", "gross"),
+          line("hra", "House Rent Allowance", "50", "gross"),
+        ],
+      });
+      db.salaryComponent.findFirst.mockResolvedValue({ tdsSettings: null });
+      db.payslip.findMany.mockResolvedValueOnce([]);
+      db.membership.findFirst.mockResolvedValueOnce({
+        id: membershipId,
+        organizationId: "o1",
+        joinedOn: null,
+        rejoinedOn: null,
+        lastWorkingDay: null,
+        employmentStints: [],
+      });
+      const res = await call(compensationRouter, "post", "/preview", {
+        body: { ...body, annualCtc: 2_400_000, salaryTds: details },
+      });
+      expect(res.body).toMatchObject({
+        data: {
+          tds: { working: { thisMonth: 200_000, previousPay: 370_000 } },
+          professionalTaxSlabs: DEFAULT_PROFESSIONAL_TAX_SLABS,
+        },
+      });
+    });
+
+    it("says details are saved, without amounts, to someone who may not see them", async () => {
+      const ask = async (permissions: string[]) => {
+        db.salaryComponent.findFirst.mockResolvedValueOnce({ id: "tds" });
+        db.employeeTds.findMany.mockResolvedValueOnce([{ taxYear: year, details }]);
+        db.payslip.findMany.mockResolvedValueOnce([]);
+        const res = await call(compensationRouter, "get", "/tds-details", {
+          query: { membershipId, from: "2026-01-01" },
+          permissions,
+        });
+        return (res.body as { data: unknown }).data;
+      };
+      expect(await ask([])).toMatchObject({ saved: true, details: null });
+      expect(await ask(["people.reveal_sensitive"])).toMatchObject({
+        details: { previousTax: 30_000 },
+      });
+    });
   });
 
   const optionalTemplate = {

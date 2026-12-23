@@ -25,6 +25,8 @@ import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import AssignCtcModal from "../ui/AssignCtcModal";
 import Select from "../ui/Select";
+import ProfessionalTaxModal from "../ui/ProfessionalTaxModal";
+import TdsSettingsModal from "../ui/TdsSettingsModal";
 import PagedTable from "../ui/PagedTable";
 import SalaryTemplateModal from "../ui/SalaryTemplateModal";
 import {
@@ -49,17 +51,31 @@ import {
   type SalaryComponent,
   type SalaryTemplate,
 } from "../lib/salary-structure";
+import type { TdsHistoryRow } from "../lib/salary-tds";
 import SearchField from "../ui/SearchField";
 
 function SalaryEditDeleteActions({
   onEdit,
   onDelete,
+  status,
 }: {
   onEdit: () => void;
   onDelete: () => void;
+  /** For a row whose edit form has no on/off control of its own. */
+  status?: { active: boolean; onToggle: () => void };
 }) {
   return (
     <div className="salary-actions-wrap">
+      {status ? (
+        <>
+          <button type="button" className="salary-action-edit" onClick={status.onToggle}>
+            {status.active ? "Deactivate" : "Activate"}
+          </button>
+          <span className="salary-action-divider" aria-hidden>
+            |
+          </span>
+        </>
+      ) : null}
       <button type="button" className="salary-action-edit" onClick={onEdit}>
         <Pencil size={14} aria-hidden /> Edit
       </button>
@@ -77,6 +93,8 @@ function SalaryEditDeleteActions({
 const COMPONENT_TAB_ORDER: ComponentType[] = ["earning", "deduction", "employer_contribution"];
 
 const describeComponentRule = (c: SalaryComponent, currency: string) => {
+  if (c.isSalaryTds) return "Income tax slabs + cess";
+  if (c.professionalTaxSlabs) return "Slabs on monthly gross";
   switch (c.calculationMethod) {
     case "percent_of_ctc":
       return c.defaultPercent ? `${Number(c.defaultPercent)}% of CTC` : "Percentage of CTC";
@@ -95,6 +113,21 @@ const describeComponentRule = (c: SalaryComponent, currency: string) => {
     case "custom_formula":
       return c.defaultFormula?.trim() ? `Formula: ${c.defaultFormula.trim()}` : "Custom formula";
   }
+};
+
+const describeTds = (row: TdsHistoryRow) => {
+  const { details } = row;
+  if (!details) return "Amounts hidden";
+  const money = (value: number) => formatAmount(value, "INR");
+  const parts = [
+    details.ownPay
+      ? `Paid before Kaarya ${money(details.ownPay)}, TDS ${money(details.ownTax)}`
+      : null,
+    details.previousCompany
+      ? `${details.previousCompany} paid ${money(details.previousPay)}, TDS ${money(details.previousTax)}`
+      : null,
+  ].filter(Boolean);
+  return parts.join(" · ") || "No other pay";
 };
 
 const isPercentMethod = (method: CalcMethod) =>
@@ -170,6 +203,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [ctcSearch, setCtcSearch] = useState("");
   const [historyFor, setHistoryFor] = useState<Compensation | null>(null);
   const [history, setHistory] = useState<Compensation[] | null>(null);
+  const [tdsHistory, setTdsHistory] = useState<TdsHistoryRow[]>([]);
+  const [editTds, setEditTds] = useState(false);
+  const [editProfessionalTax, setEditProfessionalTax] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
 
   const [componentSearch, setComponentSearch] = useState("");
@@ -562,6 +598,17 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
+  const addBuiltIn = async (path: "tds" | "professional-tax", name: string) => {
+    try {
+      await api(`/api/org/payroll/salary-components/${path}`, { method: "POST" });
+      showSuccess(`Added ${name}. Activate it when you are ready.`);
+      setComponentTypeTab("deduction");
+      await loadComponents();
+    } catch (err) {
+      showError(err instanceof ApiError ? err.message : `Could not add ${name}.`);
+    }
+  };
+
   const deleteComponent = async () => {
     if (!deleteComponentFor) return;
     setDeleteComponentBusy(true);
@@ -648,9 +695,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     setHistoryFor(row);
     setHistory(null);
     try {
-      const res = await api<{ success: true; data: Compensation[] }>(
+      const res = await api<{ success: true; data: Compensation[]; tdsHistory: TdsHistoryRow[] }>(
         `/api/org/payroll/compensations/members/${row.membershipId}`,
       );
+      setTdsHistory(res.tdsHistory);
       setHistory(res.data);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not load history.");
@@ -872,6 +920,28 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   </button>
                 ))}
               </div>
+              {canComponents &&
+              activeTypeTab === "deduction" &&
+              !components.some((row) => row.isSalaryTds) ? (
+                <button
+                  type="button"
+                  className="sal-btn-secondary tds-add"
+                  onClick={() => void addBuiltIn("tds", "TDS (India)")}
+                >
+                  <Plus size={15} aria-hidden /> Add TDS (India)
+                </button>
+              ) : null}
+              {canComponents &&
+              activeTypeTab === "deduction" &&
+              !components.some((row) => row.professionalTaxSlabs) ? (
+                <button
+                  type="button"
+                  className="sal-btn-secondary tds-add"
+                  onClick={() => void addBuiltIn("professional-tax", "Professional Tax (India)")}
+                >
+                  <Plus size={15} aria-hidden /> Add Professional Tax (India)
+                </button>
+              ) : null}
               {typeInfo.hint ? (
                 <p className="sal-type-hint">
                   {typeInfo.hint} <span>Examples: {typeInfo.examples}.</span>
@@ -941,8 +1011,22 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                             {canComponents ? (
                               <td className="salary-td-actions">
                                 <SalaryEditDeleteActions
-                                  onEdit={() => openEditComponent(row)}
+                                  onEdit={() =>
+                                    row.isSalaryTds
+                                      ? setEditTds(true)
+                                      : row.professionalTaxSlabs
+                                        ? setEditProfessionalTax(true)
+                                        : openEditComponent(row)
+                                  }
                                   onDelete={() => setDeleteComponentFor(row)}
+                                  status={
+                                    row.isSalaryTds || row.professionalTaxSlabs
+                                      ? {
+                                          active: row.status === "active",
+                                          onToggle: () => void toggleComponentStatus(row),
+                                        }
+                                      : undefined
+                                  }
                                 />
                               </td>
                             ) : null}
@@ -1909,6 +1993,22 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         />
       ) : null}
 
+      {editTds && components.find((row) => row.isSalaryTds)?.tdsYears ? (
+        <TdsSettingsModal
+          years={components.find((row) => row.isSalaryTds)!.tdsYears!}
+          onClose={() => setEditTds(false)}
+          onSaved={loadComponents}
+        />
+      ) : null}
+
+      {editProfessionalTax && components.find((row) => row.professionalTaxSlabs) ? (
+        <ProfessionalTaxModal
+          slabs={components.find((row) => row.professionalTaxSlabs)!.professionalTaxSlabs!}
+          onClose={() => setEditProfessionalTax(false)}
+          onSaved={loadComponents}
+        />
+      ) : null}
+
       {historyFor ? (
         <div className="salary-modal-overlay" role="presentation">
           <div className="salary-modal-dialog sal-history-dialog" role="dialog" aria-modal="true">
@@ -1980,6 +2080,40 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 )}
               </PagedTable>
             )}
+            {history && tdsHistory.length ? (
+              <>
+                <h3 className="tds-history-title">TDS details</h3>
+                <PagedTable
+                  items={tdsHistory}
+                  resetKey={historyFor.membershipId}
+                  itemLabel="records"
+                  className="salary-table-wrap"
+                >
+                  {(rows) => (
+                    <table className="salary-table">
+                      <thead>
+                        <tr>
+                          <th>Saved</th>
+                          <th>Tax year</th>
+                          <th>Details</th>
+                          <th>Saved by</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((row) => (
+                          <tr key={row.id}>
+                            <td>{new Date(row.savedAt).toLocaleString("en-IN")}</td>
+                            <td>{row.yearLabel}</td>
+                            <td>{describeTds(row)}</td>
+                            <td>{row.savedBy}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </PagedTable>
+              </>
+            ) : null}
           </div>
         </div>
       ) : null}
