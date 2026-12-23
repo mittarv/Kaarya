@@ -5,7 +5,6 @@ import { personName } from "../notifications/events/format.js";
 import { deleteStagedFiles, type StagedForm16File } from "./form16-upload.js";
 import {
   FORM16_DOCUMENT_TYPES,
-  FORM16_TYPE_LABEL,
   buildForm16MatchIndex,
   classifyAssignedFile,
   classifyUploadFiles,
@@ -13,6 +12,8 @@ import {
   draftSlotKey,
   employedDuringFinancialYear,
   financialYearLabel,
+  form16Name,
+  form16TypeLabel,
   normalizePan,
   publishedSlotKey,
   retiredSlotKey,
@@ -212,7 +213,7 @@ export const serializeTaxDocument = (doc: DocRow, names: ReadonlyMap<string, str
   id: doc.id,
   membershipId: doc.membershipId,
   documentType: doc.documentType,
-  documentLabel: FORM16_TYPE_LABEL[doc.documentType as Form16DocumentType] ?? doc.documentType,
+  documentLabel: form16TypeLabel(doc.documentType, doc.financialYear),
   financialYear: doc.financialYear,
   version: doc.version,
   status: doc.status,
@@ -282,7 +283,7 @@ export type DraftInput = {
  */
 export const createForm16Draft = async (tx: Db, input: DraftInput) => {
   const { organizationId, membershipId, financialYear, documentType } = input;
-  const label = FORM16_TYPE_LABEL[documentType];
+  const label = form16TypeLabel(documentType, financialYear);
   const fy = financialYearLabel(financialYear);
   const conflict = await tx.taxDocument.findFirst({
     where: {
@@ -299,8 +300,8 @@ export const createForm16Draft = async (tx: Db, input: DraftInput) => {
       409,
       "form16_layout_conflict",
       documentType === "form16_combined"
-        ? `This employee already has Part A / Part B for ${fy}. Withdraw or discard them before uploading a combined Form 130.`
-        : `This employee already has a combined Form 130 for ${fy}. Withdraw or discard it before uploading Part A / Part B.`,
+        ? `This employee already has Part A / Part B for ${fy}. Withdraw or discard them before uploading a combined ${form16Name(financialYear)}.`
+        : `This employee already has a combined ${form16Name(financialYear)} for ${fy}. Withdraw or discard it before uploading Part A / Part B.`,
     );
   }
 
@@ -420,7 +421,7 @@ export const publishForm16Drafts = async (
           throw new HttpError(
             409,
             "form16_layout_conflict",
-            "The employee already has a published Form 130 in the other layout. Withdraw it first.",
+            `The employee already has a published ${form16Name(doc.financialYear)} in the other layout. Withdraw it first.`,
           );
         }
         const now = new Date();
@@ -712,8 +713,7 @@ export const serializeForm16Batch = async (
     id: batch.id,
     financialYear: batch.financialYear,
     documentType: batch.documentType,
-    documentLabel:
-      FORM16_TYPE_LABEL[batch.documentType as Form16DocumentType] ?? batch.documentType,
+    documentLabel: form16TypeLabel(batch.documentType, batch.financialYear),
     status: batch.status,
     totalFiles: batch.totalFiles,
     matchedFiles: batch.matchedFiles,
@@ -903,7 +903,7 @@ export const confirmForm16Batch = async (input: {
       failed.push({
         fileId: file.id,
         fileName: file.fileName,
-        message: "The employee has a Form 130 in the other layout for this year.",
+        message: `The employee has a ${form16Name(batch.financialYear)} in the other layout for this year.`,
       });
       removedKeys.push(file.storageKey!);
       continue;
@@ -920,7 +920,7 @@ export const confirmForm16Batch = async (input: {
           fileSize: file.fileSize,
           uploadBatchId: batch.id,
           uploadedByUserId: input.actorUserId,
-          reissueReason: "Revised Form 130 uploaded in bulk.",
+          reissueReason: `Revised ${form16Name(batch.financialYear)} uploaded in bulk.`,
           replaceDraft: file.result === "exists",
         }),
       );

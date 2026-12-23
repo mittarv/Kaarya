@@ -9,6 +9,7 @@ import {
   financialYearOf,
   financialYearRange,
   form16DownloadName,
+  form16TypeLabel,
   isFinancialYear,
   matchForm16FileName,
   pdfProblem,
@@ -101,15 +102,19 @@ describe("document layout and slots", () => {
     expect(keys.every((key) => key.length <= 191)).toBe(true);
   });
 
-  it("names downloads without the original file name", () => {
+  it.each([
+    ["2025-26", "Form 16 – Part B", "Form16_PartB_FY2025-26_EMP0042_v2.pdf"],
+    ["2026-27", "Form 130 – Part B", "Form130_PartB_FY2026-27_EMP0042_v2.pdf"],
+  ])("names the %s certificate by its year", (financialYear, label, fileName) => {
+    expect(form16TypeLabel("form16_part_b", financialYear)).toBe(label);
     expect(
       form16DownloadName({
         documentType: "form16_part_b",
-        financialYear: "2025-26",
+        financialYear,
         employeeNumber: "EMP/0042",
         version: 2,
       }),
-    ).toBe("Form130_PartB_FY2025-26_EMP0042_v2.pdf");
+    ).toBe(fileName);
   });
 });
 

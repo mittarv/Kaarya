@@ -27,6 +27,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
+import { form16Name } from "../lib/form16";
 import { readRequestOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
@@ -1561,8 +1562,8 @@ export default function OrgMyRequestsPage({
                   <CheckCircle2 size={18} aria-hidden />
                   <div>
                     <p>
-                      Form 130 for FY {financialYearVal} is already published! You don't need to
-                      raise a request.
+                      {form16Name(financialYearVal)} for FY {financialYearVal} is already published!
+                      You don't need to raise a request.
                     </p>
                     <button
                       type="button"
@@ -1570,12 +1571,12 @@ export default function OrgMyRequestsPage({
                       onClick={() =>
                         downloadAttachment(
                           `/api/org/payroll/me/form16/${form16PublishedId}/download`,
-                          `Form130-${financialYearVal}.pdf`,
+                          `${form16Name(financialYearVal).replace(" ", "")}-${financialYearVal}.pdf`,
                         )
                       }
                     >
                       <Download size={14} aria-hidden />
-                      <span>Download Form 130</span>
+                      <span>Download {form16Name(financialYearVal)}</span>
                     </button>
                   </div>
                 </div>

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, Download, FileText, RefreshCw, Send } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
-import { formatFileSize, type MyForm16, type MyForm16Year } from "../lib/form16";
+import { form16Name, formatFileSize, type MyForm16, type MyForm16Year } from "../lib/form16";
 import { downloadFromApi, formatShortDate } from "../lib/payroll";
 import Button from "./Button";
 import LoadingMark from "./LoadingMark";
@@ -41,10 +41,14 @@ export default function MyForm16Panel({ focusYear }: { focusYear: string | null 
     try {
       await downloadFromApi(
         `${BASE}/${doc.id}/file`,
-        `Form130_${doc.documentType}_FY${year.financialYear}.pdf`,
+        `${form16Name(year.financialYear).replace(" ", "")}_${doc.documentType}_FY${year.financialYear}.pdf`,
       );
     } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not download Form 130.");
+      showError(
+        err instanceof Error
+          ? err.message
+          : `Could not download ${form16Name(year.financialYear)}.`,
+      );
     } finally {
       setBusy(null);
     }
@@ -57,7 +61,9 @@ export default function MyForm16Panel({ focusYear }: { focusYear: string | null 
         method: "POST",
         body: JSON.stringify({ financialYear: year.financialYear }),
       });
-      showSuccess(`Finance has been asked for your Form 130 for ${year.label}.`);
+      showSuccess(
+        `Finance has been asked for your ${form16Name(year.financialYear)} for ${year.label}.`,
+      );
       await load();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not send the request.");
@@ -137,7 +143,9 @@ export default function MyForm16Panel({ focusYear }: { focusYear: string | null 
             </ul>
           ) : (
             <div className="form16-missing">
-              <p>Form 130 for {year.label} is not available yet.</p>
+              <p>
+                {form16Name(year.financialYear)} for {year.label} is not available yet.
+              </p>
               {year.request?.status === "open" ? (
                 <span className="payrun-status is-finalized">
                   Requested {formatShortDate(year.request.requestedAt)}
@@ -149,7 +157,9 @@ export default function MyForm16Panel({ focusYear }: { focusYear: string | null 
                   disabled={busy === `request:${year.financialYear}`}
                 >
                   <Send size={15} aria-hidden />
-                  {busy === `request:${year.financialYear}` ? "Sending…" : "Request Form 130"}
+                  {busy === `request:${year.financialYear}`
+                    ? "Sending…"
+                    : `Request ${form16Name(year.financialYear)}`}
                 </Button>
               )}
             </div>
