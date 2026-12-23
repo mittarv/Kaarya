@@ -13,6 +13,7 @@ import {
   storedUnpaidLeave,
   type ArrearsVersion,
 } from "./arrears.js";
+import { professionalTaxId, professionalTaxSlabsFor } from "./professional-tax.js";
 import {
   loadTdsHistory,
   monthsWithoutPayslip,
@@ -32,6 +33,7 @@ import {
   calculatePayslip,
   earliestPayoutStart,
   payrollPeriod,
+  type CompensationSlice,
   type PayslipCalcInput,
   type StructureComponentType,
 } from "./payslip-calc.js";
@@ -531,7 +533,7 @@ export const calculateRun = async (
         run: { select: { periodYear: true, periodMonth: true } },
         items: {
           where: { source: "structure", payFrequency: "monthly" },
-          select: { section: true, amount: true },
+          select: { section: true, label: true, amount: true },
         },
       },
     }),
@@ -555,6 +557,7 @@ export const calculateRun = async (
     tx.salaryComponent.findMany({
       where: {
         entityId: run.entityId,
+        id: { not: professionalTaxId(run.entityId) },
         appliesIn: "payroll",
         componentType: "deduction",
         status: "active",
@@ -603,6 +606,14 @@ export const calculateRun = async (
     where: { id: tdsId, entityId: run.entityId, status: "active", deletedAt: null },
     select: { tdsSettings: true },
   });
+  const ptId = professionalTaxId(run.entityId);
+  const ptComponent = await tx.salaryComponent.findFirst({
+    where: { id: ptId, entityId: run.entityId, status: "active", deletedAt: null },
+    select: { tdsSettings: true },
+  });
+  const professionalTax = ptComponent
+    ? { id: ptId, slabs: professionalTaxSlabsFor(ptComponent.tdsSettings) }
+    : null;
   const tdsDetails = groupBy(
     tdsComponent
       ? await tx.employeeTds.findMany({
@@ -864,6 +875,7 @@ export const calculateRun = async (
       extraDays: slip ? (decimalToNumber(slip.extraDays) ?? 0) : 0,
       excludedComponentIds: new Set(componentIdList(slip?.excludedComponentIds)),
       tds,
+      professionalTax,
       payrollDeductions,
       paidOnceComponentIds: paidOnceByMember.get(member.id),
       adjustments: draftLines
@@ -1307,11 +1319,37 @@ export const deleteRun = async (tx: Tx, run: PayrollRunRow, actorUserId: string)
   await tx.payrollRun.delete({ where: { id: run.id } });
 };
 
+/** One person's saved salaries that can still be paid this tax year, oldest first. */
+export const loadSalaryVersions = async (
+  tx: Pick<Tx, "employeeCompensation">,
+  entityId: string,
+  membershipId: string,
+  since: string,
+) =>
+  (
+    await tx.employeeCompensation.findMany({
+      where: {
+        entityId,
+        membershipId,
+        status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(since) } }],
+      },
+      include: { lines: { orderBy: { sortOrder: "asc" } } },
+      orderBy: { effectiveFrom: "asc" },
+    })
+  ).map(compensationSlice);
+
 /**
  * What the next payroll would owe one person in arrears, after a salary version
  * that reaches back into months that were already published.
  */
-export const estimateArrears = async (tx: Tx, entityId: string, membershipId: string) => {
+export const estimateArrears = async (
+  tx: Tx,
+  entityId: string,
+  membershipId: string,
+  /** A salary that is not saved yet, as if it were. */
+  unsaved?: CompensationSlice,
+) => {
   const org = await tx.organization.findUniqueOrThrow({
     where: { id: entityId },
     select: { fiscalYearStartMonth: true, timezone: true },
@@ -1347,7 +1385,7 @@ export const estimateArrears = async (tx: Tx, entityId: string, membershipId: st
         run: { select: { periodYear: true, periodMonth: true } },
         items: {
           where: { source: "structure", payFrequency: "monthly" },
-          select: { section: true, amount: true },
+          select: { section: true, label: true, amount: true },
         },
       },
     }),
@@ -1394,7 +1432,13 @@ export const estimateArrears = async (tx: Tx, entityId: string, membershipId: st
     const signed = (decimalToNumber(row.amount) ?? 0) * (row.kind === "deduction" ? -1 : 1);
     alreadyPaid.set(row.arrearsFor!, (alreadyPaid.get(row.arrearsFor!) ?? 0) + signed);
   }
-  const slices = versions.map((row) => compensationSlice(row));
+  const saved = versions.map((row) => compensationSlice(row));
+  const slices = unsaved
+    ? [
+        ...saved.filter((slice) => slice.effectiveFrom !== unsaved.effectiveFrom),
+        { ...unsaved, createdAt: new Date() },
+      ]
+    : saved;
   return arrearsDue({
     fiscalYearStartMonth: fiscalStartMonth(org.fiscalYearStartMonth),
     ...currentStint(member),

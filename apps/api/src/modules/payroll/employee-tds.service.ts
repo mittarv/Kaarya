@@ -1,7 +1,7 @@
 import { actorDisplayName, snapshotDiff, writeAuditLog } from "../../lib/audit.js";
 import type { Prisma } from "../../lib/prisma.js";
 import type { AuthedRequest } from "../../middleware/auth.js";
-import { calculatePayslip, payrollPeriod, type CompensationSliceLine } from "./payslip-calc.js";
+import { calculatePayslip, payrollPeriod, type CompensationSlice } from "./payslip-calc.js";
 import {
   currentStint,
   earlierStints,
@@ -165,84 +165,133 @@ export const monthsWithoutPayslip = (input: {
 };
 
 /**
- * TDS on the next payslip that is not finalized yet, if this salary and these details are
- * saved. Uses the payslip calculator, so the form and the payslip agree.
+ * TDS on the first payslip this salary is paid on, if it and these details are saved. Months
+ * before it that are not finalized are worked out first, on the salary they will be paid with.
+ * Uses the payslip calculator, so the form and the payslip agree.
  */
 export const estimateTds = async (
-  db: Pick<Prisma.TransactionClient, "payslip" | "organization" | "salaryComponent">,
+  db: Pick<
+    Prisma.TransactionClient,
+    "payslip" | "payslipItem" | "organization" | "salaryComponent"
+  >,
   input: {
     entityId: string;
     member: Parameters<typeof currentStint>[0] & {
       id: string;
       employmentStints: Parameters<typeof earlierStints>[0];
     };
-    salary: {
-      annualCtc: number;
-      currency: string;
-      effectiveFrom: string;
-      lines: CompensationSliceLine[];
-    };
+    salary: CompensationSlice;
+    /** Salaries already saved for this person. */
+    versions: CompensationSlice[];
+    /** Owed for months already published, paid with the next payslip. */
+    arrears: number;
     details: TdsDetails | null;
     taxYear: number;
     today: string;
   },
 ) => {
-  const { entityId, member, salary, details, taxYear } = input;
+  const { entityId, member, salary, versions, details, taxYear } = input;
   const tdsId = salaryTdsId(entityId);
   const component = await db.salaryComponent.findFirst({
     where: { id: tdsId, entityId, status: "active", deletedAt: null },
     select: { tdsSettings: true },
   });
   if (!component) return null;
-  const [org, history] = await Promise.all([
+  const [org, history, paidOnce] = await Promise.all([
     db.organization.findUniqueOrThrow({
       where: { id: entityId },
       select: { fiscalYearStartMonth: true },
     }),
     loadTdsHistory(db, { entityId, membershipIds: [member.id], taxYear }),
+    db.payslipItem.findMany({
+      where: {
+        source: "structure",
+        section: "earning",
+        payFrequency: "once",
+        payslip: {
+          entityId,
+          membershipId: member.id,
+          status: { in: ["finalized", "published"] },
+        },
+      },
+      select: { componentId: true },
+    }),
   ]);
   const { paidIncome, withheld, settled } = history.get(member.id) ?? NO_TDS_HISTORY;
-  let month = salary.effectiveFrom > input.today ? salary.effectiveFrom : input.today;
-  month = month.slice(0, 7);
-  while (settled.has(month)) {
-    const [y, m] = month.split("-").map(Number) as [number, number];
-    month = m === 12 ? periodKey(y + 1, 1) : periodKey(y, m + 1);
-  }
-  if (month > periodKey(taxYear + 1, 3)) return null;
-  const [year, monthNumber] = month.split("-").map(Number) as [number, number];
-  const result = calculatePayslip({
-    year,
-    month: monthNumber,
-    fiscalYearStartMonth: fiscalStartMonth(org.fiscalYearStartMonth),
-    ...currentStint(member),
-    earlierStints: earlierStints(member.employmentStints),
-    slices: [
-      {
-        compensationId: "preview",
-        effectiveFrom: `${month}-01`,
-        effectiveTo: null,
-        annualCtc: salary.annualCtc,
-        currency: salary.currency,
-        lines: salary.lines,
+  const paidOnceIds = new Set(paidOnce.flatMap((item) => item.componentId ?? []));
+  const timeline = [
+    ...versions.filter((version) => version.effectiveFrom !== salary.effectiveFrom),
+    salary,
+  ];
+  const last = periodKey(taxYear + 1, 3);
+  const startsIn = salary.effectiveFrom.slice(0, 7);
+  let month = [input.today.slice(0, 7), periodKey(taxYear, 4)].sort()[1]!;
+  let arrears = input.arrears;
+  let [laterIncome, laterTds] = [0, 0];
+  while (month <= last) {
+    const [year, monthNumber] = month.split("-").map(Number) as [number, number];
+    const next = monthNumber === 12 ? periodKey(year + 1, 1) : periodKey(year, monthNumber + 1);
+    if (settled.has(month)) {
+      month = next;
+      continue;
+    }
+    const { end } = payrollPeriod(year, monthNumber);
+    const result = calculatePayslip({
+      year,
+      month: monthNumber,
+      fiscalYearStartMonth: fiscalStartMonth(org.fiscalYearStartMonth),
+      ...currentStint(member),
+      earlierStints: earlierStints(member.employmentStints),
+      // Payroll does not know a raise before its month, so neither does this.
+      slices: timeline.filter((slice) => slice.effectiveFrom <= end),
+      unpaidLeave: new Map(),
+      manualLopDays: 0,
+      adjustments: arrears
+        ? [
+            {
+              id: "arrears",
+              kind: arrears > 0 ? "earning" : "deduction",
+              label: "Arrears",
+              amount: Math.abs(arrears),
+              taxable: true,
+            },
+          ]
+        : [],
+      reimbursements: [],
+      paidOnceComponentIds: paidOnceIds,
+      tds: {
+        id: tdsId,
+        year: taxYear,
+        ...tdsSettingsFor(component.tdsSettings, taxYear),
+        details,
+        paidIncome: paidIncome + laterIncome,
+        withheld: withheld + laterTds,
+        notes: [],
       },
-    ],
-    unpaidLeave: new Map(),
-    manualLopDays: 0,
-    adjustments: [],
-    reimbursements: [],
-    tds: {
-      id: tdsId,
-      year: taxYear,
-      ...tdsSettingsFor(component.tdsSettings, taxYear),
-      details,
-      paidIncome,
-      withheld,
-      notes: [],
-    },
-  });
-  if (!result.ok) return null;
-  return {
-    month: periodLabel(year, monthNumber),
-    working: result.tds,
-  };
+    });
+    if (result.ok && result.tds) {
+      const { tds } = result;
+      if (month >= startsIn) {
+        return {
+          month: periodLabel(year, monthNumber),
+          working: {
+            ...tds,
+            paidIncome,
+            expected: tds.expected + laterIncome,
+            withheld,
+            /** TDS on months before this one that are not finalized yet. */
+            withheldLater: laterTds,
+          },
+        };
+      }
+      laterIncome += tds.thisMonth;
+      laterTds += tds.amount;
+      arrears = 0;
+      for (const item of result.items) {
+        if (item.payFrequency === "once" && item.componentId) paidOnceIds.add(item.componentId);
+      }
+    }
+    month = next;
+  }
+  return null;
 };

@@ -50,6 +50,8 @@ export type TdsWorking = {
   cess: number;
   total: number;
   withheld: number;
+  /** Estimate only: TDS on months before this one that are not finalized yet. */
+  withheldLater?: number;
   ownTax: number;
   previousCompany: string | null;
   previousPay: number;
@@ -114,17 +116,21 @@ export const parseTdsForm = (form: TdsForm): { details: TdsDetails } | { error: 
   };
 };
 
-/** Problem with the slabs as typed, or null. The last slab has no upper limit. */
-export const slabProblem = (slabs: Array<{ upTo: string; rate: string }>): string | null => {
+/** Problem with where the slabs end, or null. The last slab has no upper limit. */
+export const slabOrderProblem = (slabs: Array<{ upTo: string }>): string | null => {
   let from = 0;
-  for (const [index, slab] of slabs.entries()) {
-    const rate = Number(slab.rate);
-    if (slab.rate.trim() === "" || !(rate >= 0 && rate <= 100))
-      return `Enter a rate from 0 to 100 for slab ${index + 1}.`;
-    if (index === slabs.length - 1) return null;
+  for (const [index, slab] of slabs.slice(0, -1).entries()) {
     const upTo = Number(slab.upTo);
     if (!(upTo > from)) return `Slab ${index + 1} must end above where it starts.`;
     from = upTo;
   }
   return null;
+};
+
+/** Problem with the TDS slabs as typed, or null. */
+export const slabProblem = (slabs: Array<{ upTo: string; rate: string }>): string | null => {
+  const wrong = slabs.findIndex(
+    ({ rate }) => rate.trim() === "" || !(Number(rate) >= 0 && Number(rate) <= 100),
+  );
+  return wrong >= 0 ? `Enter a rate from 0 to 100 for slab ${wrong + 1}.` : slabOrderProblem(slabs);
 };

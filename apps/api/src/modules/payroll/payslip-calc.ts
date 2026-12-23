@@ -7,6 +7,11 @@ import {
   type TdsWorking,
 } from "./salary-tds.js";
 import { isReferenceOnlyBase, roundMoney, type CalculationMethod } from "./calculation-engine.js";
+import {
+  isProfessionalTaxLabel,
+  professionalTaxOn,
+  type ProfessionalTaxSlabs,
+} from "./professional-tax.js";
 import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
 
 /**
@@ -96,6 +101,8 @@ export type EmploymentStintInput = { from: string | null; to: string };
 export type PayslipCalcInput = {
   /** Null or missing when TDS (India) is off. */
   tds?: TdsInput | null;
+  /** Null or missing when Professional Tax (India) is off. */
+  professionalTax?: { id: string; slabs: ProfessionalTaxSlabs } | null;
   year: number;
   month: number;
   /** 1–12. */
@@ -302,6 +309,7 @@ const expectedTaxable = (input: PayslipCalcInput, taxYear: number) => {
       paidOnceComponentIds: new Set(once),
       excludedComponentIds: undefined,
       tds: null,
+      professionalTax: null,
     });
     if (!result.ok) break;
     months += 1;
@@ -461,13 +469,22 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   const excluded = input.excludedComponentIds ?? new Set<string>();
   const tds = input.tds;
   const tdsApplies = Boolean(tds && !excluded.has(tds.id) && currency === "INR");
+  const pt = input.professionalTax;
+  const ptApplies = Boolean(pt && !excluded.has(pt.id) && currency === "INR");
   const skippedTds: string[] = [];
-  /** TDS (India) is worked out separately, and replaces any other TDS item. */
-  const skipTds = (line: { componentId: string; name: string; componentType: string }) => {
-    if (line.componentId === tds?.id) return true;
-    if (!tdsApplies || line.componentType !== "deduction" || !isTdsLabel(line.name)) return false;
-    if (!skippedTds.includes(line.name)) skippedTds.push(line.name);
-    return true;
+  const skippedPt: string[] = [];
+  /** TDS (India) and Professional Tax (India) are worked out separately, and replace any other. */
+  const skipReplaced = (line: { componentId: string; name: string; componentType: string }) => {
+    if (line.componentId === tds?.id || line.componentId === pt?.id) return true;
+    if (line.componentType !== "deduction") return false;
+    const skipped =
+      tdsApplies && isTdsLabel(line.name)
+        ? skippedTds
+        : ptApplies && isProfessionalTaxLabel(line.name)
+          ? skippedPt
+          : null;
+    if (skipped && !skipped.includes(line.name)) skipped.push(line.name);
+    return skipped !== null;
   };
   const excludedNames: string[] = [];
   for (const slice of input.slices) {
@@ -485,7 +502,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     const lost = days.lop + days.manual;
     for (const line of payableLines(slice, excluded)) {
       if (asPayFrequency(line.payFrequency) !== "monthly") continue;
-      if (skipTds(line)) continue;
+      if (skipReplaced(line)) continue;
       const rate = line.annualAmount / 12;
       accumulate(slice, line, "monthly", rate, (rate * paid) / period.days);
       if (line.componentType === "earning") lopAmount += (rate * lost) / period.days;
@@ -541,7 +558,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       const days = coveredDays.get(slice) ?? 0;
       if (days === 0) continue;
       for (const line of payableLines(slice, excluded)) {
-        if (asPayFrequency(line.payFrequency) !== frequency || skipTds(line)) continue;
+        if (asPayFrequency(line.payFrequency) !== frequency || skipReplaced(line)) continue;
         const rate = line.annualAmount / perYear;
         accumulate(slice, line, frequency, rate, (rate * days) / bucketDays);
         const names = payoutMonth ? periodicPaid : periodicAccrued;
@@ -595,7 +612,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   }
 
   (input.payrollDeductions ?? []).forEach((deduction, index) => {
-    if (skipTds({ ...deduction, name: deduction.label, componentType: "deduction" })) return;
+    if (skipReplaced({ ...deduction, name: deduction.label, componentType: "deduction" })) return;
     let amount = 0;
     let monthlyRate = 0;
     let rateFrom = "";
@@ -671,6 +688,39 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       sortOrder: 20_000 + index,
     });
   });
+
+  if (pt && ptApplies) {
+    const gross = sumMoney(
+      items.filter((item) => item.section === "earning").map((item) => item.amount),
+    );
+    const amount = professionalTaxOn(pt.slabs, gross);
+    // One typed in for this month wins, so the person does not pay twice.
+    const typedIn = items.some(
+      (item) =>
+        item.source === "adjustment" &&
+        item.section === "deduction" &&
+        isProfessionalTaxLabel(item.label),
+    );
+    if (amount > 0 && !typedIn)
+      items.push({
+        section: "deduction",
+        source: "payroll",
+        label: "Professional Tax",
+        componentId: pt.id,
+        sourceId: null,
+        payFrequency: "monthly",
+        monthlyRate: null,
+        amount,
+        taxable: false,
+        sortOrder: 7890,
+      });
+    if (skippedPt.length > 0) {
+      notes.push({
+        code: "duplicate_professional_tax",
+        message: `${skippedPt.join(", ")} was not deducted because Professional Tax (India) replaces it.`,
+      });
+    }
+  }
 
   let tdsWorking: TdsWorking | null = null;
   if (tds && tdsApplies) {

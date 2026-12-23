@@ -3,10 +3,8 @@ import { z } from "zod";
 import { todayInTimeZone } from "../../lib/date-only.js";
 
 // Stable UUIDv8 per organization. Custom deductions with similar names retain their behavior.
-export const salaryTdsId = (organizationId: string) => {
-  const hex = createHash("sha256")
-    .update("hrms:india-salary-tds:" + organizationId)
-    .digest("hex");
+export const systemComponentId = (kind: string, organizationId: string) => {
+  const hex = createHash("sha256").update(`hrms:${kind}:${organizationId}`).digest("hex");
   return [
     hex.slice(0, 8),
     hex.slice(8, 12),
@@ -16,6 +14,9 @@ export const salaryTdsId = (organizationId: string) => {
   ].join("-");
 };
 
+export const salaryTdsId = (organizationId: string) =>
+  systemComponentId("india-salary-tds", organizationId);
+
 export const indianTaxYear = (year: number, month: number) => (month < 4 ? year - 1 : year);
 export const taxYearLabel = (year: number) => `April ${year} to March ${year + 1}`;
 
@@ -24,6 +25,13 @@ export const isTdsLabel = (label: string) => /\btds\b|tax deducted at source/i.t
 
 const money = z.number().min(0).max(1e12);
 const percent = z.number().min(0).max(100);
+
+export const slabsAscend = (slabs: Array<{ upTo: number | null }>) =>
+  slabs.every((slab, index) =>
+    index === slabs.length - 1
+      ? slab.upTo === null
+      : slab.upTo !== null && slab.upTo > (slabs[index - 1]?.upTo ?? 0),
+  );
 
 export const tdsSettingsSchema = z.object({
   standardDeduction: money,
@@ -35,12 +43,7 @@ export const tdsSettingsSchema = z.object({
     .min(1)
     .max(12)
     .refine(
-      (slabs) =>
-        slabs.every((slab, index) =>
-          index === slabs.length - 1
-            ? slab.upTo === null
-            : slab.upTo !== null && slab.upTo > (slabs[index - 1]?.upTo ?? 0),
-        ),
+      slabsAscend,
       "Each slab must end above the one before it, and the last slab has no upper limit.",
     ),
 });

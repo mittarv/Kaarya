@@ -34,6 +34,7 @@ const { tx, db } = vi.hoisted(() => {
     salaryTemplateLine: { findMany: vi.fn() },
     membership: { findFirst: vi.fn(), findMany: vi.fn() },
     employeeCompensation: { findFirst: vi.fn(), findMany: vi.fn() },
+    payslipItem: { findMany: vi.fn().mockResolvedValue([]) },
     salaryTemplate: { findFirst: vi.fn(), create: vi.fn() },
     user: { findMany: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -53,6 +54,7 @@ import * as employeeAccess from "../../lib/employee-access.js";
 import { HttpError } from "../../lib/http.js";
 import salaryComponentRouter from "./salary-component.routes.js";
 import salaryTemplateRouter from "./salary-template.routes.js";
+import { DEFAULT_PROFESSIONAL_TAX_SLABS } from "./professional-tax.js";
 import { currentTaxYear } from "./salary-tds.js";
 
 type Method = "get" | "post" | "put" | "patch" | "delete";
@@ -469,6 +471,8 @@ describe("same-date salary corrections", () => {
   beforeEach(() => {
     vi.spyOn(employeeAccess, "ensureMemberAccessible").mockResolvedValue({} as never);
     vi.spyOn(payrollService, "estimateArrears").mockResolvedValue([]);
+    vi.spyOn(payrollService, "loadSalaryVersions").mockResolvedValue([]);
+    db.salaryComponent.findFirst.mockReset().mockResolvedValue(null);
     db.membership.findFirst.mockResolvedValue({ id: membershipId, organizationId: "o1" });
     db.salaryTemplate.findFirst.mockReset().mockResolvedValue({
       id: templateId,
@@ -593,7 +597,7 @@ describe("same-date salary corrections", () => {
           line("hra", "House Rent Allowance", "50", "gross"),
         ],
       });
-      db.salaryComponent.findFirst.mockResolvedValueOnce({ tdsSettings: null });
+      db.salaryComponent.findFirst.mockResolvedValue({ tdsSettings: null });
       db.payslip.findMany.mockResolvedValueOnce([]);
       db.membership.findFirst.mockResolvedValueOnce({
         id: membershipId,
@@ -607,7 +611,10 @@ describe("same-date salary corrections", () => {
         body: { ...body, annualCtc: 2_400_000, salaryTds: details },
       });
       expect(res.body).toMatchObject({
-        data: { tds: { working: { thisMonth: 200_000, previousPay: 370_000 } } },
+        data: {
+          tds: { working: { thisMonth: 200_000, previousPay: 370_000 } },
+          professionalTaxSlabs: DEFAULT_PROFESSIONAL_TAX_SLABS,
+        },
       });
     });
 
