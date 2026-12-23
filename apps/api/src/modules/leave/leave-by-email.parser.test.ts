@@ -289,5 +289,77 @@ describe("structured leave emails", () => {
       status: "selected",
       leaveType: { id: "sick" },
     });
+    expect(resolveEmailLeaveType("Leave type: Unpaid Leave", types)).toMatchObject({
+      status: "requested-unpaid",
+    });
+  });
+
+  it("selects the configured unpaid type when the email asks for unpaid leave", () => {
+    const labTypes = [
+      ...types,
+      {
+        id: "email-lop",
+        name: "Unpaid leave (email)",
+        code: "EMAIL_LOP",
+        status: "active",
+        compOff: false,
+        paid: false,
+      },
+    ];
+    const entityTypes = [
+      ...types,
+      {
+        id: "up",
+        name: "Unpaid leaves",
+        code: "UP",
+        status: "active",
+        compOff: false,
+        paid: false,
+      },
+      {
+        id: "email-lop",
+        name: "Unpaid leave (email)",
+        code: "EMAIL_LOP",
+        status: "active",
+        compOff: false,
+        paid: false,
+      },
+    ];
+    const email = [
+      "I would like to request unpaid leave for personal reasons.",
+      "From: 28 Dec",
+      "To: 29 Dec",
+      "Leave type: Unpaid Leave",
+    ].join("\n");
+    expect(resolveEmailLeaveType(email, labTypes)).toMatchObject({
+      status: "selected",
+      leaveType: { id: "email-lop" },
+    });
+    expect(resolveEmailLeaveType(email, entityTypes)).toMatchObject({
+      status: "selected",
+      leaveType: { id: "up" },
+    });
+    expect(resolveEmailLeaveType("Leave type: Unpaid leaves", entityTypes)).toMatchObject({
+      status: "selected",
+      leaveType: { id: "up" },
+    });
+    const received = new Date("2026-12-23T06:57:00.000Z");
+    expect(parseLeaveEmailSegments(email, received, "Asia/Kolkata", labTypes)).toEqual([
+      expect.objectContaining({
+        dates: expect.objectContaining({
+          startDate: "2026-12-28",
+          endDate: "2026-12-29",
+          missingMonth: false,
+          usedTodayFallback: false,
+        }),
+        resolution: expect.objectContaining({
+          status: "selected",
+          leaveType: expect.objectContaining({ id: "email-lop" }),
+        }),
+      }),
+    ]);
+    expect(resolveEmailLeaveType("I am on leave from 28 Dec to 29 Dec", labTypes)).toMatchObject({
+      status: "unpaid",
+    });
   });
 });

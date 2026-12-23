@@ -9,6 +9,7 @@ import {
   type PayslipDetail,
   type PayslipItem,
 } from "../lib/payroll";
+import TdsSteps from "./TdsSteps";
 
 type Props = {
   slip: PayslipDetail;
@@ -250,6 +251,13 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
         .map((section) => (
           <SheetLines key={section.title} currency={slip.currency} {...section} />
         ))}
+
+      {slip.tds ? (
+        <section className="payslip-sheet-block">
+          <h3>How TDS was worked out</h3>
+          <TdsSteps working={slip.tds} />
+        </section>
+      ) : null}
 
       <div className="payslip-sheet-net">
         <span>Net Pay</span>

@@ -1,4 +1,17 @@
+import {
+  isTdsLabel,
+  taxYearLabel,
+  tdsInstalment,
+  yearlyTds,
+  type TdsInput,
+  type TdsWorking,
+} from "./salary-tds.js";
 import { isReferenceOnlyBase, roundMoney, type CalculationMethod } from "./calculation-engine.js";
+import {
+  isProfessionalTaxLabel,
+  professionalTaxOn,
+  type ProfessionalTaxSlabs,
+} from "./professional-tax.js";
 import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
 
 /**
@@ -86,6 +99,10 @@ export type PayslipReimbursementInput = {
 export type EmploymentStintInput = { from: string | null; to: string };
 
 export type PayslipCalcInput = {
+  /** Null or missing when TDS (India) is off. */
+  tds?: TdsInput | null;
+  /** Null or missing when Professional Tax (India) is off. */
+  professionalTax?: { id: string; slabs: ProfessionalTaxSlabs } | null;
   year: number;
   month: number;
   /** 1–12. */
@@ -162,6 +179,8 @@ export type PayslipCalcResult =
       items: PayslipItemDraft[];
       notes: PayslipNote[];
       excludedEmployeePfAdjustmentIds: string[];
+      /** How TDS (India) was worked out, or null when it does not apply. */
+      tds: TdsWorking | null;
     }
   | { ok: false; code: "not_employed" | "no_compensation" | "currency_mismatch"; message: string };
 
@@ -259,6 +278,48 @@ const payableLines = (slice: CompensationSlice, excluded: ReadonlySet<string>) =
       !excluded.has(line.componentId) &&
       !(line.calculationMethod && isReferenceOnlyBase(asCalc[index]!, asCalc)),
   );
+};
+
+/**
+ * Taxable pay still to come this tax year, month by month, so a yearly bonus or a
+ * last working day is known from the first month instead of surprising the last one.
+ */
+const expectedTaxable = (input: PayslipCalcInput, taxYear: number) => {
+  const newest = input.slices.reduce((a, b) => (b.effectiveFrom > a.effectiveFrom ? b : a));
+  const once = input.slices.flatMap((slice) =>
+    slice.lines.filter((line) => line.payFrequency === "once").map((line) => line.componentId),
+  );
+  let total = 0;
+  let months = 1;
+  for (let next = input.year * 12 + input.month; next < (taxYear + 1) * 12 + 3; next += 1) {
+    const result = calculatePayslip({
+      ...input,
+      year: Math.floor(next / 12),
+      month: (next % 12) + 1,
+      // A raise that has not started is not loaded, so today's salary carries on.
+      slices: input.slices.map((slice) =>
+        slice === newest ? { ...slice, effectiveTo: null } : slice,
+      ),
+      unpaidLeave: new Map(),
+      manualLopDays: 0,
+      extraDays: 0,
+      adjustments: [],
+      reimbursements: [],
+      payrollDeductions: [],
+      paidOnceComponentIds: new Set(once),
+      excludedComponentIds: undefined,
+      tds: null,
+      professionalTax: null,
+    });
+    if (!result.ok) break;
+    months += 1;
+    total += sumMoney(
+      result.items
+        .filter((item) => item.section === "earning" && item.taxable)
+        .map((item) => item.amount),
+    );
+  }
+  return { total: roundMoney(total), months };
 };
 
 const formatDays = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
@@ -406,6 +467,25 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   };
 
   const excluded = input.excludedComponentIds ?? new Set<string>();
+  const tds = input.tds;
+  const tdsApplies = Boolean(tds && !excluded.has(tds.id) && currency === "INR");
+  const pt = input.professionalTax;
+  const ptApplies = Boolean(pt && !excluded.has(pt.id) && currency === "INR");
+  const skippedTds: string[] = [];
+  const skippedPt: string[] = [];
+  /** TDS (India) and Professional Tax (India) are worked out separately, and replace any other. */
+  const skipReplaced = (line: { componentId: string; name: string; componentType: string }) => {
+    if (line.componentId === tds?.id || line.componentId === pt?.id) return true;
+    if (line.componentType !== "deduction") return false;
+    const skipped =
+      tdsApplies && isTdsLabel(line.name)
+        ? skippedTds
+        : ptApplies && isProfessionalTaxLabel(line.name)
+          ? skippedPt
+          : null;
+    if (skipped && !skipped.includes(line.name)) skipped.push(line.name);
+    return skipped !== null;
+  };
   const excludedNames: string[] = [];
   for (const slice of input.slices) {
     for (const line of slice.lines) {
@@ -422,6 +502,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     const lost = days.lop + days.manual;
     for (const line of payableLines(slice, excluded)) {
       if (asPayFrequency(line.payFrequency) !== "monthly") continue;
+      if (skipReplaced(line)) continue;
       const rate = line.annualAmount / 12;
       accumulate(slice, line, "monthly", rate, (rate * paid) / period.days);
       if (line.componentType === "earning") lopAmount += (rate * lost) / period.days;
@@ -477,7 +558,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       const days = coveredDays.get(slice) ?? 0;
       if (days === 0) continue;
       for (const line of payableLines(slice, excluded)) {
-        if (asPayFrequency(line.payFrequency) !== frequency) continue;
+        if (asPayFrequency(line.payFrequency) !== frequency || skipReplaced(line)) continue;
         const rate = line.annualAmount / perYear;
         accumulate(slice, line, frequency, rate, (rate * days) / bucketDays);
         const names = payoutMonth ? periodicPaid : periodicAccrued;
@@ -531,6 +612,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   }
 
   (input.payrollDeductions ?? []).forEach((deduction, index) => {
+    if (skipReplaced({ ...deduction, name: deduction.label, componentType: "deduction" })) return;
     let amount = 0;
     let monthlyRate = 0;
     let rateFrom = "";
@@ -606,6 +688,118 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       sortOrder: 20_000 + index,
     });
   });
+
+  if (pt && ptApplies) {
+    const gross = sumMoney(
+      items.filter((item) => item.section === "earning").map((item) => item.amount),
+    );
+    const amount = professionalTaxOn(pt.slabs, gross);
+    // One typed in for this month wins, so the person does not pay twice.
+    const typedIn = items.some(
+      (item) =>
+        item.source === "adjustment" &&
+        item.section === "deduction" &&
+        isProfessionalTaxLabel(item.label),
+    );
+    if (amount > 0 && !typedIn)
+      items.push({
+        section: "deduction",
+        source: "payroll",
+        label: "Professional Tax",
+        componentId: pt.id,
+        sourceId: null,
+        payFrequency: "monthly",
+        monthlyRate: null,
+        amount,
+        taxable: false,
+        sortOrder: 7890,
+      });
+    if (skippedPt.length > 0) {
+      notes.push({
+        code: "duplicate_professional_tax",
+        message: `${skippedPt.join(", ")} was not deducted because Professional Tax (India) replaces it.`,
+      });
+    }
+  }
+
+  let tdsWorking: TdsWorking | null = null;
+  if (tds && tdsApplies) {
+    const { details, settings, year } = tds;
+    const sum = (section: PayslipSection, taxable?: boolean) =>
+      sumMoney(
+        items
+          .filter((item) => item.section === section && (!taxable || item.taxable))
+          .map((item) => item.amount),
+      );
+    const thisMonth = sumMoney([sum("earning", true), sum("reimbursement", true)]);
+    const later = expectedTaxable(input, year);
+    const ownPay = details?.ownPay ?? 0;
+    const previousPay = details?.previousPay ?? 0;
+    const income = sumMoney([previousPay, tds.paidIncome, ownPay, thisMonth, later.total]);
+    const yearly = yearlyTds(settings, income);
+    const ownTax = details?.ownTax ?? 0;
+    const previousTax = details?.previousTax ?? 0;
+    const instalment = tdsInstalment({
+      total: yearly.total,
+      alreadyDeducted: sumMoney([tds.withheld, ownTax, previousTax]),
+      months: later.months,
+      room: sum("earning") - sum("deduction"),
+    });
+    if (instalment.amount > 0)
+      items.push({
+        section: "deduction",
+        source: "payroll",
+        label: "TDS (India)",
+        componentId: tds.id,
+        sourceId: null,
+        payFrequency: "monthly",
+        monthlyRate: null,
+        amount: instalment.amount,
+        taxable: false,
+        sortOrder: 7900,
+      });
+    tdsWorking = {
+      ...yearly,
+      year,
+      cessRate: settings.cess,
+      paidIncome: tds.paidIncome,
+      ownPay,
+      thisMonth,
+      expected: later.total,
+      withheld: tds.withheld,
+      ownTax,
+      previousCompany: details?.previousCompany ?? null,
+      previousPay,
+      previousTax,
+      due: instalment.due,
+      months: later.months,
+      amount: instalment.amount,
+    };
+    if (instalment.heldBack > 0) {
+      notes.push({
+        code: "tds_held_back",
+        message:
+          later.months > 1
+            ? `This month's pay is too low for the full TDS. ₹${instalment.heldBack} moves to later months.`
+            : `This month's pay is too low for the full TDS. ₹${instalment.heldBack} stays undeducted for this tax year.`,
+      });
+    }
+    if (tds.settingsYear < year) {
+      notes.push({
+        code: "tds_settings_old",
+        message: `TDS uses the slabs saved for ${taxYearLabel(tds.settingsYear)}. Check them for ${taxYearLabel(year)}.`,
+      });
+    }
+    // Reminders only help when a full year at this pay could be taxed.
+    const fullYear = previousPay + ((thisMonth + later.total) / later.months) * 12;
+    if (yearlyTds(settings, Math.max(income, fullYear)).total > 0) notes.push(...tds.notes);
+    if (skippedTds.length > 0) {
+      notes.push({
+        code: "duplicate_tds",
+        message: `${skippedTds.join(", ")} was not deducted because TDS (India) replaces it.`,
+      });
+    }
+  }
 
   items.sort(
     (a, b) => SECTION_ORDER[a.section] - SECTION_ORDER[b.section] || a.sortOrder - b.sortOrder,
@@ -720,5 +914,6 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     items,
     notes,
     excludedEmployeePfAdjustmentIds,
+    tds: tdsWorking,
   };
 };
