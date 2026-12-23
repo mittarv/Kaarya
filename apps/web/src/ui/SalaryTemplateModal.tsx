@@ -952,9 +952,7 @@ function TemplateLineRow({
         />
 
         {isTds ? (
-          <span className="sal-field-note">
-            Calculated on each payslip from the employee’s TDS declaration.
-          </span>
+          <span className="sal-field-note">Worked out on each payslip from the tax slabs.</span>
         ) : (
           <Select
             className="salary-shared-select sal-line-method"

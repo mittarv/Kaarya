@@ -1,6 +1,7 @@
 import { formatFinanceMoney, roundFinanceAmount } from "./finance-money";
 import { isReferenceOnlyBase, type PreviewLineInput } from "./salary-structure-preview";
 import { formatDmy } from "./dates";
+import type { TdsYear } from "./salary-tds";
 
 export type ComponentType = "earning" | "deduction" | "employer_contribution";
 export type CalcMethod =
@@ -15,6 +16,8 @@ export type PayFrequency = "monthly" | "quarterly" | "half_yearly" | "yearly" | 
 
 export type SalaryComponent = {
   isSalaryTds?: boolean;
+  /** Built-in TDS row only: this tax year and the next. */
+  tdsYears?: TdsYear[];
   id: string;
   name: string;
   code: string | null;
