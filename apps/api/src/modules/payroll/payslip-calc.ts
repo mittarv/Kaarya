@@ -102,7 +102,12 @@ export type PayslipCalcInput = {
   /** Null or missing when TDS (India) is off. */
   tds?: TdsInput | null;
   /** Null or missing when Professional Tax (India) is off. */
-  professionalTax?: { id: string; slabs: ProfessionalTaxSlabs } | null;
+  professionalTax?: {
+    id: string;
+    slabs: ProfessionalTaxSlabs;
+    /** Already deducted this tax year on settled payslips. */
+    withheld: number;
+  } | null;
   year: number;
   month: number;
   /** 1–12. */
@@ -693,7 +698,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     const gross = sumMoney(
       items.filter((item) => item.section === "earning").map((item) => item.amount),
     );
-    const amount = professionalTaxOn(pt.slabs, gross);
+    const amount = professionalTaxOn(pt.slabs, gross, pt.withheld);
     // One typed in for this month wins, so the person does not pay twice.
     const typedIn = items.some(
       (item) =>

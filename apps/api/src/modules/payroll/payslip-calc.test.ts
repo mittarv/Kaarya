@@ -703,7 +703,7 @@ describe("payroll-only deductions without proration", () => {
 });
 
 describe("Professional Tax (India)", () => {
-  const professionalTax = { id: "PT", slabs: DEFAULT_PROFESSIONAL_TAX_SLABS };
+  const professionalTax = { id: "PT", slabs: DEFAULT_PROFESSIONAL_TAX_SLABS, withheld: 0 };
   const paid = (monthly: number, over: Partial<PayslipCalcInput> = {}) =>
     ok(
       base({
