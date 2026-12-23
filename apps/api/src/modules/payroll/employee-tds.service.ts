@@ -244,6 +244,5 @@ export const estimateTds = async (
   return {
     month: periodLabel(year, monthNumber),
     working: result.tds,
-    problem: result.notes.find((note) => note.code === "tds_surcharge")?.message ?? null,
   };
 };

@@ -46,6 +46,7 @@ export type TdsWorking = {
   slabs: Array<{ from: number; upTo: number | null; rate: number; amount: number; tax: number }>;
   tax: number;
   relief: number;
+  surcharge: number;
   cess: number;
   total: number;
   withheld: number;
@@ -58,7 +59,7 @@ export type TdsWorking = {
   amount: number;
 };
 
-export type TdsEstimate = { month: string; working: TdsWorking | null; problem: string | null };
+export type TdsEstimate = { month: string; working: TdsWorking | null };
 
 export type TdsForm = {
   ownPay: string;
