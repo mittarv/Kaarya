@@ -6,6 +6,7 @@ export type EmailLeaveType = {
   status: string;
   compOff: boolean;
   code?: string;
+  paid?: boolean;
   minNoticeDays?: number;
   halfDayAllowed?: boolean;
 };
@@ -26,8 +27,49 @@ const mentionsPhrase = (text: string, phrase: string) => {
 export type EmailLeaveTypeResolution =
   | { status: "selected"; leaveType: EmailLeaveType }
   | { status: "unpaid" }
+  | { status: "requested-unpaid" }
   | { status: "ambiguous" }
   | { status: "inactive"; leaveTypeName: string };
+
+const asksForUnpaidLeave = (text: string) =>
+  mentionsPhrase(text, "unpaid") ||
+  mentionsPhrase(text, "loss of pay") ||
+  mentionsPhrase(text, "leave without pay") ||
+  mentionsPhrase(text, "lop");
+
+const isEmailUnpaidLeaveType = (leaveType: EmailLeaveType) =>
+  leaveType.paid === false ||
+  leaveType.code === "EMAIL_LOP" ||
+  mentionsPhrase(leaveType.name, "unpaid") ||
+  mentionsPhrase(leaveType.name, "lop") ||
+  mentionsPhrase(leaveType.name, "loss of pay") ||
+  mentionsPhrase(leaveType.name, "leave without pay");
+
+const selectNamedLeaveType = (matches: EmailLeaveType[]): EmailLeaveTypeResolution | null => {
+  if (!matches.length) return null;
+  const longest = Math.max(...matches.map((leaveType) => normalizeWords(leaveType.name).length));
+  const mostSpecificNames = new Set(
+    matches
+      .map((leaveType) => normalizeWords(leaveType.name))
+      .filter((name) => name.length === longest),
+  );
+  if (mostSpecificNames.size !== 1) return { status: "ambiguous" };
+  const matchedName = [...mostSpecificNames][0];
+  const matchingTypes = matches.filter(
+    (leaveType) => normalizeWords(leaveType.name) === matchedName,
+  );
+  const firstMatch = matchingTypes[0];
+  if (!firstMatch) return { status: "ambiguous" };
+  const requestableTypes = matchingTypes.filter(
+    (leaveType) => leaveType.status === "active" && !leaveType.compOff,
+  );
+  if (requestableTypes.length > 1) return { status: "ambiguous" };
+  const requestableType = requestableTypes[0];
+  if (requestableType) {
+    return { status: "selected", leaveType: requestableType };
+  }
+  return { status: "inactive", leaveTypeName: firstMatch.name };
+};
 
 /** Match a named active type. No named type stays unresolved so the message is not filed. */
 export const resolveEmailLeaveType = (
@@ -51,33 +93,22 @@ export const resolveEmailLeaveType = (
       mentionsPhrase(text, leaveType.name) ||
       named.some((name) => mentionsPhrase(leaveType.name, name.split(" ")[0])),
   );
-  if (matches.length) {
-    const longest = Math.max(...matches.map((leaveType) => normalizeWords(leaveType.name).length));
-    const mostSpecificNames = new Set(
-      matches
-        .map((leaveType) => normalizeWords(leaveType.name))
-        .filter((name) => name.length === longest),
-    );
-    if (mostSpecificNames.size !== 1) return { status: "ambiguous" };
-    const matchedName = [...mostSpecificNames][0];
-    const matchingTypes = matches.filter(
-      (leaveType) => normalizeWords(leaveType.name) === matchedName,
-    );
-    const firstMatch = matchingTypes[0];
-    if (!firstMatch) return { status: "ambiguous" };
-    const requestableTypes = matchingTypes.filter(
-      (leaveType) => leaveType.status === "active" && !leaveType.compOff,
-    );
-    if (requestableTypes.length > 1) return { status: "ambiguous" };
-    const requestableType = requestableTypes[0];
-    if (requestableType) {
-      return { status: "selected", leaveType: requestableType };
-    }
-    return { status: "inactive", leaveTypeName: firstMatch.name };
-  }
+  const namedMatch = selectNamedLeaveType(matches);
+  if (namedMatch) return namedMatch;
 
   if (named.length) return { status: "inactive", leaveTypeName: named[0] };
-  return { status: "unpaid" };
+  if (!asksForUnpaidLeave(text)) return { status: "unpaid" };
+
+  const unpaidTypes = availableTypes.filter(isEmailUnpaidLeaveType);
+  const namedUnpaid = selectNamedLeaveType(
+    unpaidTypes.filter((leaveType) => mentionsPhrase(text, leaveType.name)),
+  );
+  if (namedUnpaid) return namedUnpaid;
+  const configuredUnpaid = unpaidTypes.filter((leaveType) => leaveType.code !== "EMAIL_LOP");
+  const pool = configuredUnpaid.length ? configuredUnpaid : unpaidTypes;
+  if (pool.length === 1 && pool[0]) return { status: "selected", leaveType: pool[0] };
+  if (pool.length > 1) return { status: "ambiguous" };
+  return { status: "requested-unpaid" };
 };
 
 const MONTHS = new Map([
@@ -546,6 +577,7 @@ export const parseLeaveEmailSegments = (
   const chunks = pieces.length ? pieces : [text];
   let inherited: { year: number; month: number } | null = null;
   let inheritedType: EmailLeaveType | null = null;
+  let inheritedUnpaid = false;
   const segments: LeaveEmailSegment[] = [];
   for (const chunk of chunks) {
     const dates = parseLeaveEmailDates(chunk, receivedAt, timeZone, inherited);
@@ -557,8 +589,14 @@ export const parseLeaveEmailSegments = (
     let resolution = resolveEmailLeaveType(chunk, leaveTypes);
     if (resolution.status === "unpaid" && inheritedType) {
       resolution = { status: "selected", leaveType: inheritedType };
+    } else if (resolution.status === "unpaid" && inheritedUnpaid) {
+      resolution = { status: "requested-unpaid" };
     } else if (resolution.status === "selected") {
       inheritedType = resolution.leaveType;
+      inheritedUnpaid = false;
+    } else if (resolution.status === "requested-unpaid") {
+      inheritedType = null;
+      inheritedUnpaid = true;
     }
     segments.push({ dates, resolution, halfDay: parseLeaveEmailHalfDay(chunk) });
   }
