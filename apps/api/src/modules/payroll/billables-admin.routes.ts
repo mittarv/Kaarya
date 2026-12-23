@@ -170,6 +170,30 @@ router.post("/callback", async (req, res) => {
   res.set("Cache-Control", "no-store").json({ connected: true, organizationId });
 });
 
+router.get("/:id/projects", async (req, res) => {
+  const row = await prisma.billablesConnection.findUnique({
+    where: { organizationId: req.params.id },
+  });
+  if (!row) throw notFound("This entity is not connected to Billables.");
+  const connection = await new BillablesClient("")
+    .verify(
+      { clientId: row.clientId, apiKey: decryptSecret(row.apiKeyCipher) },
+      row.partnerEntityId ?? row.organizationId,
+      row.providerOrgId,
+    )
+    .catch(() => {
+      throw new HttpError(
+        502,
+        "billables_projects_unavailable",
+        "Could not load connected projects from Billables.",
+      );
+    });
+  const projects = connection.projects?.filter((project) =>
+    project.permissions.includes("reimbursements.read"),
+  );
+  res.set("Cache-Control", "no-store").json({ projects: projects ?? null });
+});
+
 router.post("/:id/disconnect", async (req, res) => {
   const organizationId = req.params.id;
   const { confirmLocalReset } = z
