@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, CheckCircle2, Eye, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import ConfirmDialog from "./ConfirmDialog";
@@ -25,7 +25,16 @@ import {
   type SalaryTemplate,
 } from "../lib/salary-structure";
 import { fixedTemplateCtc } from "../lib/salary-structure-preview";
+import {
+  parseTdsForm,
+  tdsForm,
+  type TdsEstimate,
+  type TdsForm,
+  type TdsInfo,
+} from "../lib/salary-tds";
 import Select from "./Select";
+import TdsFields from "./TdsFields";
+import TdsSteps from "./TdsSteps";
 
 const HIKE_SUGGESTIONS = [5, 10, 15, 20];
 const REASON_SUGGESTIONS = ["New joiner", "Annual appraisal", "Promotion", "Correction"];
@@ -39,10 +48,7 @@ type PreviewState =
       lines: CompensationLine[];
       currency: string;
       replacement?: { id: string } | null;
-      previousTdsEnrollment?: boolean;
-      previousTds?: Record<"rate" | "cess" | "previousSalary" | "previousTax", number>;
-      tdsAvailable?: boolean;
-      tdsInTemplate?: boolean;
+      tds?: TdsEstimate | null;
       optionalComponents?: OptionalChoice[];
     }
   | { status: "error"; message: string };
@@ -94,7 +100,6 @@ export default function AssignCtcModal({
   const [amount, setAmount] = useState(() =>
     reassignment && Number.isFinite(Number(reassignment.annualCtc)) ? reassignment.annualCtc : "",
   );
-  const [showPreview, setShowPreview] = useState(false);
   const [effectiveFrom, setEffectiveFrom] = useState(
     reassignment?.status === "scheduled"
       ? reassignment.effectiveFrom
@@ -102,10 +107,9 @@ export default function AssignCtcModal({
         ? new Date().toISOString().slice(0, 10)
         : today,
   );
-  const initializedTds = useRef("");
-  const [directTds, setDirectTds] = useState(false);
-  const emptyTds = { rate: "", cess: "4", previousSalary: "0", previousTax: "0" };
-  const [tds, setTds] = useState(emptyTds);
+  const [tdsInfo, setTdsInfo] = useState<TdsInfo | null>(null);
+  /** Null until edited, so untouched details are left as they are saved. */
+  const [tdsEdit, setTdsEdit] = useState<TdsForm | null>(null);
   const [reason, setReason] = useState(reassignment ? "Template reassignment" : "");
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
   const [busy, setBusy] = useState(false);
@@ -142,6 +146,29 @@ export default function AssignCtcModal({
     };
   }, [templates]);
 
+  useEffect(() => {
+    if (!membershipId || !effectiveFrom) return;
+    let cancelled = false;
+    void api<{ success: true; data: TdsInfo | null }>(
+      `/api/org/payroll/compensations/tds-details?${new URLSearchParams({ membershipId, from: effectiveFrom })}`,
+    )
+      .then((res) => {
+        if (cancelled) return;
+        setTdsInfo((known) => {
+          // Amounts belong to one tax year, so they do not follow the date into another.
+          if (known && known.yearLabel !== res.data?.yearLabel) setTdsEdit(null);
+          return res.data;
+        });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled)
+          showError(err instanceof ApiError ? err.message : "Could not load the TDS details.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [membershipId, effectiveFrom]);
+
   const employee = employees.find((e) => e.membershipId === membershipId);
   const personLocked = Boolean(initialMembershipId);
   const current = membershipId ? currentFor(membershipId) : undefined;
@@ -155,25 +182,24 @@ export default function AssignCtcModal({
   const annualCtc =
     fixedCtc ??
     (amount.trim() !== "" && Number.isFinite(typed) && typed > 0 ? roundMoney(typed) : 0);
-  const canPreview = Boolean(membershipId && templateId && annualCtc > 0 && effectiveFrom);
+  const showTds = Boolean(tdsInfo && template?.currency === "INR");
+  const tdsHidden = Boolean(tdsInfo?.saved && !tdsInfo.details && !tdsEdit);
+  const tdsShown = tdsEdit ?? tdsForm(tdsInfo?.details ?? null);
+  const tdsParsed = showTds && tdsEdit ? parseTdsForm(tdsEdit) : null;
+  const tdsError = tdsParsed && "error" in tdsParsed ? tdsParsed.error : null;
+  const salaryTds = tdsParsed && "details" in tdsParsed ? tdsParsed.details : undefined;
+  const canPreview = Boolean(
+    membershipId && templateId && annualCtc > 0 && effectiveFrom && !tdsError,
+  );
   const previewKey = JSON.stringify([
     membershipId,
     templateId,
     annualCtc,
     effectiveFrom,
     optionalIds,
+    salaryTds,
   ]);
   const readyPreview = preview.status === "ok" && preview.key === previewKey ? preview : null;
-  const useTds = readyPreview?.tdsAvailable && (readyPreview.tdsInTemplate || directTds);
-  const validTds =
-    !useTds ||
-    Object.entries(tds).every(
-      ([key, v]) =>
-        v.trim() !== "" &&
-        Number.isFinite(Number(v)) &&
-        Number(v) >= 0 &&
-        Number(v) <= (key === "rate" || key === "cess" ? 100 : 1e12),
-    );
   const replacement = readyPreview?.replacement;
 
   const employeeOptions = useMemo(
@@ -190,13 +216,14 @@ export default function AssignCtcModal({
   );
 
   useEffect(() => {
-    if (!showPreview || !canPreview) {
+    if (!canPreview) {
       requestId.current += 1;
       setPreview({ status: "idle" });
       return;
     }
     const id = ++requestId.current;
-    setPreview({ status: "loading" });
+    // Keep the last breakup on screen while a new one loads, so the panel does not jump.
+    setPreview((shown) => (shown.status === "ok" ? shown : { status: "loading" }));
     const timer = window.setTimeout(() => {
       void api<{
         success: true;
@@ -204,10 +231,7 @@ export default function AssignCtcModal({
           currency: string;
           lines: CompensationLine[];
           replacement?: { id: string } | null;
-          previousTdsEnrollment?: boolean;
-          previousTds?: Record<"rate" | "cess" | "previousSalary" | "previousTax", number>;
-          tdsAvailable?: boolean;
-          tdsInTemplate?: boolean;
+          tds?: TdsEstimate | null;
           optionalComponents?: OptionalChoice[];
         };
       }>("/api/org/payroll/compensations/preview", {
@@ -218,22 +242,11 @@ export default function AssignCtcModal({
           annualCtc,
           effectiveFrom,
           optionalComponentIds: optionalIds,
+          salaryTds,
         }),
       })
         .then((res) => {
           if (id !== requestId.current) return;
-          const declarationKey = membershipId + ":" + effectiveFrom;
-          if (initializedTds.current !== declarationKey) {
-            initializedTds.current = declarationKey;
-            setDirectTds(Boolean(res.data.previousTdsEnrollment));
-            const previous = res.data.previousTds;
-            setTds({
-              rate: previous ? String(previous.rate) : "",
-              cess: String(previous?.cess ?? 4),
-              previousSalary: String(previous?.previousSalary ?? 0),
-              previousTax: String(previous?.previousTax ?? 0),
-            });
-          }
           setPreview({ status: "ok", key: previewKey, ...res.data });
         })
         .catch((err: unknown) => {
@@ -245,20 +258,12 @@ export default function AssignCtcModal({
         });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [
-    showPreview,
-    canPreview,
-    membershipId,
-    templateId,
-    annualCtc,
-    effectiveFrom,
-    previewKey,
-    previewAttempt,
-  ]);
+  }, [canPreview, membershipId, templateId, annualCtc, effectiveFrom, previewKey, previewAttempt]);
 
   const pickEmployee = (value: string) => {
-    setDirectTds(false);
-    setTds(emptyTds);
+    setPreview({ status: "idle" });
+    setTdsInfo(null);
+    setTdsEdit(null);
     setMembershipId(value);
     setOptionalIds(optionalDefaultFor(value));
     setTemplateId(defaultTemplateFor(value));
@@ -286,9 +291,7 @@ export default function AssignCtcModal({
           effectiveFrom,
           changeReason: reason.trim() || null,
           confirm: true,
-          salaryTds: useTds
-            ? Object.fromEntries(Object.entries(tds).map(([k, v]) => [k, Number(v)]))
-            : undefined,
+          salaryTds,
           optionalComponentIds: optionalIds,
           replaceVersionId: replacement?.id,
           reassignVersionId: reassignment?.id,
@@ -319,8 +322,10 @@ export default function AssignCtcModal({
     }
   };
 
-  const totals = readyPreview ? breakupTotals(readyPreview.lines) : null;
-  const money = (value: number) => formatAmount(value, readyPreview?.currency ?? currency);
+  const shownPreview = preview.status === "ok" ? preview : null;
+  const monthlyTds = shownPreview?.tds?.working?.amount ?? 0;
+  const totals = shownPreview ? breakupTotals(shownPreview.lines) : null;
+  const money = (value: number) => formatAmount(value, shownPreview?.currency ?? currency);
   const change = currentKnown && annualCtc > 0 ? annualCtc - currentCtc : null;
   const words = annualCtc > 0 ? amountInWords(annualCtc, currency) : "";
   const nextMonth = firstOfNextMonthIso();
@@ -342,7 +347,7 @@ export default function AssignCtcModal({
               {personLocked
                 ? "Choose the template, the new yearly CTC and when it starts."
                 : "Pick the person, a salary template and their yearly CTC."}{" "}
-              Preview the salary breakup before you save.
+              Check the salary breakup before you save.
             </p>
           </div>
           <button type="button" className="salary-modal-close" onClick={onClose} aria-label="Close">
@@ -585,9 +590,35 @@ export default function AssignCtcModal({
               ) : null}
             </section>
 
+            {showTds && tdsInfo ? (
+              <section className="sal-step">
+                <div className="sal-step-head">
+                  <span className="sal-step-num">5</span>
+                  <div>
+                    <h3>TDS (India)</h3>
+                    <p>
+                      Deducted automatically from the tax slabs. Fill this in only if some pay is
+                      not in Kaarya.
+                    </p>
+                  </div>
+                </div>
+                <TdsFields
+                  info={tdsInfo}
+                  form={tdsShown}
+                  hidden={tdsHidden}
+                  onChange={setTdsEdit}
+                />
+                {tdsError ? (
+                  <p className="sal-foot-hints sal-foot-error" role="status">
+                    {tdsError}
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+
             <section className="sal-step">
               <div className="sal-step-head">
-                <span className="sal-step-num">5</span>
+                <span className="sal-step-num">{showTds ? 6 : 5}</span>
                 <div>
                   <h3>Reason (optional)</h3>
                 </div>
@@ -625,24 +656,14 @@ export default function AssignCtcModal({
                 </p>
               </div>
 
-              {!showPreview || preview.status === "idle" ? (
+              {preview.status === "idle" ? (
                 <>
                   <ol className="sal-todo">
                     <li className={membershipId ? "is-done" : ""}>Select the employee</li>
                     <li className={templateId ? "is-done" : ""}>Choose a salary template</li>
                     <li className={annualCtc > 0 ? "is-done" : ""}>Enter the annual CTC</li>
                   </ol>
-                  <button
-                    type="button"
-                    className="sal-preview-btn"
-                    disabled={!canPreview}
-                    onClick={() => setShowPreview(true)}
-                  >
-                    <Eye size={15} aria-hidden /> Preview breakup
-                  </button>
-                  {!canPreview ? (
-                    <p className="sal-field-note">Complete the steps above to preview.</p>
-                  ) : null}
+                  <p className="sal-field-note">The breakup and TDS appear here by themselves.</p>
                 </>
               ) : preview.status === "loading" ? (
                 <p className="sal-check-empty">Calculating…</p>
@@ -655,58 +676,12 @@ export default function AssignCtcModal({
                 <>
                   <div className="sal-status is-ok" role="status">
                     <CheckCircle2 size={16} aria-hidden />
-                    <span>Breakup adds up to {formatAmount(annualCtc, currency)}.</span>
+                    <span>
+                      {readyPreview
+                        ? `Breakup adds up to ${formatAmount(annualCtc, currency)}.`
+                        : "Updating…"}
+                    </span>
                   </div>
-                  {preview.tdsAvailable && (
-                    <fieldset className="sal-breakup-group">
-                      <legend>Indian salary TDS</legend>
-                      <label className="check">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(useTds)}
-                          disabled={preview.tdsInTemplate}
-                          onChange={(e) => setDirectTds(e.target.checked)}
-                        />{" "}
-                        {preview.tdsInTemplate
-                          ? "Included by salary template"
-                          : "Deduct TDS for this employee"}
-                      </label>
-                      {useTds && (
-                        <>
-                          <p className="sal-field-note">
-                            Enter the reviewed average rate on projected taxable payroll earnings
-                            for the April–March year containing the effective date. Account for the
-                            employee’s regime, deductions, rebate and surcharge in this rate.
-                            Payroll adds cess separately.
-                          </p>
-                          {(
-                            [
-                              ["rate", "Effective income tax rate before cess (%)"],
-                              ["cess", "Health and education cess on tax (%)"],
-                              [
-                                "previousSalary",
-                                "Previous employers’ taxable salary this tax year (₹)",
-                              ],
-                              ["previousTax", "Previous employers’ TDS this tax year (₹)"],
-                            ] as const
-                          ).map(([key, label]) => (
-                            <label key={key}>
-                              {label}
-                              <input
-                                type="number"
-                                min="0"
-                                step="any"
-                                max={key === "rate" || key === "cess" ? 100 : 1e12}
-                                required
-                                value={tds[key]}
-                                onChange={(e) => setTds({ ...tds, [key]: e.target.value })}
-                              />
-                            </label>
-                          ))}
-                        </>
-                      )}
-                    </fieldset>
-                  )}
                   {preview.optionalComponents?.length ? (
                     <fieldset className="sal-breakup-group">
                       <h4>Optional components</h4>
@@ -718,7 +693,7 @@ export default function AssignCtcModal({
                           <input
                             type="checkbox"
                             checked={choice.chosen}
-                            disabled={choice.locked}
+                            disabled={choice.locked || !readyPreview}
                             onChange={(e) =>
                               setOptionalIds((ids) =>
                                 e.target.checked
@@ -772,13 +747,37 @@ export default function AssignCtcModal({
                           <strong>− {money(totals.monthly.deductions)}</strong>
                         </div>
                       ) : null}
+                      {preview.tds?.working ? (
+                        <div>
+                          <span>TDS (India)</span>
+                          <strong>− {money(monthlyTds)}</strong>
+                        </div>
+                      ) : null}
                       <div className="is-net">
                         <span>
                           Est. take-home <ArrowRight size={13} aria-hidden />
                         </span>
-                        <strong>{money(totals.monthly.takeHome)}</strong>
+                        <strong>{money(totals.monthly.takeHome - monthlyTds)}</strong>
                       </div>
-                      <p className="sal-field-note">Per month, before income tax.</p>
+                      <p className="sal-field-note">
+                        {preview.tds?.working
+                          ? `Per month, after TDS. TDS is estimated for ${preview.tds.month}.`
+                          : tdsHidden
+                            ? "Per month, before TDS. You can't see this person's TDS."
+                            : "Per month, before income tax."}
+                      </p>
+                    </div>
+                  ) : null}
+                  {preview.tds?.problem ? (
+                    <div className="sal-status is-error" role="status">
+                      <AlertTriangle size={16} aria-hidden />
+                      <span>{preview.tds.problem}</span>
+                    </div>
+                  ) : null}
+                  {preview.tds?.working ? (
+                    <div className="sal-breakup-group">
+                      <h4>How TDS is worked out</h4>
+                      <TdsSteps working={preview.tds.working} />
                     </div>
                   ) : null}
                   {totals?.periodic.length ? (
@@ -809,7 +808,7 @@ export default function AssignCtcModal({
         <div className="sal-builder-foot">
           <div className="sal-foot-hints" aria-live="polite">
             {!readyPreview && canPreview ? (
-              <span>Preview the breakup to enable saving.</span>
+              <span>You can save once the breakup is ready.</span>
             ) : null}
           </div>
           <div className="salary-modal-actions">
@@ -819,7 +818,7 @@ export default function AssignCtcModal({
             <button
               type="button"
               className="salary-modal-save-btn"
-              disabled={busy || !readyPreview || !validTds}
+              disabled={busy || !readyPreview}
               onClick={() => {
                 if (replacement) setConfirmReplacement(true);
                 else void submit();

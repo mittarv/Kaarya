@@ -21,7 +21,13 @@ import { checkFormula, formulaReferences } from "./formula-eval.js";
 import { COMPONENT_STATUSES, DELETED_TEMPLATE_STATUS, decimalToNumber } from "./payroll.helpers.js";
 import { serializeSalaryComponent } from "./serialize-payroll.js";
 
-import { salaryTdsId } from "./salary-tds.js";
+import {
+  currentTaxYear,
+  salaryTdsId,
+  tdsSettingsFor,
+  tdsSettingsSchema,
+  taxYearLabel,
+} from "./salary-tds.js";
 
 const router = Router();
 const payrollOn = requireModuleEnabled("payroll");
@@ -317,8 +323,7 @@ router.get("/", ...read, async (req: AuthedRequest, res) => {
         taxable: false,
         appliesToAll: true,
         status: "inactive",
-        description:
-          "Salary tax calculated on the payslip. Configure the effective tax rate and prior-employer amounts when assigning salary.",
+        description: "Income tax on salary, worked out on each payslip from the tax slabs.",
       },
     });
   }
@@ -452,11 +457,7 @@ router.get("/:id", ...read, async (req: AuthedRequest, res) => {
 
 router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
   if (paramId(req.params.id) === salaryTdsId(req.organizationId!)) {
-    res.status(400).json({
-      success: false,
-      message:
-        "Use the status control for the built-in TDS deduction. Set employee rates during salary assignment.",
-    });
+    res.status(400).json({ success: false, message: "Edit TDS (India) from its own form." });
     return;
   }
   const parsed = componentSchema.safeParse(req.body);
@@ -565,6 +566,92 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: serializeSalaryComponent(row) });
 });
 
+/** Bring TDS (India) back after it was deleted. Its saved slabs come back with it. */
+router.post("/tds", ...manage, async (req: AuthedRequest, res) => {
+  const entityId = req.organizationId!;
+  const id = salaryTdsId(entityId);
+  const { count } = await prisma.salaryComponent.updateMany({
+    where: { id, entityId, deletedAt: { not: null } },
+    data: {
+      deletedAt: null,
+      deletedByUserId: null,
+      status: "inactive",
+      nameKey: "system:india-salary-tds:" + id,
+    },
+  });
+  if (count === 0) {
+    res.status(409).json({ success: false, message: "TDS (India) is already in the list." });
+    return;
+  }
+  await writeAuditLog(prisma, {
+    organizationId: entityId,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: "CREATE",
+    entityType: "salary_component",
+    entityId: id,
+    module: "payroll",
+    feature: "salary_structure",
+    description: "Added TDS (India) back.",
+  });
+  const row = await prisma.salaryComponent.findUniqueOrThrow({ where: { id } });
+  res.status(201).json({ success: true, data: serializeSalaryComponent(row) });
+});
+
+router.put("/tds/settings", ...manage, async (req: AuthedRequest, res) => {
+  const thisYear = currentTaxYear();
+  const parsed = z
+    .object({
+      year: z
+        .number()
+        .int()
+        .min(thisYear)
+        .max(thisYear + 1),
+      settings: tdsSettingsSchema,
+    })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res
+      .status(400)
+      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
+    return;
+  }
+  const { year, settings } = parsed.data;
+  const entityId = req.organizationId!;
+  const id = salaryTdsId(entityId);
+  const row = await prisma.$transaction(async (tx) => {
+    // Years share one column, so two people saving at once must take turns.
+    await tx.$queryRaw`SELECT id FROM hrms_ce_salary_components WHERE id = ${id} FOR UPDATE`;
+    const existing = await tx.salaryComponent.findFirst({ where: { id, entityId, ...live } });
+    if (!existing) return null;
+    const before = tdsSettingsFor(existing.tdsSettings, year).settings;
+    const updated = await tx.salaryComponent.update({
+      where: { id },
+      data: {
+        tdsSettings: { ...(existing.tdsSettings as object | null), [year]: settings },
+      },
+    });
+    await writeAuditLog(tx, {
+      organizationId: entityId,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "UPDATE",
+      entityType: "salary_component",
+      entityId: id,
+      module: "payroll",
+      feature: "salary_structure",
+      description: `Updated TDS (India) slabs for ${taxYearLabel(year)}.`,
+      ...snapshotDiff(before, settings),
+    });
+    return updated;
+  });
+  if (!row) {
+    res.status(404).json({ success: false, message: "Component not found." });
+    return;
+  }
+  res.json({ success: true, data: serializeSalaryComponent(row) });
+});
+
 router.patch("/:id/status", ...manage, async (req: AuthedRequest, res) => {
   const parsed = z.object({ status: z.enum(COMPONENT_STATUSES) }).safeParse(req.body);
   if (!parsed.success) {
@@ -597,14 +684,6 @@ router.patch("/:id/status", ...manage, async (req: AuthedRequest, res) => {
 });
 
 router.delete("/:id", ...manage, async (req: AuthedRequest, res) => {
-  if (paramId(req.params.id) === salaryTdsId(req.organizationId!)) {
-    res.status(400).json({
-      success: false,
-      message:
-        "Use the status control for the built-in TDS deduction. Set employee rates during salary assignment.",
-    });
-    return;
-  }
   const entityId = req.organizationId!;
   const result = await prisma.$transaction(async (tx) => {
     const existing = await tx.salaryComponent.findFirst({

@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("../../lib/prisma.js", () => ({ Prisma: {}, prisma: {} }));
 
 import { applyPayslipAction, calculateRun, type PayrollRunRow } from "./payroll-run.service.js";
+import { salaryTdsId } from "./salary-tds.js";
 
 type Args = { where?: Record<string, unknown>; data?: unknown };
 type Handler = (args: Args) => unknown;
@@ -295,5 +296,64 @@ describe("repeating adjustments", () => {
     expect(calls["payslipAdjustment.createMany"]?.[0]?.data).toEqual([
       expect.objectContaining({ amount: 8000, instalment: 3, instalments: 4 }),
     ]);
+  });
+});
+
+describe("TDS on a payroll run", () => {
+  const high = { ...salary, lines: [{ ...salary.lines[0]!, annualAmount: 3_600_000 }] };
+  const run = async (handlers: Record<string, Handler>) => {
+    const { tx, calls } = fakeTx({
+      ...februaryHandlers({ plans: [], paid: [] }),
+      "employeeCompensation.findMany": (args) => (args.where?.membershipId ? [high] : []),
+      "salaryComponent.findFirst": () => ({ tdsSettings: null }),
+      "employeeTds.findMany": () => [
+        {
+          membershipId: "m1",
+          taxYear: 2026,
+          details: {
+            ownPay: 0,
+            ownTax: 0,
+            previousCompany: null,
+            previousPay: 0,
+            previousTax: 0,
+          },
+        },
+      ],
+      ...handlers,
+    });
+    await calculateRun(tx, february, { actorUserId: "u1" });
+    return calls["payslip.create"]![0]!.data as {
+      tds: { paidIncome: number; withheld: number; months: number };
+      notes: Array<{ code: string; message: string }>;
+    };
+  };
+
+  it("counts finalized payslips and names the months that have none", async () => {
+    const tdsId = salaryTdsId("o1");
+    const slip = await run({
+      "payslip.findMany": (args) =>
+        (args.where?.status as { in?: string[] } | undefined)?.in?.includes("finalized")
+          ? [
+              {
+                membershipId: "m1",
+                run: { periodYear: 2027, periodMonth: 1 },
+                items: [
+                  { componentId: "basic", amount: 300_000 },
+                  { componentId: tdsId, amount: 25_000 },
+                ],
+              },
+            ]
+          : [],
+    });
+    expect(slip.tds).toMatchObject({ paidIncome: 300_000, withheld: 25_000, months: 2 });
+    const missing = slip.notes.find((note) => note.code === "tds_missing_pay")!.message;
+    expect(missing).toContain("April 2026");
+    expect(missing).toContain("December 2026");
+    expect(missing).not.toContain("January 2027");
+  });
+
+  it("deducts nothing while TDS (India) is off", async () => {
+    const slip = await run({ "salaryComponent.findFirst": () => null });
+    expect(slip.tds).toBeUndefined();
   });
 });

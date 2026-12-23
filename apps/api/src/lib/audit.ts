@@ -55,6 +55,10 @@ export const SENSITIVE_AUDIT_KEYS = new Set([
   "salary",
   "annualamount",
   "defaultamount",
+  "tdsownpay",
+  "tdsowntax",
+  "tdspreviouspay",
+  "tdsprevioustax",
 ]);
 
 const SENSITIVE_KEY_PATTERN =

@@ -2,6 +2,7 @@ import { maskValue, type ResolvedFieldPolicy } from "../../lib/field-sensitivity
 import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
 import { filterPayslipNotes } from "./payslip-notes.js";
 import { decimalToNumber, toDateOnly } from "./payroll.helpers.js";
+import type { TdsWorking } from "./salary-tds.js";
 import { isFinalSettlement, maskAccountNumber, periodLabel } from "./payroll-run.rules.js";
 
 type Money = { toString(): string } | number | null;
@@ -291,6 +292,7 @@ export const serializePayslipDetail = (
   row: PayslipRow & {
     entityId: string;
     documentTitle: string | null;
+    tds?: unknown;
     run: { periodYear: number; periodMonth: number; periodStart: Date; periodEnd: Date };
     items: Array<{
       id: string;
@@ -333,6 +335,7 @@ export const serializePayslipDetail = (
     ...summary,
     finalSettlement: isFinalSettlement(summary.employee.lastWorkingDay, { start, end }),
     notes: filterPayslipNotes(summary.notes, lines),
+    tds: (row.tds ?? null) as TdsWorking | null,
     ...(row.status === "draft"
       ? {
           automaticEmployeePf: hasAutomaticEmployeePf(lines),
