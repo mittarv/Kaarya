@@ -9,7 +9,7 @@ import {
   Lock,
   LogIn,
   Plus,
-  Save,
+  Settings,
   SlidersHorizontal,
   Trash2,
   UserMinus,
@@ -43,6 +43,7 @@ import Button from "../ui/Button";
 import PagedTable from "../ui/PagedTable";
 import TablePagination from "../ui/TablePagination";
 import FieldLabel from "../ui/FieldLabel";
+import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import ImmediateOffboardDialog, {
   blockerItems,
@@ -56,13 +57,16 @@ import {
   EXIT_STAGES,
   EXIT_TYPE_LABELS,
   exitStageState,
+  matchesExitFilters,
   normalizeExitCase,
   normalizeExitStage,
+  type ExitProgress,
 } from "../lib/exit-pipeline";
 import SearchField from "../ui/SearchField";
 
-type Tab = "cases" | "offboarding" | "offboarded" | "fields" | "notice" | "clearance";
-type PeopleExitRoster = "offboarding" | "offboarded";
+type Tab = "cases" | "offboarded";
+type PeopleExitRoster = "offboarded";
+type ConfigTab = "fields" | "notice" | "clearance";
 
 const EXIT_STAGE_LABEL: Record<string, string> = {
   draft: "Draft",
@@ -127,6 +131,9 @@ const exitOwnerName = (c: ExitCase) => {
   return [user?.firstName, user?.lastName].filter(Boolean).join(" ").trim() || user?.email || "—";
 };
 
+const exitDepartment = (c: ExitCase) =>
+  c.employee?.department || c.membership?.department?.name || "";
+
 const noticeSignature = (policy: ExitNoticePolicy) =>
   JSON.stringify({
     defaultNoticeDays: policy.defaultNoticeDays,
@@ -169,6 +176,8 @@ export default function OrgExitManagementPage({
   const canManagePipeline = permissions.includes("exit.manage_pipeline");
   const canSkipNotice = canManagePipeline || canBypassOffboard;
   const canAcknowledge = permissions.includes("exit.acknowledge");
+  const canConfigureFields = permissions.includes("exit.configure_fields");
+  const canConfigure = canConfigureFields || permissions.includes("policies.configure");
   const canWaiveClearance = permissions.includes("exit.waive_clearance");
   const [bypassTarget, setBypassTarget] = useState<{
     caseId: string;
@@ -181,7 +190,9 @@ export default function OrgExitManagementPage({
 
   // Cases Tab State
   const [cases, setCases] = useState<ExitCase[]>([]);
-  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [progressFilter, setProgressFilter] = useState<ExitProgress>("open");
+  const [stageFilter, setStageFilter] = useState<string>("all");
+  const [departmentFilter, setDepartmentFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCase, setSelectedCase] = useState<ExitCase | null>(null);
@@ -195,16 +206,14 @@ export default function OrgExitManagementPage({
   const reviewingEarlierStage = !!selectedCase && viewedStage !== selectedCase.status;
   const [_caseLoading, setCaseLoading] = useState(false);
 
-  // People roster lists (offboarding / offboarded)
+  // Offboarded people
   const [rosterPeople, setRosterPeople] = useState<PeopleDirectory | null>(null);
-  const [rosterPeopleFor, setRosterPeopleFor] = useState<PeopleExitRoster | null>(null);
   const [rosterLoading, setRosterLoading] = useState(false);
   const [rosterSearch, setRosterSearch] = useState("");
   const [rosterPage, setRosterPage] = useState(1);
   const rosterRequestId = useRef(0);
-  const [appliedRosterQuery, setAppliedRosterQuery] = useState("offboarding:");
+  const [appliedRosterQuery, setAppliedRosterQuery] = useState("cases:");
   const [debouncedRosterSearch, setDebouncedRosterSearch] = useState("");
-  const [offboardingTotal, setOffboardingTotal] = useState(0);
   const [offboardedTotal, setOffboardedTotal] = useState(0);
   const [rosterCountsLoaded, setRosterCountsLoaded] = useState(false);
 
@@ -270,6 +279,10 @@ export default function OrgExitManagementPage({
   const canEditSettlement =
     canManagePipeline && !reviewingEarlierStage && selectedCase?.status === "settlement";
   const settlementFormActive = canEditSettlement && (!settlementSaved || editingSettlement);
+
+  // Configuration pop-up
+  const [configTab, setConfigTab] = useState<ConfigTab | null>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   // Field Config Tab State
   const [fieldDefs, setFieldDefs] = useState<ExitFieldDefinition[]>([]);
@@ -388,16 +401,8 @@ export default function OrgExitManagementPage({
 
   const loadRosterCounts = useCallback(async () => {
     try {
-      const [offboardingBody, offboardedBody] = await Promise.all([
-        api<{ success: true; data: PeopleDirectory }>(
-          "/api/org/employees?roster=offboarding&perPage=1",
-        ),
-        api<{ success: true; data: PeopleDirectory }>(
-          "/api/org/employees?roster=offboarded&perPage=1",
-        ),
-      ]);
-      setOffboardingTotal(
-        offboardingBody.data.offboardingTotal ?? offboardingBody.data.pagination?.total ?? 0,
+      const offboardedBody = await api<{ success: true; data: PeopleDirectory }>(
+        "/api/org/employees?roster=offboarded&perPage=1",
       );
       setOffboardedTotal(
         offboardedBody.data.offboardedTotal ??
@@ -414,13 +419,20 @@ export default function OrgExitManagementPage({
   const loadInitial = useCallback(async () => {
     await Promise.all([
       loadCases(),
-      loadFieldDefs(),
-      loadNoticePolicy(),
-      loadClearanceTemplates(),
       loadRosterCounts(),
+      ...(canConfigure ? [loadNoticePolicy(), loadClearanceTemplates()] : []),
+      ...(canConfigureFields ? [loadFieldDefs()] : []),
     ]);
     setLoading(false);
-  }, [loadCases, loadFieldDefs, loadNoticePolicy, loadClearanceTemplates, loadRosterCounts]);
+  }, [
+    canConfigure,
+    canConfigureFields,
+    loadCases,
+    loadFieldDefs,
+    loadNoticePolicy,
+    loadClearanceTemplates,
+    loadRosterCounts,
+  ]);
 
   useEffect(() => {
     void loadInitial();
@@ -433,15 +445,13 @@ export default function OrgExitManagementPage({
   }, [initialPeopleRoster]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Hide an empty roster section: once counts are known, fall back to Exit Cases
-  // if the active offboarding/offboarded tab has nobody in it.
+  // if nobody is offboarded.
   useEffect(() => {
     if (!rosterCountsLoaded) return;
-    if (tab === "offboarding" && offboardingTotal === 0) {
-      setTab("cases");
-    } else if (tab === "offboarded" && offboardedTotal === 0) {
+    if (tab === "offboarded" && offboardedTotal === 0) {
       setTab("cases");
     }
-  }, [rosterCountsLoaded, tab, offboardingTotal, offboardedTotal]);
+  }, [rosterCountsLoaded, tab, offboardedTotal]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => setDebouncedRosterSearch(rosterSearch.trim()), 300);
@@ -449,12 +459,12 @@ export default function OrgExitManagementPage({
   }, [rosterSearch]);
 
   const loadRosterPeople = useCallback(
-    async (roster: PeopleExitRoster, page = 1) => {
+    async (page = 1) => {
       const requestId = ++rosterRequestId.current;
       setRosterLoading(true);
       try {
         const params = new URLSearchParams({
-          roster,
+          roster: "offboarded",
           perPage: String(MAX_TABLE_PAGE_SIZE),
           page: String(page),
           sortBy: "name",
@@ -466,17 +476,12 @@ export default function OrgExitManagementPage({
         );
         if (requestId !== rosterRequestId.current) return;
         setRosterPeople(body.data);
-        setRosterPeopleFor(roster);
-        if (roster === "offboarding") {
-          setOffboardingTotal(body.data.offboardingTotal ?? body.data.pagination?.total ?? 0);
-        } else {
-          setOffboardedTotal(
-            body.data.offboardedTotal ??
-              body.data.deactivatedTotal ??
-              body.data.pagination?.total ??
-              0,
-          );
-        }
+        setOffboardedTotal(
+          body.data.offboardedTotal ??
+            body.data.deactivatedTotal ??
+            body.data.pagination?.total ??
+            0,
+        );
       } catch (err) {
         if (requestId === rosterRequestId.current) {
           showError(err instanceof Error ? err.message : "Failed to load people.");
@@ -495,23 +500,14 @@ export default function OrgExitManagementPage({
   }
 
   useEffect(() => {
-    if (tab === "offboarding" || tab === "offboarded") {
-      void loadRosterPeople(tab, rosterPage);
-      onPeopleRosterChange?.(tab);
-    } else if (tab === "cases") {
-      onPeopleRosterChange?.(null);
-    }
+    if (tab === "offboarded") void loadRosterPeople(rosterPage);
+    onPeopleRosterChange?.(tab === "offboarded" ? tab : null);
   }, [tab, rosterPage, loadRosterPeople, onPeopleRosterChange]);
 
   const selectExitTab = (next: Tab) => {
     setTab(next);
     setSelectedCase(null);
     setStageReview(null);
-    if (next === "offboarding" || next === "offboarded") {
-      onPeopleRosterChange?.(next);
-    } else if (next === "cases") {
-      onPeopleRosterChange?.(null);
-    }
   };
 
   useEffect(() => {
@@ -1022,8 +1018,18 @@ export default function OrgExitManagementPage({
 
   // Filter cases
   const filteredCases = cases.filter((c) => {
-    if (statusFilter !== "all" && c.status !== statusFilter) return false;
-    if (typeFilter !== "all" && c.exitType !== typeFilter) return false;
+    if (
+      !matchesExitFilters(
+        { status: c.status, exitType: c.exitType, department: exitDepartment(c) },
+        {
+          progress: progressFilter,
+          stage: stageFilter,
+          exitType: typeFilter,
+          department: departmentFilter,
+        },
+      )
+    )
+      return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const name = exitEmployeeName(c).toLowerCase();
@@ -1033,8 +1039,24 @@ export default function OrgExitManagementPage({
     }
     return true;
   });
+  const openCaseCount = cases.filter((c) => c.status !== "closed").length;
+  const departments = [...new Set(cases.map(exitDepartment).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b),
+  );
 
   const noticeDirty = noticeBaseline !== "" && noticeSignature(noticePolicy) !== noticeBaseline;
+  const clearanceDirty =
+    JSON.stringify(templateItems) !== JSON.stringify(clearanceTemplate?.items ?? []);
+
+  const closeConfig = () => {
+    setConfigTab(null);
+    setConfirmDiscard(false);
+    setEditingClearance(false);
+    if (noticeDirty) void loadNoticePolicy();
+    if (clearanceDirty) setTemplateItems(clearanceTemplate?.items ?? []);
+  };
+  const requestCloseConfig = () =>
+    noticeDirty || clearanceDirty ? setConfirmDiscard(true) : closeConfig();
 
   if (loading) {
     return <LoadingMark label="Loading exit management" />;
@@ -1059,37 +1081,38 @@ export default function OrgExitManagementPage({
       )}
 
       {/* Tabs */}
-      <div className="people-tabs-bar exit-subtabs" role="tablist" aria-label="Exit sections">
-        {(
-          [
-            { id: "cases", label: "Exit Cases" },
-            ...(offboardingTotal > 0
-              ? [
-                  {
-                    id: "offboarding" as Tab,
-                    label: `Offboarding in progress (${offboardingTotal})`,
-                  },
-                ]
-              : []),
-            ...(offboardedTotal > 0
-              ? [{ id: "offboarded" as Tab, label: `Offboarded (${offboardedTotal})` }]
-              : []),
-            { id: "fields", label: "Field Configuration" },
-            { id: "notice", label: "Notice Policy" },
-            { id: "clearance", label: "Clearance Checklist" },
-          ] as Array<{ id: Tab; label: string }>
-        ).map((t) => (
-          <button
-            key={t.id}
+      <div className="exit-tabs-row">
+        <div className="people-tabs-bar exit-subtabs" role="tablist" aria-label="Exit sections">
+          {(
+            [
+              { id: "cases", label: `Exit Cases (${openCaseCount})` },
+              ...(offboardedTotal > 0
+                ? [{ id: "offboarded", label: `Offboarded (${offboardedTotal})` }]
+                : []),
+            ] as Array<{ id: Tab; label: string }>
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === t.id}
+              className={`people-tab-pill${tab === t.id ? " is-active" : ""}`}
+              onClick={() => selectExitTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        {canConfigure ? (
+          <Button
             type="button"
-            role="tab"
-            aria-selected={tab === t.id}
-            className={`people-tab-pill${tab === t.id ? " is-active" : ""}`}
-            onClick={() => selectExitTab(t.id)}
+            variant="ghost"
+            aria-haspopup="dialog"
+            onClick={() => setConfigTab(canConfigureFields ? "fields" : "notice")}
           >
-            {t.label}
-          </button>
-        ))}
+            <Settings size={16} aria-hidden /> Configuration
+          </Button>
+        ) : null}
       </div>
 
       {/* Cases Tab */}
@@ -1109,8 +1132,24 @@ export default function OrgExitManagementPage({
             />
             <Select
               className="people-filter-control"
-              value={statusFilter}
-              onChange={setStatusFilter}
+              aria-label="Status"
+              value={progressFilter}
+              onChange={(next) => {
+                setProgressFilter(next as ExitProgress);
+                if (next === "closed") setStageFilter("all");
+              }}
+              options={[
+                { value: "open", label: "In progress" },
+                { value: "closed", label: "Completed" },
+                { value: "all", label: "All" },
+              ]}
+            />
+            <Select
+              className="people-filter-control"
+              aria-label="Stage"
+              value={stageFilter}
+              onChange={setStageFilter}
+              disabled={progressFilter === "closed"}
               placeholder="All Stages"
               options={[
                 { value: "all", label: "All Stages" },
@@ -1119,11 +1158,11 @@ export default function OrgExitManagementPage({
                 { value: "notice", label: "Notice Period" },
                 { value: "clearance", label: "Clearance" },
                 { value: "settlement", label: "Settlement" },
-                { value: "closed", label: "Closed" },
               ]}
             />
             <Select
               className="people-filter-control"
+              aria-label="Exit type"
               value={typeFilter}
               onChange={setTypeFilter}
               placeholder="All Types"
@@ -1131,6 +1170,17 @@ export default function OrgExitManagementPage({
                 { value: "all", label: "All Types" },
                 { value: "voluntary", label: EXIT_TYPE_LABELS.voluntary },
                 { value: "offboarding", label: EXIT_TYPE_LABELS.offboarding },
+              ]}
+            />
+            <Select
+              className="people-filter-control"
+              aria-label="Department"
+              value={departmentFilter}
+              onChange={setDepartmentFilter}
+              placeholder="All Departments"
+              options={[
+                { value: "all", label: "All Departments" },
+                ...departments.map((name) => ({ value: name, label: name })),
               ]}
             />
             {canCreateOffboard ? (
@@ -1158,7 +1208,7 @@ export default function OrgExitManagementPage({
               </div>
               <PagedTable
                 items={filteredCases}
-                resetKey={`${statusFilter}:${typeFilter}:${searchQuery}`}
+                resetKey={`${progressFilter}:${stageFilter}:${typeFilter}:${departmentFilter}:${searchQuery}`}
                 itemLabel="exit cases"
               >
                 {(rows) => (
@@ -1167,10 +1217,10 @@ export default function OrgExitManagementPage({
                       <tr>
                         <th>Employee</th>
                         <th>ID</th>
+                        <th>Department</th>
                         <th>Exit type</th>
                         <th>Last working day</th>
                         <th>Current stage</th>
-                        <th>Owner</th>
                         <th>View</th>
                       </tr>
                     </thead>
@@ -1189,6 +1239,9 @@ export default function OrgExitManagementPage({
                             >
                               {exitEmployeeNumber(c)}
                             </td>
+                            <td className={exitDepartment(c) ? undefined : "is-empty-cell"}>
+                              {exitDepartment(c) || "—"}
+                            </td>
                             <td>{EXIT_TYPE_LABELS[c.exitType]}</td>
                             <td className={c.lastWorkingDay ? undefined : "is-empty-cell"}>
                               {c.lastWorkingDay ? formatDmy(c.lastWorkingDay) : "—"}
@@ -1205,9 +1258,6 @@ export default function OrgExitManagementPage({
                               >
                                 {stageLabel(c.status)}
                               </span>
-                            </td>
-                            <td className={exitOwnerName(c) === "—" ? "is-empty-cell" : undefined}>
-                              {exitOwnerName(c)}
                             </td>
                             <td>
                               <button
@@ -2218,7 +2268,7 @@ export default function OrgExitManagementPage({
         />
       ) : null}
 
-      {(tab === "offboarding" || tab === "offboarded") && (
+      {tab === "offboarded" && (
         <>
           <div className="people-directory-toolbar exit-cases-toolbar">
             <SearchField
@@ -2243,23 +2293,17 @@ export default function OrgExitManagementPage({
               </Button>
             ) : null}
           </div>
-          {rosterLoading && rosterPeopleFor !== tab ? (
-            <LoadingMark
-              label={tab === "offboarding" ? "Loading offboarding" : "Loading offboarded"}
-            />
+          {rosterLoading && !rosterPeople ? (
+            <LoadingMark label="Loading offboarded" />
           ) : !(rosterPeople?.members.length ?? 0) ? (
             <div className="exit-empty-state">
               <UserMinus size={48} strokeWidth={1.5} aria-hidden />
-              <p>
-                {tab === "offboarding"
-                  ? "No offboarding in progress"
-                  : "No offboarded employees yet"}
-              </p>
+              <p>No offboarded employees yet</p>
             </div>
           ) : (
             <div className="people-group">
               <div className="people-group-head">
-                <h2>{tab === "offboarding" ? "Offboarding in progress" : "Offboarded"}</h2>
+                <h2>Offboarded</h2>
                 <span className="people-group-count">
                   {rosterPeople?.pagination?.total ?? rosterPeople?.members.length ?? 0}
                 </span>
@@ -2272,13 +2316,12 @@ export default function OrgExitManagementPage({
                       <th>ID</th>
                       <th>Department</th>
                       <th>Job title</th>
-                      {tab === "offboarding" ? <th>Status</th> : null}
                       <th />
                     </tr>
                   </thead>
                   <tbody>
                     {rosterPeople!.members.map((member) => {
-                      const canOpen = tab === "offboarded" && Boolean(onOpenPerson);
+                      const canOpen = Boolean(onOpenPerson);
                       const name =
                         [member.firstName, member.lastName].filter(Boolean).join(" ").trim() ||
                         member.email;
@@ -2318,36 +2361,6 @@ export default function OrgExitManagementPage({
                           <td>{member.employeeNumber || "—"}</td>
                           <td>{member.department || "—"}</td>
                           <td>{member.designation || member.roleName || "—"}</td>
-                          {tab === "offboarding" ? (
-                            <td>
-                              <div className="people-status-cell">
-                                <span
-                                  className={`status-pill people-status-pill${
-                                    member.employmentStatus === "exited" ? " is-attention" : ""
-                                  }`}
-                                >
-                                  {member.employmentStatus === "exited"
-                                    ? "Offboarded"
-                                    : member.employmentStatus.replace(/_/g, " ")}
-                                </span>
-                                {member.openExitCase ? (
-                                  <button
-                                    type="button"
-                                    className="people-exit-chip"
-                                    onClick={(event) => {
-                                      event.stopPropagation();
-                                      selectExitTab("cases");
-                                      void loadCaseDetail(member.openExitCase!.id);
-                                    }}
-                                  >
-                                    Offboarding ·{" "}
-                                    {EXIT_STAGE_LABEL[member.openExitCase.status] ||
-                                      member.openExitCase.status.replace(/_/g, " ")}
-                                  </button>
-                                ) : null}
-                              </div>
-                            </td>
-                          ) : null}
                           <td>
                             {member.openExitCase ? (
                               <button
@@ -2382,683 +2395,739 @@ export default function OrgExitManagementPage({
         </>
       )}
 
-      {/* Field Configuration Tab */}
-      {tab === "fields" && (
-        <section className="card card-compact exit-config-card">
-          <div className="exit-config-header">
-            <div className="exit-config-header-left">
-              <div className="exit-config-header-icon">
-                <SlidersHorizontal size={22} />
-              </div>
-              <div className="exit-config-header-copy">
-                <h2>Dynamic Exit Form Fields</h2>
-                <p>
-                  Configure and order custom fields collected during voluntary exits and entity
-                  offboarding workflows.
-                </p>
-              </div>
-            </div>
-            <Button
-              type="button"
-              variant="primary"
-              onClick={() => {
-                setEditingFieldId(null);
-                setFieldKey("");
-                setFieldLabel("");
-                setFieldType("text");
-                setFieldAppliesTo("both");
-                setFieldVisibility("operations");
-                setFieldRequired(false);
-                setFieldOptionsText("");
-                setFieldModalOpen(true);
-              }}
-            >
-              <Plus size={16} /> Add Custom Field
-            </Button>
-          </div>
-
-          <div className="exit-config-metrics-bar">
-            <span className="exit-metric-badge">
-              Total Fields: <strong>{fieldDefs.length}</strong>
-            </span>
-            <span className="exit-metric-badge">
-              Active: <strong>{fieldDefs.filter((f) => f.isActive).length}</strong>
-            </span>
-            <span className="exit-metric-badge">
-              Required: <strong>{fieldDefs.filter((f) => f.required).length}</strong>
-            </span>
-            <span className="exit-metric-badge">
-              System Locked: <strong>{fieldDefs.filter((f) => f.isLocked).length}</strong>
-            </span>
-          </div>
-
-          {fieldDefs.length === 0 ? (
-            <div className="exit-field-empty">
-              <SlidersHorizontal size={32} strokeWidth={1.5} aria-hidden />
-              <strong>No custom exit fields</strong>
-              <span>
-                Custom fields let you capture handover data, reasons, or survey feedback during exit
-                processing.
-              </span>
-            </div>
-          ) : (
-            <ul className="exit-field-list">
-              {fieldDefs.map((field) => {
-                const open = openFieldId === field.id;
-                const applies =
-                  field.appliesTo === "both"
-                    ? "Voluntary and offboarding"
-                    : field.appliesTo === "voluntary"
-                      ? EXIT_TYPE_LABELS.voluntary
-                      : "Offboarding";
-                const visibility =
-                  field.visibility === "both"
-                    ? "Employee and HR"
-                    : field.visibility === "employee"
-                      ? "Employee only"
-                      : "HR and operations";
-                return (
-                  <li
-                    key={field.id}
-                    className={`exit-field-item${open ? " is-open" : ""}${fieldDropId === field.id ? " is-drop-target" : ""}`}
-                    onDragOver={
-                      field.isLocked
-                        ? undefined
-                        : (event) => {
-                            event.preventDefault();
-                            if (fieldDropId !== field.id) setFieldDropId(field.id);
-                          }
-                    }
-                    onDrop={
-                      field.isLocked
-                        ? undefined
-                        : (event) => {
-                            event.preventDefault();
-                            const fromId = fieldDragId.current;
-                            fieldDragId.current = null;
-                            setFieldDropId(null);
-                            if (!fromId || fromId === field.id) return;
-                            void reorderUnlocked(fromId, field.id);
-                          }
-                    }
-                  >
-                    <div className="exit-field-row">
-                      {field.isLocked ? null : (
-                        <button
-                          type="button"
-                          className="field-drag-handle"
-                          draggable
-                          aria-label={`Drag to reorder ${field.label}`}
-                          title="Drag to reorder"
-                          onDragStart={(event) => {
-                            fieldDragId.current = field.id;
-                            event.dataTransfer.effectAllowed = "move";
-                            event.dataTransfer.setData("text/plain", field.id);
-                          }}
-                          onDragEnd={() => {
-                            fieldDragId.current = null;
-                            setFieldDropId(null);
-                          }}
-                        >
-                          <GripVertical size={16} />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        className="exit-field-toggle"
-                        aria-expanded={open}
-                        onClick={() =>
-                          setOpenFieldId((current) => (current === field.id ? null : field.id))
-                        }
-                      >
-                        <ChevronDown size={16} className="exit-field-chevron" aria-hidden />
-                        <span className="exit-field-toggle-copy">
-                          <strong>{field.label}</strong>
-                          <span>
-                            {field.fieldType.replaceAll("_", " ")}
-                            {field.required ? " · Required" : ""}
-                          </span>
-                        </span>
-                        <span
-                          className={`status-pill ${field.isLocked || !field.isActive ? "is-neutral" : "is-success"}`}
-                        >
-                          {field.isLocked ? (
-                            <>
-                              <Lock size={11} aria-hidden /> System
-                            </>
-                          ) : field.isActive ? (
-                            "Active"
-                          ) : (
-                            "Inactive"
-                          )}
-                        </span>
-                      </button>
-                    </div>
-                    {open ? (
-                      <div className="exit-field-panel">
-                        {field.options && field.options.length > 0 ? (
-                          <ul className="exit-field-options">
-                            {field.options.map((opt) => (
-                              <li key={opt}>{opt}</li>
-                            ))}
-                          </ul>
-                        ) : null}
-                        <dl className="exit-field-meta">
-                          <div>
-                            <dt>Applies to</dt>
-                            <dd>{applies}</dd>
-                          </div>
-                          <div>
-                            <dt>Visibility</dt>
-                            <dd>{visibility}</dd>
-                          </div>
-                        </dl>
-                        {field.isLocked ? null : (
-                          <div className="exit-field-actions">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              className="btn-sm"
-                              title="Edit field"
-                              onClick={() => {
-                                setEditingFieldId(field.id);
-                                setFieldKey(field.key);
-                                setFieldLabel(field.label);
-                                setFieldType(field.fieldType);
-                                setFieldAppliesTo(field.appliesTo);
-                                setFieldVisibility(field.visibility);
-                                setFieldRequired(field.required);
-                                setFieldOptionsText(field.options?.join("\n") || "");
-                                setFieldModalOpen(true);
-                              }}
-                            >
-                              <Edit2 size={13} /> Edit
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              className="btn-sm"
-                              onClick={() => void handleToggleFieldStatus(field.id, field.isActive)}
-                            >
-                              {field.isActive ? "Deactivate" : "Activate"}
-                            </Button>
-                          </div>
-                        )}
-                      </div>
-                    ) : null}
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-
-          <FormModal
-            open={fieldModalOpen}
-            title={editingFieldId ? "Edit Field Definition" : "Add Custom Exit Field"}
-            description={
-              editingFieldId
-                ? "Update custom exit field properties, options, or visibility scope."
-                : "Create a custom attribute to collect during exit submissions."
-            }
-            busy={savingField}
-            submitLabel={editingFieldId ? "Save changes" : "Create field"}
-            pinned
-            className="exit-field-modal offboarding-flow"
-            icon={<SlidersHorizontal size={20} />}
-            onClose={() => setFieldModalOpen(false)}
-            onSubmit={() => void handleSaveField()}
+      {/* Configuration */}
+      <FormModal
+        open={configTab !== null}
+        portal
+        title="Exit configuration"
+        className="guide-modal-wide offboarding-flow exit-config-modal"
+        icon={<Settings size={20} />}
+        busy={savingNoticePolicy || savingTemplate}
+        hideCancel
+        extraActions={
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={savingNoticePolicy || savingTemplate}
+            onClick={requestCloseConfig}
           >
-            <div className="doc-modal-content">
-              {!editingFieldId && (
-                <div className="doc-modal-field">
-                  <span className="doc-modal-label">Field Key (Internal Identifier) *</span>
-                  <input
-                    type="text"
-                    required
-                    className="doc-modal-input"
-                    value={fieldKey}
-                    onChange={(e) => setFieldKey(e.target.value)}
-                    placeholder="e.g. handover_notes, feedback_score"
-                  />
-                  <span className="hint" style={{ fontSize: "0.75rem" }}>
-                    Unique technical key used for database storage. Cannot be changed after
-                    creation.
-                  </span>
+            Close
+          </Button>
+        }
+        hideSubmit={configTab === "fields" || (configTab === "clearance" && !editingClearance)}
+        submitLabel={configTab === "notice" ? "Save policy" : "Save checklist"}
+        submitDisabled={configTab === "notice" ? !noticeDirty : !clearanceDirty}
+        onClose={requestCloseConfig}
+        onSubmit={async () => {
+          if (configTab === "notice") await handleSaveNoticePolicy();
+          else if (configTab === "clearance" && editingClearance)
+            await persistClearanceTemplate(templateItems);
+        }}
+      >
+        <div
+          className="people-tabs-bar exit-subtabs"
+          role="tablist"
+          aria-label="Exit configuration"
+        >
+          {(
+            [
+              ...(canConfigureFields ? [{ id: "fields", label: "Form Fields" }] : []),
+              { id: "notice", label: "Notice Policy" },
+              { id: "clearance", label: "Clearance Checklist" },
+            ] as Array<{ id: ConfigTab; label: string }>
+          ).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={configTab === t.id}
+              className={`people-tab-pill${configTab === t.id ? " is-active" : ""}`}
+              onClick={() => setConfigTab(t.id)}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+
+        {/* Form fields */}
+        {configTab === "fields" && (
+          <section className="card card-compact exit-config-card">
+            <div className="exit-config-header">
+              <div className="exit-config-header-left">
+                <div className="exit-config-header-icon">
+                  <SlidersHorizontal size={22} />
                 </div>
-              )}
-
-              <div className="doc-modal-field">
-                <span className="doc-modal-label">Field Label (Display Name) *</span>
-                <input
-                  type="text"
-                  required
-                  className="doc-modal-input"
-                  value={fieldLabel}
-                  onChange={(e) => setFieldLabel(e.target.value)}
-                  placeholder="e.g. Handover Notes, Knowledge Transfer Link"
-                />
-              </div>
-
-              {!editingFieldId && (
-                <div className="doc-modal-field">
-                  <span className="doc-modal-label">Field Type *</span>
-                  <Select
-                    aria-label="Field type"
-                    value={fieldType}
-                    onChange={(nextValue) => setFieldType(nextValue as ExitFieldType)}
-                    options={[
-                      { value: "text", label: "Single Line Text" },
-                      { value: "textarea", label: "Multi-line Text" },
-                      { value: "date", label: "Date" },
-                      { value: "dropdown", label: "Dropdown Options" },
-                      { value: "checkbox", label: "Checkbox (Yes / No)" },
-                      { value: "number", label: "Number" },
-                    ]}
-                  />
-                </div>
-              )}
-
-              {fieldType === "dropdown" && (
-                <div className="doc-modal-field">
-                  <span className="doc-modal-label">Dropdown Options (One per line) *</span>
-                  <textarea
-                    rows={3}
-                    required
-                    className="doc-modal-input"
-                    style={{ height: "auto", minHeight: "5rem", padding: "0.65rem 0.85rem" }}
-                    value={fieldOptionsText}
-                    onChange={(e) => setFieldOptionsText(e.target.value)}
-                    placeholder="Option 1&#10;Option 2&#10;Option 3"
-                  />
-                </div>
-              )}
-
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.85rem" }}>
-                <div className="doc-modal-field">
-                  <span className="doc-modal-label">Applies To *</span>
-                  <Select
-                    aria-label="Applies to"
-                    value={fieldAppliesTo}
-                    onChange={(nextValue) => setFieldAppliesTo(nextValue as ExitFieldAppliesTo)}
-                    options={[
-                      { value: "both", label: "Both (Voluntary & Offboarding)" },
-                      { value: "voluntary", label: "Voluntary Exit Only" },
-                      { value: "offboarding", label: "Offboarding Only" },
-                    ]}
-                  />
-                </div>
-
-                <div className="doc-modal-field">
-                  <span className="doc-modal-label">Visibility Scope *</span>
-                  <Select
-                    aria-label="Visibility scope"
-                    value={fieldVisibility}
-                    onChange={(nextValue) => setFieldVisibility(nextValue as ExitFieldVisibility)}
-                    options={[
-                      { value: "both", label: "Employee & Operations" },
-                      { value: "employee", label: "Employee Only" },
-                      { value: "operations", label: "Operations & HR Only" },
-                    ]}
-                  />
+                <div className="exit-config-header-copy">
+                  <h2>Dynamic Exit Form Fields</h2>
+                  <p>
+                    Configure and order custom fields collected during voluntary exits and entity
+                    offboarding workflows.
+                  </p>
                 </div>
               </div>
-
-              <label className="checkbox-row" style={{ marginTop: "0.25rem", cursor: "pointer" }}>
-                <input
-                  type="checkbox"
-                  checked={fieldRequired}
-                  onChange={(e) => setFieldRequired(e.target.checked)}
-                />
-                <span style={{ fontSize: "0.86rem", fontWeight: 600 }}>
-                  Mark field as mandatory (Required)
-                </span>
-              </label>
-            </div>
-          </FormModal>
-        </section>
-      )}
-
-      {/* Notice Policy Tab */}
-      {tab === "notice" && (
-        <section className="card card-compact exit-config-card">
-          <div className="exit-config-header">
-            <div className="exit-config-header-left">
-              <div className="exit-config-header-icon">
-                <Clock size={22} />
-              </div>
-              <div className="exit-config-header-copy">
-                <h2>Notice Period Policy</h2>
-                <p>
-                  Configure entity-wide default notice duration and role-specific or
-                  contract-specific notice rules.
-                </p>
-              </div>
-            </div>
-            {noticeDirty ? (
               <Button
                 type="button"
                 variant="primary"
-                disabled={savingNoticePolicy}
-                onClick={() => void handleSaveNoticePolicy()}
+                onClick={() => {
+                  setEditingFieldId(null);
+                  setFieldKey("");
+                  setFieldLabel("");
+                  setFieldType("text");
+                  setFieldAppliesTo("both");
+                  setFieldVisibility("operations");
+                  setFieldRequired(false);
+                  setFieldOptionsText("");
+                  setFieldModalOpen(true);
+                }}
               >
-                {savingNoticePolicy ? (
-                  <TypingLoader size="sm" />
-                ) : (
-                  <>
-                    <Save size={15} /> Save Policy
-                  </>
-                )}
+                <Plus size={16} /> Add Custom Field
               </Button>
-            ) : null}
-          </div>
+            </div>
 
-          <div className="exit-notice-grid">
-            <div className="exit-notice-panel">
-              <div className="exit-notice-panel-head">
-                <div>
-                  <h3>Notice period</h3>
+            <div className="exit-config-metrics-bar">
+              <span className="exit-metric-badge">
+                Total Fields: <strong>{fieldDefs.length}</strong>
+              </span>
+              <span className="exit-metric-badge">
+                Active: <strong>{fieldDefs.filter((f) => f.isActive).length}</strong>
+              </span>
+              <span className="exit-metric-badge">
+                Required: <strong>{fieldDefs.filter((f) => f.required).length}</strong>
+              </span>
+              <span className="exit-metric-badge">
+                System Locked: <strong>{fieldDefs.filter((f) => f.isLocked).length}</strong>
+              </span>
+            </div>
+
+            {fieldDefs.length === 0 ? (
+              <div className="exit-field-empty">
+                <SlidersHorizontal size={32} strokeWidth={1.5} aria-hidden />
+                <strong>No custom exit fields</strong>
+                <span>
+                  Custom fields let you capture handover data, reasons, or survey feedback during
+                  exit processing.
+                </span>
+              </div>
+            ) : (
+              <ul className="exit-field-list">
+                {fieldDefs.map((field) => {
+                  const open = openFieldId === field.id;
+                  const applies =
+                    field.appliesTo === "both"
+                      ? "Voluntary and offboarding"
+                      : field.appliesTo === "voluntary"
+                        ? EXIT_TYPE_LABELS.voluntary
+                        : "Offboarding";
+                  const visibility =
+                    field.visibility === "both"
+                      ? "Employee and HR"
+                      : field.visibility === "employee"
+                        ? "Employee only"
+                        : "HR and operations";
+                  return (
+                    <li
+                      key={field.id}
+                      className={`exit-field-item${open ? " is-open" : ""}${fieldDropId === field.id ? " is-drop-target" : ""}`}
+                      onDragOver={
+                        field.isLocked
+                          ? undefined
+                          : (event) => {
+                              event.preventDefault();
+                              if (fieldDropId !== field.id) setFieldDropId(field.id);
+                            }
+                      }
+                      onDrop={
+                        field.isLocked
+                          ? undefined
+                          : (event) => {
+                              event.preventDefault();
+                              const fromId = fieldDragId.current;
+                              fieldDragId.current = null;
+                              setFieldDropId(null);
+                              if (!fromId || fromId === field.id) return;
+                              void reorderUnlocked(fromId, field.id);
+                            }
+                      }
+                    >
+                      <div className="exit-field-row">
+                        {field.isLocked ? null : (
+                          <button
+                            type="button"
+                            className="field-drag-handle"
+                            draggable
+                            aria-label={`Drag to reorder ${field.label}`}
+                            title="Drag to reorder"
+                            onDragStart={(event) => {
+                              fieldDragId.current = field.id;
+                              event.dataTransfer.effectAllowed = "move";
+                              event.dataTransfer.setData("text/plain", field.id);
+                            }}
+                            onDragEnd={() => {
+                              fieldDragId.current = null;
+                              setFieldDropId(null);
+                            }}
+                          >
+                            <GripVertical size={16} />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="exit-field-toggle"
+                          aria-expanded={open}
+                          onClick={() =>
+                            setOpenFieldId((current) => (current === field.id ? null : field.id))
+                          }
+                        >
+                          <ChevronDown size={16} className="exit-field-chevron" aria-hidden />
+                          <span className="exit-field-toggle-copy">
+                            <strong>{field.label}</strong>
+                            <span>
+                              {field.fieldType.replaceAll("_", " ")}
+                              {field.required ? " · Required" : ""}
+                            </span>
+                          </span>
+                          <span
+                            className={`status-pill ${field.isLocked || !field.isActive ? "is-neutral" : "is-success"}`}
+                          >
+                            {field.isLocked ? (
+                              <>
+                                <Lock size={11} aria-hidden /> System
+                              </>
+                            ) : field.isActive ? (
+                              "Active"
+                            ) : (
+                              "Inactive"
+                            )}
+                          </span>
+                        </button>
+                      </div>
+                      {open ? (
+                        <div className="exit-field-panel">
+                          {field.options && field.options.length > 0 ? (
+                            <ul className="exit-field-options">
+                              {field.options.map((opt) => (
+                                <li key={opt}>{opt}</li>
+                              ))}
+                            </ul>
+                          ) : null}
+                          <dl className="exit-field-meta">
+                            <div>
+                              <dt>Applies to</dt>
+                              <dd>{applies}</dd>
+                            </div>
+                            <div>
+                              <dt>Visibility</dt>
+                              <dd>{visibility}</dd>
+                            </div>
+                          </dl>
+                          {field.isLocked ? null : (
+                            <div className="exit-field-actions">
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                className="btn-sm"
+                                title="Edit field"
+                                onClick={() => {
+                                  setEditingFieldId(field.id);
+                                  setFieldKey(field.key);
+                                  setFieldLabel(field.label);
+                                  setFieldType(field.fieldType);
+                                  setFieldAppliesTo(field.appliesTo);
+                                  setFieldVisibility(field.visibility);
+                                  setFieldRequired(field.required);
+                                  setFieldOptionsText(field.options?.join("\n") || "");
+                                  setFieldModalOpen(true);
+                                }}
+                              >
+                                <Edit2 size={13} /> Edit
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                className="btn-sm"
+                                onClick={() =>
+                                  void handleToggleFieldStatus(field.id, field.isActive)
+                                }
+                              >
+                                {field.isActive ? "Deactivate" : "Activate"}
+                              </Button>
+                            </div>
+                          )}
+                        </div>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
+        )}
+
+        {/* Notice Policy Tab */}
+        {configTab === "notice" && (
+          <section className="card card-compact exit-config-card">
+            <div className="exit-config-header">
+              <div className="exit-config-header-left">
+                <div className="exit-config-header-icon">
+                  <Clock size={22} />
+                </div>
+                <div className="exit-config-header-copy">
+                  <h2>Notice Period Policy</h2>
                   <p>
-                    Separation notice used when an employee type does not have its own duration.
+                    Configure entity-wide default notice duration and role-specific or
+                    contract-specific notice rules.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="exit-notice-grid">
+              <div className="exit-notice-panel">
+                <div className="exit-notice-panel-head">
+                  <div>
+                    <h3>Notice period</h3>
+                    <p>
+                      Separation notice used when an employee type does not have its own duration.
+                    </p>
+                  </div>
+                </div>
+
+                <div style={{ marginTop: "0.5rem" }}>
+                  <span className="doc-modal-label" style={{ marginBottom: "0.4rem" }}>
+                    Default Notice Duration
+                  </span>
+                  <div className="notice-days-input-wrapper">
+                    <input
+                      type="number"
+                      min={0}
+                      max={365}
+                      className="notice-days-input"
+                      value={noticePolicy.defaultNoticeDays}
+                      onChange={(e) =>
+                        setNoticePolicy((prev) => ({
+                          ...prev,
+                          defaultNoticeDays: Number.parseInt(e.target.value, 10) || 0,
+                        }))
+                      }
+                    />
+                    <span className="notice-days-unit">Days</span>
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    marginTop: "0.75rem",
+                    padding: "0.85rem 1rem",
+                    borderRadius: "0.65rem",
+                    background: "color-mix(in srgb, var(--primary) 8%, var(--surface))",
+                    border: "1px solid color-mix(in srgb, var(--primary) 20%, var(--line))",
+                    display: "flex",
+                    alignItems: "flex-start",
+                    gap: "0.65rem",
+                  }}
+                >
+                  <Info
+                    size={18}
+                    style={{ color: "var(--primary)", flexShrink: 0, marginTop: "0.1rem" }}
+                  />
+                  <p
+                    style={{
+                      margin: 0,
+                      fontSize: "0.8rem",
+                      color: "var(--text)",
+                      lineHeight: 1.45,
+                    }}
+                  >
+                    This notice period sets the earliest last working day when an employee submits a
+                    resignation.
                   </p>
                 </div>
               </div>
 
-              <div style={{ marginTop: "0.5rem" }}>
-                <span className="doc-modal-label" style={{ marginBottom: "0.4rem" }}>
-                  Default Notice Duration
-                </span>
-                <div className="notice-days-input-wrapper">
-                  <input
-                    type="number"
-                    min={0}
-                    max={365}
-                    className="notice-days-input"
-                    value={noticePolicy.defaultNoticeDays}
-                    onChange={(e) =>
-                      setNoticePolicy((prev) => ({
-                        ...prev,
-                        defaultNoticeDays: Number.parseInt(e.target.value, 10) || 0,
-                      }))
-                    }
-                  />
-                  <span className="notice-days-unit">Days</span>
+              <div className="exit-notice-panel">
+                <div className="exit-notice-panel-head">
+                  <div>
+                    <h3>Employment type notice periods</h3>
+                    <p>Notice durations for the employee types configured for this entity.</p>
+                  </div>
                 </div>
-              </div>
 
-              <div
-                style={{
-                  marginTop: "0.75rem",
-                  padding: "0.85rem 1rem",
-                  borderRadius: "0.65rem",
-                  background: "color-mix(in srgb, var(--primary) 8%, var(--surface))",
-                  border: "1px solid color-mix(in srgb, var(--primary) 20%, var(--line))",
-                  display: "flex",
-                  alignItems: "flex-start",
-                  gap: "0.65rem",
-                }}
-              >
-                <Info
-                  size={18}
-                  style={{ color: "var(--primary)", flexShrink: 0, marginTop: "0.1rem" }}
-                />
-                <p
-                  style={{ margin: 0, fontSize: "0.8rem", color: "var(--text)", lineHeight: 1.45 }}
-                >
-                  This notice period sets the earliest last working day when an employee submits a
-                  resignation.
-                </p>
-              </div>
-            </div>
+                {employeeTypes.length > 0 ? (
+                  <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
+                    {employeeTypes.map((et) => {
+                      const rule = noticePolicy.rules.find((r) => r.employeeTypeId === et.id);
+                      const days = rule ? rule.noticeDays : noticePolicy.defaultNoticeDays;
+                      return (
+                        <div key={et.id} className="notice-rule-row">
+                          <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
+                            <span className="notice-rule-type">{et.name}</span>
+                          </div>
 
-            <div className="exit-notice-panel">
-              <div className="exit-notice-panel-head">
-                <div>
-                  <h3>Employment type notice periods</h3>
-                  <p>Notice durations for the employee types configured for this entity.</p>
-                </div>
-              </div>
-
-              {employeeTypes.length > 0 ? (
-                <div style={{ display: "flex", flexDirection: "column", gap: "0.65rem" }}>
-                  {employeeTypes.map((et) => {
-                    const rule = noticePolicy.rules.find((r) => r.employeeTypeId === et.id);
-                    const days = rule ? rule.noticeDays : noticePolicy.defaultNoticeDays;
-                    return (
-                      <div key={et.id} className="notice-rule-row">
-                        <div style={{ display: "flex", alignItems: "center", gap: "0.55rem" }}>
-                          <span className="notice-rule-type">{et.name}</span>
+                          <div className="notice-rule-input-group">
+                            <input
+                              type="number"
+                              min={0}
+                              max={365}
+                              className="notice-rule-input"
+                              value={days}
+                              onChange={(e) => {
+                                const val = Number.parseInt(e.target.value, 10) || 0;
+                                setNoticePolicy((prev) => {
+                                  const remaining = prev.rules.filter(
+                                    (r) => r.employeeTypeId !== et.id,
+                                  );
+                                  return {
+                                    ...prev,
+                                    rules: [
+                                      ...remaining,
+                                      { employeeTypeId: et.id, noticeDays: val },
+                                    ],
+                                  };
+                                });
+                              }}
+                            />
+                            <span
+                              style={{
+                                fontSize: "0.82rem",
+                                color: "var(--muted)",
+                                fontWeight: 600,
+                              }}
+                            >
+                              days
+                            </span>
+                          </div>
                         </div>
-
-                        <div className="notice-rule-input-group">
-                          <input
-                            type="number"
-                            min={0}
-                            max={365}
-                            className="notice-rule-input"
-                            value={days}
-                            onChange={(e) => {
-                              const val = Number.parseInt(e.target.value, 10) || 0;
-                              setNoticePolicy((prev) => {
-                                const remaining = prev.rules.filter(
-                                  (r) => r.employeeTypeId !== et.id,
-                                );
-                                return {
-                                  ...prev,
-                                  rules: [...remaining, { employeeTypeId: et.id, noticeDays: val }],
-                                };
-                              });
-                            }}
-                          />
-                          <span
-                            style={{ fontSize: "0.82rem", color: "var(--muted)", fontWeight: 600 }}
-                          >
-                            days
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div
-                  style={{
-                    padding: "1.5rem",
-                    textAlign: "center",
-                    color: "var(--muted)",
-                    fontSize: "0.85rem",
-                  }}
-                >
-                  No employee types are configured yet. Add them in the organization setup, and they
-                  will appear here.
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Clearance Templates Tab */}
-      {tab === "clearance" && (
-        <section className="card card-compact exit-config-card">
-          <div className="exit-config-header">
-            <div className="exit-config-header-left">
-              <div className="exit-config-header-icon">
-                <ListChecks size={22} />
-              </div>
-              <div className="exit-config-header-copy">
-                <h2>Clearance Checklist Template</h2>
-                <p>
-                  Standard departmental tasks (IT hardware, Finance, HR handovers) required before
-                  exit settlement can be approved.
-                </p>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div
+                    style={{
+                      padding: "1.5rem",
+                      textAlign: "center",
+                      color: "var(--muted)",
+                      fontSize: "0.85rem",
+                    }}
+                  >
+                    No employee types are configured yet. Add them in the organization setup, and
+                    they will appear here.
+                  </div>
+                )}
               </div>
             </div>
-            <div className="exit-config-header-actions">
-              {templateItems.length > 0 ? (
+          </section>
+        )}
+
+        {/* Clearance Templates Tab */}
+        {configTab === "clearance" && (
+          <section className="card card-compact exit-config-card">
+            <div className="exit-config-header">
+              <div className="exit-config-header-left">
+                <div className="exit-config-header-icon">
+                  <ListChecks size={22} />
+                </div>
+                <div className="exit-config-header-copy">
+                  <h2>Clearance Checklist Template</h2>
+                  <p>
+                    Standard departmental tasks (IT hardware, Finance, HR handovers) required before
+                    exit settlement can be approved.
+                  </p>
+                </div>
+              </div>
+              <div className="exit-config-header-actions">
+                {templateItems.length > 0 && !editingClearance ? (
+                  <Button
+                    type="button"
+                    disabled={savingTemplate}
+                    onClick={() => setEditingClearance(true)}
+                  >
+                    Edit
+                  </Button>
+                ) : null}
                 <Button
                   type="button"
+                  variant="ghost"
                   disabled={savingTemplate}
-                  onClick={() =>
-                    editingClearance
-                      ? void persistClearanceTemplate(templateItems)
-                      : setEditingClearance(true)
-                  }
+                  onClick={addClearanceItem}
                 >
-                  {editingClearance && savingTemplate ? (
-                    <TypingLoader size="sm" />
-                  ) : editingClearance ? (
-                    "Save template"
-                  ) : (
-                    "Edit"
-                  )}
+                  <Plus size={16} /> Add Task Item
                 </Button>
-              ) : null}
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={savingTemplate}
-                onClick={addClearanceItem}
-              >
-                <Plus size={16} /> Add Task Item
-              </Button>
-            </div>
-          </div>
-
-          <div className="exit-config-metrics-bar">
-            <span className="exit-metric-badge">
-              Total Checklist Tasks: <strong>{templateItems.length}</strong>
-            </span>
-            <span className="exit-metric-badge">
-              Mandatory: <strong>{templateItems.filter((i) => i.required).length}</strong>
-            </span>
-          </div>
-
-          {templateItems.length > 0 ? (
-            <div className="clearance-items-container">
-              {templateItems.map((item, idx) => {
-                return (
-                  <div key={item.id ?? `draft-${idx}`} className="clearance-item-card">
-                    <div className="clearance-item-order-badge" title={`Item #${idx + 1}`}>
-                      {idx + 1}
-                    </div>
-
-                    <div className="clearance-item-fields">
-                      {editingClearance ? (
-                        <>
-                          <input
-                            type="text"
-                            className="clearance-item-title-input"
-                            aria-label="Task title"
-                            value={item.title}
-                            autoFocus
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setTemplateItems((prev) =>
-                                prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
-                              );
-                            }}
-                            placeholder="Hardware & Assets Return"
-                          />
-                          <input
-                            type="text"
-                            className="clearance-item-desc-input"
-                            aria-label="Task details"
-                            value={item.description || ""}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setTemplateItems((prev) =>
-                                prev.map((it, i) => (i === idx ? { ...it, description: val } : it)),
-                              );
-                            }}
-                            placeholder="Return laptop, chargers, monitors, security tokens, and access badges."
-                          />
-                        </>
-                      ) : (
-                        <>
-                          <p className="clearance-item-title">{item.title || "Untitled task"}</p>
-                          {item.description ? (
-                            <p className="clearance-item-desc">{item.description}</p>
-                          ) : null}
-                        </>
-                      )}
-                    </div>
-
-                    <div className="clearance-item-aside">
-                      <label
-                        className={`clearance-switch${item.required ? " is-on" : ""}`}
-                        title={item.required ? "Required" : "Optional"}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={item.required}
-                          disabled={savingTemplate}
-                          aria-label={item.required ? "Required task" : "Optional task"}
-                          onChange={() => changeClearanceRequired(idx)}
-                        />
-                        <span className="clearance-switch-track" aria-hidden />
-                      </label>
-
-                      <button
-                        type="button"
-                        className="clearance-delete-btn"
-                        title="Remove checklist item"
-                        aria-label={`Remove ${item.title || "checklist item"}`}
-                        disabled={savingTemplate}
-                        onClick={() => removeClearanceItem(idx)}
-                      >
-                        <Trash2 size={15} />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="clearance-empty-state">
-              <div className="docs-empty-icon-box">
-                <ListChecks size={26} />
               </div>
-              <strong style={{ fontSize: "0.95rem", color: "var(--text)" }}>
-                No clearance tasks defined
-              </strong>
-              <p className="hint" style={{ maxWidth: "24rem" }}>
-                Add standard tasks like IT hardware return, finance clearance, and knowledge
-                transfer to track during offboarding.
-              </p>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setTemplateItems([
-                    {
-                      title: "Return IT Hardware (Laptop, Charger, Accessories)",
-                      description: "Confirm all company devices returned in working order.",
-                      required: true,
-                      displayOrder: 0,
-                    },
-                    {
-                      title: "Revoke Corporate Access & Credentials",
-                      description: "Revoke email, VPN, cloud accounts, and single sign-on access.",
-                      required: true,
-                      displayOrder: 1,
-                    },
-                    {
-                      title: "Finance & Expense Settlement Clearance",
-                      description:
-                        "Resolve pending corporate credit cards, reimbursements, or advances.",
-                      required: true,
-                      displayOrder: 2,
-                    },
-                  ]);
-                  setEditingClearance(true);
-                }}
-              >
-                <Plus size={15} /> Add Standard Tasks Template
-              </Button>
+            </div>
+
+            <div className="exit-config-metrics-bar">
+              <span className="exit-metric-badge">
+                Total Checklist Tasks: <strong>{templateItems.length}</strong>
+              </span>
+              <span className="exit-metric-badge">
+                Mandatory: <strong>{templateItems.filter((i) => i.required).length}</strong>
+              </span>
+            </div>
+
+            {templateItems.length > 0 ? (
+              <div className="clearance-items-container">
+                {templateItems.map((item, idx) => {
+                  return (
+                    <div key={item.id ?? `draft-${idx}`} className="clearance-item-card">
+                      <div className="clearance-item-order-badge" title={`Item #${idx + 1}`}>
+                        {idx + 1}
+                      </div>
+
+                      <div className="clearance-item-fields">
+                        {editingClearance ? (
+                          <>
+                            <input
+                              type="text"
+                              className="clearance-item-title-input"
+                              aria-label="Task title"
+                              value={item.title}
+                              autoFocus
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setTemplateItems((prev) =>
+                                  prev.map((it, i) => (i === idx ? { ...it, title: val } : it)),
+                                );
+                              }}
+                              placeholder="Hardware & Assets Return"
+                            />
+                            <input
+                              type="text"
+                              className="clearance-item-desc-input"
+                              aria-label="Task details"
+                              value={item.description || ""}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                setTemplateItems((prev) =>
+                                  prev.map((it, i) =>
+                                    i === idx ? { ...it, description: val } : it,
+                                  ),
+                                );
+                              }}
+                              placeholder="Return laptop, chargers, monitors, security tokens, and access badges."
+                            />
+                          </>
+                        ) : (
+                          <>
+                            <p className="clearance-item-title">{item.title || "Untitled task"}</p>
+                            {item.description ? (
+                              <p className="clearance-item-desc">{item.description}</p>
+                            ) : null}
+                          </>
+                        )}
+                      </div>
+
+                      <div className="clearance-item-aside">
+                        <label
+                          className={`clearance-switch${item.required ? " is-on" : ""}`}
+                          title={item.required ? "Required" : "Optional"}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={item.required}
+                            disabled={savingTemplate}
+                            aria-label={item.required ? "Required task" : "Optional task"}
+                            onChange={() => changeClearanceRequired(idx)}
+                          />
+                          <span className="clearance-switch-track" aria-hidden />
+                        </label>
+
+                        <button
+                          type="button"
+                          className="clearance-delete-btn"
+                          title="Remove checklist item"
+                          aria-label={`Remove ${item.title || "checklist item"}`}
+                          disabled={savingTemplate}
+                          onClick={() => removeClearanceItem(idx)}
+                        >
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="clearance-empty-state">
+                <div className="docs-empty-icon-box">
+                  <ListChecks size={26} />
+                </div>
+                <strong style={{ fontSize: "0.95rem", color: "var(--text)" }}>
+                  No clearance tasks defined
+                </strong>
+                <p className="hint" style={{ maxWidth: "24rem" }}>
+                  Add standard tasks like IT hardware return, finance clearance, and knowledge
+                  transfer to track during offboarding.
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setTemplateItems([
+                      {
+                        title: "Return IT Hardware (Laptop, Charger, Accessories)",
+                        description: "Confirm all company devices returned in working order.",
+                        required: true,
+                        displayOrder: 0,
+                      },
+                      {
+                        title: "Revoke Corporate Access & Credentials",
+                        description:
+                          "Revoke email, VPN, cloud accounts, and single sign-on access.",
+                        required: true,
+                        displayOrder: 1,
+                      },
+                      {
+                        title: "Finance & Expense Settlement Clearance",
+                        description:
+                          "Resolve pending corporate credit cards, reimbursements, or advances.",
+                        required: true,
+                        displayOrder: 2,
+                      },
+                    ]);
+                    setEditingClearance(true);
+                  }}
+                >
+                  <Plus size={15} /> Add Standard Tasks Template
+                </Button>
+              </div>
+            )}
+          </section>
+        )}
+      </FormModal>
+
+      <FormModal
+        open={fieldModalOpen}
+        title={editingFieldId ? "Edit Field Definition" : "Add Custom Exit Field"}
+        description={
+          editingFieldId
+            ? "Update custom exit field properties, options, or visibility scope."
+            : "Create a custom attribute to collect during exit submissions."
+        }
+        busy={savingField}
+        submitLabel={editingFieldId ? "Save changes" : "Create field"}
+        pinned
+        className="exit-field-modal offboarding-flow"
+        icon={<SlidersHorizontal size={20} />}
+        onClose={() => setFieldModalOpen(false)}
+        onSubmit={() => void handleSaveField()}
+      >
+        <div className="doc-modal-content">
+          {!editingFieldId && (
+            <div className="doc-modal-field">
+              <span className="doc-modal-label">Field Key (Internal Identifier) *</span>
+              <input
+                type="text"
+                required
+                className="doc-modal-input"
+                value={fieldKey}
+                onChange={(e) => setFieldKey(e.target.value)}
+                placeholder="e.g. handover_notes, feedback_score"
+              />
+              <span className="hint" style={{ fontSize: "0.75rem" }}>
+                Unique technical key used for database storage. Cannot be changed after creation.
+              </span>
             </div>
           )}
-        </section>
-      )}
+
+          <div className="doc-modal-field">
+            <span className="doc-modal-label">Field Label (Display Name) *</span>
+            <input
+              type="text"
+              required
+              className="doc-modal-input"
+              value={fieldLabel}
+              onChange={(e) => setFieldLabel(e.target.value)}
+              placeholder="e.g. Handover Notes, Knowledge Transfer Link"
+            />
+          </div>
+
+          {!editingFieldId && (
+            <div className="doc-modal-field">
+              <span className="doc-modal-label">Field Type *</span>
+              <Select
+                aria-label="Field type"
+                value={fieldType}
+                onChange={(nextValue) => setFieldType(nextValue as ExitFieldType)}
+                options={[
+                  { value: "text", label: "Single Line Text" },
+                  { value: "textarea", label: "Multi-line Text" },
+                  { value: "date", label: "Date" },
+                  { value: "dropdown", label: "Dropdown Options" },
+                  { value: "checkbox", label: "Checkbox (Yes / No)" },
+                  { value: "number", label: "Number" },
+                ]}
+              />
+            </div>
+          )}
+
+          {fieldType === "dropdown" && (
+            <div className="doc-modal-field">
+              <span className="doc-modal-label">Dropdown Options (One per line) *</span>
+              <textarea
+                rows={3}
+                required
+                className="doc-modal-input"
+                style={{ height: "auto", minHeight: "5rem", padding: "0.65rem 0.85rem" }}
+                value={fieldOptionsText}
+                onChange={(e) => setFieldOptionsText(e.target.value)}
+                placeholder="Option 1&#10;Option 2&#10;Option 3"
+              />
+            </div>
+          )}
+
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.85rem" }}>
+            <div className="doc-modal-field">
+              <span className="doc-modal-label">Applies To *</span>
+              <Select
+                aria-label="Applies to"
+                value={fieldAppliesTo}
+                onChange={(nextValue) => setFieldAppliesTo(nextValue as ExitFieldAppliesTo)}
+                options={[
+                  { value: "both", label: "Both (Voluntary & Offboarding)" },
+                  { value: "voluntary", label: "Voluntary Exit Only" },
+                  { value: "offboarding", label: "Offboarding Only" },
+                ]}
+              />
+            </div>
+
+            <div className="doc-modal-field">
+              <span className="doc-modal-label">Visibility Scope *</span>
+              <Select
+                aria-label="Visibility scope"
+                value={fieldVisibility}
+                onChange={(nextValue) => setFieldVisibility(nextValue as ExitFieldVisibility)}
+                options={[
+                  { value: "both", label: "Employee & Operations" },
+                  { value: "employee", label: "Employee Only" },
+                  { value: "operations", label: "Operations & HR Only" },
+                ]}
+              />
+            </div>
+          </div>
+
+          <label className="checkbox-row" style={{ marginTop: "0.25rem", cursor: "pointer" }}>
+            <input
+              type="checkbox"
+              checked={fieldRequired}
+              onChange={(e) => setFieldRequired(e.target.checked)}
+            />
+            <span style={{ fontSize: "0.86rem", fontWeight: 600 }}>
+              Mark field as mandatory (Required)
+            </span>
+          </label>
+        </div>
+      </FormModal>
+
+      <ConfirmDialog
+        open={confirmDiscard}
+        title="Discard your changes?"
+        description="Your unsaved changes to the exit configuration will be lost."
+        confirmLabel="Discard changes"
+        cancelLabel="Keep editing"
+        danger
+        onClose={() => setConfirmDiscard(false)}
+        onConfirm={closeConfig}
+      />
     </div>
   );
 }
