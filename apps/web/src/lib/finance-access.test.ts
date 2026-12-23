@@ -36,7 +36,7 @@ describe("finance access", () => {
     assert.equal(hasSalaryAccess(["reimbursement.claims.review"]), false);
   });
 
-  it("opens Form 16 for view or manage, but not for an employee's own copy", () => {
+  it("opens Form 130 for view or manage, but not for an employee's own copy", () => {
     assert.equal(hasForm16Access(["form16.view"]), true);
     assert.equal(hasForm16Access(["form16.manage"]), true);
     assert.equal(hasForm16Access(["form16.self.view"]), false);

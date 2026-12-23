@@ -83539,87 +83539,62 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
   min-height: 2.25rem;
 }
 
-.billables-claim-filters {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
-  align-items: end;
+/* Billables claims use the My Reimbursements (.myr-*) styles. */
+.billables-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
   gap: 0.75rem;
-  margin-block-end: 1rem;
 }
 
-.billables-claim-filters .field,
-.billables-claim-filters input {
-  min-width: 0;
-}
-
-.billables-claim-filters input {
+.billables-filters {
   width: 100%;
 }
 
-.billables-filter-actions {
-  grid-column: 1 / -1;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+.billables-filters .myr-search {
+  flex: 1 1 14rem;
 }
 
-.billables-claim-table .billables-claim-amount {
-  font-variant-numeric: tabular-nums;
+.billables-category {
+  width: 11rem;
 }
 
-/* Layout comes from the shared [data-paginated-table] rules. Provider text can be one
-   unbroken string (an ID or URL), so only those cells may break mid-word. */
-.workspace-content
-  [data-paginated-table]
-  > table.billables-claim-table
-  :is(.billables-claim-text, .billables-claim-text *) {
+/* Provider text can be one unbroken string, so these cells may break mid-word. */
+.workspace-content [data-paginated-table] > table.billables-claim-table .billables-claim-text,
+.billables-claim-dialog :is(strong, p) {
   overflow-wrap: anywhere;
 }
 
-/* Wide workspaces have room to keep IDs, dates and amounts whole; the shared rule wraps every cell. */
-@media (min-width: 1101px) {
-  .workspace-content [data-paginated-table] > table.billables-claim-table .billables-claim-short {
-    white-space: nowrap !important;
-  }
+.billables-claim-table .myr-title-cell {
+  max-width: none;
 }
 
-/* Seven whole-word columns do not fit a phone: fold the description under the title and
-   the employee ID under the name, so nothing is dropped. */
-.billables-claim-inline {
+.billables-claim-table .muted {
+  display: block;
+  font-weight: 400;
+}
+
+.billables-claim-table .billables-claim-inline-date {
   display: none;
 }
 
+@media (max-width: 820px) {
+  .billables-category {
+    width: 100%;
+  }
+}
+
+/* A phone fits four columns: the category stays in the claim details, and the finance
+   table shows the date under the name. */
 @media (max-width: 560px) {
-  .billables-claim-table .billables-claim-folded {
+  .billables-page .myr-stat-go,
+  .billables-claim-table :is(.billables-claim-category, .billables-claim-date) {
     display: none;
   }
 
-  .billables-claim-inline {
+  .billables-claim-table .billables-claim-inline-date {
     display: block;
-  }
-}
-
-.billables-claim-results {
-  position: relative;
-}
-
-.billables-filter-spinner {
-  animation: billables-filter-spin 0.8s linear infinite;
-}
-
-.billables-filter-result:empty {
-  display: none;
-}
-
-@keyframes billables-filter-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .billables-filter-spinner {
-    animation: none;
   }
 }
 

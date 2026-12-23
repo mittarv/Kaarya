@@ -771,12 +771,31 @@ export const processLeaveEmailMessage = async (args: {
     }
     // Anchor the past-date check to the same reference date used to parse relative dates
     // so emails sent before midnight and delivered after midnight are not marked as past.
-    const segments = parseLeaveEmailSegments(
+    const parsedSegments = parseLeaveEmailSegments(
       content,
       referenceDate,
       args.timezone || "UTC",
       args.leaveTypes,
     );
+    const segments = parsedSegments;
+    if (parsedSegments.some((segment) => segment.resolution.status === "requested-unpaid")) {
+      const unpaid = await unpaidLeaveType(args.organizationId);
+      const leaveType: EmailLeaveType = {
+        id: unpaid.id,
+        name: unpaid.name,
+        status: unpaid.status,
+        compOff: unpaid.compOff,
+        code: unpaid.code,
+        paid: unpaid.paid,
+        minNoticeDays: unpaid.minNoticeDays,
+        halfDayAllowed: unpaid.halfDayAllowed,
+      };
+      for (const segment of segments) {
+        if (segment.resolution.status === "requested-unpaid") {
+          segment.resolution = { status: "selected", leaveType };
+        }
+      }
+    }
     const employeeName = `${member.user.firstName} ${member.user.lastName}`.trim();
     const createdIds: string[] = [];
     const failures: string[] = [];
@@ -844,7 +863,7 @@ export const processLeaveEmailMessage = async (args: {
       }
       if (segment.dates.missingMonth) missingParts.add("month");
       if (segment.resolution.status === "unpaid") missingParts.add("leave type");
-      if (segment.dates.missingMonth || segment.resolution.status === "unpaid") continue;
+      if (segment.dates.missingMonth || segment.resolution.status !== "selected") continue;
       const leaveType = segment.resolution.leaveType;
       usedTypeNames.push(leaveType.name);
       if (segment.dates.usedTodayFallback) usedTodayFallback = true;
@@ -905,7 +924,7 @@ export const processLeaveEmailMessage = async (args: {
             allowPastDates: true,
             allowSubmissionDuringPayrollLock: true,
             skipNoticeCheck: true,
-            allowUnassignedUnpaid: false,
+            allowUnassignedUnpaid: leaveType.paid === false,
             countHolidays: true,
           };
           try {
@@ -1152,6 +1171,7 @@ const pollMailbox = async (settings: {
           status: true,
           compOff: true,
           code: true,
+          paid: true,
           minNoticeDays: true,
           halfDayAllowed: true,
         },

@@ -83,7 +83,7 @@ describe("POST /api/org/me/form16/requests/:id/withdraw", () => {
     vi.clearAllMocks();
   });
 
-  it("withdraws an open Form 16 request owned by the employee", async () => {
+  it("withdraws an open Form 130 request owned by the employee", async () => {
     mockPrisma.taxDocumentRequest.findFirst.mockResolvedValue({
       id: "tdr-1",
       organizationId: "org-1",
@@ -109,18 +109,18 @@ describe("POST /api/org/me/form16/requests/:id/withdraw", () => {
     expect(mockReindexRequestSource).toHaveBeenCalledWith("org-1", "form16", "tdr-1");
   });
 
-  it("throws 404 when the Form 16 request does not exist or belongs to another member", async () => {
+  it("throws 404 when the Form 130 request does not exist or belongs to another member", async () => {
     mockPrisma.taxDocumentRequest.findFirst.mockResolvedValue(null);
 
     await expect(callWithdraw("missing-id")).rejects.toMatchObject({
       status: 404,
-      message: "Form 16 request not found.",
+      message: "Form 130 request not found.",
     });
     expect(mockPrisma.taxDocumentRequest.updateMany).not.toHaveBeenCalled();
   });
 
   it.each(["withdrawn", "fulfilled"])(
-    "throws 409 when the Form 16 request is already %s",
+    "throws 409 when the Form 130 request is already %s",
     async (status) => {
       mockPrisma.taxDocumentRequest.findFirst.mockResolvedValue({
         id: "tdr-1",

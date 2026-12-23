@@ -31,6 +31,7 @@ import {
   notifyEmployeeRequestWithdrawn,
   type EmployeeRequestNotice,
 } from "../notifications/events/employee-requests.js";
+import { form16Name } from "../payroll/form16.rules.js";
 
 export type ServiceRequestCategory = "hr_admin" | "finance" | "forms" | "other";
 
@@ -239,9 +240,9 @@ export const DEFAULT_REQUEST_TYPES = [
   },
   // Forms
   {
-    name: "Form 16 request",
+    name: "Form 130 request",
     category: "forms",
-    description: "Request Form 16 certificate for a previous financial year.",
+    description: "Request Form 130 certificate for a previous financial year.",
     reviewerPermission: "finance",
     attachmentRequired: false,
     needsAddressedTo: false,
@@ -530,8 +531,8 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
     }
   }
 
-  // Form 16 published check
-  if (requestType.name.toLowerCase().includes("form 16") && input.financialYear) {
+  // Form 130 published check
+  if (/form (16|130)/i.test(requestType.name) && input.financialYear) {
     const publishedDoc = await prisma.taxDocument.findFirst({
       where: {
         organizationId: input.organizationId,
@@ -543,7 +544,7 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
 
     if (publishedDoc) {
       const error = new Error(
-        `Form 16 for FY ${input.financialYear} is already published and available for direct download.`,
+        `${form16Name(input.financialYear.trim())} for FY ${input.financialYear} is already published and available for direct download.`,
       );
       (error as unknown as { status: number; documentId: string }).status = 409;
       (error as unknown as { status: number; documentId: string }).documentId = publishedDoc.id;
@@ -998,7 +999,7 @@ export const collectUnifiedRequests = async (
         orderBy: { createdAt: "desc" },
       });
 
-  // 9. Tax Document (Form 16) requests
+  // 9. Tax Document (Form 130) requests
   const taxDocRequests = skip("form16")
     ? []
     : await db.taxDocumentRequest.findMany({
@@ -1372,7 +1373,7 @@ export const collectUnifiedRequests = async (
       reference: `TAX-${tdr.id.slice(0, 8).toUpperCase()}`,
       category: "forms",
       categoryLabel: CATEGORY_LABELS.forms,
-      requestTypeLabel: `Form 16 Request (FY ${tdr.financialYear})`,
+      requestTypeLabel: `${form16Name(tdr.financialYear)} Request (FY ${tdr.financialYear})`,
       commonStatus,
       nativeStatus: tdr.status,
       displayStatus:
