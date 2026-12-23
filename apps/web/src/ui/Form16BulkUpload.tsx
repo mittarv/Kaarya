@@ -179,7 +179,7 @@ export default function Form16BulkUpload({
       const skipped = failed.length + publishFailed.length;
       showSuccess(
         publish
-          ? `Published ${published} Form 16 document${published === 1 ? "" : "s"}. Employees have been notified.${skipped ? ` ${skipped} could not be saved.` : ""}`
+          ? `Published ${published} Form 130 document${published === 1 ? "" : "s"}. Employees have been notified.${skipped ? ` ${skipped} could not be saved.` : ""}`
           : `Saved ${created} draft${created === 1 ? "" : "s"}. Publish them when you are ready.${skipped ? ` ${skipped} could not be saved.` : ""}`,
       );
       if (failed.length) showError(`${failed[0].fileName}: ${failed[0].message}`);
@@ -244,12 +244,12 @@ export default function Form16BulkUpload({
           className="payrun-drawer form16-drawer form16-bulk"
           role="dialog"
           aria-modal="true"
-          aria-label="Bulk upload Form 16"
+          aria-label="Bulk upload Form 130"
           onClick={(event) => event.stopPropagation()}
         >
           <header className="payrun-drawer-head">
             <div>
-              <strong>Bulk upload Form 16</strong>
+              <strong>Bulk upload Form 130</strong>
               <span>{batch ? `${typeLabel} · ${financialYearLabel}` : financialYearLabel}</span>
             </div>
             <div className="payrun-drawer-actions">

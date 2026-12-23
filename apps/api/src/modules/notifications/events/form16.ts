@@ -44,14 +44,14 @@ export const notifyForm16Published = (
         content: () =>
           revised
             ? {
-                title: `A revised Form 16 for ${fy} is available`,
-                body: "Your employer issued a corrected Form 16. Download the latest version from Kaarya.",
-                ctaLabel: "View Form 16",
+                title: `A revised Form 130 for ${fy} is available`,
+                body: "Your employer issued a corrected Form 130. Download the latest version from Kaarya.",
+                ctaLabel: "View Form 130",
               }
             : {
-                title: `Your Form 16 for ${fy} is now available`,
+                title: `Your Form 130 for ${fy} is now available`,
                 body: "You can view and download it from My Payslips.",
-                ctaLabel: "View Form 16",
+                ctaLabel: "View Form 130",
               },
       });
     }
@@ -88,9 +88,9 @@ export const notifyForm16PublishSummary = (
       recipients: [recipient],
       email: () => false,
       content: () => ({
-        title: `Published ${input.publishedCount} Form 16 document${input.publishedCount === 1 ? "" : "s"} for ${fy}`,
+        title: `Published ${input.publishedCount} Form 130 document${input.publishedCount === 1 ? "" : "s"} for ${fy}`,
         body: input.failedCount
-          ? `${input.failedCount} could not be published. Open Form 16 to review them.`
+          ? `${input.failedCount} could not be published. Open Form 130 to review them.`
           : "Employees have been notified.",
       }),
     });
@@ -133,9 +133,11 @@ export const notifyForm16Requested = (
       content: () => {
         const cleanNote = input.note?.trim();
         return {
-          title: `${who} requested their Form 16 for ${fy}`,
-          body: cleanNote ? escapeHtml(cleanNote) : "Upload and publish it from Finance → Form 16.",
-          ctaLabel: "Open Form 16",
+          title: `${who} requested their Form 130 for ${fy}`,
+          body: cleanNote
+            ? escapeHtml(cleanNote)
+            : "Upload and publish it from Finance → Form 130.",
+          ctaLabel: "Open Form 130",
         };
       },
     });

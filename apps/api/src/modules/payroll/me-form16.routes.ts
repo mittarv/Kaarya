@@ -124,7 +124,7 @@ router.get("/:id/file", ...self, async (req: AuthedRequest, res) => {
       status: "published",
     },
   });
-  if (!doc) throw new HttpError(404, "NOT_FOUND", "Form 16 not found.");
+  if (!doc) throw new HttpError(404, "NOT_FOUND", "Form 130 not found.");
   let body: Buffer;
   try {
     body = await getBlobStorage().getObject(taxDocumentObjectKey(organizationId, doc.storageKey));
@@ -141,7 +141,7 @@ router.get("/:id/file", ...self, async (req: AuthedRequest, res) => {
     feature: "form16",
     entityType: "tax_document",
     entityId: doc.id,
-    description: `Downloaded own ${FORM16_TYPE_LABEL[doc.documentType as Form16DocumentType] ?? "Form 16"} for ${financialYearLabel(doc.financialYear)}.`,
+    description: `Downloaded own ${FORM16_TYPE_LABEL[doc.documentType as Form16DocumentType] ?? "Form 130"} for ${financialYearLabel(doc.financialYear)}.`,
   });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader(
@@ -163,7 +163,7 @@ const requestSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
-/** Asks Finance for a Form 16 that has not been published. Asking twice changes nothing. */
+/** Asks Finance for a Form 130 that has not been published. Asking twice changes nothing. */
 router.post("/requests", ...self, async (req: AuthedRequest, res) => {
   if (!requireMembership(req, res)) return;
   const parsed = requestSchema.safeParse(req.body ?? {});
@@ -176,7 +176,7 @@ router.post("/requests", ...self, async (req: AuthedRequest, res) => {
     throw new HttpError(
       400,
       "form16_bad_year",
-      `You cannot request a Form 16 for ${financialYearLabel(financialYear)}.`,
+      `You cannot request a Form 130 for ${financialYearLabel(financialYear)}.`,
     );
   }
   const published = await prisma.taxDocument.count({
@@ -186,7 +186,7 @@ router.post("/requests", ...self, async (req: AuthedRequest, res) => {
     throw new HttpError(
       409,
       "form16_already_published",
-      `Your Form 16 for ${financialYearLabel(financialYear)} is already available.`,
+      `Your Form 130 for ${financialYearLabel(financialYear)} is already available.`,
     );
   }
   const existing = await prisma.taxDocumentRequest.findUnique({
@@ -218,7 +218,7 @@ router.post("/requests", ...self, async (req: AuthedRequest, res) => {
     feature: "form16",
     entityType: "tax_document_request",
     entityId: request.id,
-    description: `Requested Form 16 for ${financialYearLabel(financialYear)}.`,
+    description: `Requested Form 130 for ${financialYearLabel(financialYear)}.`,
   });
   await notifyForm16Requested(organizationId, {
     requestId: request.id,
@@ -233,7 +233,7 @@ router.post("/requests", ...self, async (req: AuthedRequest, res) => {
   });
 });
 
-/** Withdraws an employee's open Form 16 request. */
+/** Withdraws an employee's open Form 130 request. */
 router.post("/requests/:id/withdraw", ...self, async (req: AuthedRequest, res) => {
   if (!requireMembership(req, res)) return;
   const organizationId = req.organizationId!;
@@ -244,13 +244,13 @@ router.post("/requests/:id/withdraw", ...self, async (req: AuthedRequest, res) =
     where: { id, organizationId, membershipId },
   });
   if (!existing) {
-    throw new HttpError(404, "NOT_FOUND", "Form 16 request not found.");
+    throw new HttpError(404, "NOT_FOUND", "Form 130 request not found.");
   }
   if (existing.status !== "open") {
     throw new HttpError(
       409,
       "form16_request_not_open",
-      "Only open Form 16 requests can be withdrawn.",
+      "Only open Form 130 requests can be withdrawn.",
     );
   }
 
@@ -262,7 +262,7 @@ router.post("/requests/:id/withdraw", ...self, async (req: AuthedRequest, res) =
     throw new HttpError(
       409,
       "form16_request_not_open",
-      "Only open Form 16 requests can be withdrawn.",
+      "Only open Form 130 requests can be withdrawn.",
     );
   }
 
@@ -275,14 +275,14 @@ router.post("/requests/:id/withdraw", ...self, async (req: AuthedRequest, res) =
     feature: "form16",
     entityType: "tax_document_request",
     entityId: existing.id,
-    description: `Withdrew Form 16 request for ${financialYearLabel(existing.financialYear)}.`,
+    description: `Withdrew Form 130 request for ${financialYearLabel(existing.financialYear)}.`,
   });
 
   void reindexRequestSource(organizationId, "form16", existing.id);
 
   res.json({
     success: true,
-    message: "Form 16 request has been withdrawn.",
+    message: "Form 130 request has been withdrawn.",
     data: { id: existing.id, status: "withdrawn" },
   });
 });
