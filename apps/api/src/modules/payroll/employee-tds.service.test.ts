@@ -22,7 +22,11 @@ const salaryOf = (monthly: number, effectiveFrom: string): CompensationSlice => 
 });
 
 /** April to November paid ₹1,00,000 a month. Today is 23 December 2026. */
-const estimate = (salary: CompensationSlice, arrears = 0) =>
+const estimate = (
+  salary: CompensationSlice,
+  arrears = 0,
+  deductions: Array<{ componentId: string; label: string; amount: number }> = [],
+) =>
   estimateTds(
     {
       salaryComponent: { findFirst: vi.fn().mockResolvedValue({ tdsSettings: null }) },
@@ -33,7 +37,10 @@ const estimate = (salary: CompensationSlice, arrears = 0) =>
           [4, 5, 6, 7, 8, 9, 10, 11].map((periodMonth) => ({
             membershipId: "m1",
             run: { periodYear: 2026, periodMonth },
-            items: [{ componentId: "basic", amount: 100_000 }],
+            items: [
+              { componentId: "basic", section: "earning", label: "Basic", amount: 100_000 },
+              ...deductions.map((item) => ({ ...item, section: "deduction" })),
+            ],
           })),
         ),
       },
@@ -95,6 +102,19 @@ describe("TDS estimate for a new salary", () => {
     const { withheld, withheldLater, total, due } = result!.working;
     expect(withheld).toBe(0);
     expect(due).toBe(total - withheldLater);
+  });
+
+  it("credits TDS taken under an older deduction, and no other deduction", async () => {
+    // 8 lakh paid + 4 months at 2 lakh is 16 lakh. 8 months of older TDS at 5,000 is 40,000.
+    const result = await estimate(salaryOf(200_000, "2026-12-01"), 0, [
+      { componentId: "old-tds", label: "TDS", amount: 5_000 },
+      { componentId: "old-pt", label: "Professional Tax", amount: 200 },
+    ]);
+    const { paidIncome, withheld, total, due, months, amount } = result!.working;
+    expect(paidIncome).toBe(800_000);
+    expect(withheld).toBe(40_000);
+    expect(due).toBe(total - 40_000);
+    expect(amount).toBe(Math.round(due / months));
   });
 
   it("does not estimate a salary that starts after the tax year", async () => {

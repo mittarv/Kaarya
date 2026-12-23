@@ -338,8 +338,13 @@ describe("TDS on a payroll run", () => {
                 membershipId: "m1",
                 run: { periodYear: 2027, periodMonth: 1 },
                 items: [
-                  { componentId: "basic", amount: 300_000 },
-                  { componentId: tdsId, amount: 25_000 },
+                  { componentId: "basic", section: "earning", label: "Basic", amount: 300_000 },
+                  {
+                    componentId: tdsId,
+                    section: "deduction",
+                    label: "TDS (India)",
+                    amount: 25_000,
+                  },
                 ],
               },
             ]
