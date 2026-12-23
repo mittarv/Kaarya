@@ -23,6 +23,8 @@ import {
   type CompensationLine,
   type EmployeeOption,
   type SalaryTemplate,
+  professionalTaxOn,
+  type ProfessionalTaxSlab,
 } from "../lib/salary-structure";
 import { fixedTemplateCtc } from "../lib/salary-structure-preview";
 import {
@@ -49,6 +51,7 @@ type PreviewState =
       currency: string;
       replacement?: { id: string } | null;
       tds?: TdsEstimate | null;
+      professionalTaxSlabs?: ProfessionalTaxSlab[] | null;
       optionalComponents?: OptionalChoice[];
     }
   | { status: "error"; message: string };
@@ -232,6 +235,7 @@ export default function AssignCtcModal({
           lines: CompensationLine[];
           replacement?: { id: string } | null;
           tds?: TdsEstimate | null;
+          professionalTaxSlabs?: ProfessionalTaxSlab[] | null;
           optionalComponents?: OptionalChoice[];
         };
       }>("/api/org/payroll/compensations/preview", {
@@ -325,6 +329,13 @@ export default function AssignCtcModal({
   const shownPreview = preview.status === "ok" ? preview : null;
   const monthlyTds = shownPreview?.tds?.working?.amount ?? 0;
   const totals = shownPreview ? breakupTotals(shownPreview.lines) : null;
+  const taxSlabs = shownPreview?.professionalTaxSlabs;
+  const monthlyPt = taxSlabs && totals ? professionalTaxOn(taxSlabs, totals.monthly.earnings) : 0;
+  const employerCosts = shownPreview
+    ? shownPreview.lines.filter(
+        (line) => line.componentType === "employer_contribution" && Number(line.annualAmount) > 0,
+      )
+    : [];
   const money = (value: number) => formatAmount(value, shownPreview?.currency ?? currency);
   const change = currentKnown && annualCtc > 0 ? annualCtc - currentCtc : null;
   const words = annualCtc > 0 ? amountInWords(annualCtc, currency) : "";
@@ -512,6 +523,30 @@ export default function AssignCtcModal({
                     </span>
                   ) : null}
                 </p>
+              ) : null}
+              {totals && shownPreview ? (
+                <div className="sal-gross">
+                  <span className="sal-label" id="annual-gross-label">
+                    Annual gross earnings
+                  </span>
+                  <output className="sal-money-field" aria-labelledby="annual-gross-label">
+                    <strong>{formatAmount(totals.earnings, shownPreview.currency)}</strong>
+                    <span className="sal-money-suffix">
+                      {readyPreview ? "calculated" : "updating…"}
+                    </span>
+                  </output>
+                  <p className="sal-field-note">
+                    {employerCosts.length
+                      ? `CTC minus ${employerCosts
+                          .map(
+                            (line) =>
+                              `${line.componentName} ${formatAmount(line.annualAmount, shownPreview.currency)}`,
+                          )
+                          .join(", ")}.`
+                      : "Same as the CTC, because this salary has no employer contributions."}
+                    {shownPreview.tds ? " TDS is worked out on gross earnings." : ""}
+                  </p>
+                </div>
               ) : null}
               {currentKnown && fixedCtc === null ? (
                 <div className="sal-chip-row" aria-label="Suggested raises">
@@ -747,6 +782,12 @@ export default function AssignCtcModal({
                           <strong>− {money(totals.monthly.deductions)}</strong>
                         </div>
                       ) : null}
+                      {taxSlabs ? (
+                        <div>
+                          <span>Professional Tax</span>
+                          <strong>− {money(monthlyPt)}</strong>
+                        </div>
+                      ) : null}
                       {preview.tds?.working ? (
                         <div>
                           <span>TDS (India)</span>
@@ -757,7 +798,7 @@ export default function AssignCtcModal({
                         <span>
                           Est. take-home <ArrowRight size={13} aria-hidden />
                         </span>
-                        <strong>{money(totals.monthly.takeHome - monthlyTds)}</strong>
+                        <strong>{money(totals.monthly.takeHome - monthlyPt - monthlyTds)}</strong>
                       </div>
                       <p className="sal-field-note">
                         {preview.tds?.working

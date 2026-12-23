@@ -1,3 +1,4 @@
+import { DEFAULT_PROFESSIONAL_TAX_SLABS } from "./professional-tax.js";
 import { describe, expect, it } from "vitest";
 import {
   calculatePayslip,
@@ -698,6 +699,63 @@ describe("payroll-only deductions without proration", () => {
   it("splits by paid days by default", () => {
     const result = ok(base({ manualLopDays: 15, payrollDeductions: [pt()] }));
     expect(amountOf(result, "Professional Tax")).toBe(100);
+  });
+});
+
+describe("Professional Tax (India)", () => {
+  const professionalTax = { id: "PT", slabs: DEFAULT_PROFESSIONAL_TAX_SLABS };
+  const paid = (monthly: number, over: Partial<PayslipCalcInput> = {}) =>
+    ok(
+      base({
+        slices: [
+          standard({
+            lines: [
+              line("Basic", "earning", monthly * 12),
+              line("Professional Tax", "deduction", 200),
+            ],
+          }),
+        ],
+        professionalTax,
+        ...over,
+      }),
+    );
+  const taxes = (result: ReturnType<typeof ok>) =>
+    result.items.filter((item) => /professional tax/i.test(item.label)).map((item) => item.amount);
+
+  it("takes the whole slab amount for the month instead of the salary's own line", () => {
+    expect(taxes(paid(15_000))).toEqual([]);
+    expect(taxes(paid(18_000))).toEqual([150]);
+    expect(taxes(paid(50_000))).toEqual([200]);
+    expect(taxes(paid(50_000, { professionalTax: null }))).toEqual([16.67]);
+  });
+
+  it("follows what is earned that month", () => {
+    // Half of September unpaid leaves 15,000. A bonus takes 15,000 above 20,000.
+    expect(taxes(paid(30_000, { manualLopDays: 15 }))).toEqual([]);
+    const bonus = {
+      id: "b",
+      kind: "earning" as const,
+      label: "Bonus",
+      amount: 6_000,
+      taxable: true,
+    };
+    expect(taxes(paid(15_000, { adjustments: [bonus] }))).toEqual([200]);
+  });
+
+  it("is not taken again when it was typed in for the month", () => {
+    const typed = {
+      id: "t",
+      kind: "deduction" as const,
+      label: "Professional Tax",
+      amount: 200,
+      taxable: false,
+    };
+    expect(taxes(paid(50_000, { adjustments: [typed] }))).toEqual([200]);
+  });
+
+  it("applies to rupee salaries only", () => {
+    const usd = standard({ currency: "USD", lines: [line("Basic", "earning", 600_000)] });
+    expect(taxes(paid(50_000, { slices: [usd] }))).toEqual([]);
   });
 });
 

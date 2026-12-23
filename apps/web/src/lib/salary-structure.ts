@@ -14,10 +14,17 @@ export type CalcMethod =
 export type ComponentAppliesIn = "structure" | "payroll";
 export type PayFrequency = "monthly" | "quarterly" | "half_yearly" | "yearly" | "once";
 
+export type ProfessionalTaxSlab = { upTo: number | null; amount: number };
+
+export const professionalTaxOn = (slabs: ProfessionalTaxSlab[], monthlyGross: number) =>
+  slabs.find((slab) => slab.upTo === null || monthlyGross <= slab.upTo)?.amount ?? 0;
+
 export type SalaryComponent = {
   isSalaryTds?: boolean;
   /** Built-in TDS row only: this tax year and the next. */
   tdsYears?: TdsYear[];
+  /** Built-in Professional Tax row only. */
+  professionalTaxSlabs?: ProfessionalTaxSlab[];
   id: string;
   name: string;
   code: string | null;

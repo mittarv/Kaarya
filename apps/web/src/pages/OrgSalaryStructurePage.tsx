@@ -25,6 +25,7 @@ import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import AssignCtcModal from "../ui/AssignCtcModal";
 import Select from "../ui/Select";
+import ProfessionalTaxModal from "../ui/ProfessionalTaxModal";
 import TdsSettingsModal from "../ui/TdsSettingsModal";
 import PagedTable from "../ui/PagedTable";
 import SalaryTemplateModal from "../ui/SalaryTemplateModal";
@@ -93,6 +94,7 @@ const COMPONENT_TAB_ORDER: ComponentType[] = ["earning", "deduction", "employer_
 
 const describeComponentRule = (c: SalaryComponent, currency: string) => {
   if (c.isSalaryTds) return "Income tax slabs + cess";
+  if (c.professionalTaxSlabs) return "Slabs on monthly gross";
   switch (c.calculationMethod) {
     case "percent_of_ctc":
       return c.defaultPercent ? `${Number(c.defaultPercent)}% of CTC` : "Percentage of CTC";
@@ -203,6 +205,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [history, setHistory] = useState<Compensation[] | null>(null);
   const [tdsHistory, setTdsHistory] = useState<TdsHistoryRow[]>([]);
   const [editTds, setEditTds] = useState(false);
+  const [editProfessionalTax, setEditProfessionalTax] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
 
   const [componentSearch, setComponentSearch] = useState("");
@@ -595,14 +598,14 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
-  const addTds = async () => {
+  const addBuiltIn = async (path: "tds" | "professional-tax", name: string) => {
     try {
-      await api("/api/org/payroll/salary-components/tds", { method: "POST" });
-      showSuccess("Added TDS (India). Activate it when you are ready.");
+      await api(`/api/org/payroll/salary-components/${path}`, { method: "POST" });
+      showSuccess(`Added ${name}. Activate it when you are ready.`);
       setComponentTypeTab("deduction");
       await loadComponents();
     } catch (err) {
-      showError(err instanceof ApiError ? err.message : "Could not add TDS (India).");
+      showError(err instanceof ApiError ? err.message : `Could not add ${name}.`);
     }
   };
 
@@ -923,9 +926,20 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 <button
                   type="button"
                   className="sal-btn-secondary tds-add"
-                  onClick={() => void addTds()}
+                  onClick={() => void addBuiltIn("tds", "TDS (India)")}
                 >
                   <Plus size={15} aria-hidden /> Add TDS (India)
+                </button>
+              ) : null}
+              {canComponents &&
+              activeTypeTab === "deduction" &&
+              !components.some((row) => row.professionalTaxSlabs) ? (
+                <button
+                  type="button"
+                  className="sal-btn-secondary tds-add"
+                  onClick={() => void addBuiltIn("professional-tax", "Professional Tax (India)")}
+                >
+                  <Plus size={15} aria-hidden /> Add Professional Tax (India)
                 </button>
               ) : null}
               {typeInfo.hint ? (
@@ -998,11 +1012,15 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                               <td className="salary-td-actions">
                                 <SalaryEditDeleteActions
                                   onEdit={() =>
-                                    row.isSalaryTds ? setEditTds(true) : openEditComponent(row)
+                                    row.isSalaryTds
+                                      ? setEditTds(true)
+                                      : row.professionalTaxSlabs
+                                        ? setEditProfessionalTax(true)
+                                        : openEditComponent(row)
                                   }
                                   onDelete={() => setDeleteComponentFor(row)}
                                   status={
-                                    row.isSalaryTds
+                                    row.isSalaryTds || row.professionalTaxSlabs
                                       ? {
                                           active: row.status === "active",
                                           onToggle: () => void toggleComponentStatus(row),
@@ -1979,6 +1997,14 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         <TdsSettingsModal
           years={components.find((row) => row.isSalaryTds)!.tdsYears!}
           onClose={() => setEditTds(false)}
+          onSaved={loadComponents}
+        />
+      ) : null}
+
+      {editProfessionalTax && components.find((row) => row.professionalTaxSlabs) ? (
+        <ProfessionalTaxModal
+          slabs={components.find((row) => row.professionalTaxSlabs)!.professionalTaxSlabs!}
+          onClose={() => setEditProfessionalTax(false)}
           onSaved={loadComponents}
         />
       ) : null}
