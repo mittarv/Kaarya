@@ -13,7 +13,11 @@ import {
   storedUnpaidLeave,
   type ArrearsVersion,
 } from "./arrears.js";
-import { professionalTaxId, professionalTaxSlabsFor } from "./professional-tax.js";
+import {
+  loadProfessionalTaxWithheld,
+  professionalTaxId,
+  professionalTaxSlabsFor,
+} from "./professional-tax.js";
 import {
   loadTdsHistory,
   monthsWithoutPayslip,
@@ -614,6 +618,14 @@ export const calculateRun = async (
   const professionalTax = ptComponent
     ? { id: ptId, slabs: professionalTaxSlabsFor(ptComponent.tdsSettings) }
     : null;
+  const professionalTaxWithheld = professionalTax
+    ? await loadProfessionalTaxWithheld(tx, {
+        entityId: run.entityId,
+        membershipIds: targetIds,
+        taxYear,
+        before: toDate(period.start),
+      })
+    : new Map<string, number>();
   const tdsDetails = groupBy(
     tdsComponent
       ? await tx.employeeTds.findMany({
@@ -875,7 +887,10 @@ export const calculateRun = async (
       extraDays: slip ? (decimalToNumber(slip.extraDays) ?? 0) : 0,
       excludedComponentIds: new Set(componentIdList(slip?.excludedComponentIds)),
       tds,
-      professionalTax,
+      professionalTax: professionalTax && {
+        ...professionalTax,
+        withheld: professionalTaxWithheld.get(member.id) ?? 0,
+      },
       payrollDeductions,
       paidOnceComponentIds: paidOnceByMember.get(member.id),
       adjustments: draftLines
