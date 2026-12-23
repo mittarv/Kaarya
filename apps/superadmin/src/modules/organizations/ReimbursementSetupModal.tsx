@@ -73,22 +73,27 @@ export default function ReimbursementSetupModal({
   const [canReset, setCanReset] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [projects, setProjects] = useState<{ id: string; name?: string }[] | null>();
-  const [projectError, setProjectError] = useState(false);
+  const [projectError, setProjectError] = useState<"retry" | "reconnect" | null>(null);
   const [projectRefresh, setProjectRefresh] = useState(0);
 
   useEffect(() => {
     if (!connected || !entityId || provider !== "billables") return;
     let active = true;
     setProjects(undefined);
-    setProjectError(false);
+    setProjectError(null);
     void api<{ projects: { id: string; name?: string }[] | null }>(
       `/api/platform/billables/${encodeURIComponent(entityId)}/projects`,
     ).then(
       (result) => {
         if (active) setProjects(result.projects);
       },
-      () => {
-        if (active) setProjectError(true);
+      (error: unknown) => {
+        if (active)
+          setProjectError(
+            error instanceof ApiError && error.code === "billables_projects_reconnect"
+              ? "reconnect"
+              : "retry",
+          );
       },
     );
     return () => {
@@ -223,14 +228,20 @@ export default function ReimbursementSetupModal({
               <h3>Connected projects</h3>
               {projectError ? (
                 <div role="alert">
-                  <p>Couldn’t load connected projects from Billables.</p>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    onClick={() => setProjectRefresh((value) => value + 1)}
-                  >
-                    Retry
-                  </Button>
+                  <p>
+                    {projectError === "reconnect"
+                      ? "Billables rejected this connection. Disconnect and reconnect Billables to restore access."
+                      : "Couldn’t load connected projects from Billables."}
+                  </p>
+                  {projectError === "retry" && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => setProjectRefresh((value) => value + 1)}
+                    >
+                      Retry
+                    </Button>
+                  )}
                 </div>
               ) : projects === undefined ? (
                 <p role="status">Loading connected projects…</p>

@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import { decryptSecret, encryptSecret, hashInviteToken } from "../../lib/crypto.js";
 import { badRequest, conflict, notFound, HttpError } from "../../lib/errors.js";
@@ -175,23 +176,35 @@ router.get("/:id/projects", async (req, res) => {
     where: { organizationId: req.params.id },
   });
   if (!row) throw notFound("This entity is not connected to Billables.");
-  const connection = await new BillablesClient("")
-    .verify(
+  try {
+    const connection = await new BillablesClient("").verify(
       { clientId: row.clientId, apiKey: decryptSecret(row.apiKeyCipher) },
       row.partnerEntityId ?? row.organizationId,
       row.providerOrgId,
-    )
-    .catch(() => {
+    );
+    const projects = connection.projects?.filter((project) =>
+      project.permissions.includes("reimbursements.read"),
+    );
+    res.set("Cache-Control", "no-store").json({ projects: projects ?? null });
+  } catch (error) {
+    const providerStatus = error instanceof BillablesHttpError ? error.status : undefined;
+    logger.warn(
+      { organizationId: row.organizationId, providerStatus },
+      "Could not load Billables projects",
+    );
+    if (providerStatus === 401 || providerStatus === 403) {
       throw new HttpError(
-        502,
-        "billables_projects_unavailable",
-        "Could not load connected projects from Billables.",
+        409,
+        "billables_projects_reconnect",
+        "Billables rejected this connection. Disconnect and reconnect Billables to restore access.",
       );
-    });
-  const projects = connection.projects?.filter((project) =>
-    project.permissions.includes("reimbursements.read"),
-  );
-  res.set("Cache-Control", "no-store").json({ projects: projects ?? null });
+    }
+    throw new HttpError(
+      502,
+      "billables_projects_unavailable",
+      "Could not load connected projects from Billables.",
+    );
+  }
 });
 
 router.post("/:id/disconnect", async (req, res) => {
