@@ -23,7 +23,7 @@ const writeZip = async (target: string, entries: Array<{ name: string; data: Buf
   await done;
 };
 
-describe("staging Form 16 uploads", () => {
+describe("staging Form 130 uploads", () => {
   let root: string;
   let uploadRoot: string;
   const previous = { driver: process.env.STORAGE_DRIVER, root: process.env.UPLOAD_ROOT };

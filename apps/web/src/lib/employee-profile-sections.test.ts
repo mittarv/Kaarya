@@ -435,7 +435,7 @@ describe("employee profile sections", () => {
       Aadhaar: "aadhaar.pdf",
       PAN: "pan.pdf",
     };
-    let otherName = "Form 16";
+    let otherName = "Form 130";
     let otherFile: string | null = "form16.pdf";
     const posted: string[] = [];
 
@@ -493,7 +493,7 @@ describe("employee profile sections", () => {
     assert.deepEqual(quickFiles, {});
     assert.equal(otherFile, null);
     assert.equal(otherName, "");
-    assert.deepEqual(posted, ["Aadhaar", "PAN", "PAN", "Form 16"]);
+    assert.deepEqual(posted, ["Aadhaar", "PAN", "PAN", "Form 130"]);
   });
 
   it("shows pending approval pills only for the related section", () => {

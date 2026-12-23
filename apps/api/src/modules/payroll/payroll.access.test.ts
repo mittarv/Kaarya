@@ -24,7 +24,7 @@ describe("payroll access catalog", () => {
     expect(FINANCE_ACCESS_PERMISSIONS).not.toContain("payslip.self.view");
   });
 
-  it("ships Form 16 to Finance and lets every member see their own", () => {
+  it("ships Form 130 to Finance and lets every member see their own", () => {
     expect(SHIPPED_ACCESS_FEATURE_IDS.has("form16_admin")).toBe(true);
     const own = ACCESS_PERMISSIONS.find((p) => p.id === "form16.self.view");
     expect(own?.locked).toBe(true);

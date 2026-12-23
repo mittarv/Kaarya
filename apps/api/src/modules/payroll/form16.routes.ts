@@ -35,11 +35,13 @@ import {
 } from "./form16-upload.js";
 import {
   FORM16_MAX_BATCH_FILES,
-  FORM16_TYPE_LABEL,
+  FORM16_DOCUMENT_TYPES,
   completedFinancialYears,
   employedDuringFinancialYear,
   financialYearLabel,
   form16DownloadName,
+  form16Name,
+  form16TypeLabel,
   isForm16DocumentType,
   publishedSlotKey,
   type Form16DocumentType,
@@ -173,7 +175,7 @@ const memberName = async (organizationId: string, membershipId: string) => {
 };
 
 const describeDoc = (doc: { documentType: string; financialYear: string; version: number }) =>
-  `${FORM16_TYPE_LABEL[doc.documentType as Form16DocumentType] ?? "Form 16"} (${financialYearLabel(doc.financialYear)}${doc.version > 1 ? `, v${doc.version}` : ""})`;
+  `${form16TypeLabel(doc.documentType, doc.financialYear)} (${financialYearLabel(doc.financialYear)}${doc.version > 1 ? `, v${doc.version}` : ""})`;
 
 /** Publishes, writes one audit entry per document, and notifies employees. */
 const publishAndNotify = async (
@@ -257,7 +259,10 @@ router.get("/", view, async (req: AuthedRequest, res) => {
     data: {
       financialYears: years.map((value) => ({ value, label: financialYearLabel(value) })),
       financialYear,
-      documentTypes: Object.entries(FORM16_TYPE_LABEL).map(([value, label]) => ({ value, label })),
+      documentTypes: FORM16_DOCUMENT_TYPES.map((value) => ({
+        value,
+        label: form16TypeLabel(value, financialYear),
+      })),
       ...overview,
     },
   });
@@ -366,7 +371,7 @@ router.post(
         throw new HttpError(
           409,
           "form16_published_exists",
-          `A ${FORM16_TYPE_LABEL[documentType]} for ${financialYearLabel(financialYear)} is already published. Use Replace to issue a revised one.`,
+          `A ${form16TypeLabel(documentType, financialYear)} for ${financialYearLabel(financialYear)} is already published. Use Replace to issue a revised one.`,
         );
       }
 
@@ -451,7 +456,7 @@ router.post(
         throw new HttpError(
           409,
           "form16_not_published",
-          "Only a published Form 16 can be replaced.",
+          `Only a published ${form16Name(current.financialYear)} can be replaced.`,
         );
       }
       if (files.some((file) => /\.zip$/i.test(file.fileName))) {
@@ -703,7 +708,7 @@ router.post(
         action: "IMPORT",
         entityType: "tax_document_batch",
         entityId: batch.id,
-        description: `Uploaded ${staged.length} Form 16 file${staged.length === 1 ? "" : "s"} (${FORM16_TYPE_LABEL[documentType]}, ${financialYearLabel(financialYear)}): ${batch.matchedFiles} matched, ${batch.unmatchedFiles} need attention.`,
+        description: `Uploaded ${staged.length} ${form16Name(financialYear)} file${staged.length === 1 ? "" : "s"} (${form16TypeLabel(documentType, financialYear)}, ${financialYearLabel(financialYear)}): ${batch.matchedFiles} matched, ${batch.unmatchedFiles} need attention.`,
         metadata: {
           files: staged.length,
           matched: batch.matchedFiles,
@@ -817,7 +822,7 @@ router.post("/batches/:id/confirm", manage, async (req: AuthedRequest, res) => {
     action: "CREATE",
     entityType: "tax_document_batch",
     entityId: result.batch.id,
-    description: `Saved ${result.created.length} Form 16 draft${result.created.length === 1 ? "" : "s"} from a bulk upload (${financialYearLabel(result.batch.financialYear)})${result.failed.length ? `; ${result.failed.length} skipped` : ""}.`,
+    description: `Saved ${result.created.length} ${form16Name(result.batch.financialYear)} draft${result.created.length === 1 ? "" : "s"} from a bulk upload (${financialYearLabel(result.batch.financialYear)})${result.failed.length ? `; ${result.failed.length} skipped` : ""}.`,
     metadata: { created: result.created.length, failed: result.failed.length },
   });
   const publish =
@@ -850,7 +855,7 @@ router.post("/batches/:id/cancel", manage, async (req: AuthedRequest, res) => {
     action: "CANCEL",
     entityType: "tax_document_batch",
     entityId: batch.id,
-    description: `Cancelled a Form 16 bulk upload of ${batch.totalFiles} file${batch.totalFiles === 1 ? "" : "s"}.`,
+    description: `Cancelled a ${form16Name(batch.financialYear)} bulk upload of ${batch.totalFiles} file${batch.totalFiles === 1 ? "" : "s"}.`,
   });
   res.json({ success: true });
 });
