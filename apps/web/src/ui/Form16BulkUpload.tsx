@@ -6,6 +6,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   FILE_RESULT_LABEL,
   confirmableCount,
+  form16Name,
   formatFileSize,
   postWithProgress,
   type Form16Batch,
@@ -179,7 +180,7 @@ export default function Form16BulkUpload({
       const skipped = failed.length + publishFailed.length;
       showSuccess(
         publish
-          ? `Published ${published} Form 130 document${published === 1 ? "" : "s"}. Employees have been notified.${skipped ? ` ${skipped} could not be saved.` : ""}`
+          ? `Published ${published} ${form16Name(financialYear)} document${published === 1 ? "" : "s"}. Employees have been notified.${skipped ? ` ${skipped} could not be saved.` : ""}`
           : `Saved ${created} draft${created === 1 ? "" : "s"}. Publish them when you are ready.${skipped ? ` ${skipped} could not be saved.` : ""}`,
       );
       if (failed.length) showError(`${failed[0].fileName}: ${failed[0].message}`);
@@ -244,12 +245,12 @@ export default function Form16BulkUpload({
           className="payrun-drawer form16-drawer form16-bulk"
           role="dialog"
           aria-modal="true"
-          aria-label="Bulk upload Form 130"
+          aria-label={`Bulk upload ${form16Name(financialYear)}`}
           onClick={(event) => event.stopPropagation()}
         >
           <header className="payrun-drawer-head">
             <div>
-              <strong>Bulk upload Form 130</strong>
+              <strong>Bulk upload {form16Name(financialYear)}</strong>
               <span>{batch ? `${typeLabel} · ${financialYearLabel}` : financialYearLabel}</span>
             </div>
             <div className="payrun-drawer-actions">
