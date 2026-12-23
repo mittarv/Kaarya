@@ -44,6 +44,10 @@ export const postWithProgress = <T>(
     xhr.send(body);
   });
 
+/** The certificate is Form 16 up to FY 2025-26, and Form 130 from tax year 2026-27. */
+export const form16Name = (financialYear: string) =>
+  Number(financialYear.slice(0, 4)) >= 2026 ? "Form 130" : "Form 16";
+
 export const FORM16_TYPES: Form16DocumentType[] = [
   "form16_part_a",
   "form16_part_b",

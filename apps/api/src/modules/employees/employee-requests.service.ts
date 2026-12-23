@@ -31,6 +31,7 @@ import {
   notifyEmployeeRequestWithdrawn,
   type EmployeeRequestNotice,
 } from "../notifications/events/employee-requests.js";
+import { form16Name } from "../payroll/form16.rules.js";
 
 export type ServiceRequestCategory = "hr_admin" | "finance" | "forms" | "other";
 
@@ -543,7 +544,7 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
 
     if (publishedDoc) {
       const error = new Error(
-        `Form 130 for FY ${input.financialYear} is already published and available for direct download.`,
+        `${form16Name(input.financialYear.trim())} for FY ${input.financialYear} is already published and available for direct download.`,
       );
       (error as unknown as { status: number; documentId: string }).status = 409;
       (error as unknown as { status: number; documentId: string }).documentId = publishedDoc.id;
@@ -1372,7 +1373,7 @@ export const collectUnifiedRequests = async (
       reference: `TAX-${tdr.id.slice(0, 8).toUpperCase()}`,
       category: "forms",
       categoryLabel: CATEGORY_LABELS.forms,
-      requestTypeLabel: `Form 130 Request (FY ${tdr.financialYear})`,
+      requestTypeLabel: `${form16Name(tdr.financialYear)} Request (FY ${tdr.financialYear})`,
       commonStatus,
       nativeStatus: tdr.status,
       displayStatus:

@@ -15,6 +15,7 @@ import { canManageForm16 } from "../lib/finance-access";
 import {
   FORM16_SHORT_LABEL,
   FORM16_TYPES,
+  form16Name,
   type Form16DocumentType,
   type Form16Overview,
   type Form16Row,
@@ -224,7 +225,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
       return;
     }
     if (!uploadFile) {
-      showError("Choose the Form 130 PDF.");
+      showError(`Choose the ${form16Name(data.financialYear)} PDF.`);
       return;
     }
     setUploadBusy(true);
@@ -244,8 +245,8 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
       else
         showSuccess(
           res.data.published
-            ? "Form 130 published. The employee has been notified."
-            : "Form 130 saved as a draft. Publish it when you are ready.",
+            ? `${form16Name(data.financialYear)} published. The employee has been notified.`
+            : `${form16Name(data.financialYear)} saved as a draft. Publish it when you are ready.`,
         );
       setUploadOpen(false);
       setReplaceDraftAsk(null);
@@ -254,7 +255,11 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
       if (err instanceof ApiError && err.code === "form16_draft_exists" && !replaceDraft) {
         setReplaceDraftAsk(err.message);
       } else {
-        showError(err instanceof Error ? err.message : "Could not upload Form 130.");
+        showError(
+          err instanceof Error
+            ? err.message
+            : `Could not upload ${form16Name(data.financialYear)}.`,
+        );
       }
     } finally {
       setUploadBusy(false);
@@ -278,6 +283,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
     );
   }
 
+  const formName = form16Name(data.financialYear);
   const employeeOptions = data.rows
     .filter((row) => row.eligible)
     .map((row) => ({
@@ -290,8 +296,10 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
     <div className="payrun-page form16-page">
       <header className="payrun-header">
         <div>
-          <h1>Form 130</h1>
-          <p>Upload each employee&apos;s Form 130 for the financial year and publish it to them.</p>
+          <h1>{formName}</h1>
+          <p>
+            Upload each employee&apos;s {formName} for the financial year and publish it to them.
+          </p>
         </div>
         <div className="payrun-header-actions">
           <div className="payrun-year">
@@ -328,7 +336,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
           <strong>{data.summary.eligible}</strong>
         </div>
         <div>
-          <span>Form 130 uploaded</span>
+          <span>{formName} uploaded</span>
           <strong>{data.summary.uploaded}</strong>
         </div>
         <div className="is-highlight">
@@ -367,7 +375,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
           <div>
             <strong>
               {data.formerDrafts.length} former employee
-              {data.formerDrafts.length === 1 ? " has" : "s have"} a Form 130 draft to publish
+              {data.formerDrafts.length === 1 ? " has" : "s have"} a {formName} draft to publish
             </strong>
             <p>
               They can no longer sign in and are not notified. Open each one to publish it, then
@@ -384,7 +392,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
                   <button
                     type="button"
                     onClick={() => setOpenMember(row.membershipId)}
-                    aria-label={`Open Form 130 for ${row.name}`}
+                    aria-label={`Open ${formName} for ${row.name}`}
                   >
                     Open
                   </button>
@@ -396,7 +404,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
       ) : null}
 
       <div className="payrun-toolbar">
-        <div className="payrun-filters" role="tablist" aria-label="Form 130 status">
+        <div className="payrun-filters" role="tablist" aria-label={`${formName} status`}>
           {STATUS_FILTERS.map((filter) => (
             <button
               key={filter.id}
@@ -586,7 +594,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
 
       <FormModal
         open={uploadOpen}
-        title={`Upload Form 130 · ${fyLabel}`}
+        title={`Upload ${formName} · ${fyLabel}`}
         description="Saved as a draft that only Finance can see, unless you publish it now."
         busy={uploadBusy}
         submitLabel={uploadPublish ? "Upload and publish" : "Upload as draft"}
@@ -618,7 +626,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
           accept="application/pdf,.pdf"
           file={uploadFile}
           onChange={setUploadFile}
-          label="Choose Form 130 PDF"
+          label={`Choose ${formName} PDF`}
           hint="PDF up to 5 MB. Password-protected TRACES files are fine."
         />
         <label className="checkbox-row">
@@ -643,7 +651,7 @@ export default function OrgForm16Page({ permissions }: { permissions: string[] }
 
       <ConfirmDialog
         open={publishAsk !== null}
-        title={`Publish ${publishAsk?.length ?? 0} Form 130 document${publishAsk?.length === 1 ? "" : "s"}?`}
+        title={`Publish ${publishAsk?.length ?? 0} ${formName} document${publishAsk?.length === 1 ? "" : "s"}?`}
         description="Employees can view and download them right away and are notified by email and in the app. A newer version replaces the one they see now."
         confirmLabel="Publish"
         confirmIcon={<Send size={14} aria-hidden />}

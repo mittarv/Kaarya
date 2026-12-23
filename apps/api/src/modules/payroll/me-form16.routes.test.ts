@@ -98,7 +98,7 @@ describe("POST /api/org/me/form16/requests/:id/withdraw", () => {
     expect(res.statusCode).toBe(200);
     expect(res.body).toEqual({
       success: true,
-      message: "Form 130 request has been withdrawn.",
+      message: "Form 16 request has been withdrawn.",
       data: { id: "tdr-1", status: "withdrawn" },
     });
     expect(mockPrisma.taxDocumentRequest.updateMany).toHaveBeenCalledWith({
@@ -133,7 +133,7 @@ describe("POST /api/org/me/form16/requests/:id/withdraw", () => {
       await expect(callWithdraw("tdr-1")).rejects.toMatchObject({
         status: 409,
         code: "form16_request_not_open",
-        message: "Only open Form 130 requests can be withdrawn.",
+        message: "Only open Form 16 requests can be withdrawn.",
       });
       expect(mockPrisma.taxDocumentRequest.updateMany).not.toHaveBeenCalled();
     },
