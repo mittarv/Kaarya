@@ -147,7 +147,8 @@ export class BillablesClient {
               permissions: z.array(z.string()),
             }),
           )
-          .nullish(),
+          .nullish()
+          .catch(null),
       })
       .parse(await response.json());
     if (

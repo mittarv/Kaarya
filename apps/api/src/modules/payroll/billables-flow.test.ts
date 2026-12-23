@@ -88,6 +88,7 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
       const providerOrg = { id: randomUUID(), org_name: "Fixture" };
       const credentials = { clientId: randomUUID(), apiKey: "k".repeat(43) };
       const permissions = ["reimbursements.read"];
+      const claimProject = { id: randomUUID(), name: "Claims", permissions };
       let state = "";
       const now = new Date().toISOString();
       const claim = {
@@ -146,6 +147,10 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
             organization: providerOrg,
             partnerOrgId: partnerEntity(origin, org.id),
             permissions,
+            projects: [
+              claimProject,
+              { id: randomUUID(), name: "Timesheets", permissions: ["timesheets.read"] },
+            ],
           });
         if (path.endsWith("/claims")) return Response.json(pages.shift());
         if (path.endsWith("/revoke")) return new Response(null, { status: 401 });
@@ -197,6 +202,11 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
       expect((await request(callback, otherAdmin.token, grant)).status).toBe(400);
       expect((await request(callback, admin.token, grant)).status).toBe(200);
       expect((await request(callback, admin.token, grant)).status).toBe(400);
+      const projectsPath = `/api/platform/billables/${org.id}/projects`;
+      expect((await request(projectsPath, employee.token)).status).toBe(403);
+      const projects = await request(projectsPath, admin.token);
+      expect(projects.status).toBe(200);
+      expect(await projects.json()).toEqual({ projects: [claimProject] });
       expect(await pollBillables(org.id)).toBe(true);
       expect(await pollBillables(org.id, true)).toBe(false);
       const base = "/api/org/payroll/billables";
