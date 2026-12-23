@@ -2272,7 +2272,7 @@ export default function OrgExitManagementPage({
                       <th>ID</th>
                       <th>Department</th>
                       <th>Job title</th>
-                      <th>Status</th>
+                      {tab === "offboarding" ? <th>Status</th> : null}
                       <th />
                     </tr>
                   </thead>
@@ -2318,34 +2318,36 @@ export default function OrgExitManagementPage({
                           <td>{member.employeeNumber || "—"}</td>
                           <td>{member.department || "—"}</td>
                           <td>{member.designation || member.roleName || "—"}</td>
-                          <td>
-                            <div className="people-status-cell">
-                              <span
-                                className={`status-pill people-status-pill${
-                                  member.employmentStatus === "exited" ? " is-attention" : ""
-                                }`}
-                              >
-                                {member.employmentStatus === "exited"
-                                  ? "Offboarded"
-                                  : member.employmentStatus.replace(/_/g, " ")}
-                              </span>
-                              {member.openExitCase ? (
-                                <button
-                                  type="button"
-                                  className="people-exit-chip"
-                                  onClick={(event) => {
-                                    event.stopPropagation();
-                                    selectExitTab("cases");
-                                    void loadCaseDetail(member.openExitCase!.id);
-                                  }}
+                          {tab === "offboarding" ? (
+                            <td>
+                              <div className="people-status-cell">
+                                <span
+                                  className={`status-pill people-status-pill${
+                                    member.employmentStatus === "exited" ? " is-attention" : ""
+                                  }`}
                                 >
-                                  Offboarding ·{" "}
-                                  {EXIT_STAGE_LABEL[member.openExitCase.status] ||
-                                    member.openExitCase.status.replace(/_/g, " ")}
-                                </button>
-                              ) : null}
-                            </div>
-                          </td>
+                                  {member.employmentStatus === "exited"
+                                    ? "Offboarded"
+                                    : member.employmentStatus.replace(/_/g, " ")}
+                                </span>
+                                {member.openExitCase ? (
+                                  <button
+                                    type="button"
+                                    className="people-exit-chip"
+                                    onClick={(event) => {
+                                      event.stopPropagation();
+                                      selectExitTab("cases");
+                                      void loadCaseDetail(member.openExitCase!.id);
+                                    }}
+                                  >
+                                    Offboarding ·{" "}
+                                    {EXIT_STAGE_LABEL[member.openExitCase.status] ||
+                                      member.openExitCase.status.replace(/_/g, " ")}
+                                  </button>
+                                ) : null}
+                              </div>
+                            </td>
+                          ) : null}
                           <td>
                             {member.openExitCase ? (
                               <button
