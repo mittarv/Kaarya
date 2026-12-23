@@ -90,7 +90,7 @@ describe("my-requests helpers", () => {
       reference: "REQ-2026-00003",
       category: "forms",
       categoryLabel: "Forms",
-      requestTypeLabel: "Form 16 request",
+      requestTypeLabel: "Form 130 request",
       commonStatus: "withdrawn",
       nativeStatus: "withdrawn",
       displayStatus: "Withdrawn",
@@ -219,7 +219,7 @@ describe("my-requests withdraw helpers", () => {
     assert.equal(cfg.init.body, JSON.stringify({}));
   });
 
-  it("routes form16 withdraw to the employee self-service Form 16 endpoint", () => {
+  it("routes form16 withdraw to the employee self-service Form 130 endpoint", () => {
     const cfg = getWithdrawRequestConfig("tax-req-123", "form16");
     assert.equal(cfg.path, "/api/org/me/form16/requests/tax-req-123/withdraw");
     assert.equal(cfg.init.method, "POST");

@@ -1228,7 +1228,7 @@ export default function ServiceRequestsApprovalsPanel({
                   <label htmlFor="response-file-input">
                     Response Document *
                     <small className="muted" style={{ display: "block", marginTop: "0.2rem" }}>
-                      This request type requires an issued document (letter, certificate, Form 16,
+                      This request type requires an issued document (letter, certificate, Form 130,
                       etc.) to be provided to the employee.
                     </small>
                   </label>

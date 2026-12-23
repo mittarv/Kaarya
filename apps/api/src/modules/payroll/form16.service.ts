@@ -299,8 +299,8 @@ export const createForm16Draft = async (tx: Db, input: DraftInput) => {
       409,
       "form16_layout_conflict",
       documentType === "form16_combined"
-        ? `This employee already has Part A / Part B for ${fy}. Withdraw or discard them before uploading a combined Form 16.`
-        : `This employee already has a combined Form 16 for ${fy}. Withdraw or discard it before uploading Part A / Part B.`,
+        ? `This employee already has Part A / Part B for ${fy}. Withdraw or discard them before uploading a combined Form 130.`
+        : `This employee already has a combined Form 130 for ${fy}. Withdraw or discard it before uploading Part A / Part B.`,
     );
   }
 
@@ -420,7 +420,7 @@ export const publishForm16Drafts = async (
           throw new HttpError(
             409,
             "form16_layout_conflict",
-            "The employee already has a published Form 16 in the other layout. Withdraw it first.",
+            "The employee already has a published Form 130 in the other layout. Withdraw it first.",
           );
         }
         const now = new Date();
@@ -903,7 +903,7 @@ export const confirmForm16Batch = async (input: {
       failed.push({
         fileId: file.id,
         fileName: file.fileName,
-        message: "The employee has a Form 16 in the other layout for this year.",
+        message: "The employee has a Form 130 in the other layout for this year.",
       });
       removedKeys.push(file.storageKey!);
       continue;
@@ -920,7 +920,7 @@ export const confirmForm16Batch = async (input: {
           fileSize: file.fileSize,
           uploadBatchId: batch.id,
           uploadedByUserId: input.actorUserId,
-          reissueReason: "Revised Form 16 uploaded in bulk.",
+          reissueReason: "Revised Form 130 uploaded in bulk.",
           replaceDraft: file.result === "exists",
         }),
       );

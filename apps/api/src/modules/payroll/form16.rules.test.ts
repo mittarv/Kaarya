@@ -109,7 +109,7 @@ describe("document layout and slots", () => {
         employeeNumber: "EMP/0042",
         version: 2,
       }),
-    ).toBe("Form16_PartB_FY2025-26_EMP0042_v2.pdf");
+    ).toBe("Form130_PartB_FY2025-26_EMP0042_v2.pdf");
   });
 });
 
@@ -151,13 +151,24 @@ describe("file name matching", () => {
     });
   });
 
-  it("does not read the year or 'Form 16' as a numeric Employee ID", () => {
+  it("does not read the year or 'Form 130' as a numeric Employee ID", () => {
     expect(matchForm16FileName("Form16_FY_2025-26.pdf", index)).toEqual({ result: "unmatched" });
     expect(matchForm16FileName("26_Form16.pdf", index)).toMatchObject({
       result: "matched",
       membershipId: "m3",
     });
   });
+
+  it.each(["Form130_FY_2025-26.pdf", "Form 130 2025-26.pdf", "Form_16_FY_2025-26.pdf"])(
+    "does not read the form number in %s as an Employee ID",
+    (fileName) => {
+      const numbered = buildForm16MatchIndex([
+        { membershipId: "m130", name: "A", pan: null, employeeNumber: "130" },
+        { membershipId: "m16", name: "B", pan: null, employeeNumber: "16" },
+      ]);
+      expect(matchForm16FileName(fileName, numbered)).toEqual({ result: "unmatched" });
+    },
+  );
 
   it("is ambiguous when the name points at two people", () => {
     const result = matchForm16FileName("ABCDE1234F_EMP-004.pdf", index);

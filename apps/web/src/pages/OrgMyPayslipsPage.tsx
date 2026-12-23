@@ -193,7 +193,7 @@ export default function OrgMyPayslipsPage() {
         className={`people-tab-pill${tab === "form16" ? " is-active" : ""}`}
         onClick={() => setTab("form16")}
       >
-        Form 16
+        Form 130
       </button>
     </div>
   );
