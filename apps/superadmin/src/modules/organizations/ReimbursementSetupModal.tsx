@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import billablesLogo from "../../assets/billables.jpg";
 import { api, ApiError } from "../../lib/api";
 import AdminModal from "../../ui/AdminModal";
@@ -72,6 +72,30 @@ export default function ReimbursementSetupModal({
   const [error, setError] = useState("");
   const [canReset, setCanReset] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
+  const [projects, setProjects] = useState<{ id: string; name?: string }[] | null>();
+  const [projectError, setProjectError] = useState(false);
+  const [projectRefresh, setProjectRefresh] = useState(0);
+
+  useEffect(() => {
+    if (!connected || !entityId || provider !== "billables") return;
+    let active = true;
+    setProjects(undefined);
+    setProjectError(false);
+    void api<{ projects: { id: string; name?: string }[] | null }>(
+      `/api/platform/billables/${encodeURIComponent(entityId)}/projects`,
+    ).then(
+      (result) => {
+        if (active) setProjects(result.projects);
+      },
+      () => {
+        if (active) setProjectError(true);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [connected, entityId, provider, projectRefresh]);
+
   async function connect(reset = false) {
     if (!entityId || busy) return;
     setBusy(true);
@@ -194,6 +218,35 @@ export default function ReimbursementSetupModal({
                 ? "Connecting enables reimbursements for this entity."
                 : "After you create this entity, Kaarya will open Billables for authorization."}
           </p>
+          {connected && (
+            <section aria-label="Connected Billables projects">
+              <h3>Connected projects</h3>
+              {projectError ? (
+                <div role="alert">
+                  <p>Couldn’t load connected projects from Billables.</p>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={() => setProjectRefresh((value) => value + 1)}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              ) : projects === undefined ? (
+                <p role="status">Loading connected projects…</p>
+              ) : projects === null ? (
+                <p>Billables did not report a project list for this connection.</p>
+              ) : projects.length ? (
+                <ul>
+                  {projects.map((project) => (
+                    <li key={project.id}>{project.name || project.id}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No projects have reimbursement access.</p>
+              )}
+            </section>
+          )}
           {!connected && (
             <p>
               Before connecting, make sure you have a Billables account and access to a Billables
