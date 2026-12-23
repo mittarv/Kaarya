@@ -10,6 +10,7 @@ import {
   periodLabel,
 } from "./payroll-run.rules.js";
 import {
+  isTdsLabel,
   salaryTdsId,
   taxYearLabel,
   tdsDetailsFor,
@@ -97,7 +98,10 @@ export const serializeTdsHistory = (
 export type TdsHistory = { paidIncome: number; withheld: number; settled: ReadonlySet<string> };
 export const NO_TDS_HISTORY: TdsHistory = { paidIncome: 0, withheld: 0, settled: new Set() };
 
-/** Taxable pay and TDS on finalized payslips of the tax year, per person. */
+/**
+ * Taxable pay and TDS on finalized payslips of the tax year, per person. TDS taken under
+ * another name, before TDS (India) was switched on, counts too, so it is never taken again.
+ */
 export const loadTdsHistory = async (
   db: Pick<Prisma.TransactionClient, "payslip">,
   input: { entityId: string; membershipIds: string[]; taxYear: number; before?: Date },
@@ -122,24 +126,26 @@ export const loadTdsHistory = async (
       items: {
         where: {
           OR: [
-            { componentId: tdsId, section: "deduction" },
+            { section: "deduction" },
             { taxable: true, section: { in: ["earning", "reimbursement"] } },
           ],
         },
-        select: { componentId: true, amount: true },
+        select: { componentId: true, section: true, label: true, amount: true },
       },
     },
   });
   const byMember = new Map<string, TdsHistory>();
   for (const slip of slips) {
     const totals = byMember.get(slip.membershipId) ?? NO_TDS_HISTORY;
-    const sum = (withheld: boolean) =>
-      slip.items
-        .filter((item) => (item.componentId === tdsId) === withheld)
-        .reduce((total, item) => total + Number(item.amount), 0);
+    const sum = (items: typeof slip.items) =>
+      items.reduce((total, item) => total + Number(item.amount), 0);
+    const deductions = slip.items.filter((item) => item.section === "deduction");
+    const income = slip.items.filter((item) => item.section !== "deduction");
     byMember.set(slip.membershipId, {
-      paidIncome: totals.paidIncome + sum(false),
-      withheld: totals.withheld + sum(true),
+      paidIncome: totals.paidIncome + sum(income),
+      withheld:
+        totals.withheld +
+        sum(deductions.filter((item) => item.componentId === tdsId || isTdsLabel(item.label))),
       settled: new Set([...totals.settled, periodKey(slip.run.periodYear, slip.run.periodMonth)]),
     });
   }
