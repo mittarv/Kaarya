@@ -75,6 +75,7 @@ export default function TdsSteps({ working: w }: { working: TdsWorking }) {
       <Rows
         rows={[
           ...step("Tax rebate", w.relief, less),
+          ...step("Surcharge", w.surcharge),
           ...step(`Cess at ${w.cessRate}%`, w.cess),
           ["TDS for the tax year", money(w.total), "total"],
           ...step("Already deducted in payslips", w.withheld, less),

@@ -768,12 +768,6 @@ export default function AssignCtcModal({
                       </p>
                     </div>
                   ) : null}
-                  {preview.tds?.problem ? (
-                    <div className="sal-status is-error" role="status">
-                      <AlertTriangle size={16} aria-hidden />
-                      <span>{preview.tds.problem}</span>
-                    </div>
-                  ) : null}
                   {preview.tds?.working ? (
                     <div className="sal-breakup-group">
                       <h4>How TDS is worked out</h4>

@@ -866,11 +866,10 @@ describe("Indian salary TDS", () => {
     expect(codes(result)).not.toContain("payroll_deduction_failed");
   });
 
-  it("still deducts above ₹50 lakh, and says surcharge is not included", () => {
+  it("adds surcharge above ₹50 lakh of taxable pay", () => {
     const high = ok(november([earning({ annualAmount: 13_200_000 })]));
-    expect(amountOf(high, TDS)).toBeGreaterThan(0);
-    expect(codes(high)).toContain("tds_surcharge");
-    expect(codes(high)).not.toContain("payroll_deduction_failed");
-    expect(codes(ok(november([earning()])))).not.toContain("tds_surcharge");
+    // 55,00,000 - 75,000 = 54,25,000 taxable: 12,07,500 tax + 10% surcharge, then 4% cess.
+    expect(high.tds).toMatchObject({ surcharge: 120_750, total: 1_381_380 });
+    expect(amountOf(high, TDS)).toBe(276_276);
   });
 });

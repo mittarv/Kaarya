@@ -607,7 +607,7 @@ describe("same-date salary corrections", () => {
         body: { ...body, annualCtc: 2_400_000, salaryTds: details },
       });
       expect(res.body).toMatchObject({
-        data: { tds: { problem: null, working: { thisMonth: 200_000, previousPay: 370_000 } } },
+        data: { tds: { working: { thisMonth: 200_000, previousPay: 370_000 } } },
       });
     });
 

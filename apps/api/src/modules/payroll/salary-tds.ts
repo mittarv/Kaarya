@@ -63,16 +63,21 @@ export const DEFAULT_TDS_SETTINGS: TdsSettings = {
   ],
 };
 
-/** Surcharge starts above this taxable income. It is not worked out, so the payslip says so. */
-export const SURCHARGE_FROM = 5_000_000;
+/**
+ * New regime surcharge on the tax, by taxable income above each limit. Highest first.
+ * shortcut: the same for every tax year, move into the yearly settings if a Budget changes it.
+ */
+const SURCHARGE = [
+  { above: 20_000_000, rate: 25 },
+  { above: 10_000_000, rate: 15 },
+  { above: 5_000_000, rate: 10 },
+];
 
 const paise = (value: number) => Math.round(value * 100) / 100;
 
-export const yearlyTds = (settings: TdsSettings, income: number) => {
-  const standardDeduction = Math.min(income, settings.standardDeduction);
-  const taxable = paise(income - standardDeduction);
+const slabTax = (settings: TdsSettings, taxable: number) => {
   let from = 0;
-  const slabs = settings.slabs.flatMap((slab) => {
+  return settings.slabs.flatMap((slab) => {
     const start = from;
     from = slab.upTo ?? Infinity;
     const amount = paise(Math.min(taxable, from) - start);
@@ -88,9 +93,32 @@ export const yearlyTds = (settings: TdsSettings, income: number) => {
         ]
       : [];
   });
+};
+
+const taxAfterRebate = (settings: TdsSettings, taxable: number) => {
+  const slabs = slabTax(settings, taxable);
   const tax = paise(slabs.reduce((sum, slab) => sum + slab.tax, 0));
-  const payable = Math.min(tax, Math.max(0, taxable - settings.taxFreeLimit));
-  const cess = paise((payable * settings.cess) / 100);
+  return { slabs, tax, payable: Math.min(tax, Math.max(0, taxable - settings.taxFreeLimit)) };
+};
+
+/** Just above a limit, tax with surcharge never grows by more than the income above that limit. */
+const taxWithSurcharge = (settings: TdsSettings, taxable: number): number => {
+  const { payable } = taxAfterRebate(settings, taxable);
+  const band = SURCHARGE.find((row) => taxable > row.above);
+  return band
+    ? Math.min(
+        payable * (1 + band.rate / 100),
+        taxWithSurcharge(settings, band.above) + taxable - band.above,
+      )
+    : payable;
+};
+
+export const yearlyTds = (settings: TdsSettings, income: number) => {
+  const standardDeduction = Math.min(income, settings.standardDeduction);
+  const taxable = paise(income - standardDeduction);
+  const { slabs, tax, payable } = taxAfterRebate(settings, taxable);
+  const surcharge = paise(taxWithSurcharge(settings, taxable) - payable);
+  const cess = paise(((payable + surcharge) * settings.cess) / 100);
   return {
     income,
     standardDeduction,
@@ -98,8 +126,9 @@ export const yearlyTds = (settings: TdsSettings, income: number) => {
     slabs,
     tax,
     relief: paise(tax - payable),
+    surcharge,
     cess,
-    total: Math.round(payable + cess),
+    total: Math.round(payable + surcharge + cess),
   };
 };
 
