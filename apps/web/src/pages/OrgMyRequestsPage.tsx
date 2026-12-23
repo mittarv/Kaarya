@@ -27,6 +27,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { api, getToken } from "../lib/api";
+import { form16Name } from "../lib/form16";
 import { readRequestOrganizationId } from "../lib/org-routes";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatDmy } from "../lib/dates";
@@ -791,7 +792,7 @@ export default function OrgMyRequestsPage({
               { value: "all", label: "All Categories" },
               { value: "hr_admin", label: "HR Administration" },
               { value: "finance", label: "Finance" },
-              { value: "forms", label: "Forms (Form 16, etc.)" },
+              { value: "forms", label: "Forms (Form 130, etc.)" },
               { value: "document_review", label: "Document Review" },
               { value: "leave", label: "Leave" },
               { value: "comp_off", label: "Comp Off" },
@@ -1555,14 +1556,14 @@ export default function OrgMyRequestsPage({
                 </div>
               ) : null}
 
-              {/* Form 16 Already Published Banner */}
+              {/* Form 130 Already Published Banner */}
               {form16PublishedId ? (
                 <div className="mr-callout-info" role="alert">
                   <CheckCircle2 size={18} aria-hidden />
                   <div>
                     <p>
-                      Form 16 for FY {financialYearVal} is already published! You don't need to
-                      raise a request.
+                      {form16Name(financialYearVal)} for FY {financialYearVal} is already published!
+                      You don't need to raise a request.
                     </p>
                     <button
                       type="button"
@@ -1570,12 +1571,12 @@ export default function OrgMyRequestsPage({
                       onClick={() =>
                         downloadAttachment(
                           `/api/org/payroll/me/form16/${form16PublishedId}/download`,
-                          `Form16-${financialYearVal}.pdf`,
+                          `${form16Name(financialYearVal).replace(" ", "")}-${financialYearVal}.pdf`,
                         )
                       }
                     >
                       <Download size={14} aria-hidden />
-                      <span>Download Form 16</span>
+                      <span>Download {form16Name(financialYearVal)}</span>
                     </button>
                   </div>
                 </div>

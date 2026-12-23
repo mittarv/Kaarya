@@ -713,7 +713,7 @@ function OrgWorkspacePage() {
         </Suspense>
       ) : null}
       {section === "form16" ? (
-        <Suspense fallback={<LoadingMark label="Loading Form 16" />}>
+        <Suspense fallback={<LoadingMark label="Loading Form 130" />}>
           <OrgForm16Page permissions={permissions} />
         </Suspense>
       ) : null}
@@ -1307,10 +1307,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [offboardMembershipId, setOffboardMembershipId] = useState(
     () => searchParams.get("membershipId") ?? "",
   );
-  const [exitRoster, setExitRoster] = useState<"cases" | "offboarding" | "offboarded">(() => {
+  const [exitRoster, setExitRoster] = useState<"cases" | "offboarded">(() => {
     const rosterParam = searchParams.get("roster");
     if (rosterParam === "offboarded" || rosterParam === "deactivated") return "offboarded";
-    if (rosterParam === "offboarding") return "offboarding";
     return "cases";
   });
   const [inviteEmails, setInviteEmails] = useState<Record<string, string>>({});
@@ -1354,7 +1353,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   useEffect(() => {
     if (roster === "offboarding" || roster === "offboarded") {
       if (canViewExit) {
-        setExitRoster(roster);
+        setExitRoster(roster === "offboarded" ? "offboarded" : "cases");
         setModuleTab("exit");
       }
       setRoster("onboarded");
@@ -1462,9 +1461,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       if (exitCaseId) next.set("caseId", exitCaseId);
       if (offboardAction) next.set("action", "offboard");
       if (offboardMembershipId) next.set("membershipId", offboardMembershipId);
-      if (exitRoster === "offboarding" || exitRoster === "offboarded") {
-        next.set("roster", exitRoster);
-      }
+      if (exitRoster === "offboarded") next.set("roster", exitRoster);
     } else {
       if (debouncedSearch) next.set("search", debouncedSearch);
       if (filterDepartmentId) next.set("departmentId", filterDepartmentId);

@@ -552,7 +552,7 @@ export default function RequestTypesCatalogPanel(_props: { onClose?: () => void 
                   <span>
                     <strong>Needs Financial Year</strong>
                     <small className="muted">
-                      Shows a FY selector (e.g. for Form 16, salary breakup requests).
+                      Shows a FY selector (e.g. for Form 130, salary breakup requests).
                     </small>
                   </span>
                 </label>

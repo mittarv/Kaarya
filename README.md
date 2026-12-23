@@ -54,7 +54,7 @@
 - **Employee Lifecycle & Org Structure** — Directory, email invitations, onboarding & profile change requests, document/identity storage, departments, job roles, interactive org chart, and full exit management (clearance, notice period, and settlement).
 - **Attendance, Shifts & Biometrics** — Shift scheduling, holiday calendars, daily attendance, CSV/Excel bulk import, regularizations & corrections, plus real-time **eSSL / ZKTeco** biometric device sync via ADMS push (`/iclock`).
 - **Leave & Comp-Off Management** — Custom leave types, accrual/balance ledgers, approval workflows, and comp-off credit requests & usage tracking.
-- **Payroll, Reimbursements & Statutory Compliance** — Salary grades, configurable CTC components & templates, monthly payroll runs, PDF payslips, Form 16 / tax documents, statutory schemes/filings, and expense reimbursements (in-house or external HTTPS pull sync).
+- **Payroll, Reimbursements & Statutory Compliance** — Salary grades, configurable CTC components & templates, monthly payroll runs, PDF payslips, Form 130 / tax documents, statutory schemes/filings, and expense reimbursements (in-house or external HTTPS pull sync).
 - **Policies, Announcements & Rewards** — Entity handbooks, policy acknowledgements, announcements, centralized approvals inbox, notifications, and monthly Rewards & Recognition (nominations & voting).
 - **Pluggable Storage & Auth** — Local disk or S3-compatible object storage (GCS, AWS S3, MinIO, Cloudflare R2), SMTP email, and Google OAuth sign-in.
 

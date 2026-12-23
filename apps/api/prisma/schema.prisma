@@ -3043,7 +3043,7 @@ model AttendancePunch {
   @@map("hrms_ce_attendance_punches")
 }
 
-/// Employer-issued tax certificates (Form 16 today). draft → published → superseded,
+/// Employer-issued tax certificates (Form 130 today). draft → published → superseded,
 /// or withdrawn. Employees only ever see published rows.
 model TaxDocument {
   id                String    @id @default(uuid(7)) @db.Char(36)
@@ -3140,7 +3140,7 @@ model TaxDocumentUploadFile {
   @@map("hrms_ce_tax_document_upload_files")
 }
 
-/// An employee asking Finance for a Form 16 that has not been published yet.
+/// An employee asking Finance for a Form 130 that has not been published yet.
 model TaxDocumentRequest {
   id             String    @id @default(uuid(7)) @db.Char(36)
   organizationId String
