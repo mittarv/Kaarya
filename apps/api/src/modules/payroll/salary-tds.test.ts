@@ -37,6 +37,39 @@ describe("yearly TDS from slabs", () => {
   });
 });
 
+describe("surcharge", () => {
+  // Amounts are taxable pay, after the ₹75,000 standard deduction.
+  it.each([
+    [5_000_000, 0], // exactly 50 lakh
+    [5_100_000, 70_000], // 10% would be 1,11,000, but tax may only grow by the extra 1 lakh
+    [6_000_000, 138_000], // 10% of 13,80,000
+    [10_000_000, 258_000], // exactly 1 crore is still 10%
+    [10_100_000, 328_000], // 15% would be 3,91,500, held to the extra 1 lakh
+    [15_000_000, 612_000], // 15% of 40,80,000
+    [20_000_000, 837_000], // exactly 2 crore is still 15%
+    [20_100_000, 907_000], // 25% would be 14,02,500, held to the extra 1 lakh
+    [30_000_000, 2_145_000], // 25% of 85,80,000
+    [60_000_000, 4_395_000], // stays 25% above 5 crore in the new regime
+  ])("on taxable pay of %i is %i", (taxable, surcharge) => {
+    expect(yearly(taxable + 75_000).surcharge).toBe(surcharge);
+  });
+
+  it("is part of the amount cess is charged on", () => {
+    // 13,80,000 tax + 1,38,000 surcharge = 15,18,000, then 4%.
+    expect(yearly(6_075_000)).toMatchObject({ cess: 60_720, total: 1_578_720 });
+  });
+
+  it("never lets a raise lower the pay left after tax", () => {
+    let left = 0;
+    for (let income = 1_000_000; income <= 25_000_000; income += 25_000) {
+      const { total, cess } = yearly(income);
+      const next = income - (total - cess);
+      expect(next).toBeGreaterThanOrEqual(left - 1);
+      left = next;
+    }
+  });
+});
+
 describe("one month's TDS", () => {
   it("takes away what is already deducted here and at the other company", () => {
     const monthly = tdsInstalment({ total: 97_500, alreadyDeducted: 30_000, months: 5, room: 1e6 });

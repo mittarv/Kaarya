@@ -1,6 +1,5 @@
 import {
   isTdsLabel,
-  SURCHARGE_FROM,
   taxYearLabel,
   tdsInstalment,
   yearlyTds,
@@ -739,13 +738,6 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       notes.push({
         code: "tds_settings_old",
         message: `TDS uses the slabs saved for ${taxYearLabel(tds.settingsYear)}. Check them for ${taxYearLabel(year)}.`,
-      });
-    }
-    if (yearly.taxable > SURCHARGE_FROM) {
-      notes.push({
-        code: "tds_surcharge",
-        message:
-          "Taxable pay is above ₹50 lakh. This TDS does not include surcharge. Add it as a one-off deduction.",
       });
     }
     // Reminders only help when a full year at this pay could be taxed.
