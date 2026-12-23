@@ -66,6 +66,21 @@ describe("arrearsDue", () => {
     expect(arrearsDue(input({ versions }))).toEqual([]);
   });
 
+  it("does not correct Professional Tax in a published month", () => {
+    const tax = {
+      componentId: "pt",
+      name: "Professional Tax",
+      componentType: "deduction" as const,
+      annualAmount: 200,
+      taxable: false,
+      payFrequency: "monthly",
+      sortOrder: 1,
+    };
+    // Payroll took the slab amount in August, so the salary's own line was not deducted.
+    const versions = input().versions.map((row) => ({ ...row, lines: [...row.lines, tax] }));
+    expect(arrearsDue(input({ versions }))[0]?.amount).toBe(10_000);
+  });
+
   it("subtracts arrears already paid for the month", () => {
     expect(arrearsDue(input({ alreadyPaid: new Map([["2026-08", 10_000]]) }))).toEqual([]);
     expect(arrearsDue(input({ alreadyPaid: new Map([["2026-08", 4_000]]) }))[0]?.amount).toBe(

@@ -313,6 +313,7 @@ model Organization {
   salaryComponents                   SalaryComponent[]
   salaryTemplates                    SalaryTemplate[]
   employeeCompensations              EmployeeCompensation[]
+  employeeTds                        EmployeeTds[]
   reimbursementCategories            ReimbursementCategory[]
   reimbursementClaims                ReimbursementClaim[]
   billablesGrant                     BillablesGrant?
@@ -471,6 +472,7 @@ model Membership {
   identityDocuments             EmployeeIdentityDocument[]
   customFieldValues             EmployeeCustomFieldValue[]
   compensations                 EmployeeCompensation[]
+  employeeTds                   EmployeeTds[]
   leaveRequests                 LeaveRequest[]
   leaveLedgerRows               LeaveBalanceLedger[]
   attendanceRecords             AttendanceRecord[]
@@ -912,6 +914,9 @@ model SalaryComponent {
   prorate              Boolean   @default(true)
   /// Base for percent_of_component defaults and payroll-only items.
   referenceComponentId String?
+  /// Built-in rows only. TDS: slabs, standard deduction and cess by tax year, e.g. {"2026": {...}}.
+  /// Professional Tax: {"slabs": [...]} on the month's gross.
+  tdsSettings          Json?
   deletedAt            DateTime?
   deletedByUserId      String?
   createdAt            DateTime  @default(now())
@@ -1008,6 +1013,26 @@ model EmployeeCompensation {
   @@index([membershipId, status])
   @@index([entityId, status])
   @@map("hrms_ce_employee_compensations")
+}
+
+/// Salary TDS details per person and tax year. Append-only: the newest row counts, older rows are history.
+model EmployeeTds {
+  id              String   @id @default(uuid(7)) @db.Char(36)
+  entityId        String
+  membershipId    String
+  /// Year the tax year starts in: 2026 is April 2026 to March 2027.
+  taxYear         Int
+  details         Json
+  createdByUserId String
+  createdByName   String
+  createdAt       DateTime @default(now())
+
+  entity     Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  membership Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([entityId, membershipId, taxYear, createdAt], map: "hrms_ce_employee_tds_member_year_idx")
+  @@index([membershipId], map: "hrms_ce_employee_tds_membershipId_fkey")
+  @@map("hrms_ce_employee_tds")
 }
 
 model EmployeeCompensationLine {
@@ -1795,6 +1820,8 @@ model Payslip {
   /// YYYY-MM-DD → unpaid leave counted on that day, as of the last calculation.
   /// Arrears reuse it so leave changed after publishing does not move them.
   unpaidLeaveDates      Json?
+  /// How TDS (India) was worked out, as of the last calculation.
+  tds                   Json?
   skipReason            String?   @db.VarChar(500)
   calculatedAt          DateTime
   finalizedAt           DateTime?
@@ -3402,39 +3429,39 @@ model BiometricSettings {
 }
 
 model BillablesGrant {
-  organizationId String @id
-  stateHash String @unique @db.Char(64)
-  sessionHash String @db.Char(64)
-  verifierCipher String @db.Text
-  expiresAt DateTime
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organizationId String       @id
+  stateHash      String       @unique @db.Char(64)
+  sessionHash    String       @db.Char(64)
+  verifierCipher String       @db.Text
+  expiresAt      DateTime
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@map("hrms_ce_billables_grants")
 }
 
 model BillablesConnection {
-  organizationId String @id
-  partnerEntityId String? @db.VarChar(100)
-  providerOrgId String @db.Char(36)
-  clientId String @unique @db.Char(36)
-  apiKeyCipher String @db.Text
-  cursor String @default("0") @db.VarChar(19)
-  nextPoll DateTime @default(now())
-  lastSync DateTime?
-  failures Int @default(0)
-  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  claims BillablesClaim[]
+  organizationId  String           @id
+  partnerEntityId String?          @db.VarChar(100)
+  providerOrgId   String           @db.Char(36)
+  clientId        String           @unique @db.Char(36)
+  apiKeyCipher    String           @db.Text
+  cursor          String           @default("0") @db.VarChar(19)
+  nextPoll        DateTime         @default(now())
+  lastSync        DateTime?
+  failures        Int              @default(0)
+  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  claims          BillablesClaim[]
 
   @@map("hrms_ce_billables_connections")
 }
 
 model BillablesClaim {
   organizationId String
-  externalId String @db.Char(36)
-  employeeEmail String? @db.VarChar(320)
-  expenseDate String @db.Char(10)
-  details Json
-  connection BillablesConnection @relation(fields: [organizationId], references: [organizationId], onDelete: Cascade)
+  externalId     String              @db.Char(36)
+  employeeEmail  String?             @db.VarChar(320)
+  expenseDate    String              @db.Char(10)
+  details        Json
+  connection     BillablesConnection @relation(fields: [organizationId], references: [organizationId], onDelete: Cascade)
 
   @@id([organizationId, externalId])
   @@index([organizationId, employeeEmail, expenseDate])

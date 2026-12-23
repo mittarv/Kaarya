@@ -897,6 +897,7 @@ function TemplateLineRow({
   const componentChoices = activeComponents.filter(
     (c) => c.componentType === type && (c.id === line.componentId || !usedIds.has(c.id)),
   );
+  const isTds = componentChoices.some((c) => c.id === line.componentId && c.isSalaryTds);
   const currentMissing = !componentChoices.some((c) => c.id === line.componentId);
   const baseChoices = lines.filter(
     (l) =>
@@ -926,6 +927,15 @@ function TemplateLineRow({
               componentName: picked?.name,
               componentType: picked?.componentType,
               componentStatus: picked?.status,
+              ...(picked?.isSalaryTds
+                ? {
+                    calculationMethod: "fixed",
+                    amount: "0",
+                    formula: "",
+                    referenceComponentId: "",
+                    percent: "",
+                  }
+                : {}),
             });
           }}
           options={[
@@ -941,17 +951,21 @@ function TemplateLineRow({
           ]}
         />
 
-        <Select
-          className="salary-shared-select sal-line-method"
-          value={line.calculationMethod}
-          aria-label={`How ${label} is calculated`}
-          onChange={(nextValue) => onChange({ calculationMethod: nextValue as CalcMethod })}
-          options={METHOD_ORDER.map((method) => ({
-            value: method,
-            label: METHOD_INFO[method].label,
-            disabled: !methodAllowed(method),
-          }))}
-        />
+        {isTds ? (
+          <span className="sal-field-note">Worked out on each payslip from the tax slabs.</span>
+        ) : (
+          <Select
+            className="salary-shared-select sal-line-method"
+            value={line.calculationMethod}
+            aria-label={`How ${label} is calculated`}
+            onChange={(nextValue) => onChange({ calculationMethod: nextValue as CalcMethod })}
+            options={METHOD_ORDER.map((method) => ({
+              value: method,
+              label: METHOD_INFO[method].label,
+              disabled: !methodAllowed(method),
+            }))}
+          />
+        )}
 
         {line.calculationMethod === "percent_of_ctc" ||
         line.calculationMethod === "percent_of_component" ? (
@@ -987,7 +1001,7 @@ function TemplateLineRow({
           />
         ) : null}
 
-        {line.calculationMethod === "fixed" ? (
+        {!isTds && line.calculationMethod === "fixed" ? (
           <div className="sal-fixed-amount">
             <label className="sal-unit-input is-money">
               <span>{currencySymbol(currency)}</span>

@@ -39,7 +39,7 @@ const DEFAULT_SAMPLE_CTC = 100_000;
 
 export const validateTemplateLines = (
   lines: TemplateLineForValidation[],
-  options?: { sampleCtc?: number; requireActiveComponents?: boolean },
+  options?: { tdsId?: string; sampleCtc?: number; requireActiveComponents?: boolean },
 ): TemplateValidationResult => {
   const errors: ValidationIssue[] = [];
   const sampleCtc = options?.sampleCtc ?? DEFAULT_SAMPLE_CTC;
@@ -61,6 +61,16 @@ export const validateTemplateLines = (
       });
     }
     seen.add(line.componentId);
+    if (
+      line.componentId === options?.tdsId &&
+      (line.calculationMethod !== "fixed" || line.amount !== 0)
+    ) {
+      errors.push({
+        code: "tds_payroll_calculated",
+        message:
+          "Keep TDS at zero in the template. Payroll calculates the deduction for each employee.",
+      });
+    }
 
     if (requireActive && line.componentStatus !== "active") {
       errors.push({

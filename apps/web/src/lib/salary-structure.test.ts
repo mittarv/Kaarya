@@ -4,6 +4,7 @@ import {
   amountInWords,
   FORMULA_PRESETS,
   breakupTotals,
+  professionalTaxOn,
   describeRule,
   firstOfNextMonthIso,
   formatAmount,
@@ -182,4 +183,16 @@ describe("formula presets", () => {
     assert.equal(formulas.pf_12_cap_1800, "min(BASIC * 0.12, 21600)");
     assert.equal(formulas.gratuity_15_26, "BASIC * 15 / 26 / 12");
   });
+});
+
+it("Professional Tax follows the slab the month's gross falls in", () => {
+  const slabs = [
+    { upTo: 15_000, amount: 0 },
+    { upTo: 20_000, amount: 150 },
+    { upTo: null, amount: 200 },
+  ];
+  assert.deepEqual(
+    [15_000, 15_001, 20_000, 20_001].map((gross) => professionalTaxOn(slabs, gross)),
+    [0, 150, 150, 200],
+  );
 });
