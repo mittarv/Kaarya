@@ -1,3 +1,4 @@
+import { DEFAULT_PROFESSIONAL_TAX_SLABS } from "./professional-tax.js";
 import { describe, expect, it } from "vitest";
 import {
   calculatePayslip,
@@ -6,8 +7,10 @@ import {
   payoutWindow,
   payrollPeriod,
   type CompensationSlice,
+  type CompensationSliceLine,
   type PayslipCalcInput,
 } from "./payslip-calc.js";
+import { DEFAULT_TDS_SETTINGS, type TdsInput } from "./salary-tds.js";
 
 const line = (
   componentId: string,
@@ -699,5 +702,232 @@ describe("payroll-only deductions without proration", () => {
   });
 });
 
+describe("Professional Tax (India)", () => {
+  const professionalTax = { id: "PT", slabs: DEFAULT_PROFESSIONAL_TAX_SLABS };
+  const paid = (monthly: number, over: Partial<PayslipCalcInput> = {}) =>
+    ok(
+      base({
+        slices: [
+          standard({
+            lines: [
+              line("Basic", "earning", monthly * 12),
+              line("Professional Tax", "deduction", 200),
+            ],
+          }),
+        ],
+        professionalTax,
+        ...over,
+      }),
+    );
+  const taxes = (result: ReturnType<typeof ok>) =>
+    result.items.filter((item) => /professional tax/i.test(item.label)).map((item) => item.amount);
+
+  it("takes the whole slab amount for the month instead of the salary's own line", () => {
+    expect(taxes(paid(15_000))).toEqual([]);
+    expect(taxes(paid(18_000))).toEqual([150]);
+    expect(taxes(paid(50_000))).toEqual([200]);
+    expect(taxes(paid(50_000, { professionalTax: null }))).toEqual([16.67]);
+  });
+
+  it("follows what is earned that month", () => {
+    // Half of September unpaid leaves 15,000. A bonus takes 15,000 above 20,000.
+    expect(taxes(paid(30_000, { manualLopDays: 15 }))).toEqual([]);
+    const bonus = {
+      id: "b",
+      kind: "earning" as const,
+      label: "Bonus",
+      amount: 6_000,
+      taxable: true,
+    };
+    expect(taxes(paid(15_000, { adjustments: [bonus] }))).toEqual([200]);
+  });
+
+  it("is not taken again when it was typed in for the month", () => {
+    const typed = {
+      id: "t",
+      kind: "deduction" as const,
+      label: "Professional Tax",
+      amount: 200,
+      taxable: false,
+    };
+    expect(taxes(paid(50_000, { adjustments: [typed] }))).toEqual([200]);
+  });
+
+  it("applies to rupee salaries only", () => {
+    const usd = standard({ currency: "USD", lines: [line("Basic", "earning", 600_000)] });
+    expect(taxes(paid(50_000, { slices: [usd] }))).toEqual([]);
+  });
+});
+
 const sum = (values: Array<number | undefined>) =>
   values.reduce<number>((total, value) => total + (value ?? 0), 0);
+
+describe("Indian salary TDS", () => {
+  const tds = (over: Partial<TdsInput> = {}, details: Partial<TdsInput["details"]> = {}) => ({
+    id: "system-tds",
+    year: 2026,
+    settings: DEFAULT_TDS_SETTINGS,
+    settingsYear: 2026,
+    details: {
+      ownPay: 0,
+      ownTax: 0,
+      previousCompany: null,
+      previousPay: 0,
+      previousTax: 0,
+      ...details,
+    },
+    paidIncome: 0,
+    withheld: 0,
+    notes: [],
+    ...over,
+  });
+  const earning = (over: Partial<CompensationSliceLine> = {}): CompensationSliceLine => ({
+    componentId: "basic",
+    name: "Basic",
+    componentType: "earning",
+    annualAmount: 3_600_000,
+    taxable: true,
+    payFrequency: "monthly",
+    sortOrder: 0,
+    ...over,
+  });
+  const november = (lines: CompensationSliceLine[], over: Partial<PayslipCalcInput> = {}) =>
+    base({
+      month: 11,
+      joinedOn: "2026-11-01",
+      slices: [standard({ effectiveFrom: "2026-11-01", lines })],
+      tds: tds(),
+      ...over,
+    });
+  const codes = (result: { notes: Array<{ code: string }> }) => result.notes.map((n) => n.code);
+  const TDS = "TDS (India)";
+
+  it("taxes both companies' pay together, then takes off the TDS they deducted", () => {
+    const alone = ok(november([earning()]));
+    expect(alone.tds).toMatchObject({ income: 1_500_000, total: 97_500, months: 5 });
+    expect(amountOf(alone, TDS)).toBe(19_500);
+    const moved = ok(
+      november([earning()], { tds: tds({}, { previousPay: 370_000, previousTax: 30_000 }) }),
+    );
+    // 18,70,000 - 75,000 = 17,95,000 taxable: 1,59,000 tax + 4% cess.
+    expect(moved.tds).toMatchObject({ income: 1_870_000, total: 165_360, due: 135_360 });
+    expect(amountOf(moved, TDS)).toBe(27_072);
+    // Neither salary is above the limit alone, but together they are.
+    const small = ok(
+      november([earning({ annualAmount: 2_160_000 })], {
+        tds: tds({}, { previousPay: 600_000, previousTax: 0 }),
+      }),
+    );
+    expect(small.tds).toMatchObject({ income: 1_500_000, total: 97_500 });
+    const atLimit = ok(
+      november([earning({ annualAmount: 2_160_000 })], { tds: tds({}, { previousPay: 375_000 }) }),
+    );
+    expect(atLimit.tds).toMatchObject({ income: 1_275_000, total: 0 });
+  });
+
+  it("deducts the same each month when a bonus is paid in March", () => {
+    const lines = [
+      earning({ annualAmount: 1_800_000 }),
+      earning({
+        componentId: "bonus",
+        name: "Bonus",
+        payFrequency: "yearly",
+        annualAmount: 120_000,
+      }),
+    ];
+    const slices = [standard({ effectiveFrom: "2026-04-01", lines })];
+    let paidIncome = 0;
+    let withheld = 0;
+    const deducted: number[] = [];
+    for (let i = 0; i < 12; i += 1) {
+      const result = ok(
+        base({
+          year: i < 9 ? 2026 : 2027,
+          month: ((i + 3) % 12) + 1,
+          fiscalYearStartMonth: 4,
+          joinedOn: "2026-04-01",
+          slices,
+          tds: tds({ paidIncome, withheld }),
+        }),
+      );
+      deducted.push(amountOf(result, TDS)!);
+      paidIncome += result.grossEarnings;
+      withheld += amountOf(result, TDS)!;
+    }
+    expect(Math.max(...deducted) - Math.min(...deducted)).toBeLessThanOrEqual(1);
+    // 19,20,000 of pay: 18,45,000 taxable, 1,69,000 tax, 1,75,760 with cess.
+    expect(withheld).toBe(175_760);
+  });
+
+  it("counts pay from before Kaarya, and stops at the last working day", () => {
+    const own = ok(november([earning()], { tds: tds({}, { ownPay: 300_000, ownTax: 10_000 }) }));
+    expect(own.tds).toMatchObject({ income: 1_800_000, ownPay: 300_000, ownTax: 10_000 });
+    const leaver = ok(november([earning()], { lastWorkingDay: "2027-01-31" }));
+    expect(leaver.tds).toMatchObject({ income: 900_000, months: 3, total: 0 });
+  });
+
+  it("does not push net pay below zero in an unpaid month", () => {
+    const result = ok(november([earning()], { manualLopDays: 30, tds: tds({ paidIncome: 2e6 }) }));
+    expect(amountOf(result, TDS)).toBeUndefined();
+    expect(result.netPay).toBe(0);
+    expect(codes(result)).toContain("tds_held_back");
+  });
+
+  it("deducts TDS once when an older TDS item is also active", () => {
+    const old = {
+      componentId: "old",
+      label: "Tax Deducted at Source",
+      taxable: false,
+      prorate: false,
+      byCompensationId: [{ compensationId: standard().compensationId, annualAmount: 60_000 }],
+    };
+    const both = ok(november([earning()], { payrollDeductions: [old] }));
+    expect(amountOf(both, old.label)).toBeUndefined();
+    expect(codes(both)).toContain("duplicate_tds");
+    const without = ok(november([earning()], { payrollDeductions: [old], tds: null }));
+    expect(amountOf(without, old.label)).toBe(5000);
+  });
+
+  it("applies to everyone without saved details, and never twice through a template line", () => {
+    const line = earning({
+      componentId: "system-tds",
+      name: TDS,
+      componentType: "deduction",
+      annualAmount: 0,
+    });
+    for (const lines of [[earning()], [earning(), line]]) {
+      const result = ok(november(lines, { tds: tds({ details: null }) }));
+      expect(amountOf(result, TDS)).toBe(19_500);
+      expect(result.items.filter((item) => item.label === TDS)).toHaveLength(1);
+    }
+    const excluded = ok(november([earning()], { excludedComponentIds: new Set(["system-tds"]) }));
+    expect(amountOf(excluded, TDS)).toBeUndefined();
+  });
+
+  it("adds no line and no reminders for someone who could not owe tax", () => {
+    const notes = [{ code: "tds_no_pan", message: "No PAN" }];
+    const low = ok(november([earning({ annualAmount: 600_000 })], { tds: tds({ notes }) }));
+    expect(low.tds).toMatchObject({ total: 0, amount: 0 });
+    expect(amountOf(low, TDS)).toBeUndefined();
+    expect(codes(low)).not.toContain("tds_no_pan");
+    expect(codes(ok(november([earning()], { tds: tds({ notes }) })))).toContain("tds_no_pan");
+    // 18 lakh a year for five months is not taxed yet, but would be with the months left out.
+    const part = ok(november([earning({ annualAmount: 1_800_000 })], { tds: tds({ notes }) }));
+    expect(part.tds).toMatchObject({ total: 0 });
+    expect(codes(part)).toContain("tds_no_pan");
+  });
+
+  it("leaves salaries in another currency alone", () => {
+    const slices = [standard({ effectiveFrom: "2026-11-01", currency: "USD", lines: [earning()] })];
+    const result = ok(november([], { slices }));
+    expect(result.tds).toBeNull();
+    expect(codes(result)).not.toContain("payroll_deduction_failed");
+  });
+
+  it("adds surcharge above ₹50 lakh of taxable pay", () => {
+    const high = ok(november([earning({ annualAmount: 13_200_000 })]));
+    // 55,00,000 - 75,000 = 54,25,000 taxable: 12,07,500 tax + 10% surcharge, then 4% cess.
+    expect(high.tds).toMatchObject({ surcharge: 120_750, total: 1_381_380 });
+    expect(amountOf(high, TDS)).toBe(276_276);
+  });
+});

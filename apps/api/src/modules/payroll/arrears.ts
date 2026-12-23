@@ -1,3 +1,4 @@
+import { isProfessionalTaxLabel } from "./professional-tax.js";
 import { roundMoney } from "./calculation-engine.js";
 import { formatPayrollNumber } from "./money-display.js";
 import {
@@ -55,14 +56,16 @@ export type ArrearsLine = {
   amount: number;
 };
 
+/** Professional Tax is a flat amount for the month, so a later raise never corrects it. */
 export const monthlyStructureNet = (
-  items: Array<{ section: string; amount: number | { toString(): string } }>,
+  items: Array<{ section: string; label: string; amount: number | { toString(): string } }>,
 ) =>
   roundMoney(
     items.reduce((total, item) => {
       const amount = Number(item.amount.toString());
       if (item.section === "earning") return total + amount;
-      if (item.section === "deduction") return total - amount;
+      if (item.section === "deduction" && !isProfessionalTaxLabel(item.label))
+        return total - amount;
       return total;
     }, 0),
   );
