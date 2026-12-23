@@ -21,6 +21,7 @@ import {
   toDateOnly,
 } from "./payroll.helpers.js";
 import { serializeSalaryTemplate } from "./serialize-payroll.js";
+import { salaryTdsId } from "./salary-tds.js";
 import { validateTemplateLines } from "./template-validation.js";
 import type { CalculationMethod, ComponentType } from "./calculation-engine.js";
 
@@ -319,6 +320,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
     }
     const validationLines = await loadValidationLines(req.organizationId!, lines);
     const result = validateTemplateLines(validationLines, {
+      tdsId: salaryTdsId(req.organizationId!),
       sampleCtc,
       requireActiveComponents: true,
     });
@@ -427,6 +429,7 @@ router.post("/:id/validate", ...manage, async (req: AuthedRequest, res) => {
   }));
   const validationLines = await loadValidationLines(req.organizationId!, lines);
   const result = validateTemplateLines(validationLines, {
+    tdsId: salaryTdsId(req.organizationId!),
     sampleCtc,
     requireActiveComponents: true,
   });
@@ -485,6 +488,7 @@ router.post("/:id/activate", ...manage, async (req: AuthedRequest, res) => {
   }));
   const validationLines = await loadValidationLines(req.organizationId!, lines);
   const result = validateTemplateLines(validationLines, {
+    tdsId: salaryTdsId(req.organizationId!),
     sampleCtc,
     requireActiveComponents: true,
   });

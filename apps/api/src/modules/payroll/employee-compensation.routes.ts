@@ -21,7 +21,12 @@ import { maskCompensationAmounts } from "./compensation-mask.js";
 import { lockCompensationTimeline, promoteDueCompensations } from "./compensation-lifecycle.js";
 import { arrearsWarning } from "./arrears.js";
 import { planCompensationRevision, reviewCompensation } from "./compensation-review.js";
-import { estimateArrears } from "./payroll-run.service.js";
+import { estimateArrears, loadSalaryVersions } from "./payroll-run.service.js";
+import {
+  isProfessionalTaxLabel,
+  professionalTaxId,
+  professionalTaxSlabsFor,
+} from "./professional-tax.js";
 import {
   asPayFrequency,
   lineRefResolver,
@@ -42,6 +47,26 @@ import {
 } from "./payroll.helpers.js";
 import { serializeCompensation } from "./serialize-payroll.js";
 
+import { todayInTimeZone } from "../../lib/date-only.js";
+import {
+  estimateTds,
+  loadTdsHistory,
+  monthsWithoutPayslip,
+  saveTdsDetails,
+  serializeTdsHistory,
+  TDS_NEWEST_FIRST,
+} from "./employee-tds.service.js";
+import { currentStint } from "./payroll-run.rules.js";
+import {
+  currentTaxYear,
+  indianTaxYear,
+  isTdsLabel,
+  salaryTdsId,
+  taxYearLabel,
+  tdsDetailsFor,
+  tdsDetailsSchema,
+} from "./salary-tds.js";
+
 const router = Router();
 const payrollOn = requireModuleEnabled("payroll");
 const view = [requireAuth, requirePermission("compensation.view"), payrollOn] as const;
@@ -55,10 +80,29 @@ const assignSchema = z.object({
   changeReason: z.string().trim().max(500).optional().nullable(),
   replaceVersionId: z.string().uuid().optional(),
   reassignVersionId: z.string().uuid().optional(),
+  /** Omitted keeps the TDS details already saved for this person. */
+  salaryTds: tdsDetailsSchema.optional(),
   confirm: z.boolean().optional(),
   /** Optional components this person gets. Omitted keeps every template line. */
   optionalComponentIds: z.array(z.string().min(1).max(64)).max(50).optional(),
 });
+
+/** TDS details are for the salary's tax year, or this one when the salary started earlier. */
+const tdsYearFor = (effectiveFrom: Date) =>
+  Math.max(
+    currentTaxYear(),
+    indianTaxYear(effectiveFrom.getUTCFullYear(), effectiveFrom.getUTCMonth() + 1),
+  );
+
+const loadTdsDetails = async (entityId: string, membershipId: string, taxYear: number) =>
+  tdsDetailsFor(
+    await prisma.employeeTds.findMany({
+      where: { entityId, membershipId, taxYear },
+      orderBy: TDS_NEWEST_FIRST,
+      take: 1,
+    }),
+    taxYear,
+  );
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
@@ -389,15 +433,72 @@ router.get("/members/:membershipId", ...view, async (req: AuthedRequest, res) =>
   }
   if (!(await ensureMemberAccessible(req, res, member, "compensation.view"))) return;
 
-  const rows = await prisma.employeeCompensation.findMany({
-    where: { entityId: req.organizationId!, membershipId },
-    include: compensationInclude,
-    orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
-  });
+  const [rows, tdsRows] = await Promise.all([
+    prisma.employeeCompensation.findMany({
+      where: { entityId: req.organizationId!, membershipId },
+      include: compensationInclude,
+      orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
+    }),
+    prisma.employeeTds.findMany({
+      where: { entityId: req.organizationId!, membershipId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    }),
+  ]);
   if (rows.length) await auditOpenedCompensation(req, [membershipId]);
   res.json({
     success: true,
     data: await Promise.all(rows.map((row) => presentCompensation(req, row))),
+    tdsHistory: serializeTdsHistory(
+      tdsRows,
+      compensationReveal(req) || req.membershipId === membershipId,
+    ),
+  });
+});
+
+/** What the assign form shows about one person's TDS. Null while TDS (India) is off. */
+router.get("/tds-details", ...assign, async (req: AuthedRequest, res) => {
+  const membershipId = typeof req.query.membershipId === "string" ? req.query.membershipId : "";
+  const from = typeof req.query.from === "string" ? parseDateOnly(req.query.from) : null;
+  const entityId = req.organizationId!;
+  const member = await prisma.membership.findFirst({
+    where: { id: membershipId, organizationId: entityId },
+  });
+  if (!member || !from) {
+    res.status(404).json({ success: false, message: "Employee not found." });
+    return;
+  }
+  if (!(await ensureMemberAccessible(req, res, member, "compensation.assign"))) return;
+  const active = await prisma.salaryComponent.findFirst({
+    where: { id: salaryTdsId(entityId), entityId, status: "active", deletedAt: null },
+    select: { id: true },
+  });
+  if (!active) {
+    res.json({ success: true, data: null });
+    return;
+  }
+  const taxYear = tdsYearFor(from);
+  const [saved, history] = await Promise.all([
+    loadTdsDetails(entityId, membershipId, taxYear),
+    loadTdsHistory(prisma, { entityId, membershipIds: [membershipId], taxYear }),
+  ]);
+  const reveal = compensationReveal(req);
+  if (saved && reveal) await auditOpenedCompensation(req, [membershipId]);
+  const { joinedOn } = currentStint(member);
+  res.json({
+    success: true,
+    data: {
+      yearLabel: taxYearLabel(taxYear),
+      saved: Boolean(saved),
+      /** Null when nothing is saved, or this viewer may not see amounts. */
+      details: reveal ? saved : null,
+      joinedThisYear: Boolean(joinedOn && joinedOn > `${taxYear}-04-01`),
+      missingMonths: monthsWithoutPayslip({
+        taxYear,
+        before: todayInTimeZone("Asia/Kolkata").slice(0, 7),
+        joinedOn,
+        settled: history.get(membershipId)?.settled ?? new Set(),
+      }),
+    },
   });
 });
 
@@ -431,6 +532,7 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
 
   const member = await prisma.membership.findFirst({
     where: { id: parsed.data.membershipId, organizationId: req.organizationId! },
+    include: { employmentStints: { select: { startedOn: true, endedOn: true } } },
   });
   if (!member) {
     res.status(404).json({ success: false, message: "Employee not found." });
@@ -467,6 +569,63 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     res.status(400).json({ success: false, message: "Invalid effectiveFrom date." });
     return;
   }
+  const taxYear = tdsYearFor(effectiveFrom);
+  const savedTds = parsed.data.salaryTds
+    ? null
+    : await loadTdsDetails(req.organizationId!, member.id, taxYear);
+  const salary = {
+    compensationId: "preview",
+    effectiveFrom: parsed.data.effectiveFrom,
+    effectiveTo: null,
+    annualCtc: parsed.data.annualCtc,
+    currency: template.currency,
+    lines: calc.lines.map((line) => ({
+      componentId: line.componentId,
+      name: line.componentName,
+      componentType: line.componentType,
+      annualAmount: line.annualAmount,
+      taxable: line.taxable ?? line.componentType === "earning",
+      payFrequency: line.payFrequency ?? "monthly",
+      sortOrder: line.sortOrder ?? 0,
+      // Tell the calculator which lines only describe a base and are never paid.
+      calculationMethod: line.calculationMethod,
+      referenceComponentId: line.referenceComponentId ?? null,
+      percent: line.percent ?? null,
+    })),
+  };
+  const [versions, arrears, professionalTax] = await Promise.all([
+    loadSalaryVersions(prisma, req.organizationId!, member.id, `${taxYear}-04-01`),
+    estimateArrears(prisma, req.organizationId!, member.id, salary),
+    prisma.salaryComponent.findFirst({
+      where: {
+        id: professionalTaxId(req.organizationId!),
+        entityId: req.organizationId!,
+        status: "active",
+        deletedAt: null,
+      },
+      select: { tdsSettings: true },
+    }),
+  ]);
+  // The estimate shows figures behind the saved details, so it needs the same right as they do.
+  const tds =
+    savedTds && !compensationReveal(req)
+      ? null
+      : await estimateTds(prisma, {
+          entityId: req.organizationId!,
+          member,
+          salary,
+          versions,
+          arrears: arrears
+            .filter((line) => line.currency === salary.currency)
+            .reduce((total, line) => total + line.amount, 0),
+          details: parsed.data.salaryTds ?? savedTds,
+          taxYear,
+          today: todayInTimeZone("Asia/Kolkata"),
+        });
+  const professionalTaxSlabs =
+    professionalTax && template.currency === "INR"
+      ? professionalTaxSlabsFor(professionalTax.tdsSettings)
+      : null;
   const replacement = await prisma.employeeCompensation.findFirst({
     where: {
       entityId: req.organizationId!,
@@ -486,8 +645,18 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
       currency: template.currency,
       effectiveFrom: parsed.data.effectiveFrom,
       allocationTotal: calc.allocationTotal,
-      lines: calc.lines,
+      /** Tax lines that payroll works out by itself are not deducted from the salary too. */
+      lines: calc.lines.filter(
+        (line) =>
+          line.componentType !== "deduction" ||
+          !(
+            (professionalTaxSlabs && isProfessionalTaxLabel(line.componentName)) ||
+            (tds && isTdsLabel(line.componentName))
+          ),
+      ),
       optionalComponents,
+      tds,
+      professionalTaxSlabs,
       replacement,
     },
   });
@@ -662,6 +831,29 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         });
       }
 
+      if (parsed.data.salaryTds) {
+        const active = await tx.salaryComponent.findFirst({
+          where: {
+            id: salaryTdsId(req.organizationId!),
+            entityId: req.organizationId!,
+            status: "active",
+            deletedAt: null,
+          },
+          select: { id: true },
+        });
+        if (!active || template.currency !== "INR") {
+          throw Object.assign(
+            new Error("TDS (India) must be active, and the salary must be in rupees."),
+            { status: 400, code: "invalid_tds_assignment" },
+          );
+        }
+        await saveTdsDetails(tx, req, {
+          membershipId: member.id,
+          memberName,
+          year: tdsYearFor(effectiveFrom),
+          details: parsed.data.salaryTds,
+        });
+      }
       const templateSnapshot = {
         id: template.id,
         name: template.name,
