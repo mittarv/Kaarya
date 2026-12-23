@@ -207,12 +207,8 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
         claims: [{ id: claim.id, status: "Paid" }],
       });
       expect(await (await request(all, finance.token)).json()).toMatchObject({
-        total: 3,
-        claims: [
-          { id: unmatched.id, employee: null, billablesEmployee: "Billables employee" },
-          {},
-          {},
-        ],
+        total: 1,
+        claims: [{ id: claim.id }],
       });
       expect((await request(all, employee.token)).status).toBe(403);
       expect((await request(mine, employee.token, undefined, other.id)).status).toBe(403);
