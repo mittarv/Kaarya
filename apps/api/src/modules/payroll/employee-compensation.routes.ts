@@ -42,6 +42,8 @@ import {
 } from "./payroll.helpers.js";
 import { serializeCompensation } from "./serialize-payroll.js";
 
+import { salaryTdsId, tdsDeclaration, indianTaxYear } from "./salary-tds.js";
+
 const router = Router();
 const payrollOn = requireModuleEnabled("payroll");
 const view = [requireAuth, requirePermission("compensation.view"), payrollOn] as const;
@@ -55,6 +57,7 @@ const assignSchema = z.object({
   changeReason: z.string().trim().max(500).optional().nullable(),
   replaceVersionId: z.string().uuid().optional(),
   reassignVersionId: z.string().uuid().optional(),
+  salaryTds: tdsDeclaration.optional(),
   confirm: z.boolean().optional(),
   /** Optional components this person gets. Omitted keeps every template line. */
   optionalComponentIds: z.array(z.string().min(1).max(64)).max(50).optional(),
@@ -467,6 +470,24 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     res.status(400).json({ success: false, message: "Invalid effectiveFrom date." });
     return;
   }
+  const previousVersion = await prisma.employeeCompensation.findFirst({
+    where: {
+      entityId: req.organizationId!,
+      membershipId: member.id,
+      effectiveFrom: { lte: effectiveFrom },
+      status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
+    },
+    orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
+    select: { templateSnapshot: true },
+  });
+  const previous = z
+    .object({ salaryTds: tdsDeclaration.extend({ year: z.number() }) })
+    .safeParse(previousVersion?.templateSnapshot);
+  const sameYear =
+    previous.success &&
+    previous.data.salaryTds.year ===
+      indianTaxYear(effectiveFrom.getUTCFullYear(), effectiveFrom.getUTCMonth() + 1);
+  if (sameYear && compensationReveal(req)) await auditOpenedCompensation(req, [member.id]);
   const replacement = await prisma.employeeCompensation.findFirst({
     where: {
       entityId: req.organizationId!,
@@ -488,6 +509,27 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
       allocationTotal: calc.allocationTotal,
       lines: calc.lines,
       optionalComponents,
+      previousTdsEnrollment: previous.success,
+      previousTds:
+        sameYear && previous.success && compensationReveal(req)
+          ? previous.data.salaryTds
+          : undefined,
+      tdsAvailable:
+        template.currency === "INR" &&
+        Boolean(
+          await prisma.salaryComponent.findFirst({
+            where: {
+              id: salaryTdsId(req.organizationId!),
+              entityId: req.organizationId!,
+              status: "active",
+              deletedAt: null,
+            },
+            select: { id: true },
+          }),
+        ),
+      tdsInTemplate: picked.lines.some(
+        (line) => line.componentId === salaryTdsId(req.organizationId!),
+      ),
       replacement,
     },
   });
@@ -662,7 +704,39 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         });
       }
 
+      const hasTds = picked.lines.some(
+        (line) => line.componentId === salaryTdsId(req.organizationId!),
+      );
+      if (parsed.data.salaryTds || hasTds) {
+        const enabled = await tx.salaryComponent.findFirst({
+          where: {
+            id: salaryTdsId(req.organizationId!),
+            entityId: req.organizationId!,
+            status: "active",
+            deletedAt: null,
+          },
+        });
+        if (!enabled || template.currency !== "INR" || !parsed.data.salaryTds) {
+          throw Object.assign(
+            new Error(
+              "Indian TDS requires an active deduction, an INR salary and an employee tax declaration.",
+            ),
+            { status: 400, code: "invalid_tds_assignment" },
+          );
+        }
+      }
       const templateSnapshot = {
+        ...(parsed.data.salaryTds
+          ? {
+              salaryTds: {
+                ...parsed.data.salaryTds,
+                year: indianTaxYear(
+                  effectiveFrom.getUTCFullYear(),
+                  effectiveFrom.getUTCMonth() + 1,
+                ),
+              },
+            }
+          : {}),
         id: template.id,
         name: template.name,
         currency: template.currency,

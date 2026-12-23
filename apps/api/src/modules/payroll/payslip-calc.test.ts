@@ -701,3 +701,33 @@ describe("payroll-only deductions without proration", () => {
 
 const sum = (values: Array<number | undefined>) =>
   values.reduce<number>((total, value) => total + (value ?? 0), 0);
+
+describe("Indian salary TDS", () => {
+  const salaryTds = { year: 2026, rate: 10, cess: 4, previousSalary: 400000, previousTax: 41000 };
+  const tds = { enabled: true, id: "system-tds", taxableIncome: 0, withheld: 0 };
+  it("credits previous employment and applies cess to tax for an October joiner", () => {
+    const result = ok(
+      base({ month: 10, joinedOn: "2026-10-01", slices: [standard({ salaryTds })], tds }),
+    );
+    // 880,000 taxable across employers, 91,520 tax including cess, six pays left.
+    expect(amountOf(result, "TDS (India)")).toBe(8420);
+    expect(result.netPay).toBe(80000 - 2400 - 8420);
+  });
+  it("reconciles March against settled withholding without refunding excess credit", () => {
+    const input = base({
+      year: 2027,
+      month: 3,
+      slices: [standard({ salaryTds })],
+      tds: { ...tds, taxableIncome: 400000, withheld: 42000 },
+    });
+    expect(amountOf(ok(input), "TDS (India)")).toBe(8520);
+    expect(amountOf(ok({ ...input, tds: { ...tds, withheld: 100000 } }), "TDS (India)")).toBe(0);
+  });
+  it("requires a fresh declaration in April and respects deactivation", () => {
+    const input = base({ year: 2027, month: 4, slices: [standard({ salaryTds })], tds });
+    expect(ok(input).notes.some((note) => note.code === "payroll_deduction_failed")).toBe(true);
+    expect(
+      amountOf(ok({ ...input, tds: { ...tds, enabled: false } }), "TDS (India)"),
+    ).toBeUndefined();
+  });
+});

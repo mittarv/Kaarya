@@ -14,6 +14,7 @@ export type ComponentAppliesIn = "structure" | "payroll";
 export type PayFrequency = "monthly" | "quarterly" | "half_yearly" | "yearly" | "once";
 
 export type SalaryComponent = {
+  isSalaryTds?: boolean;
   id: string;
   name: string;
   code: string | null;

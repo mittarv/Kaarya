@@ -1,3 +1,4 @@
+import { salaryTdsId } from "./salary-tds.js";
 import { isEmployeePf } from "./employee-pf.js";
 import { decimalToString, toDateOnly } from "./payroll.helpers.js";
 
@@ -8,6 +9,7 @@ export const serializeAdjustmentComponent = (row: { name: string; componentType:
 });
 
 export const serializeSalaryComponent = (row: {
+  entityId?: string;
   id: string;
   name: string;
   code: string | null;
@@ -29,6 +31,7 @@ export const serializeSalaryComponent = (row: {
   updatedAt: Date;
 }) => ({
   id: row.id,
+  isSalaryTds: Boolean(row.entityId && row.id === salaryTdsId(row.entityId)),
   name: row.name,
   code: row.code,
   componentType: row.componentType,
