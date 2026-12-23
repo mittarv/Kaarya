@@ -46,6 +46,15 @@ export const payStartDate = (member: { joinedOn: Date | null; rejoinedOn: Date |
   return rejoined && rejoined > joined ? rejoined : joined;
 };
 
+export const currentStint = (member: {
+  joinedOn: Date | null;
+  rejoinedOn: Date | null;
+  lastWorkingDay: Date | null;
+}) => ({
+  joinedOn: payStartDate(member),
+  lastWorkingDay: member.lastWorkingDay?.toISOString().slice(0, 10) ?? null,
+});
+
 /** Stints before the current one, oldest first, as the payslip calculation takes them. */
 export const earlierStints = (rows: Array<{ startedOn: Date | null; endedOn: Date }>) =>
   rows

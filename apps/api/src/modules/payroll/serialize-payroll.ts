@@ -1,4 +1,4 @@
-import { salaryTdsId } from "./salary-tds.js";
+import { currentTaxYear, salaryTdsId, taxYearLabel, tdsSettingsFor } from "./salary-tds.js";
 import { isEmployeePf } from "./employee-pf.js";
 import { decimalToString, toDateOnly } from "./payroll.helpers.js";
 
@@ -8,8 +8,17 @@ export const serializeAdjustmentComponent = (row: { name: string; componentType:
   employeePf: row.componentType === "deduction" && isEmployeePf(row.name),
 });
 
+/** This tax year's TDS settings and the next one's, which Finance can prepare early. */
+const tdsYears = (stored: unknown) =>
+  [currentTaxYear(), currentTaxYear() + 1].map((year) => ({
+    year,
+    label: taxYearLabel(year),
+    ...tdsSettingsFor(stored, year),
+  }));
+
 export const serializeSalaryComponent = (row: {
   entityId?: string;
+  tdsSettings?: unknown;
   id: string;
   name: string;
   code: string | null;
@@ -31,7 +40,9 @@ export const serializeSalaryComponent = (row: {
   updatedAt: Date;
 }) => ({
   id: row.id,
-  isSalaryTds: Boolean(row.entityId && row.id === salaryTdsId(row.entityId)),
+  ...(row.entityId && row.id === salaryTdsId(row.entityId)
+    ? { isSalaryTds: true, tdsYears: tdsYears(row.tdsSettings) }
+    : { isSalaryTds: false }),
   name: row.name,
   code: row.code,
   componentType: row.componentType,

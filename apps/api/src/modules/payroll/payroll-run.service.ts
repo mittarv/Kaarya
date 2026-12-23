@@ -1,5 +1,3 @@
-import { salaryTdsId, indianTaxYear, tdsDeclaration } from "./salary-tds.js";
-import { z } from "zod";
 import { randomUUID } from "node:crypto";
 import { endOfDayInTimeZone, todayInTimeZone } from "../../lib/date-only.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
@@ -7,7 +5,7 @@ import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import { HttpError } from "../../lib/http.js";
 import { isEmployeePf } from "./employee-pf.js";
 import { filterPayslipNotes } from "./payslip-notes.js";
-import type { Prisma } from "../../lib/prisma.js";
+import { Prisma } from "../../lib/prisma.js";
 import { holidayDatesInRange, workingDaysForOrg } from "../leave/leave.service.js";
 import {
   arrearsDue,
@@ -15,6 +13,13 @@ import {
   storedUnpaidLeave,
   type ArrearsVersion,
 } from "./arrears.js";
+import {
+  loadTdsHistory,
+  monthsWithoutPayslip,
+  NO_TDS_HISTORY,
+  TDS_NEWEST_FIRST,
+  type TdsHistory,
+} from "./employee-tds.service.js";
 import { promoteDueCompensations } from "./compensation-lifecycle.js";
 import { appendEvent } from "./reimbursement-claim-helpers.js";
 import {
@@ -32,11 +37,11 @@ import {
 } from "./payslip-calc.js";
 import {
   canApply,
+  currentStint,
   earlierStints,
   fiscalStartMonth,
   isFinalSettlement,
   maskAccountNumber,
-  payStartDate,
   periodHasEnded,
   periodKey,
   periodLabel,
@@ -47,6 +52,14 @@ import {
   type PayslipAction,
   blockingNotes,
 } from "./payroll-run.rules.js";
+import {
+  indianTaxYear,
+  isTdsLabel,
+  salaryTdsId,
+  tdsDetailsFor,
+  tdsSettingsFor,
+  type TdsInput,
+} from "./salary-tds.js";
 import { payslipCompany } from "./serialize-payslip.js";
 import { instalmentsTakenOutside, recurringLineDue } from "./recurring-adjustments.js";
 
@@ -85,6 +98,7 @@ const rosterSelect = {
   user: { select: { firstName: true, lastName: true, email: true } },
   department: { select: { name: true } },
   designation: { select: { name: true } },
+  profile: { select: { taxIdentifier: true } },
 } as const;
 
 type RosterMember = Prisma.MembershipGetPayload<{ select: typeof rosterSelect }>;
@@ -125,13 +139,6 @@ type RecurringFields = {
   instalment: number;
   instalments: number;
 };
-
-const currentStint = (
-  member: Pick<RosterMember, "joinedOn" | "rejoinedOn" | "lastWorkingDay">,
-) => ({
-  joinedOn: payStartDate(member),
-  lastWorkingDay: member.lastWorkingDay ? toDateOnly(member.lastWorkingDay) : null,
-});
 
 const employeeSnapshot = (member: RosterMember, period: { start: string; end: string }) => {
   const current = currentStint(member);
@@ -290,12 +297,7 @@ const asStructureType = (value: string): StructureComponentType | null =>
 export const componentIdList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((id): id is string => typeof id === "string") : [];
 
-const declarationSnapshot = z.object({
-  salaryTds: tdsDeclaration.extend({ year: z.number().int() }),
-});
-
 const compensationSlice = (row: {
-  templateSnapshot?: unknown;
   id: string;
   createdAt: Date;
   effectiveFrom: Date;
@@ -317,7 +319,6 @@ const compensationSlice = (row: {
     component?: { code: string | null } | null;
   }>;
 }): ArrearsVersion => ({
-  salaryTds: declarationSnapshot.safeParse(row.templateSnapshot).data?.salaryTds,
   compensationId: row.id,
   createdAt: row.createdAt,
   effectiveFrom: toDateOnly(row.effectiveFrom),
@@ -344,6 +345,19 @@ const compensationSlice = (row: {
     ];
   }),
 });
+
+/**
+ * TDS (India) replaces any other TDS line in the salary, so arrears for a month it was
+ * deducted in must leave those lines out too.
+ */
+const replacedTdsIds = (tds: unknown, slices: ArrearsVersion[]) =>
+  tds
+    ? slices.flatMap((slice) =>
+        slice.lines
+          .filter((line) => line.componentType === "deduction" && isTdsLabel(line.name))
+          .map((line) => line.componentId),
+      )
+    : [];
 
 /**
  * Recalculate draft payslips (and create missing ones) for the run. Finalized,
@@ -513,6 +527,7 @@ export const calculateRun = async (
         manualLopDays: true,
         unpaidLeaveDates: true,
         excludedComponentIds: true,
+        tds: true,
         run: { select: { periodYear: true, periodMonth: true } },
         items: {
           where: { source: "structure", payFrequency: "monthly" },
@@ -583,43 +598,32 @@ export const calculateRun = async (
     }),
   ]);
   const tdsId = salaryTdsId(run.entityId);
-  const tdsEnabled = Boolean(
-    await tx.salaryComponent.findFirst({
-      where: { id: tdsId, entityId: run.entityId, status: "active", deletedAt: null },
-      select: { id: true },
-    }),
-  );
-  const tdsHistory = new Map<string, { taxableIncome: number; withheld: number }>();
-  if (tdsEnabled) {
-    const year = indianTaxYear(run.periodYear, run.periodMonth);
-    const history = await tx.payslip.findMany({
-      where: {
-        entityId: run.entityId,
-        membershipId: { in: targetIds },
-        currency: "INR",
-        status: { in: ["finalized", "published"] },
-        run: { periodStart: { gte: new Date(Date.UTC(year, 3, 1)), lt: toDate(period.start) } },
-      },
-      select: {
-        membershipId: true,
-        items: {
+  const taxYear = indianTaxYear(run.periodYear, run.periodMonth);
+  const tdsComponent = await tx.salaryComponent.findFirst({
+    where: { id: tdsId, entityId: run.entityId, status: "active", deletedAt: null },
+    select: { tdsSettings: true },
+  });
+  const tdsDetails = groupBy(
+    tdsComponent
+      ? await tx.employeeTds.findMany({
           where: {
-            OR: [
-              { componentId: tdsId, section: "deduction" },
-              { taxable: true, section: { in: ["earning", "reimbursement"] } },
-            ],
+            entityId: run.entityId,
+            membershipId: { in: targetIds },
+            taxYear,
           },
-          select: { componentId: true, amount: true },
-        },
-      },
-    });
-    for (const slip of history) {
-      const totals = tdsHistory.get(slip.membershipId) ?? { taxableIncome: 0, withheld: 0 };
-      for (const item of slip.items)
-        totals[item.componentId === tdsId ? "withheld" : "taxableIncome"] += Number(item.amount);
-      tdsHistory.set(slip.membershipId, totals);
-    }
-  }
+          orderBy: TDS_NEWEST_FIRST,
+          select: { membershipId: true, taxYear: true, details: true },
+        })
+      : [],
+  );
+  const tdsHistory = tdsComponent
+    ? await loadTdsHistory(tx, {
+        entityId: run.entityId,
+        membershipIds: targetIds,
+        taxYear,
+        before: toDate(period.start),
+      })
+    : new Map<string, TdsHistory>();
   const plansByMember = groupBy(recurringPlans);
   const instalmentsUsed = new Map<string, number>();
   for (const row of recurringPaid) {
@@ -698,7 +702,10 @@ export const calculateRun = async (
         manualLopDays: decimalToNumber(row.manualLopDays) ?? 0,
         unpaidLeave: storedUnpaidLeave(row.unpaidLeaveDates),
         paidMonthlyNet: monthlyStructureNet(row.items),
-        excludedComponentIds: new Set(componentIdList(row.excludedComponentIds)),
+        excludedComponentIds: new Set([
+          ...componentIdList(row.excludedComponentIds),
+          ...replacedTdsIds(row.tds, slices),
+        ]),
       })),
       alreadyPaid: arrearsPaid.get(member.id) ?? new Map(),
     })
@@ -814,6 +821,36 @@ export const calculateRun = async (
       ];
     });
 
+    let tds: TdsInput | null = null;
+    if (tdsComponent) {
+      const { paidIncome, withheld, settled } = tdsHistory.get(member.id) ?? NO_TDS_HISTORY;
+      const details = tdsDetailsFor(tdsDetails.get(member.id) ?? [], taxYear);
+      const missing = details?.ownPay
+        ? []
+        : monthsWithoutPayslip({ taxYear, before: thisMonth, joinedOn, settled });
+      tds = {
+        id: tdsId,
+        year: taxYear,
+        ...tdsSettingsFor(tdsComponent.tdsSettings, taxYear),
+        details,
+        paidIncome,
+        withheld,
+        notes: [
+          ...(missing.length
+            ? [
+                {
+                  code: "tds_missing_pay",
+                  message: `TDS does not include ${missing.join(", ")}: no finalized payslip. If we paid salary then, add it in this person's TDS details.`,
+                },
+              ]
+            : []),
+          ...(member.profile?.taxIdentifier?.trim()
+            ? []
+            : [{ code: "tds_no_pan", message: "No PAN is saved for this person." }]),
+        ],
+      };
+    }
+
     const payslipInput: Omit<PayslipCalcInput, "reimbursements"> = {
       year: run.periodYear,
       month: run.periodMonth,
@@ -826,11 +863,7 @@ export const calculateRun = async (
       manualLopDays: slip ? (decimalToNumber(slip.manualLopDays) ?? 0) : 0,
       extraDays: slip ? (decimalToNumber(slip.extraDays) ?? 0) : 0,
       excludedComponentIds: new Set(componentIdList(slip?.excludedComponentIds)),
-      tds: {
-        id: tdsId,
-        enabled: tdsEnabled,
-        ...(tdsHistory.get(member.id) ?? { taxableIncome: 0, withheld: 0 }),
-      },
+      tds,
       payrollDeductions,
       paidOnceComponentIds: paidOnceByMember.get(member.id),
       adjustments: draftLines
@@ -916,6 +949,7 @@ export const calculateRun = async (
       employerContributions: result.employerContributions,
       lopAmount: result.lopAmount,
       netPay: result.netPay,
+      tds: result.tds ?? Prisma.DbNull,
       employee: employeeSnapshot(member, period),
       notes: [...result.notes, ...filterPayslipNotes(payrollNotes, result.items)],
       calculatedAt: now,
@@ -1309,6 +1343,7 @@ export const estimateArrears = async (tx: Tx, entityId: string, membershipId: st
         publishedAt: true,
         manualLopDays: true,
         unpaidLeaveDates: true,
+        tds: true,
         run: { select: { periodYear: true, periodMonth: true } },
         items: {
           where: { source: "structure", payFrequency: "monthly" },
@@ -1359,11 +1394,12 @@ export const estimateArrears = async (tx: Tx, entityId: string, membershipId: st
     const signed = (decimalToNumber(row.amount) ?? 0) * (row.kind === "deduction" ? -1 : 1);
     alreadyPaid.set(row.arrearsFor!, (alreadyPaid.get(row.arrearsFor!) ?? 0) + signed);
   }
+  const slices = versions.map((row) => compensationSlice(row));
   return arrearsDue({
     fiscalYearStartMonth: fiscalStartMonth(org.fiscalYearStartMonth),
     ...currentStint(member),
     earlierStints: earlierStints(member.employmentStints),
-    versions: versions.map((row) => compensationSlice(row)),
+    versions: slices,
     unpaidLeave: unpaidLeaveByDate(
       leaves.map((row) => ({
         startDate: toDateOnly(row.startDate),
@@ -1381,6 +1417,7 @@ export const estimateArrears = async (tx: Tx, entityId: string, membershipId: st
       manualLopDays: decimalToNumber(row.manualLopDays) ?? 0,
       unpaidLeave: storedUnpaidLeave(row.unpaidLeaveDates),
       paidMonthlyNet: monthlyStructureNet(row.items),
+      excludedComponentIds: new Set(replacedTdsIds(row.tds, slices)),
     })),
     alreadyPaid,
   });

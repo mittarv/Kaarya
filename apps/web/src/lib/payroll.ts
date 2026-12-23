@@ -1,3 +1,4 @@
+import type { TdsWorking } from "./salary-tds";
 import { getToken } from "./api";
 import {
   formatFinanceMoney as formatMoney,
@@ -147,6 +148,7 @@ export const parseAlertMonths = (text: string): number[] | null => {
 };
 
 export type PayslipDetail = PayslipSummary & {
+  tds?: TdsWorking | null;
   documentTitle: string;
   period: { year: number; month: number; label: string; start: string; end: string };
   items: PayslipItem[];
