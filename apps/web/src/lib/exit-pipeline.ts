@@ -38,3 +38,18 @@ export function exitStageState(
   const currentIndex = EXIT_STAGES.findIndex(({ key }) => key === status);
   return stageIndex < currentIndex ? "Completed" : "Upcoming";
 }
+
+export type ExitProgress = "open" | "closed" | "all";
+
+export function matchesExitFilters(
+  exitCase: { status: string; exitType: string; department: string },
+  filters: { progress: ExitProgress; stage: string; exitType: string; department: string },
+) {
+  const closed = exitCase.status === "closed";
+  return (
+    (filters.progress === "all" || closed === (filters.progress === "closed")) &&
+    (filters.stage === "all" || exitCase.status === filters.stage) &&
+    (filters.exitType === "all" || exitCase.exitType === filters.exitType) &&
+    (filters.department === "all" || exitCase.department === filters.department)
+  );
+}

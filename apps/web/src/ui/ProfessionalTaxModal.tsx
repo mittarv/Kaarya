@@ -56,7 +56,7 @@ export default function ProfessionalTaxModal({ slabs, onClose, onSaved }: Props)
       open
       portal
       title="Edit Professional Tax (India)"
-      description="Based on gross earnings for the month. Payslips that are already finalized do not change."
+      description="Based on gross earnings for the month, and never more than ₹2,500 in a tax year. Payslips that are already finalized do not change."
       className="tds-settings-modal"
       busy={busy}
       submitDisabled={Boolean(problem)}
