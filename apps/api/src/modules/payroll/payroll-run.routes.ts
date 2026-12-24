@@ -16,11 +16,13 @@ import {
 import { alertMonths, anniversariesInMonth, MAX_ALERT_MONTHS } from "./anniversaries.js";
 import { COMPENSATION_TIMELINE_STATUSES, decimalToNumber } from "./payroll.helpers.js";
 import {
+  addMissingPayslips,
   assertRunOpen,
   calculateRun,
   applyPayslipAction,
   componentIdList,
   deleteRun,
+  findMissingPayslips,
   lockPayrollPeriod,
   lockPayrollRuns,
   periodLockActive,
@@ -36,12 +38,13 @@ import {
   periodOpenForPayroll,
   toCsv,
 } from "./payroll-run.rules.js";
-import { payrollPeriod } from "./payslip-calc.js";
+import { NO_SALARY_THIS_MONTH, payrollPeriod } from "./payslip-calc.js";
 import { instalmentsTakenOutside } from "./recurring-adjustments.js";
 import { fileSafe, streamPayslipsZip } from "./payslip-bulk-download.js";
 import { loadPayslipDetail, loadPayslipDetails, sendPayslipPdf } from "./payslip-read.js";
 import { serializeAdjustmentComponent } from "./serialize-payroll.js";
 import {
+  serializeMissingMonth,
   serializePayslipSummary,
   serializeRun,
   type RunStatusCounts,
@@ -179,12 +182,14 @@ const runResponse = async (req: AuthedRequest, runId: string) => {
   const run = await prisma.payrollRun.findFirstOrThrow({
     where: { id: runId, entityId: req.organizationId! },
   });
-  const [summary, payslips, locked, excluded] = await Promise.all([
+  const [summary, payslips, locked, excluded, missing] = await Promise.all([
     summarizeRuns(req.organizationId!, [run]),
     prisma.payslip.findMany({ where: { runId: run.id } }),
     periodLockActive(prisma, req.organizationId!, payrollPeriod(run.periodYear, run.periodMonth)),
     withoutOffboarded(req.organizationId!, run.excluded),
+    findMissingPayslips(prisma, req.organizationId!, { runId: run.id }),
   ]);
+  const missingIds = new Set(missing.map((row) => row.membershipId));
   const entry = summary.get(run.id)!;
   const period = payrollPeriod(run.periodYear, run.periodMonth);
   const rows = payslips
@@ -220,7 +225,11 @@ const runResponse = async (req: AuthedRequest, runId: string) => {
   );
   return {
     ...serializeRun(run, entry.counts, entry.totals),
-    excluded,
+    // They have a salary now, so they are listed as missing instead.
+    excluded: excluded.filter(
+      (row) => row.reason !== NO_SALARY_THIS_MONTH || !missingIds.has(row.membershipId),
+    ),
+    missingPeople: missing.map(({ membershipId, name }) => ({ membershipId, name })),
     anniversaries,
     periodLocked: locked,
     closed,
@@ -528,6 +537,59 @@ router.get("/adjustment-components", ...edit, (req: AuthedRequest, res, next) =>
     })
     .then((rows) => res.json({ success: true, data: rows.map(serializeAdjustmentComponent) }))
     .catch(next);
+});
+
+const addMissingSchema = z.object({
+  membershipId: z.string().min(1).max(64),
+  runId: z.string().min(1).max(64).optional(),
+});
+
+/** Adds one person to every payroll they are missing from, or only to `runId`. */
+router.post("/add-missing", ...edit, async (req: AuthedRequest, res) => {
+  const parsed = addMissingSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Choose who to add." });
+    return;
+  }
+  const entityId = req.organizationId!;
+  const { membershipId, runId } = parsed.data;
+  const member = await prisma.membership.findFirst({
+    where: { id: membershipId, organizationId: entityId },
+    select: { id: true },
+  });
+  if (!member) {
+    res.status(404).json({ success: false, message: "Employee not found." });
+    return;
+  }
+  if (
+    runId &&
+    !(await prisma.payrollRun.findFirst({ where: { id: runId, entityId }, select: { id: true } }))
+  ) {
+    res.status(404).json({ success: false, message: "Payroll not found." });
+    return;
+  }
+  try {
+    const added = await prisma.$transaction(async (tx) => {
+      await lockPayrollRuns(tx, entityId);
+      return addMissingPayslips(tx, {
+        entityId,
+        membershipId,
+        runId,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+      });
+    }, RUN_TX);
+    res.json({
+      success: true,
+      data: {
+        added: added.map(serializeMissingMonth),
+        run: runId ? await runResponse(req, runId) : null,
+      },
+    });
+  } catch (error) {
+    if (fail(res, error)) return;
+    throw error;
+  }
 });
 
 router.get("/:id", ...view, async (req: AuthedRequest, res) => {

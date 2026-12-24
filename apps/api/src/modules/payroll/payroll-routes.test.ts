@@ -478,6 +478,7 @@ describe("same-date salary corrections", () => {
     vi.spyOn(employeeAccess, "ensureMemberAccessible").mockResolvedValue({} as never);
     vi.spyOn(payrollService, "estimateArrears").mockResolvedValue([]);
     vi.spyOn(payrollService, "loadSalaryVersions").mockResolvedValue([]);
+    vi.spyOn(payrollService, "findMissingPayslips").mockResolvedValue([]);
     db.payslip.findMany.mockReset().mockResolvedValue([]);
     db.salaryComponent.findMany.mockReset().mockResolvedValue([]);
     db.salaryComponent.findFirst.mockReset().mockResolvedValue(null);
@@ -805,6 +806,24 @@ describe("same-date salary corrections", () => {
     });
     expect(res.body).toMatchObject({
       warning: { code: "drafts_outdated", message: expect.stringContaining("May 2026") },
+    });
+  });
+
+  it("names the payrolls that have no payslip for this person", async () => {
+    const months = [
+      { runId: "r5", membershipId, name: "Varsha", year: 2026, month: 5, closed: true },
+      { runId: "r11", membershipId, name: "Varsha", year: 2026, month: 11, closed: false },
+    ];
+    vi.mocked(payrollService.findMissingPayslips).mockResolvedValue(months);
+    const res = await call(compensationRouter, "post", "/", {
+      body: { ...body, confirm: true, replaceVersionId: previousId },
+    });
+    expect(payrollService.findMissingPayslips).toHaveBeenCalledWith(db, "o1", { membershipId });
+    expect(res.body).toMatchObject({
+      missingMonths: [
+        { month: "2026-05", label: "May 2026", closed: true },
+        { month: "2026-11", label: "November 2026", closed: false },
+      ],
     });
   });
 
@@ -1160,6 +1179,7 @@ describe("offboarded employees", () => {
     db.payslip.findMany.mockResolvedValue([]);
     db.membership.findMany.mockResolvedValue([{ id: "left" }]);
     vi.spyOn(payrollService, "periodLockActive").mockResolvedValue(false);
+    vi.spyOn(payrollService, "findMissingPayslips").mockResolvedValue([]);
 
     const res = await call(payrollRunRouter, "get", "/:id", { params: { id: "r1" } });
 
@@ -1190,6 +1210,135 @@ describe("offboarded employees", () => {
 
     const { where } = db.employeeCompensation.findMany.mock.calls[0]![0];
     expect(where.membership.AND).toEqual(hidden ? [{ employmentStatus: { not: "exited" } }] : []);
+  });
+});
+
+describe("people with a salary but no payslip", () => {
+  const day = new Date("2026-06-01T00:00:00Z");
+  const run = {
+    id: "r1",
+    entityId: "o1",
+    periodYear: 2026,
+    periodMonth: 6,
+    periodStart: day,
+    periodEnd: new Date("2026-06-30T00:00:00Z"),
+    currency: "INR",
+    excluded: [
+      {
+        membershipId: "varsha",
+        name: "Varsha",
+        employeeNumber: "1",
+        reason: "No salary is assigned for this month.",
+      },
+      { membershipId: "ravi", name: "Ravi", employeeNumber: "2", reason: "Different currencies." },
+    ],
+    calculatedAt: day,
+    createdAt: day,
+    closedAt: null,
+  };
+  const missing = (membershipId: string, name: string) => ({
+    runId: "r1",
+    membershipId,
+    name,
+    year: 2026,
+    month: 6,
+    closed: false,
+  });
+
+  beforeEach(() => {
+    db.payrollRun.findFirst.mockResolvedValue(run);
+    db.payrollRun.findFirstOrThrow.mockResolvedValue(run);
+    db.payslip.groupBy.mockResolvedValue([]);
+    db.payslip.findMany.mockResolvedValue([]);
+    db.membership.findMany.mockResolvedValue([]);
+    db.membership.findFirst.mockResolvedValue({ id: "varsha" });
+    db.organization.findUniqueOrThrow.mockResolvedValue({ anniversaryAlertMonths: null });
+    vi.spyOn(payrollService, "periodLockActive").mockResolvedValue(false);
+    vi.spyOn(payrollService, "findMissingPayslips").mockResolvedValue([
+      missing("varsha", "Varsha"),
+      missing("ravi", "Ravi"),
+    ]);
+    vi.spyOn(payrollService, "addMissingPayslips").mockResolvedValue([missing("varsha", "Varsha")]);
+  });
+
+  it("lists them on the payroll, and drops only the reason their new salary settled", async () => {
+    const res = await call(payrollRunRouter, "get", "/:id", { params: { id: "r1" } });
+    expect(payrollService.findMissingPayslips).toHaveBeenCalledWith(db, "o1", { runId: "r1" });
+    expect((res.body as { data: unknown }).data).toMatchObject({
+      missingPeople: [
+        { membershipId: "varsha", name: "Varsha" },
+        { membershipId: "ravi", name: "Ravi" },
+      ],
+      excluded: [{ membershipId: "ravi" }],
+    });
+  });
+
+  it("locks payroll before adding, and ignores months sent by the browser", async () => {
+    const order: string[] = [];
+    tx.$queryRawUnsafe.mockImplementation(async () => void order.push("lock"));
+    vi.mocked(payrollService.addMissingPayslips).mockImplementation(async () => {
+      order.push("add");
+      return [missing("varsha", "Varsha")];
+    });
+    const res = await call(payrollRunRouter, "post", "/add-missing", {
+      body: { membershipId: "varsha", months: ["2026-01"] },
+      user: { id: "u1", firstName: "Finance" },
+    });
+    expect(order).toEqual(["lock", "add"]);
+    expect(payrollService.addMissingPayslips).toHaveBeenCalledWith(tx, {
+      entityId: "o1",
+      membershipId: "varsha",
+      runId: undefined,
+      actorUserId: "u1",
+      actorName: "Finance",
+    });
+    expect(res.body).toEqual({
+      success: true,
+      data: { added: [{ month: "2026-06", label: "June 2026", closed: false }], run: null },
+    });
+  });
+
+  it("returns the refreshed payroll when one is named", async () => {
+    const res = await call(payrollRunRouter, "post", "/add-missing", {
+      body: { membershipId: "varsha", runId: "r1" },
+    });
+    expect(payrollService.addMissingPayslips).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ runId: "r1" }),
+    );
+    expect(res.body).toMatchObject({ data: { run: { id: "r1" } } });
+  });
+
+  it("refuses a person or a payroll from another entity", async () => {
+    db.membership.findFirst.mockResolvedValue(null);
+    const person = await call(payrollRunRouter, "post", "/add-missing", {
+      body: { membershipId: "elsewhere" },
+    });
+    expect(person.statusCode).toBe(404);
+    expect(db.membership.findFirst).toHaveBeenCalledWith({
+      where: { id: "elsewhere", organizationId: "o1" },
+      select: { id: true },
+    });
+
+    db.membership.findFirst.mockResolvedValue({ id: "varsha" });
+    db.payrollRun.findFirst.mockResolvedValue(null);
+    const payroll = await call(payrollRunRouter, "post", "/add-missing", {
+      body: { membershipId: "varsha", runId: "elsewhere" },
+    });
+    expect(payroll.statusCode).toBe(404);
+    expect(db.payrollRun.findFirst).toHaveBeenCalledWith({
+      where: { id: "elsewhere", entityId: "o1" },
+      select: { id: true },
+    });
+    expect(payrollService.addMissingPayslips).not.toHaveBeenCalled();
+  });
+
+  it("passes on why a month could not be added", async () => {
+    vi.mocked(payrollService.addMissingPayslips).mockRejectedValue(new HttpError(409, "Why"));
+    const res = await call(payrollRunRouter, "post", "/add-missing", {
+      body: { membershipId: "varsha" },
+    });
+    expect([res.statusCode, res.body]).toEqual([409, { success: false, message: "Why" }]);
   });
 });
 

@@ -1474,8 +1474,7 @@ export const findMissingPayslips = async (
       );
     });
     if (people.length === 0) continue;
-    const closed =
-      Boolean(run.closedAt) && (await periodLockActive(tx, entityId, periods[index]!));
+    const closed = Boolean(run.closedAt) && (await periodLockActive(tx, entityId, periods[index]!));
     for (const member of people) {
       missing.push({
         runId: run.id,

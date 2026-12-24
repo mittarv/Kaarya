@@ -23,6 +23,7 @@ import { arrearsWarning } from "./arrears.js";
 import { planCompensationRevision, reviewCompensation } from "./compensation-review.js";
 import {
   estimateArrears,
+  findMissingPayslips,
   loadPayrollOnlyComponents,
   loadSalaryVersions,
   payrollDeductionsFor,
@@ -52,6 +53,7 @@ import {
   toDateOnly,
 } from "./payroll.helpers.js";
 import { serializeCompensation } from "./serialize-payroll.js";
+import { serializeMissingMonth } from "./serialize-payslip.js";
 
 import { todayInTimeZone } from "../../lib/date-only.js";
 import {
@@ -980,7 +982,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
       return version;
     });
 
-    const [arrears, drafts] = await Promise.all([
+    const [arrears, drafts, missing] = await Promise.all([
       estimateArrears(prisma, req.organizationId!, parsed.data.membershipId),
       prisma.payslip.findMany({
         where: {
@@ -991,6 +993,9 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         },
         select: { run: { select: { periodYear: true, periodMonth: true } } },
       }),
+      findMissingPayslips(prisma, req.organizationId!, {
+        membershipId: parsed.data.membershipId,
+      }),
     ]);
     const warning = arrears.length > 0 ? arrearsWarning(arrears) : null;
     const months = drafts.map(({ run }) => periodLabel(run.periodYear, run.periodMonth));
@@ -1000,6 +1005,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
     res.status(201).json({
       success: true,
       data: serializeCompensation(created),
+      missingMonths: missing.map(serializeMissingMonth),
       ...(warning || staleDrafts
         ? {
             warning: {
