@@ -19,7 +19,13 @@ const { tx, db } = vi.hoisted(() => {
     payrollRecurringAdjustment: { create: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     salaryComponent: { findFirst: vi.fn(), findMany: vi.fn(), update: vi.fn(), delete: vi.fn() },
     salaryTemplateLine: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
-    employeeCompensation: { findMany: vi.fn(), update: vi.fn(), create: vi.fn(), count: vi.fn() },
+    employeeCompensation: {
+      findMany: vi.fn(),
+      update: vi.fn(),
+      updateMany: vi.fn(),
+      create: vi.fn(),
+      count: vi.fn(),
+    },
     employeeCompensationLine: { count: vi.fn(), findMany: vi.fn(), deleteMany: vi.fn() },
     salaryTemplate: { update: vi.fn(), findFirst: vi.fn(), delete: vi.fn() },
     auditLog: { create: vi.fn() },
@@ -472,6 +478,8 @@ describe("same-date salary corrections", () => {
     vi.spyOn(employeeAccess, "ensureMemberAccessible").mockResolvedValue({} as never);
     vi.spyOn(payrollService, "estimateArrears").mockResolvedValue([]);
     vi.spyOn(payrollService, "loadSalaryVersions").mockResolvedValue([]);
+    db.payslip.findMany.mockReset().mockResolvedValue([]);
+    db.salaryComponent.findMany.mockReset().mockResolvedValue([]);
     db.salaryComponent.findFirst.mockReset().mockResolvedValue(null);
     db.membership.findFirst.mockResolvedValue({ id: membershipId, organizationId: "o1" });
     db.salaryTemplate.findFirst.mockReset().mockResolvedValue({
@@ -772,6 +780,74 @@ describe("same-date salary corrections", () => {
     expect(payrollService.estimateArrears).toHaveBeenCalledWith(db, "o1", membershipId);
     expect(tx.payslip.updateMany).not.toHaveBeenCalled();
     expect(tx.employeeCompensationLine.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("uses an older salary from its date onwards and keeps the replaced one in history", async () => {
+    const res = await call(compensationRouter, "post", "/", {
+      body: { ...body, effectiveFrom: "2026-05-01", confirm: true, replaceLater: true },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(tx.employeeCompensation.updateMany).toHaveBeenCalledExactlyOnceWith({
+      where: { id: { in: ["later"] }, entityId: "o1" },
+      data: { status: "superseded" },
+    });
+    expect(tx.employeeCompensation.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "current", effectiveTo: null }),
+      }),
+    );
+  });
+
+  it("names draft payslips that still have the old salary", async () => {
+    db.payslip.findMany.mockResolvedValue([{ run: { periodYear: 2026, periodMonth: 5 } }]);
+    const res = await call(compensationRouter, "post", "/", {
+      body: { ...body, confirm: true, replaceVersionId: previousId },
+    });
+    expect(res.body).toMatchObject({
+      warning: { code: "drafts_outdated", message: expect.stringContaining("May 2026") },
+    });
+  });
+
+  it("previews what payroll deducts although the template does not list it", async () => {
+    const component = (id: string, name: string) => ({
+      id,
+      name,
+      calculationMethod: "fixed",
+      defaultAmount: "2400",
+      taxable: false,
+      prorate: true,
+    });
+    db.salaryComponent.findMany.mockResolvedValue([
+      component("esi", "ESI"),
+      component("pf", "Employee PF"),
+    ]);
+    const res = await call(compensationRouter, "post", "/preview", { body });
+    // This salary has no PF, so payroll takes none.
+    expect((res.body as { data: { payrollDeductions: unknown } }).data.payrollDeductions).toEqual([
+      { name: "ESI", monthlyAmount: 200 },
+    ]);
+  });
+
+  it("previews a planned raise and a date before joining", async () => {
+    vi.spyOn(payrollService, "loadSalaryVersions").mockResolvedValue([
+      { effectiveFrom: "2026-06-01" },
+      { effectiveFrom: "2999-01-01" },
+    ] as never);
+    db.membership.findFirst.mockResolvedValue({
+      id: membershipId,
+      organizationId: "o1",
+      joinedOn: new Date("2026-02-01"),
+      rejoinedOn: null,
+      lastWorkingDay: null,
+      employmentStints: [],
+    });
+    const ask = async (effectiveFrom: string) =>
+      (await call(compensationRouter, "post", "/preview", { body: { ...body, effectiveFrom } }))
+        .body;
+    expect(await ask("2026-01-01")).toMatchObject({
+      data: { nextRaiseOn: "2999-01-01", beforeJoining: true },
+    });
+    expect(await ask("2026-02-01")).toMatchObject({ data: { beforeJoining: false } });
   });
 
   it("rejects a stale confirmation before writing the correction", async () => {

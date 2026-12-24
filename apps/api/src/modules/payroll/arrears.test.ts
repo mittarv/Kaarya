@@ -31,7 +31,7 @@ const august = {
   year: 2026,
   month: 8,
   currency: "INR",
-  publishedAt: new Date("2026-08-31T12:00:00Z"),
+  settledAt: new Date("2026-08-31T12:00:00Z"),
   manualLopDays: 0,
   unpaidLeave: null as ReadonlyMap<string, number> | null,
   paidMonthlyNet: 50_000,
@@ -46,7 +46,7 @@ const input = (overrides: Partial<Parameters<typeof arrearsDue>[0]> = {}) => ({
     version("raise", "2026-08-01", 60_000, "2026-09-10T00:00:00Z"),
   ],
   unpaidLeave: new Map<string, number>(),
-  published: [august],
+  settled: [august],
   alreadyPaid: new Map<string, number>(),
   ...overrides,
 });
@@ -58,7 +58,7 @@ describe("arrearsDue", () => {
     ]);
   });
 
-  it("leaves months alone when no version was created after they were published", () => {
+  it("leaves months alone when no version was created after they were finalized", () => {
     const versions = input().versions.map((row) => ({
       ...row,
       createdAt: new Date("2026-08-01T00:00:00Z"),
@@ -98,7 +98,7 @@ describe("arrearsDue", () => {
     const kept = arrearsDue(
       input({
         unpaidLeave: leaveApprovedLater,
-        published: [{ ...august, unpaidLeave: new Map() }],
+        settled: [{ ...august, unpaidLeave: new Map() }],
       }),
     );
     expect(kept[0]?.amount).toBe(10_000);
@@ -152,7 +152,7 @@ describe("arrears and optional components switched off", () => {
     const lines = arrearsDue(
       input({
         versions: input().versions.map(withLunch),
-        published: [{ ...august, excludedComponentIds: new Set(["lunch"]) }],
+        settled: [{ ...august, excludedComponentIds: new Set(["lunch"]) }],
       }),
     );
     expect(lines).toEqual([

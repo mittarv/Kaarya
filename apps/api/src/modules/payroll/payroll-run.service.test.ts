@@ -2,7 +2,15 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../lib/prisma.js", () => ({ Prisma: {}, prisma: {} }));
 
-import { applyPayslipAction, calculateRun, type PayrollRunRow } from "./payroll-run.service.js";
+import {
+  applyPayslipAction,
+  calculateRun,
+  deleteRun,
+  estimateArrears,
+  lockPayrollRuns,
+  payrollDeductionsFor,
+  type PayrollRunRow,
+} from "./payroll-run.service.js";
 import { salaryTdsId } from "./salary-tds.js";
 
 type Args = { where?: Record<string, unknown>; data?: unknown };
@@ -296,6 +304,310 @@ describe("repeating adjustments", () => {
     expect(calls["payslipAdjustment.createMany"]?.[0]?.data).toEqual([
       expect.objectContaining({ amount: 8000, instalment: 3, instalments: 4 }),
     ]);
+  });
+});
+
+describe("payroll-only deductions", () => {
+  const component = (name: string, overrides: Record<string, unknown> = {}) => ({
+    id: "pf",
+    name,
+    calculationMethod: "fixed",
+    defaultAmount: 21_600,
+    taxable: false,
+    prorate: true,
+    ...overrides,
+  });
+  const slice = (id: string, lines: Array<[string, string, string, number?]>) => ({
+    compensationId: id,
+    annualCtc: 600_000,
+    lines: lines.map(([componentId, name, componentType, annualAmount = 21_600]) => ({
+      componentId,
+      name,
+      componentType,
+      annualAmount,
+    })),
+  });
+  const amounts = (name: string, ...slices: unknown[]) =>
+    payrollDeductionsFor([component(name)] as never, slices as never).deductions.map((item) =>
+      item.byCompensationId.map((part) => part.annualAmount),
+    );
+  const basic: [string, string, string] = ["basic", "Basic", "earning"];
+  const employer: [string, string, string] = ["epf", "Employer PF", "employer_contribution"];
+
+  it.each(["PF", "Employee PF", "Provident Fund", "Provident Fund (PF)"])(
+    "does not deduct %s from a salary that has no PF",
+    (name) => expect(amounts(name, slice("c1", [basic]))).toEqual([]),
+  );
+
+  it("deducts PF from a salary that has Employer PF", () => {
+    expect(amounts("Employee PF", slice("c1", [basic, employer]))).toEqual([[21_600]]);
+    const none = slice("c1", [basic, ["epf", "Employer PF", "employer_contribution", 0]]);
+    expect(amounts("Employee PF", none)).toEqual([]);
+  });
+
+  it("does not deduct PF twice when the salary already deducts it", () => {
+    const own = slice("c1", [basic, employer, ["own", "Provident Fund", "deduction"]]);
+    expect(amounts("Employee PF", own)).toEqual([]);
+  });
+
+  it("deducts PF only for the days on a salary that has it", () => {
+    const [withPf, without] = [slice("c1", [basic, employer]), slice("c2", [basic])];
+    expect(amounts("Employee PF", withPf, without)).toEqual([[21_600, 0]]);
+  });
+
+  it("still deducts others from everyone, but not one the salary carries itself", () => {
+    expect(amounts("ESI", slice("c1", [basic]))).toEqual([[21_600]]);
+    expect(amounts("ESI", slice("c1", [basic, ["pf", "ESI", "deduction"]]))).toEqual([]);
+  });
+
+  it("does not block a salary without PF when the PF base is missing", () => {
+    const pf = component("PF", { calculationMethod: "percent_of_component", defaultPercent: 12 });
+    expect(payrollDeductionsFor([pf] as never, [slice("c1", [basic])] as never)).toEqual({
+      deductions: [],
+      notes: [],
+    });
+  });
+});
+
+describe("arrears for a finalized payslip that is not published", () => {
+  const january = {
+    id: "p-jan",
+    membershipId: "m1",
+    status: "finalized",
+    currency: "INR",
+    finalizedAt: new Date("2027-01-28T00:00:00Z"),
+    publishedAt: null,
+    manualLopDays: 0,
+    unpaidLeaveDates: {},
+    excludedComponentIds: [],
+    tds: null,
+    run: { periodYear: 2027, periodMonth: 1 },
+    items: [{ section: "earning", label: "Basic", amount: 25_000 }],
+  };
+  const settledOnly: Handler = (args) => {
+    const status = args.where?.status as { in?: string[] } | undefined;
+    return args.where?.run && status?.in?.includes("finalized") ? [january] : [];
+  };
+  const revised = { ...salary, createdAt: new Date("2027-01-29T00:00:00Z") };
+
+  it("adds them to the next draft, and to the estimate", async () => {
+    const handlers = {
+      ...februaryHandlers({ plans: [] }),
+      "employeeCompensation.findMany": () => [revised],
+      "payslip.findMany": settledOnly,
+      "membership.findFirst": () => member(),
+    };
+    const { tx, calls } = fakeTx(handlers);
+    await calculateRun(tx, february, { actorUserId: "u1" });
+    expect(calls["payslipAdjustment.createMany"]?.[0]?.data).toMatchObject([
+      { kind: "earning", label: "Arrears for January 2027", amount: 5_000, arrearsFor: "2027-01" },
+    ]);
+    expect(savedNet(calls)).toBe(35_000);
+    expect(await estimateArrears(fakeTx(handlers).tx, "o1", "m1")).toMatchObject([
+      { key: "2027-01", amount: 5_000 },
+    ]);
+  });
+
+  describe("when February is skipped and later restored", () => {
+    /** January and February payslips with their arrears lines, kept between actions. */
+    const twoMonths = () => {
+      const slip = (id: string, periodMonth: number, status: string) => ({
+        ...january,
+        id,
+        status,
+        netPay: 25_000,
+        extraDays: 0,
+        notes: [],
+        finalizedAt: status === "finalized" ? new Date("2026-06-01T00:00:00Z") : null,
+        run: { periodYear: 2027, periodMonth },
+      });
+      const jan = slip("p-jan", 1, "finalized");
+      const feb = slip("p-feb", 2, "draft");
+      const slips = [jan, feb] as Array<Record<string, any>>;
+      let lines: Array<Record<string, any>> = [];
+      const ofRun = (runId: string) => (runId === "jan" ? jan : feb);
+      const { tx } = fakeTx({
+        ...februaryHandlers({ plans: [] }),
+        "employeeCompensation.findMany": () => [
+          { ...salary, createdAt: new Date("2026-06-02T00:00:00Z") },
+        ],
+        "payslip.findMany": ({ where }: { where?: any }) =>
+          where.runId
+            ? [ofRun(where.runId)]
+            : where.run?.periodEnd && jan.status !== "draft" && jan.status !== "skipped"
+              ? where.run.periodEnd.lt > new Date("2027-01-31T00:00:00Z")
+                ? [jan]
+                : []
+              : [],
+        "payslip.update": ({ where, data }: any) =>
+          Object.assign(
+            slips.find((row) => row.id === where.id)!,
+            data,
+          ),
+        "payslip.updateMany": ({ where, data }: any) => {
+          for (const row of slips) if (where.id?.in?.includes(row.id)) Object.assign(row, data);
+          return { count: 1 };
+        },
+        "payslipItem.createMany": ({ data }: any) => {
+          for (const row of slips) {
+            const own = data.filter((item: any) => item.payslipId === row.id);
+            if (own.length) row.items = own.filter((item: any) => item.source === "structure");
+          }
+          return { count: data.length };
+        },
+        "payslipAdjustment.createMany": ({ data }: any) => {
+          lines.push(...data);
+          return { count: data.length };
+        },
+        "payslipAdjustment.deleteMany": ({ where }: any) => {
+          if (where.arrearsFor)
+            lines = lines.filter(
+              (row) => !where.payslipId.in.includes(row.payslipId) || row.amount <= 0,
+            );
+          return { count: 0 };
+        },
+        "payslipAdjustment.findFirst": ({ where }: any) =>
+          feb.status !== "skipped" &&
+          lines.some((row) => row.arrearsFor === where.arrearsFor && row.amount > 0)
+            ? { payslip: { run: feb.run } }
+            : null,
+        "payslipAdjustment.findMany": ({ where }: any) =>
+          where.payslipId ? lines.filter((row) => where.payslipId.in.includes(row.payslipId)) : [],
+      });
+      const januaryRun = { ...february, id: "jan", periodMonth: 1 } as PayrollRunRow;
+      const act = (month: "jan" | "feb", action: "finalize" | "reopen" | "skip" | "restore") =>
+        applyPayslipAction(tx, month === "jan" ? januaryRun : february, {
+          action,
+          payslipIds: [`p-${month}`],
+          actorUserId: "u1",
+        });
+      const net = () => slips.map((row) => row.netPay);
+      /** As the route does it: each action holds its lock until it is done. */
+      const held = new Map<unknown, Promise<unknown>>();
+      const actLocked = async (...args: Parameters<typeof act>) => {
+        const run = args[0] === "jan" ? januaryRun : february;
+        let release = () => {};
+        const lock = {
+          $queryRawUnsafe: async (_sql: string, key: unknown) => {
+            const before = held.get(key);
+            held.set(key, new Promise<void>((resolve) => (release = resolve)));
+            await before;
+          },
+        };
+        await lockPayrollRuns(lock as never, run.entityId);
+        return act(...args).finally(release);
+      };
+      return {
+        act,
+        actLocked,
+        net,
+        deleteJanuary: () => deleteRun(tx, januaryRun, "u1"),
+        calculateFebruary: () => calculateRun(tx, february, { actorUserId: "u1" }),
+        removeArrears: () => lines.forEach((row) => (row.amount = 0)),
+      };
+    };
+
+    it("drops arrears that January now pays itself", async () => {
+      const { act, net, calculateFebruary } = twoMonths();
+      await calculateFebruary();
+      expect(net()).toEqual([25_000, 35_000]);
+      await act("feb", "skip");
+      await act("jan", "reopen");
+      await act("jan", "finalize");
+      await act("feb", "restore");
+      expect(net()).toEqual([30_000, 30_000]);
+    });
+
+    it.each([
+      { first: "jan", net: [30_000, 30_000], results: ["fulfilled", "fulfilled"] },
+      { first: "feb", net: [25_000, 35_000], results: ["fulfilled", "rejected"] },
+    ] as const)(
+      "pays the raise once when reopening January overlaps the restore, $first first",
+      async ({ first, net: expected, results }) => {
+        const { act, actLocked, net, calculateFebruary } = twoMonths();
+        await calculateFebruary();
+        await act("feb", "skip");
+        const actions = [() => actLocked("jan", "reopen"), () => actLocked("feb", "restore")];
+        if (first === "feb") actions.reverse();
+        const settled = await Promise.allSettled(actions.map((run) => run()));
+        expect(settled.map((row) => row.status)).toEqual(results);
+        expect(net()).toEqual(expected);
+      },
+    );
+
+    it("does not delete January while February pays its arrears", async () => {
+      const { deleteJanuary, calculateFebruary } = twoMonths();
+      await calculateFebruary();
+      await expect(deleteJanuary()).rejects.toThrow("already on the February 2027 payslip");
+    });
+
+    it("adds them again when they are still owed", async () => {
+      const { act, net, calculateFebruary } = twoMonths();
+      await calculateFebruary();
+      await act("feb", "skip");
+      await act("feb", "restore");
+      expect(net()).toEqual([25_000, 35_000]);
+    });
+
+    it("keeps a line Finance removed", async () => {
+      const { act, net, calculateFebruary, removeArrears } = twoMonths();
+      await calculateFebruary();
+      removeArrears();
+      await act("feb", "skip");
+      await act("feb", "restore");
+      expect(net()).toEqual([25_000, 30_000]);
+    });
+  });
+
+  it.each(["reopen", "skip"] as const)(
+    "does not %s it while a later payslip pays its arrears",
+    async (action) => {
+      const januaryRun = { ...february, id: "jan", periodMonth: 1 } as PayrollRunRow;
+      const { tx, calls } = fakeTx({
+        "payslip.findMany": () => [january],
+        "payslipAdjustment.findFirst": (args) =>
+          args.where?.arrearsFor === "2027-01"
+            ? { payslip: { run: { periodYear: 2027, periodMonth: 2 } } }
+            : null,
+      });
+      await expect(
+        applyPayslipAction(tx, januaryRun, { action, payslipIds: ["p-jan"], actorUserId: "u1" }),
+      ).rejects.toThrow("already on the February 2027 payslip");
+      expect(calls["payslip.updateMany"]).toBeUndefined();
+    },
+  );
+});
+
+describe("arrears for a salary changed before payslips are published", () => {
+  const owedWhenSalarySaved = (createdAt: string) => {
+    const now = new Date();
+    const [year, month] = [now.getUTCFullYear(), now.getUTCMonth() + 1];
+    const { tx } = fakeTx({
+      "organization.findUniqueOrThrow": () => ({ fiscalYearStartMonth: 4, timezone: "UTC" }),
+      "membership.findFirst": () => member(),
+      "employeeCompensation.findMany": () => [{ ...salary, createdAt: new Date(createdAt) }],
+      "payslip.findMany": () => [
+        {
+          currency: "INR",
+          finalizedAt: new Date("2026-06-28T00:00:00Z"),
+          publishedAt: new Date("2026-06-30T00:00:00Z"),
+          manualLopDays: 0,
+          unpaidLeaveDates: {},
+          tds: null,
+          run: { periodYear: year, periodMonth: month },
+          items: [{ section: "earning", label: "Basic", amount: 25_000 }],
+        },
+      ],
+    });
+    return estimateArrears(tx, "o1", "m1");
+  };
+
+  it("owes the difference when the salary was saved after finalizing", async () => {
+    expect(await owedWhenSalarySaved("2026-06-29T00:00:00Z")).toMatchObject([{ amount: 5_000 }]);
+  });
+
+  it("owes nothing when the salary was saved before finalizing", async () => {
+    expect(await owedWhenSalarySaved("2026-06-27T00:00:00Z")).toEqual([]);
   });
 });
 
