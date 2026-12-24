@@ -929,6 +929,21 @@ export default function EditOrganizationModal({
                 )}
               </div>
 
+              {selectedModuleIds.includes("reimbursements") && (
+                <div>
+                  <button
+                    type="button"
+                    className="entity-modules-btn"
+                    onClick={() => setShowReimbursementSetup(true)}
+                    disabled={saving}
+                  >
+                    {org.reimbursementSettings?.source === "billables"
+                      ? "View Billables projects"
+                      : "Configure reimbursements"}
+                  </button>
+                </div>
+              )}
+
               <div className="entity-details-features-scroll">
                 <EntityModulesSelector
                   modules={modules}
@@ -953,23 +968,6 @@ export default function EditOrganizationModal({
                   }}
                   disabled={saving || !editingFeatures}
                 />
-                {selectedModuleIds.includes("reimbursements") ? (
-                  <button
-                    type="button"
-                    className="entity-modules-btn"
-                    style={{ marginTop: "0.75rem" }}
-                    onClick={() => setShowReimbursementSetup(true)}
-                    disabled={saving}
-                  >
-                    Configure Reimbursements (
-                    {org.reimbursementSettings?.source === "billables"
-                      ? "Billables"
-                      : reimbursementSetup.source === "external"
-                        ? "External provider"
-                        : "Default"}
-                    )
-                  </button>
-                ) : null}
                 {selectedModuleIds.includes("leave_by_email") ? (
                   <button
                     type="button"
