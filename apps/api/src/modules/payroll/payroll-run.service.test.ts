@@ -367,6 +367,64 @@ describe("payroll-only deductions", () => {
   });
 });
 
+describe("arrears for a finalized payslip that is not published", () => {
+  const january = {
+    id: "p-jan",
+    membershipId: "m1",
+    status: "finalized",
+    currency: "INR",
+    finalizedAt: new Date("2027-01-28T00:00:00Z"),
+    publishedAt: null,
+    manualLopDays: 0,
+    unpaidLeaveDates: {},
+    excludedComponentIds: [],
+    tds: null,
+    run: { periodYear: 2027, periodMonth: 1 },
+    items: [{ section: "earning", label: "Basic", amount: 25_000 }],
+  };
+  const settledOnly: Handler = (args) => {
+    const status = args.where?.status as { in?: string[] } | undefined;
+    return args.where?.run && status?.in?.includes("finalized") ? [january] : [];
+  };
+  const revised = { ...salary, createdAt: new Date("2027-01-29T00:00:00Z") };
+
+  it("adds them to the next draft, and to the estimate", async () => {
+    const handlers = {
+      ...februaryHandlers({ plans: [] }),
+      "employeeCompensation.findMany": () => [revised],
+      "payslip.findMany": settledOnly,
+      "membership.findFirst": () => member(),
+    };
+    const { tx, calls } = fakeTx(handlers);
+    await calculateRun(tx, february, { actorUserId: "u1" });
+    expect(calls["payslipAdjustment.createMany"]?.[0]?.data).toMatchObject([
+      { kind: "earning", label: "Arrears for January 2027", amount: 5_000, arrearsFor: "2027-01" },
+    ]);
+    expect(savedNet(calls)).toBe(35_000);
+    expect(await estimateArrears(fakeTx(handlers).tx, "o1", "m1")).toMatchObject([
+      { key: "2027-01", amount: 5_000 },
+    ]);
+  });
+
+  it.each(["reopen", "skip"] as const)(
+    "does not %s it while a later payslip pays its arrears",
+    async (action) => {
+      const januaryRun = { ...february, id: "jan", periodMonth: 1 } as PayrollRunRow;
+      const { tx, calls } = fakeTx({
+        "payslip.findMany": () => [january],
+        "payslipAdjustment.findFirst": (args) =>
+          args.where?.arrearsFor === "2027-01"
+            ? { payslip: { run: { periodYear: 2027, periodMonth: 2 } } }
+            : null,
+      });
+      await expect(
+        applyPayslipAction(tx, januaryRun, { action, payslipIds: ["p-jan"], actorUserId: "u1" }),
+      ).rejects.toThrow("already on the February 2027 payslip");
+      expect(calls["payslip.updateMany"]).toBeUndefined();
+    },
+  );
+});
+
 describe("arrears for a salary changed before payslips are published", () => {
   const owedWhenSalarySaved = (createdAt: string) => {
     const now = new Date();

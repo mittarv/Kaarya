@@ -638,7 +638,26 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       }
     }
     // Unprorated items (PT, TDS) deduct the newest paid version's full monthly amount once.
-    if (!prorate) amount = monthlyRate;
+    // Days a version carried it as its own line are already deducted, so only the rest is due.
+    if (!prorate) {
+      const isSame = (componentId: string | null, label: string) =>
+        componentId === deduction.componentId ||
+        (isEmployeePf(deduction.label) && isEmployeePf(label));
+      const own = items.filter(
+        (item) =>
+          item.source === "structure" &&
+          item.section === "deduction" &&
+          item.payFrequency === "monthly" &&
+          isSame(item.componentId, item.label),
+      );
+      const newest = monthSlices.find((slice) => slice.effectiveFrom === rateFrom);
+      if (
+        newest?.lines.some((l) => l.componentType === "deduction" && isSame(l.componentId, l.name))
+      )
+        monthlyRate =
+          own.reduce((total, item) => total + (item.monthlyRate ?? 0), 0) || monthlyRate;
+      amount = monthlyRate - own.reduce((total, item) => total + item.amount, 0);
+    }
     amount = roundMoney(amount);
     if (amount <= 0) return;
     items.push({
