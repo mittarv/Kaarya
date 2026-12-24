@@ -700,6 +700,80 @@ describe("payroll-only deductions without proration", () => {
     const result = ok(base({ manualLopDays: 15, payrollDeductions: [pt()] }));
     expect(amountOf(result, "Professional Tax")).toBe(100);
   });
+
+  it("follows the newest salary when it no longer has the deduction", () => {
+    const slices = [
+      { ...standard(), effectiveTo: "2026-09-15" },
+      { ...standard(), compensationId: "v2", effectiveFrom: "2026-09-16" },
+    ];
+    const moved = (prorate: boolean) => ({
+      ...pt(prorate),
+      byCompensationId: [
+        { compensationId: "v1", annualAmount: 2_400 },
+        { compensationId: "v2", annualAmount: 0 },
+      ],
+    });
+    const deducted = (prorate: boolean) =>
+      ok(base({ slices, payrollDeductions: [moved(prorate)] })).items.find(
+        (item) => item.label === "Professional Tax",
+      )?.amount;
+    expect(deducted(false)).toBeUndefined();
+    expect(deducted(true)).toBe(100);
+  });
+
+  describe("when the salary's own line becomes payroll-only mid-month", () => {
+    const own = (id: string, annualAmount = 2_400) => ({
+      ...line(id, "deduction", annualAmount),
+      name: id === "pt" ? "Professional Tax" : id,
+    });
+    const switched = (
+      ownIn: "v1" | "v2",
+      options: { prorate?: boolean; id?: string; ownAmount?: number; label?: string } = {},
+    ) => {
+      const { prorate = false, id = "pt", ownAmount, label = "Professional Tax" } = options;
+      const slice = (compensationId: string, from: string, to: string | null) => ({
+        ...standard(),
+        compensationId,
+        effectiveFrom: from,
+        effectiveTo: to,
+        lines: [
+          line("Basic", "earning", 720_000),
+          ...(ownIn === compensationId ? [own(id, ownAmount)] : []),
+        ],
+      });
+      const result = ok(
+        base({
+          slices: [slice("v1", "2026-04-01", "2026-09-15"), slice("v2", "2026-09-16", null)],
+          payrollDeductions: [
+            {
+              ...pt(prorate),
+              label,
+              byCompensationId: ["v1", "v2"].map((compensationId) => ({
+                compensationId,
+                annualAmount: compensationId === ownIn ? 0 : 2_400,
+              })),
+            },
+          ],
+        }),
+      );
+      return result.totalDeductions;
+    };
+
+    it("deducts one full month in either direction", () => {
+      expect(switched("v1")).toBe(200);
+      expect(switched("v2")).toBe(200);
+      expect(switched("v1", { prorate: true })).toBe(200);
+    });
+
+    it("matches employee PF by name, as it can be another component", () => {
+      expect(switched("v1", { id: "Provident Fund", label: "Employee PF" })).toBe(200);
+      expect(switched("v2", { id: "Provident Fund", label: "Employee PF" })).toBe(200);
+    });
+
+    it("never refunds days already deducted at a higher rate", () => {
+      expect(switched("v1", { ownAmount: 7_200 })).toBe(300);
+    });
+  });
 });
 
 describe("Professional Tax (India)", () => {

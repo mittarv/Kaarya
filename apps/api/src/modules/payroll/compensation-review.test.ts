@@ -56,14 +56,12 @@ describe("planCompensationRevision", () => {
       ],
       today,
       today,
-      undefined,
-      true,
     );
     expect(plan).toMatchObject({
       ok: true,
       closeCurrentId: "current",
       newEffectiveTo: day("2026-09-30"),
-      removeScheduledIds: [],
+      replaceLaterIds: [],
     });
   });
 
@@ -78,7 +76,7 @@ describe("planCompensationRevision", () => {
     expect(plan.code).toBe("effective_date_invalid");
   });
 
-  it("closes the current version and drops conflicting scheduled rows", () => {
+  it("closes the current version and keeps a planned raise", () => {
     const plan = planCompensationRevision(
       [
         { id: "current", status: "current", effectiveFrom: day("2026-01-01") },
@@ -94,7 +92,8 @@ describe("planCompensationRevision", () => {
       closeCurrentId: "current",
       boundPreviousId: null,
       boundPreviousEffectiveTo: null,
-      removeScheduledIds: ["future"],
+      newEffectiveTo: day("2026-09-30"),
+      replaceLaterIds: [],
     });
   });
 
@@ -132,7 +131,7 @@ describe("planCompensationRevision", () => {
       closeCurrentId: null,
       boundPreviousId: null,
       boundPreviousEffectiveTo: null,
-      removeScheduledIds: [],
+      replaceLaterIds: [],
     });
   });
 
@@ -155,7 +154,7 @@ describe("planCompensationRevision", () => {
         status,
         replaceVersionId: "previous",
         newEffectiveTo: day("2026-05-31"),
-        removeScheduledIds: [],
+        replaceLaterIds: [],
       });
       expect(
         planCompensationRevision(versions, day("2026-04-01"), day("2026-05-15"), "old-preview"),
@@ -176,7 +175,58 @@ describe("planCompensationRevision", () => {
     if (!plan.ok) return;
     expect(plan.boundPreviousId).toBe("nov");
     expect(plan.boundPreviousEffectiveTo).toEqual(day("2026-12-31"));
-    expect(plan.removeScheduledIds).toEqual([]);
+    expect(plan.replaceLaterIds).toEqual([]);
+  });
+
+  describe("replacing every later salary", () => {
+    const today = day("2026-12-24");
+    const past = {
+      id: "past",
+      status: "historical" as const,
+      effectiveFrom: day("2026-04-01"),
+      effectiveTo: day("2026-10-31"),
+    };
+    const current = { id: "current", status: "current" as const, effectiveFrom: day("2026-11-01") };
+    const raise = { id: "raise", status: "scheduled" as const, effectiveFrom: day("2027-01-01") };
+
+    it("becomes the current salary, up to a planned raise", () => {
+      const versions = [past, current, raise];
+      expect(planCompensationRevision(versions, day("2026-09-01"), today, undefined, true)).toEqual(
+        {
+          ok: true,
+          status: "current",
+          supersedesId: "current",
+          replaceVersionId: undefined,
+          replaceLaterIds: ["current"],
+          newEffectiveTo: day("2026-12-31"),
+          closeCurrentId: null,
+          boundPreviousId: "past",
+          boundPreviousEffectiveTo: day("2026-08-31"),
+        },
+      );
+    });
+
+    it("also replaces a salary that starts on the same day, once confirmed", () => {
+      const versions = [past, current];
+      const from = day("2026-04-01");
+      expect(planCompensationRevision(versions, from, today, undefined, true)).toMatchObject({
+        ok: false,
+        code: "effective_date_invalid",
+      });
+      expect(planCompensationRevision(versions, from, today, "past", true)).toMatchObject({
+        ok: true,
+        status: "current",
+        replaceVersionId: "past",
+        replaceLaterIds: ["current"],
+        boundPreviousId: null,
+      });
+    });
+
+    it("changes nothing extra when no salary starts later", () => {
+      expect(
+        planCompensationRevision([current], day("2026-12-01"), today, undefined, true),
+      ).toMatchObject({ status: "current", closeCurrentId: "current", replaceLaterIds: [] });
+    });
   });
 
   it("serializes concurrent revisions: second plan must see the first as current", () => {
@@ -204,7 +254,7 @@ describe("planCompensationRevision", () => {
       closeCurrentId: "v2",
       boundPreviousId: null,
       boundPreviousEffectiveTo: null,
-      removeScheduledIds: [],
+      replaceLaterIds: [],
     });
 
     // Stale read (same open set as before first applied) is rejected when the
@@ -239,7 +289,7 @@ describe("planCompensationRevision", () => {
       boundPreviousId: null,
       boundPreviousEffectiveTo: null,
       newEffectiveTo: day("2026-05-31"),
-      removeScheduledIds: [],
+      replaceLaterIds: [],
     });
   });
 
@@ -266,7 +316,7 @@ describe("planCompensationRevision", () => {
       boundPreviousId: "v1",
       boundPreviousEffectiveTo: day("2026-04-14"),
       newEffectiveTo: day("2026-05-31"),
-      removeScheduledIds: [],
+      replaceLaterIds: [],
     });
   });
 

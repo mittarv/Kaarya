@@ -22,7 +22,7 @@ import {
   componentIdList,
   deleteRun,
   lockPayrollPeriod,
-  lockRun,
+  lockPayrollRuns,
   periodLockActive,
   type ExcludedMember,
 } from "./payroll-run.service.js";
@@ -292,23 +292,28 @@ router.post("/", ...create, async (req: AuthedRequest, res) => {
   const period = payrollPeriod(year, month);
   let runId: string;
   try {
-    runId = await prisma.$transaction(async (tx) => {
-      const run = await tx.payrollRun.create({
-        data: {
-          entityId: req.organizationId!,
-          periodYear: year,
-          periodMonth: month,
-          periodStart: new Date(`${period.start}T00:00:00.000Z`),
-          periodEnd: new Date(`${period.end}T00:00:00.000Z`),
-          currency: (org.currency || "INR").toUpperCase(),
-          excluded: [],
-          calculatedAt: new Date(),
-          createdByUserId: req.user!.id,
-        },
-      });
-      await calculateRun(tx, run, { actorUserId: req.user!.id });
-      return run.id;
-    }, RUN_TX);
+    // Read committed takes no gap locks, so two first payrolls started at once cannot deadlock.
+    runId = await prisma.$transaction(
+      async (tx) => {
+        await lockPayrollRuns(tx, req.organizationId!);
+        const run = await tx.payrollRun.create({
+          data: {
+            entityId: req.organizationId!,
+            periodYear: year,
+            periodMonth: month,
+            periodStart: new Date(`${period.start}T00:00:00.000Z`),
+            periodEnd: new Date(`${period.end}T00:00:00.000Z`),
+            currency: (org.currency || "INR").toUpperCase(),
+            excluded: [],
+            calculatedAt: new Date(),
+            createdByUserId: req.user!.id,
+          },
+        });
+        await calculateRun(tx, run, { actorUserId: req.user!.id });
+        return run.id;
+      },
+      { ...RUN_TX, isolationLevel: "ReadCommitted" },
+    );
   } catch (error) {
     if ((error as { code?: string }).code === "P2002") {
       res.status(409).json({
@@ -542,7 +547,7 @@ router.post("/:id/recalculate", ...edit, async (req: AuthedRequest, res) => {
   }
   try {
     await prisma.$transaction(async (tx) => {
-      await lockRun(tx, run.id);
+      await lockPayrollRuns(tx, run.entityId);
       const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
       await assertRunOpen(tx, fresh);
       await calculateRun(tx, fresh, { actorUserId: req.user!.id });
@@ -593,7 +598,7 @@ router.post("/:id/actions", ...edit, async (req: AuthedRequest, res) => {
   };
   try {
     outcome = await prisma.$transaction(async (tx) => {
-      await lockRun(tx, run.id);
+      await lockPayrollRuns(tx, run.entityId);
       const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
       await assertRunOpen(tx, fresh);
       const result = await applyPayslipAction(tx, fresh, {
@@ -641,7 +646,7 @@ router.delete("/:id", ...remove, async (req: AuthedRequest, res) => {
   }
   try {
     await prisma.$transaction(async (tx) => {
-      await lockRun(tx, run.id);
+      await lockPayrollRuns(tx, run.entityId);
       await deleteRun(tx, run, req.user!.id);
     }, RUN_TX);
   } catch (error) {
@@ -960,7 +965,7 @@ const editDraft = async (
   }
   try {
     await prisma.$transaction(async (tx) => {
-      await lockRun(tx, run.id);
+      await lockPayrollRuns(tx, run.entityId);
       await assertRunOpen(tx, await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } }));
       const payslip = await tx.payslip.findFirst({
         where: { id: paramId(req.params.payslipId), runId: run.id },

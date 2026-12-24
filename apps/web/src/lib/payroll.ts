@@ -78,7 +78,7 @@ export type PayslipAdjustment = {
   amount: number;
   taxable: boolean;
   note: string | null;
-  /** YYYY-MM of the published month this corrects, for arrears added automatically. */
+  /** YYYY-MM of the finalized month this corrects, for arrears added automatically. */
   arrearsFor: string | null;
   /** Set when the line repeats over several payslips. */
   repeat?: PayslipRepeat | null;

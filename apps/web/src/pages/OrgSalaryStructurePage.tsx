@@ -1647,7 +1647,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     }
                   />
                   <p className="sal-field-note">
-                    Payroll-only components (e.g. PT, TDS) are not shown in the template builder.
+                    Payroll-only components (e.g. PT, TDS) are deducted from everyone&apos;s payslip
+                    and are not shown in the template builder. PF is deducted only from salaries
+                    that have Employer PF.
                   </p>
                 </div>
               ) : null}
