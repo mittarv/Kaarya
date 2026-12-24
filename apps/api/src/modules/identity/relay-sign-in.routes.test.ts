@@ -4,8 +4,9 @@ import cookieParser from "cookie-parser";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { completeOwner, sharesHost, relaySource } = vi.hoisted(() => ({
+const { completeOwner, sharesHost, relaySource, relayNonce } = vi.hoisted(() => ({
   completeOwner: vi.fn(),
+  relayNonce: { value: null as string | null },
   sharesHost: { value: true },
   relaySource: { value: "web" },
 }));
@@ -16,6 +17,7 @@ vi.mock("./instance-google.js", () => ({
     ok: true,
     url: "https://relay.test",
     mode: "relay",
+    nonce: crypto.randomUUID(),
   })),
   completeInstanceGoogle: vi.fn(),
   isOrgAdminGoogleAvailable: vi.fn(),
@@ -30,11 +32,12 @@ vi.mock("./relay-token.js", () => ({
     name: "First Owner",
     picture: null,
     source: relaySource.value,
+    nonce: relayNonce.value,
   })),
 }));
 
 const { default: identityRouter } = await import("./identity.routes.js");
-const { signGoogleState } = await import("../../lib/crypto.js");
+const { readGoogleState, signGoogleState } = await import("../../lib/crypto.js");
 
 const app = express().use(cookieParser(), express.json()).use("/api/auth", identityRouter);
 const server = app.listen(0, "127.0.0.1");
@@ -51,8 +54,11 @@ const start = async (source: "superadmin" | "web") => {
   const res = await post("/google/instance/start", { source });
   return ((await res.json()) as Started).data.relayContext;
 };
-const complete = (relayContext?: string, cookie = "") =>
-  post("/complete", { token: "relay", relayContext }, cookie);
+/** Completes with the relay's reply to `answers`, which is the same sign-in unless a test says so. */
+const complete = (relayContext?: string, cookie = "", answers = relayContext) => {
+  relayNonce.value = (answers && readGoogleState(answers)?.nonce) || crypto.randomUUID();
+  return post("/complete", { token: "relay", relayContext }, cookie);
+};
 const sourcesUsed = () => completeOwner.mock.calls.map((call) => call[1].source);
 
 beforeAll(async () => {
@@ -93,6 +99,27 @@ describe("relay sign-in when both apps share one host", () => {
     expect(sourcesUsed()).toEqual([second, first]);
   });
 
+  it("rejects a relay reply that belongs to another sign-in", async () => {
+    const superadminContext = await start("superadmin");
+    const webContext = await start("web");
+
+    expect((await complete(superadminContext, "", webContext)).status).toBe(400);
+    sharesHost.value = false;
+    relaySource.value = "superadmin";
+    expect((await complete(superadminContext, "", webContext)).status).toBe(400);
+    expect(sourcesUsed()).toEqual([]);
+  });
+
+  it("refuses superadmin from a relay that does not name the sign-in", async () => {
+    const context = await start("superadmin");
+    relayNonce.value = null;
+    const res = await post("/complete", { token: "relay", relayContext: context });
+
+    expect(res.status).toBe(400);
+    expect(await res.text()).toMatch(/out of date/);
+    expect(sourcesUsed()).toEqual([]);
+  });
+
   it("ignores another tab's entity sign-in cookie", async () => {
     const entity = signGoogleState({ audience: "org", orgId: "org-1", source: "web" });
     const cookie = `hrms_google_entity=${entity}`;
@@ -120,8 +147,11 @@ describe("relay sign-in when both apps share one host", () => {
 
   it("keeps the relay's answer when the apps have separate hosts", async () => {
     sharesHost.value = false;
+    relaySource.value = "superadmin";
     await complete(await start("superadmin"));
+    relaySource.value = "web";
+    await complete(await start("web"));
 
-    expect(sourcesUsed()).not.toContain("superadmin");
+    expect(sourcesUsed()).toEqual(["superadmin", "web"]);
   });
 });
