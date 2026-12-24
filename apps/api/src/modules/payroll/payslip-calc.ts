@@ -623,7 +623,8 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     let rateFrom = "";
     const prorate = deduction.prorate !== false;
     for (const part of deduction.byCompensationId) {
-      if (part.annualAmount <= 0) continue;
+      // A full-month item follows the newest salary, even when that one has none.
+      if (part.annualAmount <= 0 && prorate) continue;
       const slice = monthSlices.find((row) => row.compensationId === part.compensationId);
       const days = slice ? daysBySlice.get(slice.compensationId) : undefined;
       if (!slice || !days) continue;
@@ -637,7 +638,26 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       }
     }
     // Unprorated items (PT, TDS) deduct the newest paid version's full monthly amount once.
-    if (!prorate) amount = monthlyRate;
+    // Days a version carried it as its own line are already deducted, so only the rest is due.
+    if (!prorate) {
+      const isSame = (componentId: string | null, label: string) =>
+        componentId === deduction.componentId ||
+        (isEmployeePf(deduction.label) && isEmployeePf(label));
+      const own = items.filter(
+        (item) =>
+          item.source === "structure" &&
+          item.section === "deduction" &&
+          item.payFrequency === "monthly" &&
+          isSame(item.componentId, item.label),
+      );
+      const newest = monthSlices.find((slice) => slice.effectiveFrom === rateFrom);
+      if (
+        newest?.lines.some((l) => l.componentType === "deduction" && isSame(l.componentId, l.name))
+      )
+        monthlyRate =
+          own.reduce((total, item) => total + (item.monthlyRate ?? 0), 0) || monthlyRate;
+      amount = monthlyRate - own.reduce((total, item) => total + item.amount, 0);
+    }
     amount = roundMoney(amount);
     if (amount <= 0) return;
     items.push({
