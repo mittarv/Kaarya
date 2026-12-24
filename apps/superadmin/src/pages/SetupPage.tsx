@@ -58,11 +58,8 @@ export default function SetupPage() {
         <div className="auth-screen-fields">
           {!googleReady ? (
             <p className="auth-screen-hint">
-              Google auth relay is not configured on this install. For production, set
-              GOOGLE_AUTH_RELAY_URL / GOOGLE_AUTH_RELAY_ISSUER_URL to
-              https://hrms-google-auth.mitarv.com. For local http://localhost, clone
-              mittarv/hrms-google-auth-relay, run it on port 4300, point those env vars there, then
-              reload.
+              Google auth relay is not configured on this install. Set GOOGLE_AUTH_RELAY_URL /
+              GOOGLE_AUTH_RELAY_ISSUER_URL to https://hrms-google-auth.mitarv.com, then reload.
             </p>
           ) : null}
           <GoogleButton onClick={() => void onGoogle()} busy={busy} disabled={!googleReady} />
