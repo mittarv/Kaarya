@@ -3,7 +3,7 @@ import { endOfDayInTimeZone, todayInTimeZone } from "../../lib/date-only.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import { HttpError } from "../../lib/http.js";
-import { isEmployeePf } from "./employee-pf.js";
+import { isEmployeePf, needsPayrollPf } from "./employee-pf.js";
 import { filterPayslipNotes } from "./payslip-notes.js";
 import { Prisma } from "../../lib/prisma.js";
 import { holidayDatesInRange, workingDaysForOrg } from "../leave/leave.service.js";
@@ -166,6 +166,82 @@ const employeeSnapshot = (member: RosterMember, period: { start: string; end: st
     joinedOn: member.joinedOn ? toDateOnly(member.joinedOn) : null,
     lastWorkingDay: stint?.to ?? null,
   };
+};
+
+/** Deductions set to apply in payroll only, so they are on no template. */
+export const loadPayrollOnlyComponents = (
+  db: Pick<Prisma.TransactionClient, "salaryComponent">,
+  entityId: string,
+) =>
+  db.salaryComponent.findMany({
+    where: {
+      entityId,
+      id: { not: professionalTaxId(entityId) },
+      appliesIn: "payroll",
+      componentType: "deduction",
+      status: "active",
+      deletedAt: null,
+    },
+    orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+  });
+
+/** What payroll takes off these salaries on top of their own lines. */
+export const payrollDeductionsFor = (
+  components: Awaited<ReturnType<typeof loadPayrollOnlyComponents>>,
+  slices: CompensationSlice[],
+) => {
+  const notes: Array<{ code: string; message: string }> = [];
+  const deductions = components.flatMap((component) => {
+    const byCompensationId: Array<{ compensationId: string; annualAmount: number }> = [];
+    for (const slice of slices) {
+      // Salaries saved before the component became payroll-only still carry its line.
+      const alreadyInSalary = slice.lines.some(
+        (line) => line.componentId === component.id && line.annualAmount > 0,
+      );
+      if (alreadyInSalary || (isEmployeePf(component.name) && !needsPayrollPf(slice.lines))) {
+        byCompensationId.push({ compensationId: slice.compensationId, annualAmount: 0 });
+        continue;
+      }
+      const evaluated = evaluatePayrollDeduction({
+        annualCtc: slice.annualCtc,
+        componentName: component.name,
+        calculationMethod: component.calculationMethod as CalculationMethod,
+        percent: decimalToNumber(component.defaultPercent),
+        amount: decimalToNumber(component.defaultAmount),
+        formula: component.defaultFormula,
+        referenceComponentId: component.referenceComponentId,
+        structureLines: slice.lines.map((line) => ({
+          componentId: line.componentId,
+          componentName: line.name,
+          componentType: line.componentType as ComponentType,
+          code: line.code,
+          annualAmount: line.annualAmount,
+        })),
+      });
+      if (!evaluated.ok) {
+        notes.push({
+          code: "payroll_deduction_failed",
+          message: `${component.name} was not applied: ${evaluated.message}`,
+        });
+        return [];
+      }
+      byCompensationId.push({
+        compensationId: slice.compensationId,
+        annualAmount: evaluated.annualAmount,
+      });
+    }
+    if (byCompensationId.every((part) => part.annualAmount <= 0)) return [];
+    return [
+      {
+        componentId: component.id,
+        label: component.name,
+        taxable: component.taxable,
+        prorate: component.prorate,
+        byCompensationId,
+      },
+    ];
+  });
+  return { deductions, notes };
 };
 
 /** Serialize run work so two recalculations or actions never interleave. */
@@ -530,6 +606,7 @@ export const calculateRun = async (
         membershipId: true,
         currency: true,
         publishedAt: true,
+        finalizedAt: true,
         manualLopDays: true,
         unpaidLeaveDates: true,
         excludedComponentIds: true,
@@ -558,17 +635,7 @@ export const calculateRun = async (
         payslip: { select: { membershipId: true } },
       },
     }),
-    tx.salaryComponent.findMany({
-      where: {
-        entityId: run.entityId,
-        id: { not: professionalTaxId(run.entityId) },
-        appliesIn: "payroll",
-        componentType: "deduction",
-        status: "active",
-        deletedAt: null,
-      },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    }),
+    loadPayrollOnlyComponents(tx, run.entityId),
     tx.payslipItem.findMany({
       where: {
         source: "structure",
@@ -721,7 +788,7 @@ export const calculateRun = async (
         year: row.run.periodYear,
         month: row.run.periodMonth,
         currency: row.currency,
-        publishedAt: row.publishedAt,
+        settledAt: row.finalizedAt ?? row.publishedAt,
         manualLopDays: decimalToNumber(row.manualLopDays) ?? 0,
         unpaidLeave: storedUnpaidLeave(row.unpaidLeaveDates),
         paidMonthlyNet: monthlyStructureNet(row.items),
@@ -800,49 +867,10 @@ export const calculateRun = async (
         slice.effectiveFrom <= period.end &&
         (slice.effectiveTo === null || slice.effectiveTo >= period.start),
     );
-    const payrollNotes: Array<{ code: string; message: string }> = [];
-    const payrollDeductions = payrollOnlyComponents.flatMap((component) => {
-      const byCompensationId: Array<{ compensationId: string; annualAmount: number }> = [];
-      for (const slice of monthSlices) {
-        const evaluated = evaluatePayrollDeduction({
-          annualCtc: slice.annualCtc,
-          componentName: component.name,
-          calculationMethod: component.calculationMethod as CalculationMethod,
-          percent: decimalToNumber(component.defaultPercent),
-          amount: decimalToNumber(component.defaultAmount),
-          formula: component.defaultFormula,
-          referenceComponentId: component.referenceComponentId,
-          structureLines: slice.lines.map((line) => ({
-            componentId: line.componentId,
-            componentName: line.name,
-            componentType: line.componentType as ComponentType,
-            code: line.code,
-            annualAmount: line.annualAmount,
-          })),
-        });
-        if (!evaluated.ok) {
-          payrollNotes.push({
-            code: "payroll_deduction_failed",
-            message: `${component.name} was not applied: ${evaluated.message}`,
-          });
-          return [];
-        }
-        byCompensationId.push({
-          compensationId: slice.compensationId,
-          annualAmount: evaluated.annualAmount,
-        });
-      }
-      if (byCompensationId.every((part) => part.annualAmount <= 0)) return [];
-      return [
-        {
-          componentId: component.id,
-          label: component.name,
-          taxable: component.taxable,
-          prorate: component.prorate,
-          byCompensationId,
-        },
-      ];
-    });
+    const { deductions: payrollDeductions, notes: payrollNotes } = payrollDeductionsFor(
+      payrollOnlyComponents,
+      monthSlices,
+    );
 
     let tds: TdsInput | null = null;
     if (tdsComponent) {
@@ -1364,6 +1392,8 @@ export const estimateArrears = async (
   membershipId: string,
   /** A salary that is not saved yet, as if it were. */
   unsaved?: CompensationSlice,
+  /** The unsaved salary takes over from every later one. */
+  replaceLater = false,
 ) => {
   const org = await tx.organization.findUniqueOrThrow({
     where: { id: entityId },
@@ -1394,6 +1424,7 @@ export const estimateArrears = async (
       select: {
         currency: true,
         publishedAt: true,
+        finalizedAt: true,
         manualLopDays: true,
         unpaidLeaveDates: true,
         tds: true,
@@ -1450,7 +1481,11 @@ export const estimateArrears = async (
   const saved = versions.map((row) => compensationSlice(row));
   const slices = unsaved
     ? [
-        ...saved.filter((slice) => slice.effectiveFrom !== unsaved.effectiveFrom),
+        ...saved.filter((slice) =>
+          replaceLater
+            ? slice.effectiveFrom < unsaved.effectiveFrom
+            : slice.effectiveFrom !== unsaved.effectiveFrom,
+        ),
         { ...unsaved, createdAt: new Date() },
       ]
     : saved;
@@ -1472,7 +1507,7 @@ export const estimateArrears = async (
       year: row.run.periodYear,
       month: row.run.periodMonth,
       currency: row.currency,
-      publishedAt: row.publishedAt,
+      settledAt: row.finalizedAt ?? row.publishedAt,
       manualLopDays: decimalToNumber(row.manualLopDays) ?? 0,
       unpaidLeave: storedUnpaidLeave(row.unpaidLeaveDates),
       paidMonthlyNet: monthlyStructureNet(row.items),

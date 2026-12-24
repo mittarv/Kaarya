@@ -623,7 +623,8 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     let rateFrom = "";
     const prorate = deduction.prorate !== false;
     for (const part of deduction.byCompensationId) {
-      if (part.annualAmount <= 0) continue;
+      // A full-month item follows the newest salary, even when that one has none.
+      if (part.annualAmount <= 0 && prorate) continue;
       const slice = monthSlices.find((row) => row.compensationId === part.compensationId);
       const days = slice ? daysBySlice.get(slice.compensationId) : undefined;
       if (!slice || !days) continue;

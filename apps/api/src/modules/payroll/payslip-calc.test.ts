@@ -700,6 +700,26 @@ describe("payroll-only deductions without proration", () => {
     const result = ok(base({ manualLopDays: 15, payrollDeductions: [pt()] }));
     expect(amountOf(result, "Professional Tax")).toBe(100);
   });
+
+  it("follows the newest salary when it no longer has the deduction", () => {
+    const slices = [
+      { ...standard(), effectiveTo: "2026-09-15" },
+      { ...standard(), compensationId: "v2", effectiveFrom: "2026-09-16" },
+    ];
+    const moved = (prorate: boolean) => ({
+      ...pt(prorate),
+      byCompensationId: [
+        { compensationId: "v1", annualAmount: 2_400 },
+        { compensationId: "v2", annualAmount: 0 },
+      ],
+    });
+    const deducted = (prorate: boolean) =>
+      ok(base({ slices, payrollDeductions: [moved(prorate)] })).items.find(
+        (item) => item.label === "Professional Tax",
+      )?.amount;
+    expect(deducted(false)).toBeUndefined();
+    expect(deducted(true)).toBe(100);
+  });
 });
 
 describe("Professional Tax (India)", () => {

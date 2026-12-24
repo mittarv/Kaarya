@@ -52,9 +52,15 @@ type PreviewState =
       replacement?: { id: string } | null;
       tds?: TdsEstimate | null;
       professionalTaxSlabs?: ProfessionalTaxSlab[] | null;
+      payrollDeductions?: PayrollDeduction[];
+      nextRaiseOn?: string | null;
+      beforeJoining?: boolean;
       optionalComponents?: OptionalChoice[];
     }
   | { status: "error"; message: string };
+
+/** Taken by payroll although the template does not list it. */
+type PayrollDeduction = { name: string; monthlyAmount: number };
 
 type OptionalChoice = {
   componentId: string;
@@ -87,6 +93,8 @@ export default function AssignCtcModal({
 }: Props) {
   const { showError, showSuccess } = useAppSnackbar();
   const today = localIsoDate(new Date());
+  /** A reassignment is checked against the server's date, which is in UTC. */
+  const serverToday = new Date().toISOString().slice(0, 10);
 
   const currentFor = (membershipId: string) =>
     compensations.find((c) => c.membershipId === membershipId && c.status === "current");
@@ -107,9 +115,11 @@ export default function AssignCtcModal({
     reassignment?.status === "scheduled"
       ? reassignment.effectiveFrom
       : reassignment
-        ? new Date().toISOString().slice(0, 10)
+        ? serverToday
         : today,
   );
+  /** For a date before the current CTC: use the new one from then on, or only until then. */
+  const [onwards, setOnwards] = useState(true);
   const [tdsInfo, setTdsInfo] = useState<TdsInfo | null>(null);
   /** Null until edited, so untouched details are left as they are saved. */
   const [tdsEdit, setTdsEdit] = useState<TdsForm | null>(null);
@@ -191,14 +201,26 @@ export default function AssignCtcModal({
   const tdsParsed = showTds && tdsEdit ? parseTdsForm(tdsEdit) : null;
   const tdsError = tdsParsed && "error" in tdsParsed ? tdsParsed.error : null;
   const salaryTds = tdsParsed && "details" in tdsParsed ? tdsParsed.details : undefined;
+  const canMoveDate = reassignment?.status !== "scheduled";
+  const dateError =
+    reassignment &&
+    canMoveDate &&
+    (effectiveFrom < reassignment.effectiveFrom || effectiveFrom > serverToday)
+      ? `Choose a date from ${formatDisplayDate(reassignment.effectiveFrom)} to today.`
+      : null;
+  const backdated = Boolean(
+    !reassignment && current && effectiveFrom && effectiveFrom < current.effectiveFrom,
+  );
+  const replaceLater = backdated && onwards;
   const canPreview = Boolean(
-    membershipId && templateId && annualCtc > 0 && effectiveFrom && !tdsError,
+    membershipId && templateId && annualCtc > 0 && effectiveFrom && !dateError && !tdsError,
   );
   const previewKey = JSON.stringify([
     membershipId,
     templateId,
     annualCtc,
     effectiveFrom,
+    replaceLater,
     optionalIds,
     salaryTds,
   ]);
@@ -236,6 +258,9 @@ export default function AssignCtcModal({
           replacement?: { id: string } | null;
           tds?: TdsEstimate | null;
           professionalTaxSlabs?: ProfessionalTaxSlab[] | null;
+          payrollDeductions?: PayrollDeduction[];
+          nextRaiseOn?: string | null;
+          beforeJoining?: boolean;
           optionalComponents?: OptionalChoice[];
         };
       }>("/api/org/payroll/compensations/preview", {
@@ -245,6 +270,7 @@ export default function AssignCtcModal({
           templateId,
           annualCtc,
           effectiveFrom,
+          replaceLater,
           optionalComponentIds: optionalIds,
           salaryTds,
         }),
@@ -299,6 +325,7 @@ export default function AssignCtcModal({
           optionalComponentIds: optionalIds,
           replaceVersionId: replacement?.id,
           reassignVersionId: reassignment?.id,
+          replaceLater,
         }),
       });
       const saved = replacement
@@ -307,7 +334,7 @@ export default function AssignCtcModal({
           ? `Backdated CTC saved for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}. Later CTC versions remain unchanged.`
           : res.data.status === "scheduled"
             ? `CTC scheduled for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}.`
-            : `CTC saved for ${employee?.name ?? "the employee"}.`;
+            : `CTC saved for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}.`;
       showSuccess(res.warning ? `${saved} ${res.warning.message}` : saved);
       await onAssigned();
       onClose();
@@ -331,6 +358,8 @@ export default function AssignCtcModal({
   const totals = shownPreview ? breakupTotals(shownPreview.lines) : null;
   const taxSlabs = shownPreview?.professionalTaxSlabs;
   const monthlyPt = taxSlabs && totals ? professionalTaxOn(taxSlabs, totals.monthly.earnings) : 0;
+  const payrollDeductions = shownPreview?.payrollDeductions ?? [];
+  const monthlyPayrollOnly = payrollDeductions.reduce((sum, item) => sum + item.monthlyAmount, 0);
   const employerCosts = shownPreview
     ? shownPreview.lines.filter(
         (line) => line.componentType === "employer_contribution" && Number(line.annualAmount) > 0,
@@ -576,7 +605,7 @@ export default function AssignCtcModal({
                   <h3>Starting from</h3>
                   <p>
                     Payroll uses this CTC from this date.
-                    {current ? " Existing CTC versions remain in the salary timeline." : ""}
+                    {current ? " Past CTCs stay in History." : ""}
                   </p>
                 </div>
               </div>
@@ -585,7 +614,9 @@ export default function AssignCtcModal({
                   type="date"
                   className="salary-form-input sal-date"
                   value={effectiveFrom}
-                  readOnly={Boolean(reassignment)}
+                  readOnly={!canMoveDate}
+                  min={reassignment?.effectiveFrom}
+                  max={reassignment ? serverToday : undefined}
                   onChange={(e) => setEffectiveFrom(e.target.value)}
                   aria-label="Effective from"
                 />
@@ -608,7 +639,37 @@ export default function AssignCtcModal({
                   </div>
                 ) : null}
               </div>
-              {replacement ? (
+              {backdated && current ? (
+                <>
+                  <p className="sal-field-note" id="sal-backdated">
+                    The current CTC starts later, on {formatDisplayDate(current.effectiveFrom)}. Use
+                    the new CTC:
+                  </p>
+                  <div className="sal-chip-row" role="group" aria-labelledby="sal-backdated">
+                    <button
+                      type="button"
+                      className={`sal-chip${onwards ? " is-selected" : ""}`}
+                      aria-pressed={onwards}
+                      onClick={() => setOnwards(true)}
+                    >
+                      From this date onwards
+                    </button>
+                    <button
+                      type="button"
+                      className={`sal-chip${onwards ? "" : " is-selected"}`}
+                      aria-pressed={!onwards}
+                      onClick={() => setOnwards(false)}
+                    >
+                      Only until the next CTC starts
+                    </button>
+                  </div>
+                </>
+              ) : null}
+              {dateError ? (
+                <p className="sal-field-note" role="alert">
+                  {dateError}
+                </p>
+              ) : replacement ? (
                 <p className="sal-field-note">
                   A CTC version starts on this date. Confirm the replacement after reviewing the
                   breakup.
@@ -617,10 +678,16 @@ export default function AssignCtcModal({
                 <p className="sal-field-note">
                   Scheduled: it starts on {formatDisplayDate(effectiveFrom)}.
                 </p>
-              ) : current && effectiveFrom < current.effectiveFrom ? (
+              ) : null}
+              {readyPreview?.beforeJoining ? (
                 <p className="sal-field-note">
-                  This backdated CTC fills salary history until the next existing version. Later CTC
-                  versions stay in place.
+                  This is before the joining date. Days before joining are not paid.
+                </p>
+              ) : null}
+              {readyPreview?.nextRaiseOn ? (
+                <p className="sal-field-note">
+                  The CTC planned from {formatDisplayDate(readyPreview.nextRaiseOn)} stays. This one
+                  ends the day before.
                 </p>
               ) : null}
             </section>
@@ -782,6 +849,12 @@ export default function AssignCtcModal({
                           <strong>− {money(totals.monthly.deductions)}</strong>
                         </div>
                       ) : null}
+                      {payrollDeductions.map((item) => (
+                        <div key={item.name}>
+                          <span>{item.name} (payroll only)</span>
+                          <strong>− {money(item.monthlyAmount)}</strong>
+                        </div>
+                      ))}
                       {taxSlabs ? (
                         <div>
                           <span>Professional Tax</span>
@@ -798,7 +871,11 @@ export default function AssignCtcModal({
                         <span>
                           Est. take-home <ArrowRight size={13} aria-hidden />
                         </span>
-                        <strong>{money(totals.monthly.takeHome - monthlyPt - monthlyTds)}</strong>
+                        <strong>
+                          {money(
+                            totals.monthly.takeHome - monthlyPayrollOnly - monthlyPt - monthlyTds,
+                          )}
+                        </strong>
                       </div>
                       <p className="sal-field-note">
                         {preview.tds?.working
@@ -855,7 +932,7 @@ export default function AssignCtcModal({
               className="salary-modal-save-btn"
               disabled={busy || !readyPreview}
               onClick={() => {
-                if (replacement) setConfirmReplacement(true);
+                if (replacement || replaceLater) setConfirmReplacement(true);
                 else void submit();
               }}
             >
@@ -863,19 +940,25 @@ export default function AssignCtcModal({
                 ? "Saving…"
                 : replacement
                   ? "Replace CTC for this date"
-                  : reassignment
-                    ? "Save reassignment"
-                    : current
-                      ? "Save new CTC"
-                      : "Assign CTC"}
+                  : replaceLater
+                    ? "Replace current CTC"
+                    : reassignment
+                      ? "Save reassignment"
+                      : current
+                        ? "Save new CTC"
+                        : "Assign CTC"}
             </button>
           </div>
         </div>
       </div>
       <ConfirmDialog
-        open={confirmReplacement && Boolean(replacement)}
-        title="Replace CTC for this date?"
-        description={`This correction applies from ${formatDisplayDate(effectiveFrom)} and will be recorded in the audit log. Any difference for a published month is handled through payroll arrears.`}
+        open={confirmReplacement && Boolean(replacement || replaceLater)}
+        title={replaceLater ? "Replace the current CTC?" : "Replace CTC for this date?"}
+        description={`${
+          replaceLater
+            ? `The new CTC is used from ${formatDisplayDate(effectiveFrom)} onwards and replaces every CTC that already started after that. Replaced CTCs stay in History.`
+            : `This correction applies from ${formatDisplayDate(effectiveFrom)} and will be recorded in the audit log.`
+        } Any difference for a published month is handled through payroll arrears.`}
         confirmLabel="Replace CTC"
         busy={busy}
         onClose={() => setConfirmReplacement(false)}
