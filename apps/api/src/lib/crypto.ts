@@ -69,10 +69,12 @@ type GoogleState = {
   exp: number;
 };
 
-export const signGoogleState = (payload: Omit<GoogleState, "exp" | "nonce">) => {
+export const signGoogleState = (
+  payload: Omit<GoogleState, "exp" | "nonce"> & { nonce?: string },
+) => {
   const body: GoogleState = {
     ...payload,
-    nonce: crypto.randomUUID(),
+    nonce: payload.nonce ?? crypto.randomUUID(),
     exp: Date.now() + 10 * 60 * 1000,
   };
   const encoded = Buffer.from(JSON.stringify(body)).toString("base64url");

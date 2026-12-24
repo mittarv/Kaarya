@@ -13,6 +13,8 @@ export type RelayProfile = {
   hd: string | null;
   jti: string;
   source: "superadmin" | "web";
+  /** The sign-in this token answers. Null from a relay that does not return one. */
+  nonce: string | null;
 };
 
 export { splitDisplayName };
@@ -97,5 +99,6 @@ export const verifyRelayAuthToken = async (token: string): Promise<RelayProfile>
     hd: readString(payload, "hd"),
     jti,
     source,
+    nonce: readString(payload, "nonce"),
   };
 };
