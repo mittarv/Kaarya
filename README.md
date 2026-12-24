@@ -97,15 +97,10 @@ docker compose up -d
 cp apps/api/.env.example apps/api/.env
 ```
 
-Before starting the app, configure **Google sign-in** and (optionally) **local SMTP** in `apps/api/.env` — both are commented out in `.env.example`:
+Before starting the app, configure **Google sign-in** and (optionally) **local SMTP** in `apps/api/.env`. The example file already points Google sign-in at the shared relay:
 
-- **Google sign-in (required for first-run `/superadmin` signup):** Leaving both options unset disables the signup button on `/superadmin`. Pick one:
-  - **Local auth relay (`http://localhost`):** Clone and run [`mittarv/hrms-google-auth-relay`](https://github.com/mittarv/hrms-google-auth-relay) on port `4300`, then uncomment:
-    ```env
-    GOOGLE_AUTH_RELAY_URL=http://localhost:4300
-    GOOGLE_AUTH_RELAY_ISSUER_URL=http://localhost:4300
-    ```
-  - **Own Google Cloud OAuth client:** Uncomment `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and register `http://localhost:3000/superadmin/auth/complete` (plus `http://localhost:3000/login/google/callback` for employee sign-in) in Google Cloud Console.
+- **Google sign-in (required for first-run `/superadmin` signup):** `apps/api/.env.example` sets `GOOGLE_AUTH_RELAY_URL` and `GOOGLE_AUTH_RELAY_ISSUER_URL` to `https://hrms-google-auth.mitarv.com`. That hosted relay accepts the local `http://localhost` callback. Leaving both unset disables the signup button on `/superadmin`.
+  - **Own Google Cloud OAuth client:** Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and register `http://localhost:3000/superadmin/auth/complete` (plus `http://localhost:3000/login/google/callback` for employee sign-in) in Google Cloud Console. Own credentials replace the relay.
 - **Local email via Mailpit (optional):** To capture invites and notifications in Mailpit instead of leaving SMTP unconfigured, uncomment:
   ```env
   SMTP_HOST=localhost
@@ -157,11 +152,11 @@ _(Kaarya API defaults to `4000` instead of `5000` to avoid macOS AirPlay Receive
 
 Kaarya supports both a shared Google auth relay (zero per-install redirect URI setup in production) and your own Google Cloud OAuth credentials:
 
-| Login Flow                               | Setup                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Org Admin via shared relay (default)** | **Production:** set `GOOGLE_AUTH_RELAY_URL=https://hrms-google-auth.mitarv.com` and `GOOGLE_AUTH_RELAY_ISSUER_URL=https://hrms-google-auth.mitarv.com`.<br />**Local dev (`http://localhost`):** clone and run [`mittarv/hrms-google-auth-relay`](https://github.com/mittarv/hrms-google-auth-relay) on port `4300` and point both env vars to `http://localhost:4300` (the hosted production relay rejects `http://localhost` callbacks). |
-| **Org Admin via own Google OAuth**       | Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (or configure in the Superadmin Authentication UI) and register `{SUPERADMIN_APP_URL}/auth/complete` once in Google Cloud Console.                                                                                                                                                                                                                                                       |
-| **Entity Employee Google Sign-In**       | Register `{WEB_APP_URL}/login/google/callback` once in the entity's (or instance's) Google Cloud OAuth client.                                                                                                                                                                                                                                                                                                                             |
+| Login Flow                               | Setup                                                                                                                                                                                                     |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Org Admin via shared relay (default)** | Set `GOOGLE_AUTH_RELAY_URL=https://hrms-google-auth.mitarv.com` and `GOOGLE_AUTH_RELAY_ISSUER_URL=https://hrms-google-auth.mitarv.com`. This works for an HTTPS install and for local `http://localhost`. |
+| **Org Admin via own Google OAuth**       | Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (or configure in the Superadmin Authentication UI) and register `{SUPERADMIN_APP_URL}/auth/complete` once in Google Cloud Console.                      |
+| **Entity Employee Google Sign-In**       | Register `{WEB_APP_URL}/login/google/callback` once in the entity's (or instance's) Google Cloud OAuth client.                                                                                            |
 
 ### Settings Precedence
 
@@ -288,7 +283,7 @@ See [`apps/api/.env.example`](./apps/api/.env.example) for an annotated template
 - **`pnpm: command not found`:** Run `corepack enable` (comes bundled with Node 22+).
 - **`pnpm db:migrate` fails to connect to MySQL:** Make sure Docker is running and `docker compose ps` shows the `mysql` container as `healthy` before migrating.
 - **Port `3000`, `3001`, or `4000` already in use:** Update `PORT`, `WEB_APP_URL`, `SUPERADMIN_APP_URL`, and `APP_URL` to match (e.g. `WEB_PORT=3100 SUPERADMIN_PORT=3101 API_PORT=4100 PORT=4100 WEB_APP_URL=http://localhost:3100 SUPERADMIN_APP_URL=http://localhost:3100/superadmin APP_URL=http://localhost:3100 pnpm dev`).
-- **Google Sign-In unavailable on `http://localhost:3000/superadmin`:** Either run [`mittarv/hrms-google-auth-relay`](https://github.com/mittarv/hrms-google-auth-relay) locally on port `4300` with `GOOGLE_AUTH_RELAY_URL=http://localhost:4300` in `apps/api/.env`, or set your own `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` with `http://localhost:3000/superadmin/auth/complete` registered in Google Cloud Console.
+- **Google Sign-In unavailable on `http://localhost:3000/superadmin`:** Set `GOOGLE_AUTH_RELAY_URL=https://hrms-google-auth.mitarv.com` and `GOOGLE_AUTH_RELAY_ISSUER_URL=https://hrms-google-auth.mitarv.com` in `apps/api/.env`, or set your own `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` with `http://localhost:3000/superadmin/auth/complete` registered in Google Cloud Console.
 
 ---
 
