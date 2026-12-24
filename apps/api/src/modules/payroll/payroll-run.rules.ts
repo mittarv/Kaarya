@@ -76,6 +76,22 @@ export const stintForPeriod = (
         (!stint.from || stint.from <= period.end) && (!stint.to || stint.to >= period.start),
     ) ?? null;
 
+type DateSpan = { from: string | null; to: string | null };
+
+/** Whether any day of the month falls inside both a stint and a salary. */
+export const hasPaidDay = (
+  stints: DateSpan[],
+  salaries: DateSpan[],
+  period: { start: string; end: string },
+) =>
+  stints.some((stint) =>
+    salaries.some((salary) => {
+      const from = [period.start, stint.from ?? "", salary.from ?? ""].sort().at(-1)!;
+      const to = [period.end, stint.to ?? period.end, salary.to ?? period.end].sort()[0]!;
+      return from <= to;
+    }),
+  );
+
 /** The payslip for the month someone leaves in is their full and final settlement. */
 export const isFinalSettlement = (
   lastWorkingDay: string | null,
