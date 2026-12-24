@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, type Response } from "express";
 import { z } from "zod";
 import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
@@ -38,7 +38,7 @@ import {
   isOrgAdminGoogleAvailable,
 } from "./instance-google.js";
 import { completeOrgAdminGoogleLogin } from "./org-admin-relay-login.js";
-import { verifyRelayAuthToken, splitDisplayName } from "./relay-token.js";
+import { relayAudienceIsShared, splitDisplayName, verifyRelayAuthToken } from "./relay-token.js";
 import {
   LOGIN_OTP_MAX_ATTEMPTS,
   LOGIN_OTP_RESEND_MS,
@@ -586,6 +586,16 @@ identityRouter.post("/otp/verify", otpVerifyLimiter, async (req, res) => {
   });
 });
 
+/** Records which app started a platform sign-in, for installs where both share one host. */
+const rememberGoogleStart = (res: Response, source: "superadmin" | "web") => {
+  if (source === "web") {
+    res.clearCookie(GOOGLE_ENTITY_COOKIE, { path: "/api/auth" });
+    return;
+  }
+  const state = signGoogleState({ audience: "instance", source });
+  res.cookie(GOOGLE_ENTITY_COOKIE, state, googleEntityCookieOptions());
+};
+
 identityRouter.get("/google/start", async (req, res) => {
   const source = req.query.source === "superadmin" ? "superadmin" : "web";
   if (req.query.audience === "instance") {
@@ -597,7 +607,7 @@ identityRouter.get("/google/start", async (req, res) => {
       });
       return;
     }
-    res.clearCookie(GOOGLE_ENTITY_COOKIE, { path: "/api/auth" });
+    rememberGoogleStart(res, source);
     res.json({ success: true, data: { url: started.url } });
     return;
   }
@@ -747,10 +757,11 @@ identityRouter.post("/google/instance/start", async (req, res) => {
     return;
   }
 
+  const source = parsed.data.source ?? "superadmin";
   const started = await instanceGoogleStartUrl({
     organizationName: parsed.data.organizationName,
     fallbackRelay: parsed.data.fallbackRelay,
-    source: parsed.data.source ?? "superadmin",
+    source,
   });
   if (!started.ok) {
     if (started.message) {
@@ -767,6 +778,7 @@ identityRouter.post("/google/instance/start", async (req, res) => {
     });
     return;
   }
+  rememberGoogleStart(res, source);
   res.json({
     success: true,
     data: { url: started.url, mode: started.mode },
@@ -804,8 +816,11 @@ identityRouter.post("/complete", async (req, res) => {
   if (relayContext) {
     res.clearCookie(GOOGLE_ENTITY_COOKIE, { path: "/api/auth" });
   }
-  if (profile.source === "web" && relayContext) {
-    const state = readGoogleState(relayContext);
+  const state = relayContext ? readGoogleState(relayContext) : null;
+  const startedOnSuperadmin =
+    relayAudienceIsShared() && state?.audience === "instance" && state.source === "superadmin";
+  const source = startedOnSuperadmin ? "superadmin" : profile.source;
+  if (source === "web" && relayContext) {
     if (state?.audience !== "org" || state.source !== "web" || !state.orgId) {
       res.status(400).json({ success: false, message: "Google sign-in expired. Try again." });
       return;
@@ -846,7 +861,7 @@ identityRouter.post("/complete", async (req, res) => {
       lastName: names.lastName,
       picture: profile.picture,
     },
-    { source: profile.source },
+    { source },
   );
   if (result.status !== 200) {
     res.status(result.status).json({ success: false, message: result.message });

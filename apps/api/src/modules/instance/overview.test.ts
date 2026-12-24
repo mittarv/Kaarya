@@ -140,6 +140,7 @@ describe("serializePlatformOverview", () => {
     const dto = serializePlatformOverview({
       greetingName: "Ada",
       smtpConfigured: false,
+      structureConfigured: false,
       googleConfigured: true,
       alerts: [
         {
@@ -193,6 +194,7 @@ describe("serializePlatformOverview", () => {
       "recentActivity",
       "smtpConfigured",
       "stats",
+      "structureConfigured",
     ]);
     expect(dto.stats.systemStatus).toBe("attention");
   });
