@@ -79,9 +79,18 @@ const fromEnv = () =>
 export const SMTP_REQUIRED_MESSAGE =
   "Save SMTP on the Email panel before inviting entity users. Invites and one-time codes need mail.";
 
+const SMTP_PASSWORD_AGAIN_MESSAGE =
+  "The saved SMTP password can no longer be read. Enter the password again on the Email page.";
+
+/** The page always saves a password with a username, so a blank one means it cannot be read. */
+const needsPasswordAgain = (smtp: SmtpConfig) =>
+  smtp.source === "database" && Boolean(smtp.username) && !smtp.password;
+
+/** Null when mail can be sent. */
 export const missingSmtpMessage = async () => {
   const smtp = await getSmtpConfig();
-  return smtp ? null : SMTP_REQUIRED_MESSAGE;
+  if (!smtp) return SMTP_REQUIRED_MESSAGE;
+  return needsPasswordAgain(smtp) ? SMTP_PASSWORD_AGAIN_MESSAGE : null;
 };
 
 /** Empty when it was saved under a different JWT_SECRET, so the Email page asks for it again. */
@@ -650,6 +659,9 @@ export const deliverMail = async (
   attachments: MailAttachment[] = [],
   options: { includeBrandMark?: boolean } = {},
 ) => {
+  if (needsPasswordAgain(mailer.config)) {
+    throw new Error(SMTP_PASSWORD_AGAIN_MESSAGE);
+  }
   const includeBrandMark = options.includeBrandMark ?? true;
   await mailer.transporter.sendMail({
     from: `"${mailer.config.fromName}" <${mailer.config.fromEmail}>`,

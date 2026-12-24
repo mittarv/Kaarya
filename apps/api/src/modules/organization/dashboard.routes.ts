@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { env } from "../../config/env.js";
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import {
   monthStartInTimeZone,
@@ -26,6 +25,7 @@ import {
   applyPendingProfileOverlay,
   groupPendingChangesByMembership,
 } from "../employees/serialize-member.js";
+import { missingSmtpMessage } from "../notifications/mailer.js";
 import { REVIEWABLE_STATUSES } from "../payroll/reimbursement-policy.js";
 import {
   loadServiceRequestReviewer,
@@ -247,16 +247,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           where: { id: organizationId, googleClientSecret: { not: null } },
         })
       : Promise.resolve(0),
-    canIntegrations
-      ? prisma.smtpSettings.count({
-          where: {
-            id: 1,
-            host: { not: "" },
-            username: { not: "" },
-            password: { not: "" },
-          },
-        })
-      : Promise.resolve(0),
+    canIntegrations ? missingSmtpMessage().then((problem) => !problem) : Promise.resolve(false),
     canApproveLeave
       ? prisma.leaveRequest.count({
           where: {
@@ -647,12 +638,10 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       });
     }
 
-    const envSmtpReady = Boolean(env.smtp.user && env.smtp.pass && env.smtp.host);
-    const dbSmtpReady = smtpReady > 0;
     integrationItems.push({
       id: "smtp",
       name: "Email (SMTP)",
-      status: envSmtpReady || dbSmtpReady ? "CONNECTED" : "DISCONNECTED",
+      status: smtpReady ? "CONNECTED" : "DISCONNECTED",
       href: "/app/tools",
     });
   }
