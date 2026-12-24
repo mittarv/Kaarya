@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { copyableCustomFields, dayBefore, moveDateProblem, splitLeave } from "./move.rules.js";
+import {
+  copyableCustomFields,
+  dayBefore,
+  instalmentsAfterMove,
+  moveDateProblem,
+  splitLeave,
+} from "./move.rules.js";
 
 describe("dayBefore", () => {
   it("crosses months and leap days", () => {
@@ -52,6 +58,37 @@ describe("moveDateProblem", () => {
     expect(moveDateProblem({ ...base, effectiveOn: "2024-01-01" })).toMatch(/after/);
     expect(moveDateProblem({ ...base, lastDayInDestination: "2026-06-01" })).toMatch(/after/);
     expect(moveDateProblem({ ...base, lastDayInDestination: "2026-05-31" })).toBeNull();
+  });
+});
+
+describe("instalmentsAfterMove", () => {
+  const plan = { totalMonths: 6, startsFrom: "2026-04" };
+  it.each([
+    [
+      "the last month is already on a payslip",
+      2,
+      "2026-05",
+      { totalMonths: 4, startsFrom: "2026-06" },
+    ],
+    ["the last month has no payslip yet", 1, "2026-04", { totalMonths: 4, startsFrom: "2026-06" }],
+    ["one instalment was left out", 1, "2026-05", { totalMonths: 5, startsFrom: "2026-06" }],
+    ["the old entity takes the last one", 5, "2026-04", null],
+    ["everything is taken", 6, "2026-05", null],
+  ])("when %s", (_, taken, lastPayslipMonth, left) => {
+    expect(instalmentsAfterMove(plan, { taken, lastPayslipMonth, lastMonth: "2026-05" })).toEqual(
+      left,
+    );
+  });
+  it("keeps a later start, and crosses the year", () => {
+    expect(
+      instalmentsAfterMove(
+        { totalMonths: 3, startsFrom: "2027-02" },
+        { taken: 0, lastPayslipMonth: "2026-12", lastMonth: "2026-12" },
+      ),
+    ).toEqual({ totalMonths: 3, startsFrom: "2027-02" });
+    expect(
+      instalmentsAfterMove(plan, { taken: 2, lastPayslipMonth: null, lastMonth: "2026-12" }),
+    ).toEqual({ totalMonths: 3, startsFrom: "2027-01" });
   });
 });
 

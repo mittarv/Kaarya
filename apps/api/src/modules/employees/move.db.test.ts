@@ -9,6 +9,11 @@ import { toDate, todayInTimeZone } from "../../lib/date-only.js";
 import { loadEarlierEmployment } from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import * as dayEngine from "../attendance/attendance-day-engine.js";
+import { payrollPeriod } from "../payroll/payslip-calc.js";
+import { loadPayslipDetail, personPayslips } from "../payroll/payslip-read.js";
+import { applyPayslipAction, calculateRun } from "../payroll/payroll-run.service.js";
+import { professionalTaxId } from "../payroll/professional-tax.js";
+import { salaryTdsId } from "../payroll/salary-tds.js";
 import { balanceSummary } from "../leave/leave.service.js";
 import { dayBefore } from "./move.rules.js";
 import { loadMoveCheck, moveEmployee, type MoveInput } from "./move.service.js";
@@ -207,6 +212,288 @@ const approvedLeave = async (
   });
   return row;
 };
+
+/** Basic pay, TDS (India), and a Professional Tax of 300 a month, so the yearly limit is reached. */
+const withPayroll = async (entity: Entity) => {
+  const component = (id: string, name: string, componentType: string, extra: object = {}) =>
+    prisma.salaryComponent.create({
+      data: {
+        id,
+        entityId: entity.id,
+        name,
+        nameKey: name.toLowerCase(),
+        componentType,
+        calculationMethod: "manual",
+        ...extra,
+      },
+    });
+  const basic = await component(randomUUID(), "Basic", "earning");
+  await component(salaryTdsId(entity.id), "TDS (India)", "deduction");
+  await component(professionalTaxId(entity.id), "Professional Tax (India)", "deduction", {
+    appliesIn: "payroll",
+    tdsSettings: { slabs: [{ upTo: null, amount: 300 }] },
+  });
+  const template = await prisma.salaryTemplate.create({
+    data: {
+      entityId: entity.id,
+      name: "Staff",
+      nameKey: "staff",
+      status: "active",
+      currency: "INR",
+    },
+  });
+  return { ...entity, basicId: basic.id, templateId: template.id };
+};
+type PayingEntity = Awaited<ReturnType<typeof withPayroll>>;
+
+const assignSalary = (
+  entity: PayingEntity,
+  membershipId: string,
+  monthly: number,
+  effectiveFrom: string,
+) =>
+  prisma.employeeCompensation.create({
+    data: {
+      entityId: entity.id,
+      membershipId,
+      templateId: entity.templateId,
+      templateNameSnapshot: "Staff",
+      templateSnapshot: {},
+      annualCtc: monthly * 12,
+      currency: "INR",
+      effectiveFrom: toDate(effectiveFrom),
+      status: "current",
+      createdByUserId: entity.adminUserId,
+      lines: {
+        create: {
+          componentId: entity.basicId,
+          componentNameSnapshot: "Basic",
+          componentType: "earning",
+          calculationMethod: "manual",
+          annualAmount: monthly * 12,
+          taxable: true,
+        },
+      },
+    },
+  });
+
+const draftMonth = (entity: Entity, year: number, month: number) =>
+  prisma.$transaction(
+    async (tx) => {
+      const period = payrollPeriod(year, month);
+      const run =
+        (await tx.payrollRun.findFirst({
+          where: { entityId: entity.id, periodYear: year, periodMonth: month },
+        })) ??
+        (await tx.payrollRun.create({
+          data: {
+            entityId: entity.id,
+            periodYear: year,
+            periodMonth: month,
+            periodStart: toDate(period.start),
+            periodEnd: toDate(period.end),
+            currency: "INR",
+            excluded: [],
+            calculatedAt: new Date(),
+            createdByUserId: entity.adminUserId,
+          },
+        }));
+      await calculateRun(tx, run, { actorUserId: entity.adminUserId });
+      return run;
+    },
+    { timeout: 30_000 },
+  );
+
+const payMonth = async (entity: Entity, year: number, month: number) => {
+  const run = await draftMonth(entity, year, month);
+  const drafts = await prisma.payslip.findMany({ where: { runId: run.id, status: "draft" } });
+  const payslipIds = drafts.map((slip) => slip.id);
+  await prisma.$transaction(
+    async (tx) => {
+      for (const action of ["finalize", "publish"] as const) {
+        await applyPayslipAction(tx, run, { action, payslipIds, actorUserId: entity.adminUserId });
+      }
+    },
+    { timeout: 30_000 },
+  );
+  return run;
+};
+
+const slipOf = (membershipId: string, year: number, month: number) =>
+  prisma.payslip.findFirstOrThrow({
+    where: { membershipId, run: { periodYear: year, periodMonth: month } },
+    include: { items: true, adjustments: true },
+  });
+const codes = (slip: { notes: unknown }) =>
+  (slip.notes as Array<{ code: string; message: string }>).map((note) => note.code);
+
+suite("payroll across a move", { timeout: 60_000 }, () => {
+  let a: PayingEntity;
+  let b: PayingEntity;
+  beforeEach(async () => {
+    [a, b] = await Promise.all([
+      makeEntity("PayA").then(withPayroll),
+      makeEntity("PayB").then(withPayroll),
+    ]);
+  }, 60_000);
+
+  const deducted = async (userId: string, componentIds: string[]) =>
+    (
+      await prisma.payslipItem.findMany({
+        where: { componentId: { in: componentIds }, payslip: { membership: { userId } } },
+      })
+    ).reduce((total, item) => total + Number(item.amount), 0);
+
+  it("pays, taxes and repeats as if there had been one entity", async () => {
+    const [mover, stayer] = [await makePerson(a), await makePerson(a)];
+    for (const person of [mover, stayer]) {
+      await assignSalary(a, person.id, 200_000, "2024-01-01");
+      await prisma.payrollRecurringAdjustment.create({
+        data: {
+          entityId: a.id,
+          membershipId: person.id,
+          kind: "deduction",
+          label: "Laptop",
+          amount: 1_000,
+          totalMonths: 6,
+          startsFrom: "2026-07",
+          createdByUserId: a.adminUserId,
+        },
+      });
+    }
+    for (const month of [4, 5, 6, 7]) await payMonth(a, 2026, month);
+    const runs = await prisma.payrollRun.findMany({ where: { entityId: a.id } });
+    const issued = () =>
+      prisma.payslip.findMany({
+        where: { entityId: a.id, runId: { in: runs.map((run) => run.id) } },
+        include: { items: true, adjustments: true },
+        orderBy: { id: "asc" },
+      });
+    const totals = () =>
+      prisma.payslip.groupBy({
+        by: ["runId", "status"],
+        where: { runId: { in: runs.map((run) => run.id) } },
+        _count: true,
+        _sum: { grossEarnings: true, totalDeductions: true, netPay: true },
+        orderBy: { runId: "asc" },
+      });
+    const [slipsBefore, totalsBefore] = [await issued(), await totals()];
+
+    const moved = await moveEmployee(inputFor(a, b, mover.id, "2026-09-01"));
+    const inB = moved.toMembershipId;
+    await assignSalary(b, inB, 200_000, "2026-09-01");
+
+    await draftMonth(b, 2026, 9);
+    const waiting = await slipOf(inB, 2026, 9);
+    expect(codes(waiting)).toContain("tds_previous_entity_pending");
+    expect(JSON.stringify(waiting.notes)).toContain(`August 2026 from ${a.name}`);
+
+    // A's last month is an ordinary payslip with one instalment, not a final settlement.
+    await payMonth(a, 2026, 8);
+    const last = await slipOf(mover.id, 2026, 8);
+    expect(last.employee).toMatchObject({ lastWorkingDay: "2026-08-31", moved: true });
+    expect(last.adjustments).toMatchObject([{ label: "Laptop", instalment: 2, instalments: 1 }]);
+    expect(
+      await loadPayslipDetail({ id: last.id }, { organizationId: a.id, self: false, reveal: true }),
+    ).toMatchObject({ finalSettlement: false });
+
+    for (const month of [9, 10, 11, 12]) {
+      await payMonth(a, 2026, month);
+      await payMonth(b, 2026, month);
+    }
+    for (const month of [1, 2, 3]) {
+      await payMonth(a, 2027, month);
+      await payMonth(b, 2027, month);
+    }
+    expect(codes(await slipOf(inB, 2026, 9))).not.toContain("tds_previous_entity_pending");
+
+    const tds = [salaryTdsId(a.id), salaryTdsId(b.id)];
+    const yearTax = await deducted(stayer.userId, tds);
+    expect(yearTax).toBeGreaterThan(0);
+    expect(await deducted(mover.userId, tds)).toBe(yearTax);
+    const pt = [professionalTaxId(a.id), professionalTaxId(b.id)];
+    expect(await deducted(mover.userId, pt)).toBe(2_500);
+
+    const laptop = await prisma.payslipAdjustment.findMany({
+      where: { label: "Laptop", payslip: { membership: { userId: mover.userId } } },
+      include: { payslip: { select: { entityId: true } } },
+    });
+    expect(laptop.filter((line) => line.payslip.entityId === a.id)).toHaveLength(2);
+    expect(laptop.filter((line) => line.payslip.entityId === b.id)).toHaveLength(4);
+
+    // Nothing A had issued changed.
+    expect(await issued()).toEqual(slipsBefore);
+    expect(await totals()).toEqual(totalsBefore);
+
+    // Both views in B list A's payslips next to B's; A never lists B's.
+    const earlier = await loadEarlierEmployment(prisma, b.id, inB);
+    const list = (organizationId: string, id: string, history: typeof earlier) =>
+      prisma.payslip.findMany({ where: personPayslips(organizationId, id, history) });
+    const seenInB = await list(b.id, inB, earlier);
+    expect(seenInB.filter((slip) => slip.entityId === a.id)).toHaveLength(5);
+    expect(seenInB.filter((slip) => slip.entityId === b.id)).toHaveLength(7);
+    const seenInA = await list(a.id, mover.id, await loadEarlierEmployment(prisma, a.id, mover.id));
+    expect(new Set(seenInA.map((slip) => slip.entityId))).toEqual(new Set([a.id]));
+    // Knowing the id of someone else's payslip in A is not enough.
+    const other = await slipOf(stayer.id, 2026, 5);
+    expect(
+      await loadPayslipDetail(
+        { id: other.id },
+        {
+          organizationId: b.id,
+          self: false,
+          reveal: true,
+          person: { membershipId: inB, earlier },
+        },
+      ),
+    ).toBeNull();
+  });
+
+  it.each([
+    ["the 1st", "2026-09-01", 0, 30],
+    ["mid-month", "2026-09-15", 14, 16],
+    ["the last day", "2026-09-30", 29, 1],
+  ])("splits the month when they move on %s", async (_, effectiveOn, daysInA, daysInB) => {
+    const person = await makePerson(a);
+    await assignSalary(a, person.id, 30_000, "2024-01-01");
+    const { toMembershipId } = await moveEmployee(inputFor(a, b, person.id, effectiveOn));
+    await assignSalary(b, toMembershipId, 30_000, effectiveOn);
+    await payMonth(a, 2026, 9);
+    await payMonth(b, 2026, 9);
+    const paid = await prisma.payslip.findMany({
+      where: { membership: { userId: person.userId } },
+      include: { items: true },
+    });
+    const days = (entityId: string) =>
+      Number(paid.find((slip) => slip.entityId === entityId)?.paidDays ?? 0);
+    expect([days(a.id), days(b.id)]).toEqual([daysInA, daysInB]);
+    expect(paid.reduce((total, slip) => total + Number(slip.grossEarnings), 0)).toBe(30_000);
+    if (daysInA > 0) {
+      // A's part of the same month already counts in B's tax working.
+      const inB = paid.find((slip) => slip.entityId === b.id)!;
+      expect(inB.tds).toMatchObject({ paidIncome: daysInA * 1_000 });
+    }
+  });
+
+  it("blocks when arrears are owed and the last month is settled", async () => {
+    const person = await makePerson(a);
+    await assignSalary(a, person.id, 30_000, "2024-01-01");
+    await payMonth(a, 2026, 8);
+    const target = {
+      organizationId: a.id,
+      membershipId: person.id,
+      toOrganizationId: b.id,
+      effectiveOn: "2026-09-01",
+    };
+    expect((await loadMoveCheck(target)).blockers).toEqual([]);
+    await prisma.employeeCompensation.updateMany({
+      where: { membershipId: person.id },
+      data: { effectiveTo: toDate("2026-07-31"), status: "historical" },
+    });
+    await assignSalary(a, person.id, 40_000, "2026-08-01");
+    expect((await loadMoveCheck(target)).blockers.map((row) => row.id)).toEqual(["arrears"]);
+  });
+});
 
 suite("moving an employee between entities", { timeout: 60_000 }, () => {
   let a: Entity;

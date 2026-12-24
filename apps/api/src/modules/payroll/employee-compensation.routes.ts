@@ -6,6 +6,7 @@ import {
   snapshotDiff,
   writeAuditLog,
 } from "../../lib/audit.js";
+import { loadEarlierEmployment } from "../../lib/employment-history.js";
 import { loadFieldPolicies, seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
 import {
   directoryScopeFilter,
@@ -485,9 +486,10 @@ router.get("/tds-details", ...assign, async (req: AuthedRequest, res) => {
     return;
   }
   const taxYear = tdsYearFor(from);
-  const [saved, history] = await Promise.all([
+  const [saved, history, earlier] = await Promise.all([
     loadTdsDetails(entityId, membershipId, taxYear),
     loadTdsHistory(prisma, { entityId, membershipIds: [membershipId], taxYear }),
+    loadEarlierEmployment(prisma, entityId, membershipId),
   ]);
   const reveal = compensationReveal(req);
   if (saved && reveal) await auditOpenedCompensation(req, [membershipId]);
@@ -496,6 +498,8 @@ router.get("/tds-details", ...assign, async (req: AuthedRequest, res) => {
     success: true,
     data: {
       yearLabel: taxYearLabel(taxYear),
+      /** Entities they moved here from. Their pay and TDS are added on their own. */
+      earlierEntities: earlier.map((period) => period.organizationName),
       saved: Boolean(saved),
       /** Null when nothing is saved, or this viewer may not see amounts. */
       details: reveal ? saved : null,

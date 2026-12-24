@@ -76,11 +76,18 @@ export const stintForPeriod = (
         (!stint.from || stint.from <= period.end) && (!stint.to || stint.to >= period.start),
     ) ?? null;
 
-/** The payslip for the month someone leaves in is their full and final settlement. */
+/**
+ * The payslip for the month someone leaves in is their full and final settlement, unless they
+ * left because they moved to another entity.
+ */
 export const isFinalSettlement = (
   lastWorkingDay: string | null,
   period: { start: string; end: string },
-) => Boolean(lastWorkingDay && lastWorkingDay >= period.start && lastWorkingDay <= period.end);
+  moved = false,
+) =>
+  Boolean(
+    !moved && lastWorkingDay && lastWorkingDay >= period.start && lastWorkingDay <= period.end,
+  );
 
 export const payrollClosedMessage = (year: number, month: number) =>
   `${periodLabel(year, month)} payroll is closed and its period is locked. Unlock the period in Attendance under Payroll locks to make changes.`;

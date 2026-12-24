@@ -190,7 +190,8 @@ const runResponse = async (req: AuthedRequest, runId: string) => {
   const rows = payslips
     .map((row) => {
       const slip = serializePayslipSummary(row);
-      return { ...slip, finalSettlement: isFinalSettlement(slip.employee.lastWorkingDay, period) };
+      const { lastWorkingDay, moved } = slip.employee;
+      return { ...slip, finalSettlement: isFinalSettlement(lastWorkingDay, period, moved) };
     })
     .sort((a, b) => a.employee.name.localeCompare(b.employee.name));
   const closed = locked && Boolean(run.closedAt);
@@ -844,7 +845,10 @@ router.post("/:id/payslips/bulk-download", ...exportCsv, handleRunBulkDownload);
 
 const reveal = (req: AuthedRequest) => (req.permissions ?? []).includes("people.reveal_sensitive");
 
-export const auditPayslipRead = (req: AuthedRequest, slip: { id: string; membershipId: string }) => {
+export const auditPayslipRead = (
+  req: AuthedRequest,
+  slip: { id: string; membershipId: string },
+) => {
   const opened =
     reveal(req) ||
     seesSensitiveValuesPlain({

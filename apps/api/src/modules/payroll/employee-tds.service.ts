@@ -18,6 +18,7 @@ import {
   tdsSettingsFor,
   type TdsDetails,
 } from "./salary-tds.js";
+import { taxYearPayslips } from "./tax-year-payslips.js";
 
 /** Newest tax year first, and within a year the newest save first. */
 export const TDS_NEWEST_FIRST = [
@@ -95,32 +96,35 @@ export const serializeTdsHistory = (
     savedAt: row.createdAt.toISOString(),
   }));
 
-export type TdsHistory = { paidIncome: number; withheld: number; settled: ReadonlySet<string> };
-export const NO_TDS_HISTORY: TdsHistory = { paidIncome: 0, withheld: 0, settled: new Set() };
+export type TdsHistory = {
+  paidIncome: number;
+  withheld: number;
+  /** Months this entity settled. */
+  settled: ReadonlySet<string>;
+  /** Last months in earlier entities that are not finalized there, as "May 2026 from Entity A". */
+  waitingFor: string[];
+};
+export const NO_TDS_HISTORY: TdsHistory = {
+  paidIncome: 0,
+  withheld: 0,
+  settled: new Set(),
+  waitingFor: [],
+};
 
 /**
  * Taxable pay and TDS on finalized payslips of the tax year, per person. TDS taken under
  * another name, before TDS (India) was switched on, counts too, so it is never taken again.
+ * For someone who moved here, the earlier entity's payslips count as if this entity paid them.
  */
 export const loadTdsHistory = async (
-  db: Pick<Prisma.TransactionClient, "payslip">,
+  db: Pick<Prisma.TransactionClient, "payslip" | "membership" | "employeeMove">,
   input: { entityId: string; membershipIds: string[]; taxYear: number; before?: Date },
 ) => {
-  const tdsId = salaryTdsId(input.entityId);
+  const { where, ownerOf, lastMonths } = await taxYearPayslips(db, input);
   const slips = await db.payslip.findMany({
-    where: {
-      entityId: input.entityId,
-      membershipId: { in: input.membershipIds },
-      currency: "INR",
-      status: { in: ["finalized", "published"] },
-      run: {
-        periodStart: {
-          gte: new Date(Date.UTC(input.taxYear, 3, 1)),
-          lt: input.before ?? new Date(Date.UTC(input.taxYear + 1, 3, 1)),
-        },
-      },
-    },
+    where,
     select: {
+      entityId: true,
       membershipId: true,
       run: { select: { periodYear: true, periodMonth: true } },
       items: {
@@ -136,18 +140,49 @@ export const loadTdsHistory = async (
   });
   const byMember = new Map<string, TdsHistory>();
   for (const slip of slips) {
-    const totals = byMember.get(slip.membershipId) ?? NO_TDS_HISTORY;
+    const owner = ownerOf(slip.membershipId);
+    const totals = byMember.get(owner) ?? NO_TDS_HISTORY;
+    const tdsId = salaryTdsId(slip.entityId);
     const sum = (items: typeof slip.items) =>
       items.reduce((total, item) => total + Number(item.amount), 0);
     const deductions = slip.items.filter((item) => item.section === "deduction");
     const income = slip.items.filter((item) => item.section !== "deduction");
-    byMember.set(slip.membershipId, {
+    byMember.set(owner, {
+      ...totals,
       paidIncome: totals.paidIncome + sum(income),
       withheld:
         totals.withheld +
         sum(deductions.filter((item) => item.componentId === tdsId || isTdsLabel(item.label))),
-      settled: new Set([...totals.settled, periodKey(slip.run.periodYear, slip.run.periodMonth)]),
+      settled:
+        owner === slip.membershipId
+          ? new Set([...totals.settled, periodKey(slip.run.periodYear, slip.run.periodMonth)])
+          : totals.settled,
     });
+  }
+  if (lastMonths.length) {
+    const decided = await db.payslip.findMany({
+      where: {
+        status: { in: ["finalized", "published", "skipped"] },
+        OR: lastMonths.map(({ organizationId, membershipId, periodYear, periodMonth }) => ({
+          entityId: organizationId,
+          membershipId,
+          run: { periodYear, periodMonth },
+        })),
+      },
+      select: { membershipId: true },
+    });
+    const done = new Set(decided.map((slip) => slip.membershipId));
+    for (const last of lastMonths) {
+      if (done.has(last.membershipId)) continue;
+      const totals = byMember.get(last.owner) ?? NO_TDS_HISTORY;
+      byMember.set(last.owner, {
+        ...totals,
+        waitingFor: [
+          ...totals.waitingFor,
+          `${periodLabel(last.periodYear, last.periodMonth)} from ${last.organizationName}`,
+        ],
+      });
+    }
   }
   return byMember;
 };
@@ -178,7 +213,7 @@ export const monthsWithoutPayslip = (input: {
 export const estimateTds = async (
   db: Pick<
     Prisma.TransactionClient,
-    "payslip" | "payslipItem" | "organization" | "salaryComponent"
+    "payslip" | "payslipItem" | "organization" | "salaryComponent" | "membership" | "employeeMove"
   >,
   input: {
     entityId: string;

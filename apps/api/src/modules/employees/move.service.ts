@@ -34,12 +34,13 @@ import {
 import { computeDayCount, formatUnits, parseUnits } from "../leave/leave-units.js";
 import { notifyEmployeeMoved } from "../notifications/events/employee-move.js";
 import { TDS_NEWEST_FIRST } from "../payroll/employee-tds.service.js";
-import { payStartDate, periodLabel } from "../payroll/payroll-run.rules.js";
+import { payStartDate, periodKey, periodLabel } from "../payroll/payroll-run.rules.js";
 import { estimateArrears, lockPayrollRuns } from "../payroll/payroll-run.service.js";
 import { indianTaxYear } from "../payroll/salary-tds.js";
 import {
   copyableCustomFields,
   dayBefore,
+  instalmentsAfterMove,
   moveDateProblem,
   splitLeave,
   type LeaveRange,
@@ -83,7 +84,7 @@ const memberSelect = {
   primaryWorkLocation: true,
   secondaryWorkLocation: true,
   user: { select: { firstName: true, lastName: true, email: true } },
-  organization: { select: { id: true, name: true, slug: true, timezone: true } },
+  organization: { select: { id: true, name: true, slug: true, timezone: true, currency: true } },
 } satisfies Prisma.MembershipSelect;
 
 type MovingMember = Prisma.MembershipGetPayload<{ select: typeof memberSelect }>;
@@ -239,7 +240,7 @@ const movingMember = (db: Tx, organizationId: string, membershipId: string) =>
 const destinationEntity = async (db: Tx, fromOrganizationId: string, toOrganizationId: string) => {
   const entity = await db.organization.findFirst({
     where: { id: toOrganizationId, status: "ACTIVE", NOT: { id: fromOrganizationId } },
-    select: { id: true, name: true, slug: true },
+    select: { id: true, name: true, slug: true, currency: true },
   });
   if (!entity) throw new HttpError(400, "Choose another active entity.");
   return entity;
@@ -1041,6 +1042,76 @@ const moveBiometric = async (tx: Tx, input: MoveInput, toId: string) => {
   return free.length + mine === mappings.length ? ("moved" as const) : ("map_again" as const);
 };
 
+/**
+ * The old entity's payslips keep their plan and its instalments, so nothing issued changes; its
+ * payroll stops including the person after the last month. The rest continues here.
+ */
+const moveRecurring = async (
+  tx: Tx,
+  input: MoveInput,
+  toId: string,
+  currencies: { from: string | null; to: string | null },
+) => {
+  const plans = await tx.payrollRecurringAdjustment.findMany({
+    where: {
+      entityId: input.organizationId,
+      membershipId: input.membershipId,
+      stoppedAt: null,
+    },
+  });
+  // Someone coming back starts from the plan they bring, not the one they left with.
+  // shortcut: a draft for their old last month loses its line when recalculated, keep the plan
+  // open until that month is settled if people move back within a month.
+  await tx.payrollRecurringAdjustment.updateMany({
+    where: { entityId: input.toOrganizationId, membershipId: toId, stoppedAt: null },
+    data: { stoppedAt: new Date() },
+  });
+  if (!plans.length) return 0;
+  const [lines, lastPayslip] = await Promise.all([
+    tx.payslipAdjustment.findMany({
+      where: {
+        recurringId: { in: plans.map((plan) => plan.id) },
+        amount: { gt: 0 },
+        payslip: { status: { not: "skipped" } },
+      },
+      select: { recurringId: true, instalments: true },
+    }),
+    tx.payslip.findFirst({
+      where: { entityId: input.organizationId, membershipId: input.membershipId },
+      orderBy: { run: { periodStart: "desc" } },
+      select: { run: { select: { periodYear: true, periodMonth: true } } },
+    }),
+  ]);
+  const old = {
+    lastPayslipMonth: lastPayslip
+      ? periodKey(lastPayslip.run.periodYear, lastPayslip.run.periodMonth)
+      : null,
+    lastMonth: dayBefore(input.effectiveOn).slice(0, 7),
+  };
+  const left = plans.flatMap((plan) => {
+    const taken = lines
+      .filter((line) => line.recurringId === plan.id)
+      .reduce((total, line) => total + (line.instalments ?? 1), 0);
+    const rest = instalmentsAfterMove(plan, { ...old, taken });
+    return rest ? [{ plan, rest }] : [];
+  });
+  // An amount in another currency would be a different amount, so HR sets those up again.
+  if (left.length && currencies.from !== currencies.to) return left.length;
+  await tx.payrollRecurringAdjustment.createMany({
+    data: left.map(({ plan, rest }) => ({
+      entityId: input.toOrganizationId,
+      membershipId: toId,
+      kind: plan.kind,
+      label: plan.label,
+      amount: plan.amount,
+      taxable: plan.taxable,
+      ...rest,
+      createdByUserId: input.actor.userId,
+    })),
+  });
+  return 0;
+};
+
 export class MoveBlockedError extends HttpError {
   constructor(readonly blockers: OffboardBlocker[]) {
     super(409, blockers[0]?.detail ?? "This person cannot be moved yet.");
@@ -1120,6 +1191,10 @@ export const moveEmployee = async (input: MoveInput) => {
         });
       }
       const biometric = await moveBiometric(tx, input, toId);
+      const repeatingLeftBehind = await moveRecurring(tx, input, toId, {
+        from: member.organization.currency,
+        to: entity.currency,
+      });
 
       const personName = actorDisplayName(member.user) || "an employee";
       const audit = {
@@ -1152,6 +1227,8 @@ export const moveEmployee = async (input: MoveInput) => {
         toEntity: entity,
         employeeNumber: placement.employeeNumber,
         biometric,
+        /** Repeating items not carried because the two entities use different currencies. */
+        repeatingLeftBehind,
         leaveIds: { from: leave.changedIds, to: newLeaves.map((row) => row.id) },
       };
     }, MOVE_TX);
@@ -1178,6 +1255,7 @@ export const moveEmployee = async (input: MoveInput) => {
     effectiveOn: input.effectiveOn,
     movedBy: input.actor.name,
     needsBiometricMapping: moved.biometric === "map_again",
+    repeatingLeftBehind: moved.repeatingLeftBehind,
   });
   return { ...moved, effectiveOn: input.effectiveOn };
 };

@@ -15,6 +15,7 @@ export const notifyEmployeeMoved = (move: {
   effectiveOn: string;
   movedBy: string | null;
   needsBiometricMapping: boolean;
+  repeatingLeftBehind: number;
 }) =>
   notifyAfter("employee.moved", async () => {
     const recipients = await resolvePermissionHolders(prisma, {
@@ -39,6 +40,9 @@ export const notifyEmployeeMoved = (move: {
           "Assign their salary before the next payroll.",
           move.needsBiometricMapping
             ? "Their biometric ID is used by someone else here, so map them again."
+            : null,
+          move.repeatingLeftBehind
+            ? "Their repeating payroll items were not carried because the currency differs, so add them again."
             : null,
         ]
           .filter(Boolean)

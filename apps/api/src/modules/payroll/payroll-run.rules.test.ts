@@ -179,5 +179,6 @@ describe("isFinalSettlement", () => {
     expect(isFinalSettlement("2026-11-30", december)).toBe(false);
     expect(isFinalSettlement("2027-01-01", december)).toBe(false);
     expect(isFinalSettlement(null, december)).toBe(false);
+    expect(isFinalSettlement("2026-12-18", december, true)).toBe(false);
   });
 });

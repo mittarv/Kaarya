@@ -45,6 +45,36 @@ export const moveDateProblem = (input: {
   return null;
 };
 
+const monthsFrom = (from: string, to: string) => {
+  const index = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7));
+  return Math.max(0, index(to) - index(from) + 1);
+};
+
+export const nextMonth = (key: string) => {
+  const [year, month] = key.split("-").map(Number) as [number, number];
+  return month === 12 ? `${year + 1}-01` : `${year}-${String(month + 1).padStart(2, "0")}`;
+};
+
+const later = (a: string, b: string) => (a > b ? a : b);
+
+/**
+ * What is left of a repeating line for the new entity, or null when nothing is. The old entity
+ * keeps the instalments on its payslips, and takes one more for each month up to the last one
+ * that has no payslip yet. Months are YYYY-MM.
+ */
+export const instalmentsAfterMove = (
+  plan: { totalMonths: number; startsFrom: string },
+  old: { taken: number; lastPayslipMonth: string | null; lastMonth: string },
+) => {
+  const nextDue = old.lastPayslipMonth
+    ? later(plan.startsFrom, nextMonth(old.lastPayslipMonth))
+    : later(plan.startsFrom, old.lastMonth);
+  const totalMonths = plan.totalMonths - old.taken - monthsFrom(nextDue, old.lastMonth);
+  return totalMonths > 0
+    ? { totalMonths, startsFrom: later(plan.startsFrom, nextMonth(old.lastMonth)) }
+    : null;
+};
+
 type Field = Parameters<typeof normalizeCustomValue>[0] & { id: string };
 
 const nameKey = (label: string) => label.trim().replace(/\s+/g, " ").toLowerCase();
