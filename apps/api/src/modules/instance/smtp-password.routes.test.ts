@@ -40,7 +40,8 @@ vi.mock("../../middleware/auth.js", async (original) => {
 });
 
 const { default: instanceRouter } = await import("./instance.routes.js");
-const { getSmtpConfig, sendSmtpTestMail } = await import("../notifications/mailer.js");
+const { getSmtpConfig, missingSmtpMessage, sendMail, sendSmtpTestMail } =
+  await import("../notifications/mailer.js");
 const { decryptSecret } = await import("../../lib/crypto.js");
 
 const server = express().use(express.json(), instanceRouter).listen(0, "127.0.0.1");
@@ -52,8 +53,10 @@ const settings = {
   fromName: "Kaarya",
 };
 const storedRow = (password: string): Row => ({ id: 1, ...settings, password });
+const unreadable = `v1.${"00".repeat(12)}.${"00".repeat(16)}.abcd`;
+const smtpUrl = () => `http://127.0.0.1:${(server.address() as AddressInfo).port}/smtp`;
 const save = (body: object) =>
-  fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/smtp`, {
+  fetch(smtpUrl(), {
     method: "PUT",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ...settings, ...body }),
@@ -96,10 +99,23 @@ describe("saved email password", () => {
   });
 
   it("asks for the password again when this server cannot decrypt it", async () => {
-    db.row = storedRow(`v1.${"00".repeat(12)}.${"00".repeat(16)}.abcd`);
+    db.row = storedRow(unreadable);
 
     expect((await getSmtpConfig())?.password).toBe("");
     expect((await save({})).status).toBe(400);
+  });
+
+  it("is not ready while the password cannot be decrypted, but keeps the other fields", async () => {
+    db.row = storedRow(unreadable);
+    const { data } = (await (await fetch(smtpUrl())).json()) as { data: object };
+
+    expect(data).toMatchObject({ ...settings, configured: false, passwordSet: false });
+    expect(await missingSmtpMessage()).toMatch(/password again/);
+    await expect(sendMail("a@example.com", "smtpTest", {})).rejects.toThrow(/password again/);
+    expect(sent).not.toHaveBeenCalled();
+
+    await save({ password: "new-password" });
+    expect(await missingSmtpMessage()).toBeNull();
   });
 });
 
@@ -116,6 +132,7 @@ describe("test email", () => {
     await sendSmtpTestMail("owner@example.com");
 
     expect(sent).toHaveBeenCalledOnce();
+    expect(await missingSmtpMessage()).toBeNull();
   });
 
   it("still asks for the password when there is a username", async () => {

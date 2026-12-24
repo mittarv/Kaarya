@@ -34,6 +34,7 @@ vi.mock("./relay-token.js", () => ({
 }));
 
 const { default: identityRouter } = await import("./identity.routes.js");
+const { signGoogleState } = await import("../../lib/crypto.js");
 
 const app = express().use(cookieParser(), express.json()).use("/api/auth", identityRouter);
 const server = app.listen(0, "127.0.0.1");
@@ -45,8 +46,14 @@ const post = (path: string, body: object, cookie = "") =>
     headers: { "content-type": "application/json", cookie },
     body: JSON.stringify(body),
   });
-const cookieFrom = (res: Response) => (res.headers.get("set-cookie") ?? "").split(";")[0]!;
-const sourceUsed = () => completeOwner.mock.calls[0]?.[1]?.source;
+type Started = { data: { relayContext: string } };
+const start = async (source: "superadmin" | "web") => {
+  const res = await post("/google/instance/start", { source });
+  return ((await res.json()) as Started).data.relayContext;
+};
+const complete = (relayContext?: string, cookie = "") =>
+  post("/complete", { token: "relay", relayContext }, cookie);
+const sourcesUsed = () => completeOwner.mock.calls.map((call) => call[1].source);
 
 beforeAll(async () => {
   if (!server.listening) await once(server, "listening");
@@ -62,38 +69,59 @@ describe("relay sign-in when both apps share one host", () => {
   });
 
   it("finishes as superadmin when it started on the superadmin page", async () => {
-    const cookie = cookieFrom(await post("/google/instance/start", {}));
-    await post("/complete", { token: "relay" }, cookie);
+    await complete(await start("superadmin"));
 
-    expect(sourceUsed()).toBe("superadmin");
+    expect(sourcesUsed()).toEqual(["superadmin"]);
   });
 
   it("stays an employee sign-in without a superadmin start", async () => {
-    await post("/complete", { token: "relay" });
+    await complete();
 
-    expect(sourceUsed()).toBe("web");
+    expect(sourcesUsed()).toEqual(["web"]);
   });
 
-  it("does not trust an altered cookie", async () => {
-    const cookie = cookieFrom(await post("/google/instance/start", {}));
-    await post("/complete", { token: "relay" }, `${cookie}x`);
+  it.each([
+    ["superadmin", "web"],
+    ["web", "superadmin"],
+  ] as const)("keeps overlapping sign-ins apart (%s started first)", async (first, second) => {
+    const firstContext = await start(first);
+    const secondContext = await start(second);
 
-    expect(sourceUsed()).not.toBe("superadmin");
+    await complete(secondContext);
+    await complete(firstContext);
+
+    expect(sourcesUsed()).toEqual([second, first]);
   });
 
-  it("forgets the superadmin start once an employee sign-in starts", async () => {
-    const byQuery = await fetch(`${base}/google/start?audience=instance&source=web`);
-    const byBody = await post("/google/instance/start", { source: "web" });
+  it("ignores another tab's entity sign-in cookie", async () => {
+    const entity = signGoogleState({ audience: "org", orgId: "org-1", source: "web" });
+    const cookie = `hrms_google_entity=${entity}`;
 
-    expect(cookieFrom(byQuery)).toBe("hrms_google_entity=");
-    expect(cookieFrom(byBody)).toBe("hrms_google_entity=");
+    await complete(await start("superadmin"), cookie);
+    await complete(await start("web"), cookie);
+
+    expect(sourcesUsed()).toEqual(["superadmin", "web"]);
+  });
+
+  it("never decides superadmin from a cookie", async () => {
+    await complete(undefined, `hrms_google_entity=${await start("superadmin")}`);
+
+    expect(sourcesUsed()).not.toContain("superadmin");
+  });
+
+  it("accepts each start once, and never an altered one", async () => {
+    const context = await start("superadmin");
+
+    expect((await complete(`${context}x`)).status).toBe(400);
+    expect((await complete(context)).status).toBe(200);
+    expect((await complete(context)).status).toBe(400);
+    expect(sourcesUsed()).toEqual(["superadmin"]);
   });
 
   it("keeps the relay's answer when the apps have separate hosts", async () => {
     sharesHost.value = false;
-    const cookie = cookieFrom(await post("/google/instance/start", {}));
-    await post("/complete", { token: "relay" }, cookie);
+    await complete(await start("superadmin"));
 
-    expect(sourceUsed()).not.toBe("superadmin");
+    expect(sourcesUsed()).not.toContain("superadmin");
   });
 });

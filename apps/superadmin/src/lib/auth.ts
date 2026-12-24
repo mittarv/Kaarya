@@ -54,11 +54,17 @@ export const logout = () => {
   notifyAuthChange();
 };
 
-export const completeRelayAuth = (token: string) =>
-  api<AuthResponse>("/api/auth/complete", {
+/** Kept per tab, so two sign-ins open at once cannot answer for each other. */
+const RELAY_CONTEXT_KEY = "hrms_superadmin_relay_context";
+
+export const completeRelayAuth = (token: string) => {
+  const relayContext = sessionStorage.getItem(RELAY_CONTEXT_KEY) ?? undefined;
+  sessionStorage.removeItem(RELAY_CONTEXT_KEY);
+  return api<AuthResponse>("/api/auth/complete", {
     method: "POST",
-    body: JSON.stringify({ token }),
+    body: JSON.stringify({ token, relayContext }),
   });
+};
 
 export type AuthMethods = {
   role: "instance" | "member";
@@ -97,13 +103,15 @@ export const startInstanceGoogleLogin = async (input?: {
   organizationName?: string;
   fallbackRelay?: boolean;
 }) => {
-  const body = await api<{ success: true; data: { url: string } }>(
+  const body = await api<{ success: true; data: { url: string; relayContext?: string } }>(
     "/api/auth/google/instance/start",
     {
       method: "POST",
       body: JSON.stringify(input ?? {}),
     },
   );
+  if (body.data.relayContext) sessionStorage.setItem(RELAY_CONTEXT_KEY, body.data.relayContext);
+  else sessionStorage.removeItem(RELAY_CONTEXT_KEY);
   return body.data.url;
 };
 
