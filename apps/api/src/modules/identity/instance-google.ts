@@ -85,14 +85,9 @@ export const instanceGoogleStartUrl = async (input: InstanceGoogleStartInput = {
     };
   }
 
-  // Only a locally hosted development relay accepts an HTTP loopback callback.
-  const relay = new URL(env.googleAuthRelay.url);
-  const isLocalDevelopment =
-    env.nodeEnv !== "production" &&
-    loopbackHost(relay.hostname) &&
-    loopbackHost(callback.hostname) &&
-    callback.protocol === "http:";
-  if (callback.protocol !== "https:" && !isLocalDevelopment) {
+  // The hosted relay accepts an HTTP loopback callback so a fresh local install can sign in.
+  const isLoopbackCallback = loopbackHost(callback.hostname) && callback.protocol === "http:";
+  if (callback.protocol !== "https:" && !isLoopbackCallback) {
     const message =
       input.source === "web"
         ? "Google sign-in requires an HTTPS address. Sign in here with an email verification code."
