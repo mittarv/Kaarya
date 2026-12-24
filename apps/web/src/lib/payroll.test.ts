@@ -3,11 +3,14 @@ import { describe, it } from "node:test";
 import { formatFinanceNumber } from "./finance-money";
 import {
   actionsForSelection,
+  describeMonths,
+  earlierDraftMonths,
   filterPayslipsByMonthRange,
   formatDays,
   formatMoney,
   formatPayslipMoney,
   hasPayslipRangeChanged,
+  missingMonthsText,
   monthHasEnded,
   openPayrollMonths,
   anniversaryLine,
@@ -196,5 +199,52 @@ describe("repeatLabel", () => {
 
   it("names the instalments recovered together at exit", () => {
     assert.equal(repeatLabel({ instalment: 3, instalments: 4, totalMonths: 6 }), "3–6 of 6");
+  });
+});
+
+describe("months a salary covers without a payslip", () => {
+  const months = (closed: string[], open: string[] = []) => [
+    ...closed.map((month) => ({ month, label: "", closed: true })),
+    ...open.map((month) => ({ month, label: "", closed: false })),
+  ];
+
+  it("joins months in a row and says each year once", () => {
+    assert.equal(describeMonths(["2026-04"]), "April 2026");
+    assert.equal(describeMonths(["2026-04", "2026-05"]), "April and May 2026");
+    assert.equal(describeMonths(["2026-04", "2026-05", "2026-06"]), "April to June 2026");
+    assert.equal(
+      describeMonths(["2026-04", "2026-05", "2026-06", "2026-09", "2026-11"]),
+      "April to June, September and November 2026",
+    );
+    assert.equal(
+      describeMonths(["2026-11", "2026-12", "2027-01"]),
+      "November 2026 to January 2027",
+    );
+    assert.equal(describeMonths(["2025-12", "2026-02"]), "December 2025 and February 2026");
+  });
+
+  it("says which closed payrolls reopen", () => {
+    assert.deepEqual(
+      missingMonthsText("Varsha", months(["2026-04", "2026-05", "2026-06"], ["2026-07"])),
+      {
+        title: "Varsha has no payslip for April to July 2026.",
+        reopens:
+          "April to June 2026 are closed. Adding them reopens those payrolls for their payslip only; attendance and leave stay locked.",
+      },
+    );
+    assert.equal(
+      missingMonthsText("Varsha", months(["2026-04"])).reopens,
+      "April 2026 is closed. Adding them reopens that payroll for their payslip only; attendance and leave stay locked.",
+    );
+    assert.equal(missingMonthsText("Varsha", months([], ["2026-04"])).reopens, null);
+  });
+});
+
+describe("earlierDraftMonths", () => {
+  const run = (year: number, month: number, draft: number) => ({ year, month, counts: { draft } });
+  it("names only earlier payrolls with a draft, oldest first", () => {
+    const runs = [run(2026, 6, 1), run(2026, 5, 0), run(2026, 4, 2), run(2025, 12, 1)];
+    assert.deepEqual(earlierDraftMonths(runs, run(2026, 5, 1)), ["2025-12", "2026-04"]);
+    assert.deepEqual(earlierDraftMonths(runs, run(2025, 12, 1)), []);
   });
 });

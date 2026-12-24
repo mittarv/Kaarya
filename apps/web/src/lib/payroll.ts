@@ -230,7 +230,18 @@ export type PayrollRunDetail = PayrollRun & {
   /** Settled and locked on publish; read-only until the period is unlocked. */
   closed: boolean;
   closedMessage: string | null;
+  /** They have a salary for this month but no payslip on this payroll. */
+  missingPeople: Array<{ membershipId: string; name: string }>;
   payslips: PayslipSummary[];
+};
+
+/** A payroll someone has a salary for but no payslip on. */
+export type MissingMonth = {
+  /** YYYY-MM */
+  month: string;
+  label: string;
+  /** Adding them reopens this payroll. */
+  closed: boolean;
 };
 
 export const MONTH_NAMES = [
@@ -247,6 +258,56 @@ export const MONTH_NAMES = [
   "November",
   "December",
 ];
+
+/** YYYY-MM keys, oldest first, as "April to June, September and November 2026". */
+export const describeMonths = (keys: string[]) => {
+  const index = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7)) - 1;
+  const runs: Array<{ first: number; last: number }> = [];
+  for (const value of keys.map(index)) {
+    const run = runs.at(-1);
+    if (run && value === run.last + 1) run.last = value;
+    else runs.push({ first: value, last: value });
+  }
+  // Two months read better as "April and May" than as "April to May".
+  const parts = runs.flatMap(({ first, last }) =>
+    last === first + 1 ? [[first], [last]] : first === last ? [[first]] : [[first, last]],
+  );
+  const flat = parts.flat();
+  let position = 0;
+  const words = parts.map((part) =>
+    part
+      .map((value) => {
+        const next = flat[(position += 1)];
+        const year = Math.floor(value / 12);
+        const name = MONTH_NAMES[value % 12]!;
+        return next !== undefined && Math.floor(next / 12) === year ? name : `${name} ${year}`;
+      })
+      .join(" to "),
+  );
+  return [words.slice(0, -1).join(", "), words.at(-1)].filter(Boolean).join(" and ");
+};
+
+/** What to tell someone who saved a salary that reaches back over existing payrolls. */
+export const missingMonthsText = (name: string, months: MissingMonth[]) => {
+  const closed = months.filter((row) => row.closed).map((row) => row.month);
+  const one = closed.length === 1;
+  return {
+    title: `${name} has no payslip for ${describeMonths(months.map((row) => row.month))}.`,
+    reopens: closed.length
+      ? `${describeMonths(closed)} ${one ? "is" : "are"} closed. Adding them reopens ${one ? "that payroll" : "those payrolls"} for their payslip only; attendance and leave stay locked.`
+      : null,
+  };
+};
+
+/** Earlier payrolls still in draft: finalizing those first lets each month's tax count them. */
+export const earlierDraftMonths = (
+  runs: Array<{ year: number; month: number; counts: Pick<RunCounts, "draft"> }>,
+  run: { year: number; month: number },
+) =>
+  runs
+    .filter((row) => row.counts.draft > 0 && row.year * 12 + row.month < run.year * 12 + run.month)
+    .map((row) => `${row.year}-${String(row.month).padStart(2, "0")}`)
+    .sort();
 
 export const STATUS_LABEL: Record<PayslipStatus, string> = {
   draft: "Draft",

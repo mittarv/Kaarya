@@ -26,7 +26,9 @@ import {
   ACTION_LABEL,
   actionsForSelection,
   anniversaryLine,
+  describeMonths,
   downloadFromApi,
+  earlierDraftMonths,
   formatDays,
   formatMoney,
   formatPayslipMoney,
@@ -412,6 +414,26 @@ export default function OrgPayrollPage({ permissions }: Props) {
       showSuccess("Draft payslips recalculated.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not recalculate.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addMissing = async (person: { membershipId: string; name: string }) => {
+    if (!detail) return;
+    setBusy(true);
+    try {
+      const res = await api<{ success: true; data: { run: PayrollRunDetail } }>(
+        "/api/org/payroll/runs/add-missing",
+        {
+          method: "POST",
+          body: JSON.stringify({ membershipId: person.membershipId, runId: detail.id }),
+        },
+      );
+      applyDetail(res.data.run);
+      showSuccess(`${person.name} added to ${detail.label} payroll. Review the new draft.`);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not add them to payroll.");
     } finally {
       setBusy(false);
     }
@@ -1206,6 +1228,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const counts = detail.counts;
   const pendingCopy = pending ? ACTION_COPY[pending.action] : null;
   const monthEnded = monthHasEnded(detail.year, detail.month, today);
+  const earlierDrafts =
+    canEdit && counts.draft > 0 ? describeMonths(earlierDraftMonths(runs ?? [], detail)) : "";
   const showLockOption =
     pending?.action === "publish" && !detail.periodLocked && publishLeavesNothingOpen(pending.ids);
 
@@ -1330,6 +1354,60 @@ export default function OrgPayrollPage({ permissions }: Props) {
           <div>
             <strong>This payroll is closed</strong>
             <p>{detail.closedMessage}</p>
+          </div>
+        </section>
+      ) : null}
+
+      {earlierDrafts ? (
+        <section className="payrun-callout">
+          <Info size={17} aria-hidden />
+          <div>
+            <strong>Finalize {earlierDrafts} first</strong>
+            <p>
+              Drafts are still open there. Going oldest month first lets each month's tax count the
+              ones before it.
+            </p>
+          </div>
+        </section>
+      ) : null}
+
+      {detail.missingPeople.length > 0 ? (
+        <section className="payrun-callout">
+          <AlertTriangle size={17} aria-hidden />
+          <div>
+            <strong>
+              {detail.missingPeople.length}{" "}
+              {detail.missingPeople.length === 1 ? "person has" : "people have"} a salary for this
+              month but no payslip
+            </strong>
+            {!canEditPayroll ? (
+              <p>Ask Finance to add them.</p>
+            ) : detail.closed ? (
+              <p>
+                Adding someone reopens this payroll for their payslip only. Attendance and leave
+                stay locked.
+              </p>
+            ) : null}
+            <ul className="payrun-excluded-list">
+              {detail.missingPeople.map((person) => (
+                <li key={person.membershipId}>
+                  <span>{person.name}</span>
+                  {canEditPayroll ? (
+                    <span className="payrun-excluded-actions">
+                      <Button
+                        variant="ghost"
+                        className="btn-sm"
+                        aria-label={`Add ${person.name}`}
+                        disabled={busy}
+                        onClick={() => void addMissing(person)}
+                      >
+                        Add
+                      </Button>
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
       ) : null}

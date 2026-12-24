@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowRight, CheckCircle2, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { describeMonths, missingMonthsText, type MissingMonth } from "../lib/payroll";
+import Callout from "./Callout";
 import ConfirmDialog from "./ConfirmDialog";
 import {
   amountInWords,
@@ -76,6 +78,8 @@ type Props = {
   compensations: Compensation[];
   initialMembershipId?: string;
   reassignment?: Compensation;
+  /** May add people to payrolls, closed ones included (payroll.edit). */
+  canAddToPayroll: boolean;
   onClose: () => void;
   onAssigned: () => Promise<void>;
 };
@@ -88,6 +92,7 @@ export default function AssignCtcModal({
   compensations,
   initialMembershipId,
   reassignment,
+  canAddToPayroll,
   onClose,
   onAssigned,
 }: Props) {
@@ -127,6 +132,8 @@ export default function AssignCtcModal({
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
   const [busy, setBusy] = useState(false);
   const [confirmReplacement, setConfirmReplacement] = useState(false);
+  /** Set once the salary is saved, when payrolls exist that have no payslip for this person. */
+  const [missingMonths, setMissingMonths] = useState<MissingMonth[] | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   // Optional components (e.g. lunch allowance) this person gets; starts from their current salary.
   const optionalDefaultFor = (id: string) =>
@@ -183,6 +190,7 @@ export default function AssignCtcModal({
   }, [membershipId, effectiveFrom]);
 
   const employee = employees.find((e) => e.membershipId === membershipId);
+  const personName = employee?.name ?? reassignment?.employee?.name ?? "The employee";
   const personLocked = Boolean(initialMembershipId);
   const current = membershipId ? currentFor(membershipId) : undefined;
   const currentCtc = Number((reassignment ?? current)?.annualCtc);
@@ -312,6 +320,7 @@ export default function AssignCtcModal({
         success: true;
         data: { status: "current" | "historical" | "scheduled" };
         warning?: { message: string };
+        missingMonths: MissingMonth[];
       }>("/api/org/payroll/compensations", {
         method: "POST",
         body: JSON.stringify({
@@ -337,7 +346,12 @@ export default function AssignCtcModal({
             : `CTC saved for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}.`;
       showSuccess(res.warning ? `${saved} ${res.warning.message}` : saved);
       await onAssigned();
-      onClose();
+      if (res.missingMonths.length === 0) {
+        onClose();
+        return;
+      }
+      setConfirmReplacement(false);
+      setMissingMonths(res.missingMonths);
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "Could not save CTC.");
       if (
@@ -348,6 +362,27 @@ export default function AssignCtcModal({
         setPreview({ status: "idle" });
         setPreviewAttempt((attempt) => attempt + 1);
       }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addToPayroll = async () => {
+    setBusy(true);
+    try {
+      const res = await api<{ success: true; data: { added: MissingMonth[] } }>(
+        "/api/org/payroll/runs/add-missing",
+        { method: "POST", body: JSON.stringify({ membershipId }) },
+      );
+      const added = describeMonths(res.data.added.map((row) => row.month));
+      showSuccess(
+        added
+          ? `${personName} added to ${added}. Review the new drafts in Payroll, oldest month first.`
+          : `${personName} is already in every payroll.`,
+      );
+      onClose();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not add them to payroll.");
     } finally {
       setBusy(false);
     }
@@ -369,6 +404,53 @@ export default function AssignCtcModal({
   const change = currentKnown && annualCtc > 0 ? annualCtc - currentCtc : null;
   const words = annualCtc > 0 ? amountInWords(annualCtc, currency) : "";
   const nextMonth = firstOfNextMonthIso();
+
+  if (missingMonths) {
+    const { title, reopens } = missingMonthsText(personName, missingMonths);
+    return (
+      <div className="salary-modal-overlay" role="presentation">
+        <div
+          className="salary-modal-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sal-missing-title"
+        >
+          <div className="salary-modal-header">
+            <h2 id="sal-missing-title">CTC saved</h2>
+          </div>
+          <Callout title={title} dismissible={false}>
+            {canAddToPayroll ? reopens : "Ask Finance to add them in Payroll."}
+          </Callout>
+          <div className="salary-modal-actions">
+            <button
+              type="button"
+              className="salary-modal-cancel-btn"
+              disabled={busy}
+              autoFocus={!canAddToPayroll}
+              onClick={onClose}
+            >
+              {canAddToPayroll ? "Not now" : "Close"}
+            </button>
+            {canAddToPayroll ? (
+              <button
+                type="button"
+                className="salary-modal-save-btn"
+                disabled={busy}
+                autoFocus
+                onClick={() => void addToPayroll()}
+              >
+                {busy
+                  ? "Adding…"
+                  : missingMonths.length === 1
+                    ? "Add to this month"
+                    : "Add to these months"}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="salary-modal-overlay" role="presentation">

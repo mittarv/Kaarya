@@ -55479,7 +55479,7 @@ td.payrun-row-actions {
   margin: 0.2rem 0 0;
 }
 
-.payrun-callout button {
+.payrun-callout button:not(.btn) {
   padding: 0;
   border: 0;
   background: none;
