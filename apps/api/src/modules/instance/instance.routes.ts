@@ -117,6 +117,7 @@ instanceRouter.get(
       smtp,
       googleConfigured,
       storedSmtp,
+      departmentCount,
     ] = await Promise.all([
       prisma.organization.findMany({
         select: { id: true, name: true, createdAt: true },
@@ -186,6 +187,7 @@ instanceRouter.get(
       getSmtpConfig(),
       isInstanceGoogleConfigured(),
       prisma.smtpSettings.findUnique({ where: { id: 1 }, select: { updatedAt: true } }),
+      prisma.instanceDepartment.count(),
     ]);
 
     const employeeCounts = new Map<string, number>();
@@ -269,6 +271,7 @@ instanceRouter.get(
       success: true,
       data: serializePlatformOverview({
         greetingName: greetingNameOf(req.user ?? {}),
+        structureConfigured: departmentCount > 0,
         smtpConfigured,
         googleConfigured,
         alerts,
@@ -353,12 +356,12 @@ instanceRouter.put(
       return;
     }
 
-    const existing = await prisma.smtpSettings.findUnique({ where: { id: 1 } });
-    const password = parsed.data.password?.trim() || existing?.password;
-    if (!password) {
+    const plainPassword = parsed.data.password?.trim() || current?.password;
+    if (!plainPassword) {
       res.status(400).json({ success: false, message: "SMTP password is required." });
       return;
     }
+    const password = encryptSecret(plainPassword);
 
     const saved = await prisma.smtpSettings.upsert({
       where: { id: 1 },

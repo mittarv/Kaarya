@@ -304,6 +304,8 @@ export const acceptSession = (
   return homePath(user);
 };
 
+export const hasInstanceSession = () => Boolean(localStorage.getItem("hrms_instance_token"));
+
 /** Persist a platform session without touching the entity session keys. */
 export const stashInstanceSession = (token: string, user: User) => {
   localStorage.setItem("hrms_instance_token", token);
