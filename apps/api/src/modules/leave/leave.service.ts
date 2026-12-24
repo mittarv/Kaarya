@@ -332,7 +332,7 @@ const balanceDate = (context: CycleContext) =>
     ? context.lastWorkingDay
     : context.today;
 
-type LedgerRow = CycleLedgerRow & {
+export type LedgerRow = CycleLedgerRow & {
   leaveTypeId: string;
   sourceType: string | null;
   sourceId: string | null;
@@ -520,6 +520,8 @@ export const balanceSummary = async (
     date?: string;
     context?: CycleContext;
     excludeRequestId?: string;
+    /** Ledger rows that are not saved yet, counted as if they were. */
+    extraRows?: LedgerRow[];
   },
 ): Promise<LeaveBalanceSummary> => {
   const context =
@@ -539,7 +541,7 @@ export const balanceSummary = async (
     },
     context,
     date: args.date ?? balanceDate(context),
-    rows,
+    rows: args.extraRows ? [...rows, ...args.extraRows] : rows,
     pending,
   });
 };
