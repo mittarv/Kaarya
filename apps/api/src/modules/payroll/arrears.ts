@@ -11,7 +11,7 @@ import { periodKey, periodLabel } from "./payroll-run.rules.js";
 
 /**
  * Arrears after a backdated salary change. A published month is affected when a
- * salary version created after it was published covers any of its days. The
+ * salary version created after it was finalized covers any of its days. The
  * month is recalculated with today's versions and the unpaid leave it was paid
  * with, and the difference in monthly structure pay, less arrears already paid
  * for it, is what is still owed.
@@ -25,7 +25,8 @@ export type PublishedMonth = {
   year: number;
   month: number;
   currency: string;
-  publishedAt: Date | null;
+  /** When its pay was fixed: a salary changed after that is not in the payslip. */
+  settledAt: Date | null;
   manualLopDays: number;
   /** Unpaid leave the month was paid with. Null for payslips from before it was kept. */
   unpaidLeave: ReadonlyMap<string, number> | null;
@@ -85,11 +86,11 @@ export const arrearsDue = (input: {
   const lines: ArrearsLine[] = [];
   const sorted = [...input.published].sort((a, b) => a.year - b.year || a.month - b.month);
   for (const month of sorted) {
-    if (!month.publishedAt) continue;
+    if (!month.settledAt) continue;
     const period = payrollPeriod(month.year, month.month);
     const revisedLater = input.versions.some(
       (version) =>
-        version.createdAt.getTime() > month.publishedAt!.getTime() &&
+        version.createdAt.getTime() > month.settledAt!.getTime() &&
         version.effectiveFrom <= period.end &&
         (!version.effectiveTo || version.effectiveTo >= period.start),
     );

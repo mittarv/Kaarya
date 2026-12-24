@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../../lib/prisma.js", () => ({ Prisma: {}, prisma: {} }));
 
-import { applyPayslipAction, calculateRun, type PayrollRunRow } from "./payroll-run.service.js";
+import {
+  applyPayslipAction,
+  calculateRun,
+  estimateArrears,
+  payrollDeductionsFor,
+  type PayrollRunRow,
+} from "./payroll-run.service.js";
 import { salaryTdsId } from "./salary-tds.js";
 
 type Args = { where?: Record<string, unknown>; data?: unknown };
@@ -296,6 +302,101 @@ describe("repeating adjustments", () => {
     expect(calls["payslipAdjustment.createMany"]?.[0]?.data).toEqual([
       expect.objectContaining({ amount: 8000, instalment: 3, instalments: 4 }),
     ]);
+  });
+});
+
+describe("payroll-only deductions", () => {
+  const component = (name: string, overrides: Record<string, unknown> = {}) => ({
+    id: "pf",
+    name,
+    calculationMethod: "fixed",
+    defaultAmount: 21_600,
+    taxable: false,
+    prorate: true,
+    ...overrides,
+  });
+  const slice = (id: string, lines: Array<[string, string, string, number?]>) => ({
+    compensationId: id,
+    annualCtc: 600_000,
+    lines: lines.map(([componentId, name, componentType, annualAmount = 21_600]) => ({
+      componentId,
+      name,
+      componentType,
+      annualAmount,
+    })),
+  });
+  const amounts = (name: string, ...slices: unknown[]) =>
+    payrollDeductionsFor([component(name)] as never, slices as never).deductions.map((item) =>
+      item.byCompensationId.map((part) => part.annualAmount),
+    );
+  const basic: [string, string, string] = ["basic", "Basic", "earning"];
+  const employer: [string, string, string] = ["epf", "Employer PF", "employer_contribution"];
+
+  it.each(["PF", "Employee PF", "Provident Fund", "Provident Fund (PF)"])(
+    "does not deduct %s from a salary that has no PF",
+    (name) => expect(amounts(name, slice("c1", [basic]))).toEqual([]),
+  );
+
+  it("deducts PF from a salary that has Employer PF", () => {
+    expect(amounts("Employee PF", slice("c1", [basic, employer]))).toEqual([[21_600]]);
+    const none = slice("c1", [basic, ["epf", "Employer PF", "employer_contribution", 0]]);
+    expect(amounts("Employee PF", none)).toEqual([]);
+  });
+
+  it("does not deduct PF twice when the salary already deducts it", () => {
+    const own = slice("c1", [basic, employer, ["own", "Provident Fund", "deduction"]]);
+    expect(amounts("Employee PF", own)).toEqual([]);
+  });
+
+  it("deducts PF only for the days on a salary that has it", () => {
+    const [withPf, without] = [slice("c1", [basic, employer]), slice("c2", [basic])];
+    expect(amounts("Employee PF", withPf, without)).toEqual([[21_600, 0]]);
+  });
+
+  it("still deducts others from everyone, but not one the salary carries itself", () => {
+    expect(amounts("ESI", slice("c1", [basic]))).toEqual([[21_600]]);
+    expect(amounts("ESI", slice("c1", [basic, ["pf", "ESI", "deduction"]]))).toEqual([]);
+  });
+
+  it("does not block a salary without PF when the PF base is missing", () => {
+    const pf = component("PF", { calculationMethod: "percent_of_component", defaultPercent: 12 });
+    expect(payrollDeductionsFor([pf] as never, [slice("c1", [basic])] as never)).toEqual({
+      deductions: [],
+      notes: [],
+    });
+  });
+});
+
+describe("arrears for a salary changed before payslips are published", () => {
+  const owedWhenSalarySaved = (createdAt: string) => {
+    const now = new Date();
+    const [year, month] = [now.getUTCFullYear(), now.getUTCMonth() + 1];
+    const { tx } = fakeTx({
+      "organization.findUniqueOrThrow": () => ({ fiscalYearStartMonth: 4, timezone: "UTC" }),
+      "membership.findFirst": () => member(),
+      "employeeCompensation.findMany": () => [{ ...salary, createdAt: new Date(createdAt) }],
+      "payslip.findMany": () => [
+        {
+          currency: "INR",
+          finalizedAt: new Date("2026-06-28T00:00:00Z"),
+          publishedAt: new Date("2026-06-30T00:00:00Z"),
+          manualLopDays: 0,
+          unpaidLeaveDates: {},
+          tds: null,
+          run: { periodYear: year, periodMonth: month },
+          items: [{ section: "earning", label: "Basic", amount: 25_000 }],
+        },
+      ],
+    });
+    return estimateArrears(tx, "o1", "m1");
+  };
+
+  it("owes the difference when the salary was saved after finalizing", async () => {
+    expect(await owedWhenSalarySaved("2026-06-29T00:00:00Z")).toMatchObject([{ amount: 5_000 }]);
+  });
+
+  it("owes nothing when the salary was saved before finalizing", async () => {
+    expect(await owedWhenSalarySaved("2026-06-27T00:00:00Z")).toEqual([]);
   });
 });
 
