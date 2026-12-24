@@ -244,9 +244,16 @@ export const payrollDeductionsFor = (
   return { deductions, notes };
 };
 
-/** Serialize run work so two recalculations or actions never interleave. */
-export const lockRun = async (tx: Tx, runId: string) => {
-  await tx.$queryRawUnsafe(`SELECT id FROM hrms_ce_payroll_runs WHERE id = ? FOR UPDATE`, runId);
+/**
+ * Serialize an organization's payroll work. Arrears in one month depend on payslips in
+ * others, so every month is locked. Call it before any read in the transaction: MySQL
+ * fixes what a transaction sees at its first plain read, which must come after the wait.
+ */
+export const lockPayrollRuns = async (tx: Tx, entityId: string) => {
+  await tx.$queryRawUnsafe(
+    `SELECT id FROM hrms_ce_payroll_runs WHERE entityId = ? FOR UPDATE`,
+    entityId,
+  );
 };
 
 /** Pay is fixed from finalizing on, so a later salary change is owed as arrears. */
@@ -1153,6 +1160,35 @@ const ACTION_VERB: Record<PayslipAction, string> = {
   publish: "published",
 };
 
+/** Paying a month again uses the new salary, so its arrears elsewhere would pay it twice. */
+const assertArrearsNotPaidElsewhere = async (
+  tx: Tx,
+  run: { id: string; entityId: string; periodYear: number; periodMonth: number },
+  membershipIds: string[],
+) => {
+  const arrears = await tx.payslipAdjustment.findFirst({
+    where: {
+      arrearsFor: periodKey(run.periodYear, run.periodMonth),
+      amount: { gt: 0 },
+      payslip: {
+        entityId: run.entityId,
+        membershipId: { in: membershipIds },
+        status: { not: "skipped" },
+        runId: { not: run.id },
+      },
+    },
+    select: {
+      payslip: { select: { run: { select: { periodYear: true, periodMonth: true } } } },
+    },
+  });
+  if (!arrears) return;
+  const later = arrears.payslip.run;
+  throw new HttpError(
+    409,
+    `Arrears for ${periodLabel(run.periodYear, run.periodMonth)} are already on the ${periodLabel(later.periodYear, later.periodMonth)} payslip. Remove them there first, so they are not paid twice.`,
+  );
+};
+
 /**
  * Move selected payslips through the workflow. All-or-nothing: if any selected
  * payslip cannot take the action, nothing changes.
@@ -1186,30 +1222,8 @@ export const applyPayslipAction = async (
   const memberIds = slips.map((slip) => slip.membershipId);
   const now = new Date();
 
-  // Reopening pays the new salary in this month, so its arrears elsewhere would pay it twice.
   if (input.action === "reopen" || input.action === "skip") {
-    const arrears = await tx.payslipAdjustment.findFirst({
-      where: {
-        arrearsFor: periodKey(run.periodYear, run.periodMonth),
-        amount: { gt: 0 },
-        payslip: {
-          entityId: run.entityId,
-          membershipId: { in: memberIds },
-          status: { not: "skipped" },
-          runId: { not: run.id },
-        },
-      },
-      select: {
-        payslip: { select: { run: { select: { periodYear: true, periodMonth: true } } } },
-      },
-    });
-    if (arrears) {
-      const later = arrears.payslip.run;
-      throw new HttpError(
-        409,
-        `Arrears for ${periodLabel(run.periodYear, run.periodMonth)} are already on the ${periodLabel(later.periodYear, later.periodMonth)} payslip. Remove them there first, so they are not paid twice.`,
-      );
-    }
+    await assertArrearsNotPaidElsewhere(tx, run, memberIds);
   }
 
   if (input.action === "finalize") {
@@ -1389,7 +1403,15 @@ export const deleteRun = async (tx: Tx, run: PayrollRunRow, actorUserId: string)
   if (published > 0) {
     throw new HttpError(409, "This payroll has published payslips and cannot be deleted.");
   }
-  const slips = await tx.payslip.findMany({ where: { runId: run.id }, select: { id: true } });
+  const slips = await tx.payslip.findMany({
+    where: { runId: run.id },
+    select: { id: true, membershipId: true },
+  });
+  await assertArrearsNotPaidElsewhere(
+    tx,
+    run,
+    slips.map((slip) => slip.membershipId),
+  );
   await releaseClaims(
     tx,
     slips.map((slip) => slip.id),

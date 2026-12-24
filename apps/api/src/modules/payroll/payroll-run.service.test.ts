@@ -5,7 +5,9 @@ vi.mock("../../lib/prisma.js", () => ({ Prisma: {}, prisma: {} }));
 import {
   applyPayslipAction,
   calculateRun,
+  deleteRun,
   estimateArrears,
+  lockPayrollRuns,
   payrollDeductionsFor,
   type PayrollRunRow,
 } from "./payroll-run.service.js";
@@ -480,9 +482,26 @@ describe("arrears for a finalized payslip that is not published", () => {
           actorUserId: "u1",
         });
       const net = () => slips.map((row) => row.netPay);
+      /** As the route does it: each action holds its lock until it is done. */
+      const held = new Map<unknown, Promise<unknown>>();
+      const actLocked = async (...args: Parameters<typeof act>) => {
+        const run = args[0] === "jan" ? januaryRun : february;
+        let release = () => {};
+        const lock = {
+          $queryRawUnsafe: async (_sql: string, key: unknown) => {
+            const before = held.get(key);
+            held.set(key, new Promise<void>((resolve) => (release = resolve)));
+            await before;
+          },
+        };
+        await lockPayrollRuns(lock as never, run.entityId);
+        return act(...args).finally(release);
+      };
       return {
         act,
+        actLocked,
         net,
+        deleteJanuary: () => deleteRun(tx, januaryRun, "u1"),
         calculateFebruary: () => calculateRun(tx, february, { actorUserId: "u1" }),
         removeArrears: () => lines.forEach((row) => (row.amount = 0)),
       };
@@ -497,6 +516,29 @@ describe("arrears for a finalized payslip that is not published", () => {
       await act("jan", "finalize");
       await act("feb", "restore");
       expect(net()).toEqual([30_000, 30_000]);
+    });
+
+    it.each([
+      { first: "jan", net: [30_000, 30_000], results: ["fulfilled", "fulfilled"] },
+      { first: "feb", net: [25_000, 35_000], results: ["fulfilled", "rejected"] },
+    ] as const)(
+      "pays the raise once when reopening January overlaps the restore, $first first",
+      async ({ first, net: expected, results }) => {
+        const { act, actLocked, net, calculateFebruary } = twoMonths();
+        await calculateFebruary();
+        await act("feb", "skip");
+        const actions = [() => actLocked("jan", "reopen"), () => actLocked("feb", "restore")];
+        if (first === "feb") actions.reverse();
+        const settled = await Promise.allSettled(actions.map((run) => run()));
+        expect(settled.map((row) => row.status)).toEqual(results);
+        expect(net()).toEqual(expected);
+      },
+    );
+
+    it("does not delete January while February pays its arrears", async () => {
+      const { deleteJanuary, calculateFebruary } = twoMonths();
+      await calculateFebruary();
+      await expect(deleteJanuary()).rejects.toThrow("already on the February 2027 payslip");
     });
 
     it("adds them again when they are still owed", async () => {
