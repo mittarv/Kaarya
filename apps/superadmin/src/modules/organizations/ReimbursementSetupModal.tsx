@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import billablesLogo from "../../assets/billables.jpg";
 import { api, ApiError } from "../../lib/api";
+import { MAX_TABLE_PAGE_SIZE, slicePage } from "../../lib/pagination-utils";
+import TablePagination from "../../ui/TablePagination";
 import AdminModal from "../../ui/AdminModal";
 import Button from "../../ui/Button";
 
@@ -75,6 +77,16 @@ export default function ReimbursementSetupModal({
   const [projects, setProjects] = useState<{ id: string; name?: string }[] | null>();
   const [projectError, setProjectError] = useState<"retry" | "reconnect" | null>(null);
   const [projectRefresh, setProjectRefresh] = useState(0);
+  const [projectSearch, setProjectSearch] = useState("");
+  const [projectPage, setProjectPage] = useState(1);
+  const projectQuery = projectSearch.trim().toLowerCase();
+  const projectResults = slicePage(
+    (projects ?? []).filter((project) =>
+      (project.name || project.id).toLowerCase().includes(projectQuery),
+    ),
+    projectPage,
+    MAX_TABLE_PAGE_SIZE,
+  );
 
   useEffect(() => {
     if (!connected || !entityId || provider !== "billables") return;
@@ -248,11 +260,35 @@ export default function ReimbursementSetupModal({
               ) : projects === null ? (
                 <p>Billables did not report a project list for this connection.</p>
               ) : projects.length ? (
-                <ul>
-                  {projects.map((project) => (
-                    <li key={project.id}>{project.name || project.id}</li>
-                  ))}
-                </ul>
+                <>
+                  <label className="admin-field">
+                    <span>Search connected projects</span>
+                    <input
+                      type="search"
+                      value={projectSearch}
+                      onChange={(event) => {
+                        setProjectSearch(event.target.value);
+                        setProjectPage(1);
+                      }}
+                    />
+                  </label>
+                  {projectResults.items.length ? (
+                    <ul className="billables-connected-projects">
+                      {projectResults.items.map((project) => (
+                        <li key={project.id}>{project.name || project.id}</li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p>No connected projects match your search.</p>
+                  )}
+                  <TablePagination
+                    page={projectResults.bounds.safePage}
+                    pageSize={MAX_TABLE_PAGE_SIZE}
+                    totalItems={projectResults.bounds.totalCount}
+                    onPageChange={setProjectPage}
+                    itemLabel="projects"
+                  />
+                </>
               ) : (
                 <p>No projects have reimbursement access.</p>
               )}
