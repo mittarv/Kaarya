@@ -27,6 +27,9 @@ export const webAuthCompleteUrl = () => `${trimSlash(env.WEB_APP_URL)}/login/goo
 
 export const webAuthAudience = () => new URL(env.WEB_APP_URL).host;
 
+/** The relay names only the host, so on one shared host it cannot tell the two apps apart. */
+export const relayAudienceIsShared = () => orgAdminAuthAudience() === webAuthAudience();
+
 export const allowedRelayAudiences = () => {
   const superAudience = orgAdminAuthAudience();
   const webAudience = webAuthAudience();

@@ -177,8 +177,11 @@ export const loadMe = async () => {
 export const SUPERADMIN_UNAUTHORIZED_MESSAGE =
   "This Google account isn't authorized to access the Kaarya Superadmin portal. Please sign in using an authorized Superadmin account.";
 
+export const SUPERADMIN_SETUP_FAILED_MESSAGE =
+  "Google sign-in worked, but Kaarya couldn't finish creating the owner account. Go back and try again. If it keeps failing, check WEB_APP_URL and SUPERADMIN_APP_URL in your .env file.";
+
 /** Maps Superadmin Google callback failures to concise copy for the failure card. */
-export const superadminGoogleFailureMessage = (raw?: string | null) => {
+export const superadminGoogleFailureMessage = (raw?: string | null, setupDone = true) => {
   const message = raw?.trim() ?? "";
   const lower = message.toLowerCase();
   if (
@@ -191,6 +194,8 @@ export const superadminGoogleFailureMessage = (raw?: string | null) => {
     lower.includes("not authorized") ||
     lower.includes("isn't authorized")
   ) {
+    /* Before an owner exists no account is authorized yet, so don't blame the account. */
+    if (message && !setupDone) return SUPERADMIN_SETUP_FAILED_MESSAGE;
     return SUPERADMIN_UNAUTHORIZED_MESSAGE;
   }
   if (

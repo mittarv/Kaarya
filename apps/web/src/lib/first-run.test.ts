@@ -22,6 +22,20 @@ describe("shouldRedirectFirstVisitToSuperadmin", () => {
     );
   });
 
+  it("returns a signed-in owner to Superadmin from the site URL only", () => {
+    const visit = (pathname: string, hasSession = false) =>
+      shouldRedirectFirstVisitToSuperadmin({
+        pathname,
+        setupCompleted: true,
+        hasSession,
+        hasOwnerSession: true,
+      });
+    assert.equal(visit("/"), true);
+    // Employees sharing the browser can still reach the sign-in page.
+    assert.equal(visit("/login"), false);
+    assert.equal(visit("/", true), false);
+  });
+
   it("leaves later visits and signed-in sessions on the organization app", () => {
     assert.equal(
       shouldRedirectFirstVisitToSuperadmin({

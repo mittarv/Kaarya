@@ -274,7 +274,7 @@ export default function EmailSettingsPage() {
                   )}
                 </button>
               </div>
-              {canEdit ? (
+              {canEdit && draft.passwordSet ? (
                 <button
                   type="button"
                   className="email-replace-button"

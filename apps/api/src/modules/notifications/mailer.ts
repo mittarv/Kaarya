@@ -1,6 +1,8 @@
 import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
 import { env } from "../../config/env.js";
+import { decryptSecret } from "../../lib/crypto.js";
+import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   ANNOUNCEMENT_ILLUSTRATION_CID,
@@ -82,6 +84,18 @@ export const missingSmtpMessage = async () => {
   return smtp ? null : SMTP_REQUIRED_MESSAGE;
 };
 
+/** Empty when it was saved under a different JWT_SECRET, so the Email page asks for it again. */
+const readStoredPassword = (stored: string) => {
+  try {
+    return decryptSecret(stored);
+  } catch {
+    logger.warn(
+      "Stored SMTP password cannot be decrypted with this server's JWT_SECRET; save it again on the Email page.",
+    );
+    return "";
+  }
+};
+
 export const getSmtpConfig = async () => {
   const fromFile = fromEnv();
   if (fromFile) {
@@ -94,7 +108,7 @@ export const getSmtpConfig = async () => {
       host: stored.host,
       port: stored.port,
       username: stored.username,
-      password: stored.password,
+      password: readStoredPassword(stored.password),
       fromEmail: stored.fromEmail,
       fromName: stored.fromName,
       source: "database" as const,
@@ -698,7 +712,7 @@ export const sendSmtpTestMail = async (
     fromName: override?.fromName?.trim() || stored!.fromName,
   };
 
-  if (!config.password) {
+  if (config.username && !config.password) {
     throw new Error("SMTP password is required to send a test email.");
   }
 
