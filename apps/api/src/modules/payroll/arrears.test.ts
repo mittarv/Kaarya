@@ -31,7 +31,7 @@ const august = {
   year: 2026,
   month: 8,
   currency: "INR",
-  publishedAt: new Date("2026-08-31T12:00:00Z"),
+  settledAt: new Date("2026-08-31T12:00:00Z"),
   manualLopDays: 0,
   unpaidLeave: null as ReadonlyMap<string, number> | null,
   paidMonthlyNet: 50_000,
@@ -58,7 +58,7 @@ describe("arrearsDue", () => {
     ]);
   });
 
-  it("leaves months alone when no version was created after they were published", () => {
+  it("leaves months alone when no version was created after they were finalized", () => {
     const versions = input().versions.map((row) => ({
       ...row,
       createdAt: new Date("2026-08-01T00:00:00Z"),

@@ -21,7 +21,12 @@ import { maskCompensationAmounts } from "./compensation-mask.js";
 import { lockCompensationTimeline, promoteDueCompensations } from "./compensation-lifecycle.js";
 import { arrearsWarning } from "./arrears.js";
 import { planCompensationRevision, reviewCompensation } from "./compensation-review.js";
-import { estimateArrears, loadSalaryVersions } from "./payroll-run.service.js";
+import {
+  estimateArrears,
+  loadPayrollOnlyComponents,
+  loadSalaryVersions,
+  payrollDeductionsFor,
+} from "./payroll-run.service.js";
 import {
   isProfessionalTaxLabel,
   professionalTaxId,
@@ -34,6 +39,7 @@ import {
   type CalcLineInput,
   type CalculationMethod,
   type ComponentType,
+  roundMoney,
 } from "./calculation-engine.js";
 import { formulaReferences } from "./formula-eval.js";
 import {
@@ -56,7 +62,7 @@ import {
   serializeTdsHistory,
   TDS_NEWEST_FIRST,
 } from "./employee-tds.service.js";
-import { currentStint } from "./payroll-run.rules.js";
+import { currentStint, periodLabel } from "./payroll-run.rules.js";
 import {
   currentTaxYear,
   indianTaxYear,
@@ -80,6 +86,8 @@ const assignSchema = z.object({
   changeReason: z.string().trim().max(500).optional().nullable(),
   replaceVersionId: z.string().uuid().optional(),
   reassignVersionId: z.string().uuid().optional(),
+  /** Use this salary from its date onwards, replacing those that started later. */
+  replaceLater: z.boolean().optional(),
   /** Omitted keeps the TDS details already saved for this person. */
   salaryTds: tdsDetailsSchema.optional(),
   confirm: z.boolean().optional(),
@@ -582,6 +590,7 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     lines: calc.lines.map((line) => ({
       componentId: line.componentId,
       name: line.componentName,
+      code: line.code ?? null,
       componentType: line.componentType,
       annualAmount: line.annualAmount,
       taxable: line.taxable ?? line.componentType === "earning",
@@ -593,9 +602,12 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
       percent: line.percent ?? null,
     })),
   };
-  const [versions, arrears, professionalTax] = await Promise.all([
+  const today = todayInTimeZone("Asia/Kolkata");
+  const { replaceLater } = parsed.data;
+  const [savedVersions, arrears, payrollOnly, professionalTax] = await Promise.all([
     loadSalaryVersions(prisma, req.organizationId!, member.id, `${taxYear}-04-01`),
-    estimateArrears(prisma, req.organizationId!, member.id, salary),
+    estimateArrears(prisma, req.organizationId!, member.id, salary, replaceLater),
+    loadPayrollOnlyComponents(prisma, req.organizationId!),
     prisma.salaryComponent.findFirst({
       where: {
         id: professionalTaxId(req.organizationId!),
@@ -606,6 +618,11 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
       select: { tdsSettings: true },
     }),
   ]);
+  const versions = savedVersions.filter(
+    (row) =>
+      !replaceLater || row.effectiveFrom <= salary.effectiveFrom || row.effectiveFrom > today,
+  );
+  const { joinedOn } = currentStint(member);
   // The estimate shows figures behind the saved details, so it needs the same right as they do.
   const tds =
     savedTds && !compensationReveal(req)
@@ -620,7 +637,7 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
             .reduce((total, line) => total + line.amount, 0),
           details: parsed.data.salaryTds ?? savedTds,
           taxYear,
-          today: todayInTimeZone("Asia/Kolkata"),
+          today,
         });
   const professionalTaxSlabs =
     professionalTax && template.currency === "INR"
@@ -657,6 +674,25 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
       optionalComponents,
       tds,
       professionalTaxSlabs,
+      /** Taken off every month although no template shows them. */
+      payrollDeductions: payrollDeductionsFor(payrollOnly, [salary])
+        .deductions.filter(
+          (item) =>
+            !(professionalTaxSlabs && isProfessionalTaxLabel(item.label)) &&
+            !(tds && isTdsLabel(item.label)),
+        )
+        .map((item) => ({
+          name: item.label,
+          monthlyAmount: roundMoney(item.byCompensationId[0]!.annualAmount / 12),
+        })),
+      /** A planned raise after this date. It stays, and this salary ends the day before. */
+      nextRaiseOn:
+        savedVersions.find(
+          (row) => row.effectiveFrom > today && row.effectiveFrom > salary.effectiveFrom,
+        )?.effectiveFrom ?? null,
+      beforeJoining: Boolean(
+        joinedOn && salary.effectiveFrom < joinedOn && !member.employmentStints.length,
+      ),
       replacement,
     },
   });
@@ -789,7 +825,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         effectiveFrom,
         today,
         parsed.data.replaceVersionId,
-        Boolean(parsed.data.reassignVersionId),
+        parsed.data.replaceLater,
       );
       if (!plan.ok) {
         throw Object.assign(new Error(plan.code), {
@@ -807,12 +843,10 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         });
       }
 
-      if (plan.removeScheduledIds.length) {
-        await tx.employeeCompensationLine.deleteMany({
-          where: { compensationId: { in: plan.removeScheduledIds } },
-        });
-        await tx.employeeCompensation.deleteMany({
-          where: { id: { in: plan.removeScheduledIds } },
+      if (plan.replaceLaterIds.length) {
+        await tx.employeeCompensation.updateMany({
+          where: { id: { in: plan.replaceLaterIds }, entityId: req.organizationId! },
+          data: { status: "superseded" },
         });
       }
 
@@ -939,17 +973,41 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
             templateId: template.id,
             status: version.status,
             changeReason: version.changeReason,
+            ...(plan.replaceLaterIds.length ? { replacedVersionIds: plan.replaceLaterIds } : {}),
           },
         ),
       });
       return version;
     });
 
-    const arrears = await estimateArrears(prisma, req.organizationId!, parsed.data.membershipId);
+    const [arrears, drafts] = await Promise.all([
+      estimateArrears(prisma, req.organizationId!, parsed.data.membershipId),
+      prisma.payslip.findMany({
+        where: {
+          entityId: req.organizationId!,
+          membershipId: parsed.data.membershipId,
+          status: "draft",
+          run: { periodEnd: { gte: effectiveFrom } },
+        },
+        select: { run: { select: { periodYear: true, periodMonth: true } } },
+      }),
+    ]);
+    const warning = arrears.length > 0 ? arrearsWarning(arrears) : null;
+    const months = drafts.map(({ run }) => periodLabel(run.periodYear, run.periodMonth));
+    const staleDrafts = months.length
+      ? `The draft payslip for ${months.join(", ")} still has the old salary. Choose Recalculate drafts in Payroll to update it.`
+      : null;
     res.status(201).json({
       success: true,
       data: serializeCompensation(created),
-      ...(arrears.length > 0 ? { warning: arrearsWarning(arrears) } : {}),
+      ...(warning || staleDrafts
+        ? {
+            warning: {
+              ...(warning ?? { code: "drafts_outdated" }),
+              message: [warning?.message, staleDrafts].filter(Boolean).join(" "),
+            },
+          }
+        : {}),
     });
   } catch (error) {
     const err = error as { status?: number; code?: string; message?: string };

@@ -47,7 +47,8 @@ export type RevisionPlan =
        */
       boundPreviousId: string | null;
       boundPreviousEffectiveTo: Date | null;
-      removeScheduledIds: string[];
+      /** Later salaries this one takes over from. They stay in history. */
+      replaceLaterIds: string[];
     };
 
 /**
@@ -59,7 +60,8 @@ export const planCompensationRevision = (
   effectiveFrom: Date,
   today: Date,
   replaceVersionId?: string,
-  keepScheduledVersions = false,
+  /** Apply from this date onwards, not only until the next salary. Planned raises stay. */
+  replaceLater = false,
 ): RevisionPlan => {
   const current = versions.find((row) => row.status === "current") ?? null;
   const sameDate = versions.find((row) => row.effectiveFrom.getTime() === effectiveFrom.getTime());
@@ -77,10 +79,31 @@ export const planCompensationRevision = (
       message: "A CTC version already starts on this date. Preview and confirm the replacement.",
     };
   }
+  const later = versions
+    .filter((row) => row.effectiveFrom > effectiveFrom)
+    .toSorted((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime());
+  const nextScheduled = later.find((row) => row.status === "scheduled");
+  const replaced = replaceLater ? later.filter((row) => row.status !== "scheduled") : [];
+  if (replaced.length) {
+    const previous = versions
+      .filter((row) => row.effectiveFrom < effectiveFrom)
+      .toSorted((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime())[0];
+    const overlapsPrevious =
+      previous && (!previous.effectiveTo || previous.effectiveTo >= effectiveFrom);
+    return {
+      ok: true,
+      status: "current",
+      supersedesId: sameDate?.id ?? current?.id ?? null,
+      replaceVersionId: sameDate?.id,
+      replaceLaterIds: replaced.map((row) => row.id),
+      newEffectiveTo: nextScheduled ? addDays(nextScheduled.effectiveFrom, -1) : undefined,
+      closeCurrentId: null,
+      boundPreviousId: overlapsPrevious ? previous.id : null,
+      boundPreviousEffectiveTo: overlapsPrevious ? addDays(effectiveFrom, -1) : null,
+    };
+  }
   if (sameDate) {
-    const next = versions
-      .filter((row) => row.effectiveFrom > effectiveFrom)
-      .toSorted((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime())[0];
+    const next = later[0];
     const nextBoundary = next ? addDays(next.effectiveFrom, -1) : undefined;
     const newEffectiveTo =
       sameDate.effectiveTo && (!nextBoundary || sameDate.effectiveTo < nextBoundary)
@@ -95,7 +118,7 @@ export const planCompensationRevision = (
       closeCurrentId: null,
       boundPreviousId: null,
       boundPreviousEffectiveTo: null,
-      removeScheduledIds: [],
+      replaceLaterIds: [],
     };
   }
 
@@ -118,28 +141,17 @@ export const planCompensationRevision = (
       boundPreviousId: overlapsPrevious ? previous.id : null,
       boundPreviousEffectiveTo: overlapsPrevious ? addDays(effectiveFrom, -1) : null,
       newEffectiveTo: next ? addDays(next.effectiveFrom, -1) : undefined,
-      removeScheduledIds: [],
+      replaceLaterIds: [],
     };
   }
 
   const isFuture = effectiveFrom.getTime() > today.getTime();
-  const removeScheduled = versions.filter(
-    (row) =>
-      !keepScheduledVersions &&
-      row.status === "scheduled" &&
-      row.effectiveFrom.getTime() >= effectiveFrom.getTime(),
-  );
   const keptScheduled = versions
     .filter(
       (row) => row.status === "scheduled" && row.effectiveFrom.getTime() < effectiveFrom.getTime(),
     )
     .sort((a, b) => b.effectiveFrom.getTime() - a.effectiveFrom.getTime());
   const previous = isFuture ? (keptScheduled[0] ?? current) : null;
-  const nextScheduled = keepScheduledVersions
-    ? versions
-        .filter((row) => row.status === "scheduled" && row.effectiveFrom > effectiveFrom)
-        .toSorted((a, b) => a.effectiveFrom.getTime() - b.effectiveFrom.getTime())[0]
-    : undefined;
   return {
     ok: true,
     status: isFuture ? "scheduled" : "current",
@@ -148,6 +160,6 @@ export const planCompensationRevision = (
     ...(nextScheduled ? { newEffectiveTo: addDays(nextScheduled.effectiveFrom, -1) } : {}),
     boundPreviousId: previous?.id ?? null,
     boundPreviousEffectiveTo: previous ? addDays(effectiveFrom, -1) : null,
-    removeScheduledIds: removeScheduled.map((row) => row.id),
+    replaceLaterIds: [],
   };
 };
