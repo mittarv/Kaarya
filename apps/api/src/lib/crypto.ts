@@ -64,11 +64,17 @@ type GoogleState = {
   orgId?: string;
   inviteToken?: string;
   source?: "superadmin" | "web";
+  /** Makes every sign-in attempt distinct, so a relay completion can accept each one once. */
+  nonce: string;
   exp: number;
 };
 
-export const signGoogleState = (payload: Omit<GoogleState, "exp">) => {
-  const body: GoogleState = { ...payload, exp: Date.now() + 10 * 60 * 1000 };
+export const signGoogleState = (payload: Omit<GoogleState, "exp" | "nonce">) => {
+  const body: GoogleState = {
+    ...payload,
+    nonce: crypto.randomUUID(),
+    exp: Date.now() + 10 * 60 * 1000,
+  };
   const encoded = Buffer.from(JSON.stringify(body)).toString("base64url");
   const mac = crypto.createHmac("sha256", env.jwtSecret).update(encoded).digest("base64url");
   return `${encoded}.${mac}`;

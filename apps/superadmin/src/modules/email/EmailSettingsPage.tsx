@@ -288,7 +288,9 @@ export default function EmailSettingsPage() {
               ) : null}
             </div>
             <p className="email-hint-text">
-              Stored encrypted. It can&apos;t be viewed again after saving.
+              {canEdit && draft.storedInDatabase && !draft.passwordSet
+                ? "The saved password can no longer be read. Enter it again to send email."
+                : "Stored encrypted. It can't be viewed again after saving."}
             </p>
           </div>
 

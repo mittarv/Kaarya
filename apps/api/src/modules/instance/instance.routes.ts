@@ -23,7 +23,7 @@ import {
   requireSuperadmin,
   type AuthedRequest,
 } from "../../middleware/auth.js";
-import { getSmtpConfig, sendSmtpTestMail } from "../notifications/mailer.js";
+import { getSmtpConfig, missingSmtpMessage, sendSmtpTestMail } from "../notifications/mailer.js";
 import {
   buildEntityActivity,
   buildOverviewAlerts,
@@ -114,7 +114,7 @@ instanceRouter.get(
       trendMemberships,
       recentMemberships,
       recentInvites,
-      smtp,
+      smtpProblem,
       googleConfigured,
       storedSmtp,
       departmentCount,
@@ -184,7 +184,7 @@ instanceRouter.get(
           organization: { select: { name: true } },
         },
       }),
-      getSmtpConfig(),
+      missingSmtpMessage(),
       isInstanceGoogleConfigured(),
       prisma.smtpSettings.findUnique({ where: { id: 1 }, select: { updatedAt: true } }),
       prisma.instanceDepartment.count(),
@@ -210,7 +210,7 @@ instanceRouter.get(
       invitationCounts.set(row.organizationId, row._count._all);
     }
 
-    const smtpConfigured = Boolean(smtp);
+    const smtpConfigured = !smtpProblem;
     const alerts = buildOverviewAlerts({
       smtpConfigured,
       entityCount: organizations.length,
@@ -328,7 +328,10 @@ instanceRouter.get(
     const stored = await prisma.smtpSettings.findUnique({ where: { id: 1 } });
     res.json({
       success: true,
-      data: serializeSmtpSettings(config, Boolean(stored)),
+      data: {
+        ...serializeSmtpSettings(config, Boolean(stored)),
+        configured: !(await missingSmtpMessage()),
+      },
     });
   },
 );
