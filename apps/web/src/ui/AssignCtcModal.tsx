@@ -958,7 +958,7 @@ export default function AssignCtcModal({
           replaceLater
             ? `The new CTC is used from ${formatDisplayDate(effectiveFrom)} onwards and replaces every CTC that already started after that. Replaced CTCs stay in History.`
             : `This correction applies from ${formatDisplayDate(effectiveFrom)} and will be recorded in the audit log.`
-        } Any difference for a published month is handled through payroll arrears.`}
+        } Any difference for a finalized month is handled through payroll arrears.`}
         confirmLabel="Replace CTC"
         busy={busy}
         onClose={() => setConfirmReplacement(false)}

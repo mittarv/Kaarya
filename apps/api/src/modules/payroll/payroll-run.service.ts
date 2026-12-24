@@ -249,6 +249,9 @@ export const lockRun = async (tx: Tx, runId: string) => {
   await tx.$queryRawUnsafe(`SELECT id FROM hrms_ce_payroll_runs WHERE id = ? FOR UPDATE`, runId);
 };
 
+/** Pay is fixed from finalizing on, so a later salary change is owed as arrears. */
+const SETTLED_STATUSES = ["finalized", "published"];
+
 const QUEUED = "queued_for_payroll";
 const PAYABLE_CLAIM_STATUSES = ["ready_for_payout", QUEUED];
 
@@ -534,7 +537,7 @@ export const calculateRun = async (
     workingDays,
     adjustments,
     claims,
-    publishedEarlier,
+    settledEarlier,
     arrearsElsewhere,
     payrollOnlyComponents,
     paidOnceItems,
@@ -599,7 +602,7 @@ export const calculateRun = async (
       where: {
         entityId: run.entityId,
         membershipId: { in: targetIds },
-        status: "published",
+        status: { in: SETTLED_STATUSES },
         run: { periodStart: { gte: toDate(bucketStart) }, periodEnd: { lt: toDate(period.start) } },
       },
       select: {
@@ -726,7 +729,7 @@ export const calculateRun = async (
   const compensationsByMember = groupBy(compensations);
   const leavesByMember = groupBy(leaves);
   const claimsByMember = groupBy(claims);
-  const publishedByMember = groupBy(publishedEarlier);
+  const settledByMember = groupBy(settledEarlier);
   const paidOnceByMember = new Map<string, Set<string>>();
   for (const item of paidOnceItems) {
     if (!item.componentId) continue;
@@ -784,7 +787,7 @@ export const calculateRun = async (
       earlierStints: stintsBefore,
       versions: slices,
       unpaidLeave,
-      published: (publishedByMember.get(member.id) ?? []).map((row) => ({
+      settled: (settledByMember.get(member.id) ?? []).map((row) => ({
         year: row.run.periodYear,
         month: row.run.periodMonth,
         currency: row.currency,
@@ -806,7 +809,7 @@ export const calculateRun = async (
         label: `Arrears for ${line.label}`,
         amount: Math.abs(line.amount),
         taxable: true,
-        note: "Salary was revised after this month was published.",
+        note: "Salary was revised after this month was finalized.",
         arrearsFor: line.key,
         currency: line.currency,
       }));
@@ -1183,6 +1186,32 @@ export const applyPayslipAction = async (
   const memberIds = slips.map((slip) => slip.membershipId);
   const now = new Date();
 
+  // Reopening pays the new salary in this month, so its arrears elsewhere would pay it twice.
+  if (input.action === "reopen" || input.action === "skip") {
+    const arrears = await tx.payslipAdjustment.findFirst({
+      where: {
+        arrearsFor: periodKey(run.periodYear, run.periodMonth),
+        amount: { gt: 0 },
+        payslip: {
+          entityId: run.entityId,
+          membershipId: { in: memberIds },
+          status: { not: "skipped" },
+          runId: { not: run.id },
+        },
+      },
+      select: {
+        payslip: { select: { run: { select: { periodYear: true, periodMonth: true } } } },
+      },
+    });
+    if (arrears) {
+      const later = arrears.payslip.run;
+      throw new HttpError(
+        409,
+        `Arrears for ${periodLabel(run.periodYear, run.periodMonth)} are already on the ${periodLabel(later.periodYear, later.periodMonth)} payslip. Remove them there first, so they are not paid twice.`,
+      );
+    }
+  }
+
   if (input.action === "finalize") {
     await calculateRun(tx, run, { actorUserId: input.actorUserId, membershipIds: memberIds });
     const fresh = await tx.payslip.findMany({
@@ -1384,7 +1413,7 @@ export const loadSalaryVersions = async (
 
 /**
  * What the next payroll would owe one person in arrears, after a salary version
- * that reaches back into months that were already published.
+ * that reaches back into months that were already finalized.
  */
 export const estimateArrears = async (
   tx: Tx,
@@ -1404,7 +1433,7 @@ export const estimateArrears = async (
   const month = Number(today.slice(5, 7));
   const lookbackStart = earliestPayoutStart(year, month);
   const periodEnd = payrollPeriod(year, month).end;
-  const [member, published, versions, leaves, holidays, workingDays, paid] = await Promise.all([
+  const [member, settled, versions, leaves, holidays, workingDays, paid] = await Promise.all([
     tx.membership.findFirst({
       where: { id: membershipId, organizationId: entityId },
       select: {
@@ -1418,7 +1447,7 @@ export const estimateArrears = async (
       where: {
         entityId,
         membershipId,
-        status: "published",
+        status: { in: SETTLED_STATUSES },
         run: { periodStart: { gte: toDate(lookbackStart) } },
       },
       select: {
@@ -1472,7 +1501,7 @@ export const estimateArrears = async (
       select: { arrearsFor: true, kind: true, amount: true },
     }),
   ]);
-  if (!member || published.length === 0) return [];
+  if (!member || settled.length === 0) return [];
   const alreadyPaid = new Map<string, number>();
   for (const row of paid) {
     const signed = (decimalToNumber(row.amount) ?? 0) * (row.kind === "deduction" ? -1 : 1);
@@ -1503,7 +1532,7 @@ export const estimateArrears = async (
       })),
       { holidays, workingDays },
     ),
-    published: published.map((row) => ({
+    settled: settled.map((row) => ({
       year: row.run.periodYear,
       month: row.run.periodMonth,
       currency: row.currency,
