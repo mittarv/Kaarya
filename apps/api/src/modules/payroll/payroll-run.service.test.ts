@@ -406,6 +406,117 @@ describe("arrears for a finalized payslip that is not published", () => {
     ]);
   });
 
+  describe("when February is skipped and later restored", () => {
+    /** January and February payslips with their arrears lines, kept between actions. */
+    const twoMonths = () => {
+      const slip = (id: string, periodMonth: number, status: string) => ({
+        ...january,
+        id,
+        status,
+        netPay: 25_000,
+        extraDays: 0,
+        notes: [],
+        finalizedAt: status === "finalized" ? new Date("2026-06-01T00:00:00Z") : null,
+        run: { periodYear: 2027, periodMonth },
+      });
+      const jan = slip("p-jan", 1, "finalized");
+      const feb = slip("p-feb", 2, "draft");
+      const slips = [jan, feb] as Array<Record<string, any>>;
+      let lines: Array<Record<string, any>> = [];
+      const ofRun = (runId: string) => (runId === "jan" ? jan : feb);
+      const { tx } = fakeTx({
+        ...februaryHandlers({ plans: [] }),
+        "employeeCompensation.findMany": () => [
+          { ...salary, createdAt: new Date("2026-06-02T00:00:00Z") },
+        ],
+        "payslip.findMany": ({ where }: { where?: any }) =>
+          where.runId
+            ? [ofRun(where.runId)]
+            : where.run?.periodEnd && jan.status !== "draft" && jan.status !== "skipped"
+              ? where.run.periodEnd.lt > new Date("2027-01-31T00:00:00Z")
+                ? [jan]
+                : []
+              : [],
+        "payslip.update": ({ where, data }: any) =>
+          Object.assign(
+            slips.find((row) => row.id === where.id)!,
+            data,
+          ),
+        "payslip.updateMany": ({ where, data }: any) => {
+          for (const row of slips) if (where.id?.in?.includes(row.id)) Object.assign(row, data);
+          return { count: 1 };
+        },
+        "payslipItem.createMany": ({ data }: any) => {
+          for (const row of slips) {
+            const own = data.filter((item: any) => item.payslipId === row.id);
+            if (own.length) row.items = own.filter((item: any) => item.source === "structure");
+          }
+          return { count: data.length };
+        },
+        "payslipAdjustment.createMany": ({ data }: any) => {
+          lines.push(...data);
+          return { count: data.length };
+        },
+        "payslipAdjustment.deleteMany": ({ where }: any) => {
+          if (where.arrearsFor)
+            lines = lines.filter(
+              (row) => !where.payslipId.in.includes(row.payslipId) || row.amount <= 0,
+            );
+          return { count: 0 };
+        },
+        "payslipAdjustment.findFirst": ({ where }: any) =>
+          feb.status !== "skipped" &&
+          lines.some((row) => row.arrearsFor === where.arrearsFor && row.amount > 0)
+            ? { payslip: { run: feb.run } }
+            : null,
+        "payslipAdjustment.findMany": ({ where }: any) =>
+          where.payslipId ? lines.filter((row) => where.payslipId.in.includes(row.payslipId)) : [],
+      });
+      const januaryRun = { ...february, id: "jan", periodMonth: 1 } as PayrollRunRow;
+      const act = (month: "jan" | "feb", action: "finalize" | "reopen" | "skip" | "restore") =>
+        applyPayslipAction(tx, month === "jan" ? januaryRun : february, {
+          action,
+          payslipIds: [`p-${month}`],
+          actorUserId: "u1",
+        });
+      const net = () => slips.map((row) => row.netPay);
+      return {
+        act,
+        net,
+        calculateFebruary: () => calculateRun(tx, february, { actorUserId: "u1" }),
+        removeArrears: () => lines.forEach((row) => (row.amount = 0)),
+      };
+    };
+
+    it("drops arrears that January now pays itself", async () => {
+      const { act, net, calculateFebruary } = twoMonths();
+      await calculateFebruary();
+      expect(net()).toEqual([25_000, 35_000]);
+      await act("feb", "skip");
+      await act("jan", "reopen");
+      await act("jan", "finalize");
+      await act("feb", "restore");
+      expect(net()).toEqual([30_000, 30_000]);
+    });
+
+    it("adds them again when they are still owed", async () => {
+      const { act, net, calculateFebruary } = twoMonths();
+      await calculateFebruary();
+      await act("feb", "skip");
+      await act("feb", "restore");
+      expect(net()).toEqual([25_000, 35_000]);
+    });
+
+    it("keeps a line Finance removed", async () => {
+      const { act, net, calculateFebruary, removeArrears } = twoMonths();
+      await calculateFebruary();
+      removeArrears();
+      await act("feb", "skip");
+      await act("feb", "restore");
+      expect(net()).toEqual([25_000, 30_000]);
+    });
+  });
+
   it.each(["reopen", "skip"] as const)(
     "does not %s it while a later payslip pays its arrears",
     async (action) => {

@@ -1242,6 +1242,13 @@ export const applyPayslipAction = async (
     });
     await freezePayslips(tx, run.entityId, ids);
   } else if (input.action === "reopen" || input.action === "restore") {
+    if (input.action === "restore") {
+      // While it was skipped, another payslip may have paid these, so work them out again.
+      // A line Finance removed stays at zero.
+      await tx.payslipAdjustment.deleteMany({
+        where: { payslipId: { in: ids }, arrearsFor: { not: null }, amount: { gt: 0 } },
+      });
+    }
     await tx.payslip.updateMany({
       where: { id: { in: ids } },
       data: { status: "draft", finalizedAt: null, finalizedByUserId: null, skipReason: null },
