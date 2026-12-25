@@ -13,6 +13,7 @@ import {
 import Button from "./Button";
 import { isAbortError } from "./DocumentLoadError";
 import LoadingMark from "./LoadingMark";
+import OldPayslipsPanel, { type OldPayslipRow } from "./OldPayslipsPanel";
 import PagedTable from "./PagedTable";
 
 type Props = {
@@ -41,6 +42,8 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [payslips, setPayslips] = useState<EmployeePayslipRow[]>([]);
+  const [oldPayslips, setOldPayslips] = useState<OldPayslipRow[]>([]);
+  const [payslipTab, setPayslipTab] = useState<"payslips" | "old">("payslips");
   const [downloading, setDownloading] = useState<string | null>(null);
 
   const now = new Date();
@@ -59,13 +62,23 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
       setLoading(true);
       setError(null);
       try {
-        const res = await api<{
-          success: true;
-          data: { years: number[]; payslips: EmployeePayslipRow[] };
-        }>(`/api/org/payroll/employees/${membershipId}/payslips`, { signal });
+        const [res, oldRes] = await Promise.all([
+          api<{
+            success: true;
+            data: { years: number[]; payslips: EmployeePayslipRow[] };
+          }>(`/api/org/payroll/employees/${membershipId}/payslips`, { signal }),
+          api<{ success: true; data: { payslips: OldPayslipRow[] } }>(
+            `/api/org/payroll/employees/${membershipId}/imported-payslips`,
+            { signal },
+          ).catch(() => ({ success: true as const, data: { payslips: [] as OldPayslipRow[] } })),
+        ]);
         if (signal?.aborted) return;
         const rows = res.data.payslips;
         setPayslips(rows);
+        setOldPayslips(oldRes.data.payslips);
+        setPayslipTab((current) =>
+          current === "old" && oldRes.data.payslips.length === 0 ? "payslips" : current,
+        );
         if (!rangeEditedRef.current && rows.length > 0) {
           const hasInDefaultRange = filterPayslipsByMonthRange(
             rows,
@@ -99,6 +112,7 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
 
   useEffect(() => {
     rangeEditedRef.current = false;
+    setPayslipTab("payslips");
     setDefaultRange({ from: defaultStartOfYear, to: defaultCurrentMonth });
     setFromMonth(defaultStartOfYear);
     setToMonth(defaultCurrentMonth);
@@ -176,128 +190,161 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
 
   return (
     <div className="employee-payslips-view">
-      <div className="employee-payslips-toolbar">
-        <div className="employee-payslips-filters">
-          <label className="employee-payslips-field">
-            <span>From:</span>
-            <input
-              type="month"
-              className="employee-payslips-input"
-              aria-label="From month"
-              value={fromMonth}
-              onChange={(e) => {
-                rangeEditedRef.current = true;
-                setFromMonth(e.target.value);
-              }}
-            />
-          </label>
-          <label className="employee-payslips-field">
-            <span>To:</span>
-            <input
-              type="month"
-              className="employee-payslips-input"
-              aria-label="To month"
-              value={toMonth}
-              onChange={(e) => {
-                rangeEditedRef.current = true;
-                setToMonth(e.target.value);
-              }}
-            />
-          </label>
-          {hasChangedRange ? (
-            <button
-              type="button"
-              className="mr-clear-btn"
-              onClick={resetFilters}
-              title="Reset filters"
-            >
-              <RotateCcw size={14} aria-hidden /> Reset filters
-            </button>
-          ) : null}
+      {oldPayslips.length > 0 ? (
+        <div className="people-tabs-row" role="tablist" aria-label="Employee payslips">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={payslipTab === "payslips"}
+            className={`people-tab-pill${payslipTab === "payslips" ? " is-active" : ""}`}
+            onClick={() => setPayslipTab("payslips")}
+          >
+            Payslips
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={payslipTab === "old"}
+            className={`people-tab-pill${payslipTab === "old" ? " is-active" : ""}`}
+            onClick={() => setPayslipTab("old")}
+          >
+            Old payslips
+          </button>
         </div>
-        <Button
-          className="employee-payslips-download-btn"
-          onClick={() => void downloadZip()}
-          disabled={
-            downloading === "bulk" ||
-            filteredPayslips.length === 0 ||
-            !fromMonth ||
-            !toMonth ||
-            invalidRange
-          }
-        >
-          <Download size={15} aria-hidden />{" "}
-          {downloading === "bulk" ? "Downloading…" : "Download payslips (ZIP)"}
-        </Button>
-      </div>
-
-      {filteredPayslips.length === 0 ? (
-        <div className="payrun-empty employee-payslips-empty">
-          <FileText size={32} className="employee-payslips-empty-icon" />
-          <h3>{invalidRange ? "Invalid date range" : "No payslips available"}</h3>
-          <p>
-            {invalidRange
-              ? "'From' month cannot be later than 'To' month."
-              : payslips.length === 0
-                ? "This employee does not have any finalized or published payslips yet."
-                : "No payslips match the selected From and To period."}
-          </p>
-        </div>
+      ) : null}
+      {payslipTab === "old" && oldPayslips.length > 0 ? (
+        <OldPayslipsPanel
+          payslips={oldPayslips}
+          pdfPath={(id) => `/api/org/payroll/employees/${membershipId}/imported-payslips/${id}/pdf`}
+        />
       ) : (
-        <PagedTable
-          items={filteredPayslips}
-          resetKey={`${fromMonth}|${toMonth}|${filteredPayslips.length}`}
-          itemLabel="payslips"
-          className="payrun-table-wrap"
-        >
-          {(rows) => (
-            <table className="payrun-table data-table employee-payslips-table">
-              <colgroup>
-                <col className="employee-payslips-col-period" />
-                <col className="employee-payslips-col-status" />
-                <col className="employee-payslips-col-gross" />
-                <col className="employee-payslips-col-deductions" />
-                <col className="employee-payslips-col-net" />
-                <col className="employee-payslips-col-action" />
-              </colgroup>
-              <thead>
-                <tr>
-                  <th>Period</th>
-                  <th>Status</th>
-                  <th className="num">Gross earnings</th>
-                  <th className="num">Deductions</th>
-                  <th className="num">Net pay</th>
-                  <th className="employee-payslips-col-action" aria-label="Action" />
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((slip) => (
-                  <tr key={slip.id}>
-                    <td className="payrun-strong">{slip.period.label}</td>
-                    <td>
-                      <span className={`payrun-status is-${slip.status}`}>
-                        {STATUS_LABEL[slip.status]}
-                      </span>
-                    </td>
-                    <td className="num">{formatMoney(slip.grossEarnings, slip.currency)}</td>
-                    <td className="num">{formatMoney(slip.totalDeductions, slip.currency)}</td>
-                    <td className="num payrun-strong">{formatMoney(slip.netPay, slip.currency)}</td>
-                    <td className="employee-payslips-col-action">
-                      <Button
-                        variant="ghost"
-                        onClick={() => void downloadSingle(slip)}
-                        disabled={downloading === slip.id}
-                        title={`Download PDF for ${slip.period.label}`}
-                      >
-                        <Download size={14} aria-hidden /> PDF
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <>
+          <div className="employee-payslips-toolbar">
+            <div className="employee-payslips-filters">
+              <label className="employee-payslips-field">
+                <span>From:</span>
+                <input
+                  type="month"
+                  className="employee-payslips-input"
+                  aria-label="From month"
+                  value={fromMonth}
+                  onChange={(e) => {
+                    rangeEditedRef.current = true;
+                    setFromMonth(e.target.value);
+                  }}
+                />
+              </label>
+              <label className="employee-payslips-field">
+                <span>To:</span>
+                <input
+                  type="month"
+                  className="employee-payslips-input"
+                  aria-label="To month"
+                  value={toMonth}
+                  onChange={(e) => {
+                    rangeEditedRef.current = true;
+                    setToMonth(e.target.value);
+                  }}
+                />
+              </label>
+              {hasChangedRange ? (
+                <button
+                  type="button"
+                  className="mr-clear-btn"
+                  onClick={resetFilters}
+                  title="Reset filters"
+                >
+                  <RotateCcw size={14} aria-hidden /> Reset filters
+                </button>
+              ) : null}
+            </div>
+            <Button
+              className="employee-payslips-download-btn"
+              onClick={() => void downloadZip()}
+              disabled={
+                downloading === "bulk" ||
+                filteredPayslips.length === 0 ||
+                !fromMonth ||
+                !toMonth ||
+                invalidRange
+              }
+            >
+              <Download size={15} aria-hidden />{" "}
+              {downloading === "bulk" ? "Downloading…" : "Download payslips (ZIP)"}
+            </Button>
+          </div>
+
+          {filteredPayslips.length === 0 ? (
+            <div className="payrun-empty employee-payslips-empty">
+              <FileText size={32} className="employee-payslips-empty-icon" />
+              <h3>{invalidRange ? "Invalid date range" : "No payslips available"}</h3>
+              <p>
+                {invalidRange
+                  ? "'From' month cannot be later than 'To' month."
+                  : payslips.length === 0
+                    ? "This employee does not have any finalized or published payslips yet."
+                    : "No payslips match the selected From and To period."}
+              </p>
+            </div>
+          ) : (
+            <PagedTable
+              items={filteredPayslips}
+              resetKey={`${fromMonth}|${toMonth}|${filteredPayslips.length}`}
+              itemLabel="payslips"
+              className="payrun-table-wrap"
+            >
+              {(rows) => (
+                <table className="payrun-table data-table employee-payslips-table">
+                  <colgroup>
+                    <col className="employee-payslips-col-period" />
+                    <col className="employee-payslips-col-status" />
+                    <col className="employee-payslips-col-gross" />
+                    <col className="employee-payslips-col-deductions" />
+                    <col className="employee-payslips-col-net" />
+                    <col className="employee-payslips-col-action" />
+                  </colgroup>
+                  <thead>
+                    <tr>
+                      <th>Period</th>
+                      <th>Status</th>
+                      <th className="num">Gross earnings</th>
+                      <th className="num">Deductions</th>
+                      <th className="num">Net pay</th>
+                      <th className="employee-payslips-col-action" aria-label="Action" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.map((slip) => (
+                      <tr key={slip.id}>
+                        <td className="payrun-strong">{slip.period.label}</td>
+                        <td>
+                          <span className={`payrun-status is-${slip.status}`}>
+                            {STATUS_LABEL[slip.status]}
+                          </span>
+                        </td>
+                        <td className="num">{formatMoney(slip.grossEarnings, slip.currency)}</td>
+                        <td className="num">{formatMoney(slip.totalDeductions, slip.currency)}</td>
+                        <td className="num payrun-strong">
+                          {formatMoney(slip.netPay, slip.currency)}
+                        </td>
+                        <td className="employee-payslips-col-action">
+                          <Button
+                            variant="ghost"
+                            onClick={() => void downloadSingle(slip)}
+                            disabled={downloading === slip.id}
+                            title={`Download PDF for ${slip.period.label}`}
+                          >
+                            <Download size={14} aria-hidden /> PDF
+                          </Button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </PagedTable>
           )}
-        </PagedTable>
+        </>
       )}
     </div>
   );
