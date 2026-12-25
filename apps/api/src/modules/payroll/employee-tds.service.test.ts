@@ -32,9 +32,11 @@ const estimate = (
       salaryComponent: { findFirst: vi.fn().mockResolvedValue({ tdsSettings: null }) },
       organization: { findUniqueOrThrow: vi.fn().mockResolvedValue({ fiscalYearStartMonth: 4 }) },
       payslipItem: { findMany: vi.fn().mockResolvedValue([]) },
+      membership: { findMany: vi.fn().mockResolvedValue([]) },
       payslip: {
         findMany: vi.fn().mockResolvedValue(
           [4, 5, 6, 7, 8, 9, 10, 11].map((periodMonth) => ({
+            entityId: "o1",
             membershipId: "m1",
             run: { periodYear: 2026, periodMonth },
             items: [

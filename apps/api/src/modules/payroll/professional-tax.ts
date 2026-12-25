@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Prisma } from "../../lib/prisma.js";
 import { slabsAscend, systemComponentId } from "./salary-tds.js";
+import { taxYearPayslips } from "./tax-year-payslips.js";
 
 export const professionalTaxId = (organizationId: string) =>
   systemComponentId("professional-tax", organizationId);
@@ -56,32 +57,24 @@ export const professionalTaxOn = (
 
 /** Professional Tax on finalized payslips of the tax year before `before`, under any name, per person. */
 export const loadProfessionalTaxWithheld = async (
-  db: Pick<Prisma.TransactionClient, "payslipItem">,
+  db: Pick<Prisma.TransactionClient, "payslipItem" | "membership" | "employeeMove">,
   input: { entityId: string; membershipIds: string[]; taxYear: number; before: Date },
 ) => {
+  const { where, ownerOf } = await taxYearPayslips(db, input);
   const items = await db.payslipItem.findMany({
-    where: {
-      section: "deduction",
-      payslip: {
-        entityId: input.entityId,
-        membershipId: { in: input.membershipIds },
-        currency: "INR",
-        status: { in: ["finalized", "published"] },
-        run: { periodStart: { gte: new Date(Date.UTC(input.taxYear, 3, 1)), lt: input.before } },
-      },
-    },
+    where: { section: "deduction", payslip: where },
     select: {
       componentId: true,
       label: true,
       amount: true,
-      payslip: { select: { membershipId: true } },
+      payslip: { select: { entityId: true, membershipId: true } },
     },
   });
-  const id = professionalTaxId(input.entityId);
   const byMember = new Map<string, number>();
   for (const item of items) {
-    if (item.componentId !== id && !isProfessionalTaxLabel(item.label)) continue;
-    const { membershipId } = item.payslip;
+    const ptId = professionalTaxId(item.payslip.entityId);
+    if (item.componentId !== ptId && !isProfessionalTaxLabel(item.label)) continue;
+    const membershipId = ownerOf(item.payslip.membershipId);
     byMember.set(membershipId, (byMember.get(membershipId) ?? 0) + Number(item.amount));
   }
   return byMember;

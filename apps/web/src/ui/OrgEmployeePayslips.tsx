@@ -12,6 +12,7 @@ import {
 } from "../lib/payroll";
 import Button from "./Button";
 import { isAbortError } from "./DocumentLoadError";
+import FromEntityTag from "./FromEntityTag";
 import LoadingMark from "./LoadingMark";
 import PagedTable from "./PagedTable";
 
@@ -22,6 +23,7 @@ type Props = {
 };
 
 type EmployeePayslipRow = {
+  fromEntity?: string | null;
   id: string;
   runId: string;
   status: PayslipStatus;
@@ -273,7 +275,9 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
               <tbody>
                 {rows.map((slip) => (
                   <tr key={slip.id}>
-                    <td className="payrun-strong">{slip.period.label}</td>
+                    <td className="payrun-strong">
+                      {slip.period.label} <FromEntityTag name={slip.fromEntity} />
+                    </td>
                     <td>
                       <span className={`payrun-status is-${slip.status}`}>
                         {STATUS_LABEL[slip.status]}

@@ -1,6 +1,7 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { historyOwner } from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
 import {
@@ -39,6 +40,7 @@ import {
   completedFinancialYears,
   employedDuringFinancialYear,
   financialYearLabel,
+  financialYearRange,
   form16DownloadName,
   form16Name,
   form16TypeLabel,
@@ -287,8 +289,8 @@ router.get("/employees/:membershipId", view, async (req: AuthedRequest, res) => 
 
 router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
   const organizationId = req.organizationId!;
-  const doc = await prisma.taxDocument.findFirst({
-    where: { id: paramId(req.params.id), organizationId },
+  const doc = await prisma.taxDocument.findUnique({
+    where: { id: paramId(req.params.id) },
     include: {
       membership: {
         select: {
@@ -302,11 +304,26 @@ router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
       },
     },
   });
-  if (!doc) throw new HttpError(404, "NOT_FOUND", "Document not found.");
-  if (!(await ensureForm16ReadAccessible(req, res, doc.membership))) return;
+  // Another entity's form opens only as part of a member's history here, once published.
+  const subject =
+    doc?.organizationId === organizationId
+      ? doc.membership
+      : doc?.status === "published"
+        ? ((
+            await historyOwner(prisma, organizationId, {
+              organizationId: doc.organizationId,
+              membershipId: doc.membershipId,
+              on: financialYearRange(doc.financialYear).start,
+            })
+          )?.member ?? null)
+        : null;
+  if (!doc || !subject) throw new HttpError(404, "NOT_FOUND", "Document not found.");
+  if (!(await ensureForm16ReadAccessible(req, res, subject))) return;
   let body: Buffer;
   try {
-    body = await getBlobStorage().getObject(taxDocumentObjectKey(organizationId, doc.storageKey));
+    body = await getBlobStorage().getObject(
+      taxDocumentObjectKey(doc.organizationId, doc.storageKey),
+    );
   } catch {
     throw new HttpError(404, "form16_file_missing", "The file could not be found in storage.");
   }

@@ -45,7 +45,7 @@ describe("professional tax", () => {
       componentId: componentId ?? null,
       label,
       amount,
-      payslip: { membershipId },
+      payslip: { entityId: "org-1", membershipId },
     });
     const findMany = vi
       .fn()
@@ -56,12 +56,15 @@ describe("professional tax", () => {
         row("m2", "Profession tax", 208),
       ]);
     const before = new Date("2027-02-01T00:00:00Z");
-    const totals = await loadProfessionalTaxWithheld({ payslipItem: { findMany } } as never, {
-      entityId: "org-1",
-      membershipIds: ["m1", "m2"],
-      taxYear: 2026,
-      before,
-    });
+    const totals = await loadProfessionalTaxWithheld(
+      { payslipItem: { findMany }, membership: { findMany: async () => [] } } as never,
+      {
+        entityId: "org-1",
+        membershipIds: ["m1", "m2"],
+        taxYear: 2026,
+        before,
+      },
+    );
     expect([...totals]).toEqual([
       ["m1", 350],
       ["m2", 208],

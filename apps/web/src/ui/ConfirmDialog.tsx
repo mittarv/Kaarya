@@ -63,7 +63,7 @@ export default function ConfirmDialog({
     const dialog = dialogRef.current;
     const focusTarget =
       dialog?.querySelector<HTMLElement>(
-        "[autofocus], textarea:not([disabled]), input:not([disabled]), select:not([disabled]), button:not([disabled]):not(.confirm-dialog-close), [href]",
+        "[autofocus], textarea:not([disabled]), input:not([disabled]), select:not([disabled]), button:not([disabled]):not(.confirm-dialog-close):not([data-skip-autofocus]), [href]",
       ) ?? dialog;
     focusTarget?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
