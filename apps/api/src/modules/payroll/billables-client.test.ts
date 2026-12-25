@@ -65,3 +65,26 @@ it("rejects a Billables organization mismatch", async () => {
     ),
   ).rejects.toThrow("mismatch");
 });
+
+it("keeps verifying the connection when a project has a null name", async () => {
+  const org = { id: randomUUID(), org_name: "Fixture" };
+  const partnerOrgId = randomUUID();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn().mockResolvedValue(
+      Response.json({
+        organization: org,
+        partnerOrgId,
+        permissions: ["reimbursements.read"],
+        projects: [{ id: randomUUID(), name: null, permissions: ["reimbursements.read"] }],
+      }),
+    ),
+  );
+  await expect(
+    new BillablesClient("").verify(
+      { clientId: randomUUID(), apiKey: "a".repeat(43) },
+      partnerOrgId,
+      org.id,
+    ),
+  ).resolves.toMatchObject({ organization: org, projects: null });
+});

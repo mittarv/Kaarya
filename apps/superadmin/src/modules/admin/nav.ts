@@ -18,6 +18,7 @@ export type AdminSectionId =
   | "overview"
   | "email"
   | "authentication"
+  | "billables"
   | "branding"
   | "organizations"
   | "calendars"
@@ -87,6 +88,13 @@ export const adminNav: AdminNavItem[] = [
     Icon: IconAuthentication,
   },
   {
+    id: "billables",
+    path: "billables",
+    label: "Billables",
+    description: "Manage the shared reimbursement connection.",
+    Icon: IconGitFork,
+  },
+  {
     id: "email",
     path: "email",
     label: "Email",
@@ -115,7 +123,11 @@ export const adminNavGroups: AdminNavGroup[] = [
     ids: ["departments", "calendars", "policies"],
     Icon: IconBriefcaseAlert,
   },
-  { label: "Security & Access", ids: ["authentication", "email", "uam"], Icon: IconShieldCheck },
+  {
+    label: "Security & Access",
+    ids: ["authentication", "email", "uam", "billables"],
+    Icon: IconShieldCheck,
+  },
 ];
 
 export const adminNavById = Object.fromEntries(adminNav.map((item) => [item.id, item])) as Record<

@@ -316,8 +316,8 @@ model Organization {
   employeeTds                        EmployeeTds[]
   reimbursementCategories            ReimbursementCategory[]
   reimbursementClaims                ReimbursementClaim[]
-  billablesGrant                     BillablesGrant?
-  billablesConnection                BillablesConnection?
+  billablesGrants                    BillablesGrant[]
+  billablesConnections               BillablesConnection[]
   reimbursementSettings              ReimbursementSettings?
   externalReimbursementImports       ExternalReimbursementClaimImport[]
   designations                       Designation[]
@@ -3429,27 +3429,30 @@ model BiometricSettings {
 }
 
 model BillablesGrant {
-  organizationId String       @id
-  stateHash      String       @unique @db.Char(64)
-  sessionHash    String       @db.Char(64)
-  verifierCipher String       @db.Text
+  organizationId String        @id
+  legacyEntityId String?
+  stateHash      String        @unique @db.Char(64)
+  sessionHash    String        @db.Char(64)
+  verifierCipher String        @db.Text
   expiresAt      DateTime
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization   Organization? @relation(fields: [legacyEntityId], references: [id], onDelete: Cascade)
 
   @@map("hrms_ce_billables_grants")
 }
 
 model BillablesConnection {
   organizationId  String           @id
+  legacyEntityId  String?
   partnerEntityId String?          @db.VarChar(100)
   providerOrgId   String           @db.Char(36)
+  providerOrgName String?          @db.VarChar(191)
   clientId        String           @unique @db.Char(36)
   apiKeyCipher    String           @db.Text
   cursor          String           @default("0") @db.VarChar(19)
   nextPoll        DateTime         @default(now())
   lastSync        DateTime?
   failures        Int              @default(0)
-  organization    Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization    Organization?    @relation(fields: [legacyEntityId], references: [id], onDelete: Cascade)
   claims          BillablesClaim[]
 
   @@map("hrms_ce_billables_connections")
