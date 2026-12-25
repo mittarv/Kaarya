@@ -268,4 +268,13 @@ describe("uploading payslips", () => {
     });
     expect(putObject).toHaveBeenCalledTimes(2);
   });
+
+  it("does not give a payslip to someone whose code only matches the end of another", async () => {
+    db.membership.findMany.mockResolvedValue([
+      { id: "m9", employeeNumber: "1", user: { firstName: "Ravi", lastName: "" } },
+    ]);
+    const res = await post("/bulk", ["Asha Rao-ABC-1-Aug 2026-Payslip.pdf"]);
+    expect(res.body).toMatchObject({ data: { results: [{ status: "unmatched" }] } });
+    expect(putObject).not.toHaveBeenCalled();
+  });
 });

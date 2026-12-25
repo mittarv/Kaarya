@@ -41,6 +41,27 @@ const codesFrom = (prefix: string) => {
   return parts.map((_, index) => parts.slice(index).join("-").trim()).filter(Boolean);
 };
 
+const nameWords = (value: string): string[] =>
+  value
+    .normalize("NFKC")
+    .toLowerCase()
+    .match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
+
+/**
+ * True when every word of the shorter name is in the longer one, so "Asha Rao" matches
+ * "Asha Devi Rao" and "Asha R". An initial alone is not enough to match.
+ */
+export const isSameEmployeeName = (left: string, right: string) => {
+  const [a, b] = [nameWords(left), nameWords(right)];
+  const [short, long] = a.length <= b.length ? [a, b] : [b, a];
+  const matches = (word: string, other: string) =>
+    word === other || ((word.length === 1 || other.length === 1) && word[0] === other[0]);
+  return (
+    short.some((word) => word.length > 1 && long.includes(word)) &&
+    short.every((word) => long.some((other) => matches(word, other)))
+  );
+};
+
 /** Razorpay files look like `Amitosh Kumar-SSA-Aug 2026-Payslip.pdf`. */
 export const parseImportedPayslipFileName = (fileName: string): ParsedPayslipFileName | null => {
   const base = fileName.replace(/^.*[/\\]/, "").trim();

@@ -343,10 +343,12 @@ export default function OrgUploadPayslipsPage({ permissions }: { permissions: st
                     ? bulkFiles[0]!.name
                     : `${bulkFiles.length} files selected`
               }
-              hint={bulkFiles.length > 0 ? "Click to replace" : "PDF up to 10 MB each"}
+              hint={
+                bulkFiles.length > 0 ? "Click to replace" : "PDF up to 10 MB each, 50 MB in total"
+              }
             />
             <p>
-              Name each file with the employee code and month:
+              Name each file with the employee’s name, code and month:
               <code>Name-CODE-Aug 2026-Payslip.pdf</code>
             </p>
             <div className="payslip-upload-actions">

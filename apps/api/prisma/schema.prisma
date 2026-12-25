@@ -1878,7 +1878,7 @@ model Payslip {
   @@map("hrms_ce_payslips")
 }
 
-/// Original payslip PDF from a previous payroll system. Shown under Payslips → Old payslips.
+/// Original payslip PDF from a previous payroll system. Shown with the Kaarya payslips.
 /// These files are stored as uploaded; they are not recalculated by a Kaarya payroll run.
 model ImportedPayslip {
   id               String   @id @default(uuid(7)) @db.Char(36)

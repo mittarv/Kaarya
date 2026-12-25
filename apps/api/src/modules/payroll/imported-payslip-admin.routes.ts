@@ -1,10 +1,11 @@
 import { Router } from "express";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { HttpError } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { looksLikePdf } from "./form16.rules.js";
-import { parseImportedPayslipFileName } from "./imported-payslip-filename.js";
+import { isSameEmployeeName, parseImportedPayslipFileName } from "./imported-payslip-filename.js";
 import {
   deleteImportedPayslipFile,
   loadPayslipPeriodKeys,
@@ -199,8 +200,11 @@ router.post(
     let files;
     try {
       files = await expandImportedPayslipFiles(upload.files);
-    } catch {
-      res.status(400).json({ success: false, message: "Could not read the ZIP file." });
+    } catch (error) {
+      res.status(400).json({
+        success: false,
+        message: error instanceof HttpError ? error.message : "Could not read the ZIP file.",
+      });
       return;
     }
     if (files.length === 0) {
@@ -240,7 +244,8 @@ router.post(
     const parsedFiles = files.map((file) => {
       const parsed = parseImportedPayslipFileName(file.fileName);
       const code = parsed?.employeeCodes.find((value) => byCode.has(value.toUpperCase()));
-      return { file, parsed, matches: code ? byCode.get(code.toUpperCase())! : [] };
+      const fileEmployee = code ? parsed!.employeeCodes[0]!.slice(0, -code.length) : "";
+      return { file, parsed, fileEmployee, matches: code ? byCode.get(code.toUpperCase())! : [] };
     });
     const taken = await loadPayslipPeriodKeys(req.organizationId!, [
       ...new Set(parsedFiles.flatMap(({ matches }) => matches.map((member) => member.id))),
@@ -254,7 +259,7 @@ router.post(
       periodLabel?: string;
     }> = [];
 
-    for (const { file, parsed, matches } of parsedFiles) {
+    for (const { file, parsed, fileEmployee, matches } of parsedFiles) {
       const problem = pdfProblem(file.fileName, file.buffer);
       if (problem) {
         results.push({ fileName: file.fileName, status: "invalid", message: problem });
@@ -280,6 +285,15 @@ router.post(
         continue;
       }
       const member = matches[0]!;
+      // The code may be only the end of a longer one, which could belong to someone else.
+      if (fileEmployee && !isSameEmployeeName(fileEmployee, employeeName(member.user))) {
+        results.push({
+          fileName: file.fileName,
+          status: "unmatched",
+          message: `Code ${member.employeeNumber} belongs to ${employeeName(member.user)}, but the file name has a different name.`,
+        });
+        continue;
+      }
       const key = payslipPeriodKey(member.id, parsed.periodYear, parsed.periodMonth);
       const exists = taken.has(key);
       const details = {
