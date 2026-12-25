@@ -1,10 +1,17 @@
 import { Router, type Response } from "express";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { fromEntityName, loadEarlierEmployment } from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireAnyPermission, type AuthedRequest } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { fileSafe, streamPayslipsZip } from "./payslip-bulk-download.js";
-import { loadPayslipDetails } from "./payslip-read.js";
+import {
+  loadPayslipDetail,
+  loadPayslipDetails,
+  personPayslips,
+  sendPayslipPdf,
+} from "./payslip-read.js";
+import { auditPayslipRead } from "./payroll-run.routes.js";
 import { serializePayslipSummary } from "./serialize-payslip.js";
 import { periodLabel } from "./payroll-run.rules.js";
 
@@ -56,10 +63,10 @@ router.get("/:membershipId/payslips", ...view, async (req: AuthedRequest, res) =
     return;
   }
 
+  const earlier = await loadEarlierEmployment(prisma, req.organizationId!, membershipId);
   const rows = await prisma.payslip.findMany({
     where: {
-      entityId: req.organizationId!,
-      membershipId,
+      ...personPayslips(req.organizationId!, membershipId, earlier),
       status: { in: ["finalized", "published"] },
     },
     include: { run: { select: { periodYear: true, periodMonth: true } } },
@@ -83,6 +90,7 @@ router.get("/:membershipId/payslips", ...view, async (req: AuthedRequest, res) =
       years,
       payslips: filteredRows.map((row) => ({
         ...serializePayslipSummary(row),
+        fromEntity: fromEntityName(earlier, row.entityId),
         period: {
           year: row.run.periodYear,
           month: row.run.periodMonth,
@@ -92,6 +100,32 @@ router.get("/:membershipId/payslips", ...view, async (req: AuthedRequest, res) =
     },
   });
 });
+
+/** One settled payslip of this person, including one an earlier entity issued. Read only. */
+const settledPayslip = async (req: AuthedRequest, res: Response) => {
+  const membershipId = paramId(req.params.membershipId);
+  const slip = await loadPayslipDetail(
+    { id: paramId(req.params.payslipId), status: { in: ["finalized", "published"] } },
+    {
+      organizationId: req.organizationId!,
+      self: false,
+      reveal: Boolean(req.permissions?.includes("people.reveal_sensitive")),
+      membershipRole: req.membershipRole,
+      platformEntityAccess: req.platformEntityAccessActive,
+      person: {
+        membershipId,
+        earlier: await loadEarlierEmployment(prisma, req.organizationId!, membershipId),
+      },
+    },
+  );
+  if (!slip) {
+    res.status(404).json({ success: false, message: "Payslip not found." });
+    return null;
+  }
+  // The member here, not the one in the earlier entity, is the subject of this entity's log.
+  await auditPayslipRead(req, { id: slip.id, membershipId });
+  return slip;
+};
 
 /** Download employee payslips across date range as a ZIP. */
 const handleEmployeeBulkDownload = async (req: AuthedRequest, res: Response) => {
@@ -137,10 +171,10 @@ const handleEmployeeBulkDownload = async (req: AuthedRequest, res: Response) => 
     return;
   }
 
+  const earlier = await loadEarlierEmployment(prisma, req.organizationId!, membershipId);
   const candidateRows = await prisma.payslip.findMany({
     where: {
-      entityId: req.organizationId!,
-      membershipId,
+      ...personPayslips(req.organizationId!, membershipId, earlier),
       status: { in: ["finalized", "published"] },
     },
     include: {
@@ -165,13 +199,14 @@ const handleEmployeeBulkDownload = async (req: AuthedRequest, res: Response) => 
 
   const matchingIds = matchingRows.map((r) => r.id);
   const slips = await loadPayslipDetails(
-    { id: { in: matchingIds }, entityId: req.organizationId! },
+    { id: { in: matchingIds } },
     {
       organizationId: req.organizationId!,
       self: false,
       reveal: Boolean(req.permissions?.includes("people.reveal_sensitive")),
       membershipRole: req.membershipRole,
       platformEntityAccess: req.platformEntityAccessActive,
+      person: { membershipId, earlier },
     },
   );
 
@@ -205,5 +240,15 @@ const handleEmployeeBulkDownload = async (req: AuthedRequest, res: Response) => 
 
 router.get("/:membershipId/payslips/bulk-download", ...exportPerm, handleEmployeeBulkDownload);
 router.post("/:membershipId/payslips/bulk-download", ...exportPerm, handleEmployeeBulkDownload);
+
+router.get("/:membershipId/payslips/:payslipId", ...view, async (req: AuthedRequest, res) => {
+  const slip = await settledPayslip(req, res);
+  if (slip) res.json({ success: true, data: slip });
+});
+
+router.get("/:membershipId/payslips/:payslipId/pdf", ...view, async (req: AuthedRequest, res) => {
+  const slip = await settledPayslip(req, res);
+  if (slip) await sendPayslipPdf(res, slip);
+});
 
 export default router;

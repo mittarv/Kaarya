@@ -1,6 +1,11 @@
 import { Router, type NextFunction, type Response } from "express";
 import { actorDisplayName } from "../../lib/audit.js";
 import { canSelfDecideRequest, shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
+import {
+  fromEntityName,
+  historyLabel,
+  loadEarlierEmployment,
+} from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
@@ -129,9 +134,16 @@ router.get(
         : []
       : baseIds;
 
+    // One person's list also holds the leave they took in the entity they moved from.
+    const personId = (mine || memberFilter) && scopedIds?.length === 1 ? scopedIds[0]! : null;
+    const earlier = personId
+      ? await loadEarlierEmployment(prisma, req.organizationId!, personId)
+      : [];
+
     const filter = {
       organizationId: req.organizationId!,
       membershipIds: scopedIds,
+      earlier,
       status,
       leaveTypeId: leaveTypeId || undefined,
       from: from || undefined,
@@ -158,8 +170,11 @@ router.get(
       success: true,
       data: rows.map((row) =>
         Object.assign(serializeLeaveRequest(row), {
+          ...historyLabel(earlier, row.organizationId, personId),
           canApprove: membershipCanApproveLeaveRequest({
-            granted: Boolean(req.permissions?.includes("leave.approve")),
+            granted:
+              !fromEntityName(earlier, row.organizationId) &&
+              Boolean(req.permissions?.includes("leave.approve")),
             status: row.status,
             membershipId: row.membershipId,
             actorMembershipId: currentActorMembershipId,
@@ -376,12 +391,16 @@ router.get(
   requireAuth,
   requireAnyPermission("leave.view", "space.view", "leave.approve", "leave.edit", "leave.delete"),
   runAsync(async (req, res) => {
-    const row = await leaveService.getRequest(req.organizationId!, paramId(req.params.id));
+    const id = paramId(req.params.id);
+    const own = await leaveService.getRequest(req.organizationId!, id);
+    const earlier = own ? null : await leaveService.getEarlierRequest(req.organizationId!, id);
+    const row = own ?? earlier?.row;
     if (!row) {
       res.status(404).json({ success: false, message: LEAVE_MESSAGES.requestNotFound });
       return;
     }
-    if (row.membershipId !== req.membershipId) {
+    const subjectId = earlier?.member.id ?? row.membershipId;
+    if (subjectId !== req.membershipId) {
       const hasTeamView = Boolean(
         req.permissions?.some((p) =>
           ["leave.view", "leave.approve", "leave.edit", "leave.delete"].includes(p),
@@ -392,12 +411,12 @@ router.get(
         return;
       }
       const { membershipIds } = await membershipIdsForLeaveReadScope(req);
-      if (membershipIds && !membershipIds.includes(row.membershipId)) {
+      if (membershipIds && !membershipIds.includes(subjectId)) {
         res.status(403).json({ success: false, message: "Outside your leave access scope." });
         return;
       }
     }
-    const days = await leaveService.requestDayBreakdown(req.organizationId!, row);
+    const days = await leaveService.requestDayBreakdown(row.organizationId, row);
     const approvalScope = req.permissions?.includes("leave.approve")
       ? await membershipIdsForScope(req, "leave.approve")
       : { membershipIds: [] as string[] };
@@ -410,8 +429,9 @@ router.get(
       success: true,
       data: {
         ...serializeLeaveRequest(row),
+        ...(earlier ? { membershipId: subjectId, fromEntity: earlier.fromEntity } : {}),
         canApprove: membershipCanApproveLeaveRequest({
-          granted: Boolean(req.permissions?.includes("leave.approve")),
+          granted: !earlier && Boolean(req.permissions?.includes("leave.approve")),
           status: row.status,
           membershipId: row.membershipId,
           actorMembershipId: actorMembershipId(req),

@@ -16,9 +16,12 @@ import {
   useEmployeeDocumentPreview,
 } from "./EmployeeDocumentModal";
 import FilePicker from "./FilePicker";
+import FromEntityTag from "./FromEntityTag";
 import Select from "./Select";
 
 export type IdentityDocument = {
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   id: string;
   documentType: string;
   otherDocumentType?: string | null;
@@ -272,13 +275,13 @@ export default function OrgIdentityDocuments({
             className={`identity-documents-row${rowStatusClass ? ` ${rowStatusClass}` : ""}`}
           >
             <div>
-              <strong>{row.documentTypeLabel}</strong>
+              <strong>{row.documentTypeLabel}</strong> <FromEntityTag name={row.fromEntity} />
               <p>Number : {row.documentNumber || "Not provided"}</p>
               <p>Issuing country : {row.issuingCountry || "Not provided"}</p>
               <p>Expiry : {row.expiresOn || "Not provided"}</p>
               <p>File : {row.file?.fileName || "Not uploaded"}</p>
             </div>
-            {(canView && row.file) || (editing && canEdit) ? (
+            {(canView && row.file) || (editing && canEdit && !row.fromEntity) ? (
               <div className="identity-documents-row-actions">
                 {canView && row.file ? (
                   <DocumentViewButton
@@ -289,7 +292,7 @@ export default function OrgIdentityDocuments({
                     ariaLabel={`View ${row.documentTypeLabel}`}
                   />
                 ) : null}
-                {editing && canEdit ? (
+                {editing && canEdit && !row.fromEntity ? (
                   <DocumentRemoveButton
                     onClick={() => void remove(row.id)}
                     ariaLabel={`Remove ${row.documentTypeLabel}`}

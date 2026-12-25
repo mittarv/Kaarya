@@ -20,6 +20,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
 import RowActions, { type RowAction } from "../ui/RowActions";
 import Select from "../ui/Select";
+import FromEntityTag from "../ui/FromEntityTag";
 import TablePagination from "../ui/TablePagination";
 import { REIMBURSEMENT_BUCKETS as BUCKETS } from "../ui/reimbursement-buckets";
 import SearchField from "../ui/SearchField";
@@ -48,6 +49,8 @@ type Attachment = { id: string; fileName: string; mimeType: string; fileSize: nu
 
 type Claim = {
   id: string;
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   status: string;
   expenseDate: string;
   description: string;
@@ -729,6 +732,16 @@ export default function OrgMyReimbursementPage() {
 
   if (loading) return <LoadingMark label="Loading reimbursement" />;
 
+  const notConfigured = (
+    <section className="myr-card myr-empty">
+      <span className="myr-empty-icon" aria-hidden="true">
+        <FileText size={28} />
+      </span>
+      <h2>Reimbursement not configured</h2>
+      <p>Reimbursement is not configured for your organization yet.</p>
+    </section>
+  );
+
   return (
     <div className="myr-page">
       <header className="myr-header">
@@ -736,14 +749,8 @@ export default function OrgMyReimbursementPage() {
         <p>Track and manage your expense claims</p>
       </header>
 
-      {categories.length === 0 && !externalProvider ? (
-        <section className="myr-card myr-empty">
-          <span className="myr-empty-icon" aria-hidden="true">
-            <FileText size={28} />
-          </span>
-          <h2>Reimbursement not configured</h2>
-          <p>Reimbursement is not configured for your organization yet.</p>
-        </section>
+      {categories.length === 0 && !externalProvider && claims.length === 0 ? (
+        notConfigured
       ) : (
         <>
           <div className="myr-stats">
@@ -877,6 +884,7 @@ export default function OrgMyReimbursementPage() {
                           >
                             <td className="myr-title-cell" title={row.title || undefined}>
                               <div className="myr-title-text">{row.title || "—"}</div>
+                              <FromEntityTag name={row.fromEntity} />
                             </td>
                             <td>{formatDMY(row.expenseDate)}</td>
                             <td>
@@ -927,7 +935,9 @@ export default function OrgMyReimbursementPage() {
                 </p>
               </div>
             </section>
-          ) : !activeBucket ? (
+          ) : activeBucket ? null : categories.length === 0 ? (
+            notConfigured
+          ) : (
             <section className="myr-card myr-form-card">
               <div className="myr-form-head">
                 <h2>Claim a Reimbursement</h2>
@@ -1154,7 +1164,7 @@ export default function OrgMyReimbursementPage() {
                 ) : null}
               </form>
             </section>
-          ) : null}
+          )}
         </>
       )}
 
@@ -1305,10 +1315,11 @@ function DetailDialog({
   const approved = lastEvent(claim, isApprovedEvent);
   const rejected = lastEvent(claim, isRejectedEvent);
   const rejectionReason = claim.reviewerComment?.trim() || rejected?.comment?.trim() || "";
-  const canEdit = !externalReadOnly && (claim.status === "draft" || claim.status === "submitted");
+  const readOnly = externalReadOnly || Boolean(claim.fromEntity);
+  const canEdit = !readOnly && (claim.status === "draft" || claim.status === "submitted");
   const canWithdraw =
-    !externalReadOnly && (claim.status === "submitted" || claim.status === "under_review");
-  const canResubmit = !externalReadOnly && claim.status === "rejected";
+    !readOnly && (claim.status === "submitted" || claim.status === "under_review");
+  const canResubmit = !readOnly && claim.status === "rejected";
   const selectedCategory = categories.find((category) => category.id === categoryId) ?? null;
   const limitWarning = editing
     ? exceededClaimLimit(selectedCategory, parseAmount(amount), expenseDate, claims, claim.id)
@@ -1615,7 +1626,9 @@ function DetailDialog({
               <div className="myr-detail-main">
                 <div>
                   <span>Title</span>
-                  <strong>{claim.title || "—"}</strong>
+                  <strong>
+                    {claim.title || "—"} <FromEntityTag name={claim.fromEntity} />
+                  </strong>
                 </div>
                 <div>
                   <span>Type</span>

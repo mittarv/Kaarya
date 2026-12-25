@@ -7,9 +7,11 @@ import {
   documentTypeHasExpiry,
   documentTypeKeys,
   findMatchingQuickSlotDocument,
+  findPersonDocument,
   handleDocumentWriteError,
   IDENTITY_FILE_TYPE,
   isRequiredDocumentType,
+  listPersonDocuments,
   normalizeDocumentMeta,
   readEmployeeDocumentFile,
   employeeDocumentContentType,
@@ -113,18 +115,13 @@ router.get(
       return;
     }
     res.setHeader?.("Cache-Control", "private, no-store");
-    const rows = await prisma.employeeDocument.findMany({
-      where: {
+    res.json({
+      success: true,
+      data: await listPersonDocuments({
         organizationId: req.organizationId!,
         membershipId: membership.id,
-        verificationStatus: { not: "rejected" },
-      },
-      include: {
-        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-      },
-      orderBy: { createdAt: "desc" },
+      }),
     });
-    res.json({ success: true, data: rows.map(serializeEmployeeDocument) });
   },
 );
 
@@ -300,13 +297,10 @@ router.get(
     if (!membership) {
       return;
     }
-    const row = await prisma.employeeDocument.findFirst({
-      where: {
-        id: paramId(req.params.documentId),
-        organizationId: req.organizationId,
-        membershipId: membership.id,
-      },
-    });
+    const row = await findPersonDocument(
+      { organizationId: req.organizationId!, membershipId: membership.id },
+      paramId(req.params.documentId),
+    );
     if (!row) {
       res.status(404).json({ success: false, message: "Document not found." });
       return;
@@ -314,7 +308,7 @@ router.get(
     let buffer: Buffer;
     try {
       buffer = await readEmployeeDocumentFile({
-        organizationId: req.organizationId!,
+        organizationId: row.organizationId,
         membershipId: row.membershipId,
         storageKey: row.storageKey,
       });
@@ -335,7 +329,7 @@ router.get(
       feature: "employee_records",
       description: `Downloaded document ${row.title}.`,
       metadata: {
-        membershipId: row.membershipId,
+        membershipId: membership.id,
         title: row.title,
         documentType: row.documentType,
         fileName: row.fileName,

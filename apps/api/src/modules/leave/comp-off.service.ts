@@ -1,4 +1,5 @@
 import { writeAuditLog } from "../../lib/audit.js";
+import { listScope, type EmploymentPeriod } from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/http.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import {
@@ -678,6 +679,8 @@ export const listCompOffRequests = async (args: {
   from?: string;
   to?: string;
   limit?: number;
+  /** Earlier employments of the one person listed. */
+  earlier?: EmploymentPeriod[];
 }) => {
   await expireCompOffCredits(prisma, { organizationId: args.organizationId });
   const status = ["pending", "approved", "rejected", "cancelled"].includes(args.status ?? "")
@@ -685,8 +688,7 @@ export const listCompOffRequests = async (args: {
     : undefined;
   const rows = await prisma.compOffRequest.findMany({
     where: {
-      organizationId: args.organizationId,
-      ...(args.membershipIds ? { membershipId: { in: args.membershipIds } } : {}),
+      ...listScope(args, (before) => ({ workDate: { lt: before } })),
       ...(status ? { status } : {}),
       ...(args.from || args.to
         ? {

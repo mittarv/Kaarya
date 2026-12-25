@@ -1,6 +1,13 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import {
+  employmentScope,
+  FIRST_DAY_SELECT,
+  firstDayHere,
+  fromEntityName,
+  loadEarlierEmployment,
+} from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
@@ -20,6 +27,7 @@ import {
   form16TypeLabel,
   type Form16DocumentType,
 } from "./form16.rules.js";
+import { issuedToPerson } from "./form16.service.js";
 
 const router = Router();
 const self = [
@@ -38,14 +46,14 @@ const loadSelf = async (req: AuthedRequest) => {
   const member = await prisma.membership.findFirst({
     where: { id: req.membershipId!, organizationId: req.organizationId! },
     select: {
-      joinedOn: true,
+      ...FIRST_DAY_SELECT,
       lastWorkingDay: true,
       employeeNumber: true,
       organization: { select: { name: true } },
     },
   });
   if (!member) throw new HttpError(404, "NOT_FOUND", "Membership not found.");
-  return member;
+  return { ...member, joinedOn: firstDayHere(member) };
 };
 
 /** Completed years the employee worked in, plus any year Finance has published for. */
@@ -66,10 +74,14 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
   if (!requireMembership(req, res)) return;
   const organizationId = req.organizationId!;
   const membershipId = req.membershipId!;
+  const earlier = await loadEarlierEmployment(prisma, organizationId, membershipId);
   const [member, docs, requests] = await Promise.all([
     loadSelf(req),
     prisma.taxDocument.findMany({
-      where: { organizationId, membershipId, status: "published" },
+      where: {
+        status: "published",
+        ...employmentScope({ organizationId, membershipId }, earlier, issuedToPerson),
+      },
       orderBy: [{ financialYear: "desc" }, { documentType: "asc" }],
     }),
     prisma.taxDocumentRequest.findMany({ where: { organizationId, membershipId } }),
@@ -88,6 +100,7 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
         return {
           financialYear,
           label: financialYearLabel(financialYear),
+          employedHere: employedDuringFinancialYear(member, financialYear),
           documents: own
             .toSorted(
               (a, b) =>
@@ -102,9 +115,10 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
               revised: doc.version > 1,
               publishedAt: doc.publishedAt,
               fileSize: doc.fileSize,
+              fromEntity: fromEntityName(earlier, doc.organizationId),
             })),
           request:
-            request && !own.length
+            request && !own.some((doc) => doc.organizationId === organizationId)
               ? { status: request.status, requestedAt: request.requestedAt }
               : null,
         };
@@ -116,18 +130,21 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
 router.get("/:id/file", ...self, async (req: AuthedRequest, res) => {
   if (!requireMembership(req, res)) return;
   const organizationId = req.organizationId!;
+  const membershipId = req.membershipId!;
+  const earlier = await loadEarlierEmployment(prisma, organizationId, membershipId);
   const doc = await prisma.taxDocument.findFirst({
     where: {
       id: String(req.params.id ?? ""),
-      organizationId,
-      membershipId: req.membershipId!,
       status: "published",
+      ...employmentScope({ organizationId, membershipId }, earlier, issuedToPerson),
     },
   });
   if (!doc) throw new HttpError(404, "NOT_FOUND", "Form 130 not found.");
   let body: Buffer;
   try {
-    body = await getBlobStorage().getObject(taxDocumentObjectKey(organizationId, doc.storageKey));
+    body = await getBlobStorage().getObject(
+      taxDocumentObjectKey(doc.organizationId, doc.storageKey),
+    );
   } catch {
     throw new HttpError(404, "form16_file_missing", "The file is not available right now.");
   }

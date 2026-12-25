@@ -18,7 +18,6 @@ import {
   Gauge,
   HandCoins,
   LayoutDashboard,
-  Lock,
   LogOut,
   Megaphone,
   Menu,
@@ -37,10 +36,9 @@ import { EntityIcon } from "./EntityIcons";
 import { shortDisplayName } from "../lib/display-name";
 import {
   hasForm16Access,
-  hasPayrollAccess,
-  hasPayrollLockAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
+  payrollTabs,
 } from "../lib/finance-access";
 import { canParticipateInRewards, hasRewardsAdminAccess } from "../lib/rewards-access";
 import { isModuleEnabled, type ModuleLike } from "../lib/module-access";
@@ -143,7 +141,6 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   salary: Banknote,
   reimbursement: Receipt,
   payroll_runs: HandCoins,
-  payroll_locks: Lock,
   form16: FileText,
   entity: EntityIcon as unknown as LucideIcon,
   access: Shield,
@@ -222,6 +219,7 @@ const buildSidebar = (
     "people.invite",
     "people.bulk_onboard",
     "people.edit",
+    "people.move",
     "exit.view",
     "exit.create_offboarding",
   );
@@ -235,6 +233,7 @@ const buildSidebar = (
       "people.invite",
       "people.bulk_onboard",
       "people.edit",
+      "people.move",
       "people.reveal_sensitive",
     );
   const hasPolicies = isEmployed && knowledgeOn && allows(permissions, "knowledge.view");
@@ -350,11 +349,8 @@ const buildSidebar = (
   if (workforce) management.push(workforce);
 
   const financeChildren: NavItem[] = [];
-  if (payrollOn && hasPayrollAccess(permissions)) {
+  if (payrollOn && payrollTabs(permissions).length > 0) {
     financeChildren.push(link("payroll_runs", "Payroll", path("payroll-runs")));
-  }
-  if (payrollOn && hasPayrollLockAccess(permissions)) {
-    financeChildren.push(link("payroll_locks", "Payroll Locks", path("payroll-locks")));
   }
   if (payrollOn && hasSalaryAccess(permissions)) {
     financeChildren.push(link("salary", "Salary Structure", path("payroll")));

@@ -49,6 +49,7 @@ import CompactTableDetails from "../ui/CompactTableDetails";
 import CsvExportDialog from "../ui/CsvExportDialog";
 import LeaveRequestModal, { LeaveDecisionDialog } from "../ui/LeaveRequestModal";
 import LoadingMark from "../ui/LoadingMark";
+import FromEntityTag from "../ui/FromEntityTag";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
@@ -1011,7 +1012,7 @@ export default function OrgLeaveTrackerPage({
                         <td className="lt-col-leaveType">
                           <span className="lt-type">
                             <i style={{ background: colorFor(row.leaveTypeId) }} aria-hidden />
-                            {leaveType}
+                            {leaveType} <FromEntityTag name={row.fromEntity} />
                           </span>
                         </td>
                         <td className="lt-col-dates">{dates}</td>

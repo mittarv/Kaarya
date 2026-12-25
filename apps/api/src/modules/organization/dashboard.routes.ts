@@ -410,6 +410,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
             OR: [
               { joinedOn: { gte: toDate(monthStart.date) } },
               { joinedOn: null, createdAt: { gte: monthStart.instant } },
+              { movesIn: { some: { effectiveOn: { gte: toDate(monthStart.date) } } } },
             ],
           },
         })
@@ -421,6 +422,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
             OR: [
               { joinedOn: { gte: toDate(monthStart.date) } },
               { joinedOn: null, createdAt: { gte: monthStart.instant } },
+              { movesIn: { some: { effectiveOn: { gte: toDate(monthStart.date) } } } },
             ],
           },
           orderBy: [{ joinedOn: "desc" }, { createdAt: "desc" }],
@@ -428,6 +430,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
             id: true,
             joinedOn: true,
             createdAt: true,
+            movesIn: { select: { effectiveOn: true }, orderBy: { effectiveOn: "desc" }, take: 1 },
             roleSlug: true,
             user: { select: { id: true, firstName: true, lastName: true } },
             designation: { select: { name: true } },
@@ -740,7 +743,11 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
                 id: membership.id,
                 name: personName(membership.user.firstName, membership.user.lastName),
                 title: membership.designation?.name || roleLabel(membership.roleSlug),
-                joinedOn: (membership.joinedOn ?? membership.createdAt).toISOString(),
+                joinedOn: (
+                  membership.movesIn?.[0]?.effectiveOn ??
+                  membership.joinedOn ??
+                  membership.createdAt
+                ).toISOString(),
                 href: `/app/people/${membership.user.id}`,
               })),
             }
