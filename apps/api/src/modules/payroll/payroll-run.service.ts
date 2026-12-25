@@ -1345,6 +1345,13 @@ export const periodLockActive = async (
     }),
   );
 
+export const activePeriodLocks = (db: Tx, entityId: string) =>
+  db.payrollPeriodLock.findMany({
+    where: { organizationId: entityId, locked: true },
+    select: { id: true, periodName: true, startDate: true, endDate: true },
+    orderBy: { startDate: "asc" },
+  });
+
 /**
  * A run closed by publishing with the period lock stays read-only until someone
  * unlocks the period, so paid months cannot change behind locked leave and attendance.

@@ -16,6 +16,7 @@ import {
 import { alertMonths, anniversariesInMonth, MAX_ALERT_MONTHS } from "./anniversaries.js";
 import { COMPENSATION_TIMELINE_STATUSES, decimalToNumber } from "./payroll.helpers.js";
 import {
+  activePeriodLocks,
   addMissingPayslips,
   assertRunOpen,
   calculateRun,
@@ -25,7 +26,6 @@ import {
   findMissingPayslips,
   lockPayrollPeriod,
   lockPayrollRuns,
-  periodLockActive,
   type ExcludedMember,
 } from "./payroll-run.service.js";
 import {
@@ -35,6 +35,7 @@ import {
   payrollClosedMessage,
   periodKey,
   periodLabel,
+  periodLockFor,
   periodOpenForPayroll,
   toCsv,
 } from "./payroll-run.rules.js";
@@ -182,10 +183,10 @@ const runResponse = async (req: AuthedRequest, runId: string) => {
   const run = await prisma.payrollRun.findFirstOrThrow({
     where: { id: runId, entityId: req.organizationId! },
   });
-  const [summary, payslips, locked, excluded, missing] = await Promise.all([
+  const [summary, payslips, locks, excluded, missing] = await Promise.all([
     summarizeRuns(req.organizationId!, [run]),
     prisma.payslip.findMany({ where: { runId: run.id } }),
-    periodLockActive(prisma, req.organizationId!, payrollPeriod(run.periodYear, run.periodMonth)),
+    activePeriodLocks(prisma, req.organizationId!),
     withoutOffboarded(req.organizationId!, run.excluded),
     findMissingPayslips(prisma, req.organizationId!, { runId: run.id }),
   ]);
@@ -198,7 +199,8 @@ const runResponse = async (req: AuthedRequest, runId: string) => {
       return { ...slip, finalSettlement: isFinalSettlement(slip.employee.lastWorkingDay, period) };
     })
     .sort((a, b) => a.employee.name.localeCompare(b.employee.name));
-  const closed = locked && Boolean(run.closedAt);
+  const periodLock = periodLockFor(locks, period);
+  const closed = Boolean(periodLock) && Boolean(run.closedAt);
   const [org, joined] = await Promise.all([
     prisma.organization.findUniqueOrThrow({
       where: { id: req.organizationId! },
@@ -231,7 +233,8 @@ const runResponse = async (req: AuthedRequest, runId: string) => {
     ),
     missingPeople: missing.map(({ membershipId, name }) => ({ membershipId, name })),
     anniversaries,
-    periodLocked: locked,
+    periodLocked: Boolean(periodLock),
+    periodLock,
     closed,
     closedMessage: closed ? payrollClosedMessage(run.periodYear, run.periodMonth) : null,
     payslips: rows,
@@ -243,7 +246,10 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
     where: { entityId: req.organizationId! },
     orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
   });
-  const summary = await summarizeRuns(req.organizationId!, runs);
+  const [summary, locks] = await Promise.all([
+    summarizeRuns(req.organizationId!, runs),
+    activePeriodLocks(prisma, req.organizationId!),
+  ]);
   const org = await prisma.organization.findUniqueOrThrow({
     where: { id: req.organizationId! },
     select: { timezone: true, currency: true },
@@ -255,7 +261,11 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
       currency: (org.currency || "INR").toUpperCase(),
       runs: runs.map((run) => {
         const entry = summary.get(run.id)!;
-        return serializeRun(run, entry.counts, entry.totals);
+        const period = payrollPeriod(run.periodYear, run.periodMonth);
+        return {
+          ...serializeRun(run, entry.counts, entry.totals),
+          periodLocked: Boolean(periodLockFor(locks, period)),
+        };
       }),
     },
   });
@@ -627,6 +637,38 @@ router.post("/:id/recalculate", ...edit, async (req: AuthedRequest, res) => {
   const recalculated = await runResponse(req, run.id);
   void notifyAnniversaries(req, recalculated);
   res.json({ success: true, data: recalculated });
+});
+
+router.post("/:id/lock", ...edit, async (req: AuthedRequest, res) => {
+  const run = await findRun(req);
+  if (!run) {
+    res.status(404).json({ success: false, message: "Payroll not found." });
+    return;
+  }
+  const org = await prisma.organization.findUniqueOrThrow({
+    where: { id: run.entityId },
+    select: { timezone: true },
+  });
+  const today = todayInTimeZone(org.timezone?.trim() || "Asia/Kolkata");
+  const locked = await prisma.$transaction(async (tx) => {
+    await lockPayrollRuns(tx, run.entityId);
+    const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
+    return lockPayrollPeriod(tx, fresh, req.user!.id, today);
+  }, RUN_TX);
+  if (!locked) {
+    res.status(409).json({
+      success: false,
+      message: "Publish or skip every payslip first. A month can be locked once it is over.",
+    });
+    return;
+  }
+  await audit(req, {
+    action: "CREATE",
+    entityType: "payroll_period_lock",
+    entityId: run.id,
+    description: `Locked leave and attendance for ${periodLabel(run.periodYear, run.periodMonth)}.`,
+  });
+  res.json({ success: true, data: await runResponse(req, run.id) });
 });
 
 const actionSchema = z.object({

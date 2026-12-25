@@ -1178,7 +1178,7 @@ describe("offboarded employees", () => {
     db.payslip.groupBy.mockResolvedValue([]);
     db.payslip.findMany.mockResolvedValue([]);
     db.membership.findMany.mockResolvedValue([{ id: "left" }]);
-    vi.spyOn(payrollService, "periodLockActive").mockResolvedValue(false);
+    vi.spyOn(payrollService, "activePeriodLocks").mockResolvedValue([]);
     vi.spyOn(payrollService, "findMissingPayslips").mockResolvedValue([]);
 
     const res = await call(payrollRunRouter, "get", "/:id", { params: { id: "r1" } });
@@ -1253,7 +1253,7 @@ describe("people with a salary but no payslip", () => {
     db.membership.findMany.mockResolvedValue([]);
     db.membership.findFirst.mockResolvedValue({ id: "varsha" });
     db.organization.findUniqueOrThrow.mockResolvedValue({ anniversaryAlertMonths: null });
-    vi.spyOn(payrollService, "periodLockActive").mockResolvedValue(false);
+    vi.spyOn(payrollService, "activePeriodLocks").mockResolvedValue([]);
     vi.spyOn(payrollService, "findMissingPayslips").mockResolvedValue([
       missing("varsha", "Varsha"),
       missing("ravi", "Ravi"),
@@ -1339,6 +1339,98 @@ describe("people with a salary but no payslip", () => {
       body: { membershipId: "varsha" },
     });
     expect([res.statusCode, res.body]).toEqual([409, { success: false, message: "Why" }]);
+  });
+});
+
+describe("locking a payroll month", () => {
+  const day = new Date("2026-06-01T00:00:00Z");
+  const june = {
+    id: "r1",
+    entityId: "o1",
+    periodYear: 2026,
+    periodMonth: 6,
+    periodStart: day,
+    periodEnd: new Date("2026-06-30T00:00:00Z"),
+    currency: "INR",
+    excluded: [],
+    calculatedAt: day,
+    createdAt: day,
+    closedAt: null,
+  };
+  const juneLock = {
+    id: "lock-6",
+    periodName: "Payroll June 2026",
+    startDate: june.periodStart,
+    endDate: june.periodEnd,
+  };
+
+  beforeEach(() => {
+    db.payrollRun.findFirst.mockResolvedValue(june);
+    db.payrollRun.findFirstOrThrow.mockResolvedValue(june);
+    tx.payrollRun.findUniqueOrThrow.mockResolvedValue(june);
+    db.payslip.groupBy.mockResolvedValue([]);
+    db.payslip.findMany.mockResolvedValue([]);
+    db.membership.findMany.mockResolvedValue([]);
+    db.organization.findUniqueOrThrow.mockResolvedValue({ timezone: "Asia/Kolkata" });
+    vi.spyOn(payrollService, "activePeriodLocks").mockResolvedValue([juneLock]);
+    vi.spyOn(payrollService, "findMissingPayslips").mockResolvedValue([]);
+    vi.spyOn(payrollService, "lockPayrollPeriod").mockResolvedValue(true);
+  });
+
+  it("locks it, records who did, and returns the lock", async () => {
+    const res = await call(payrollRunRouter, "post", "/:id/lock", { params: { id: "r1" } });
+    expect(payrollService.lockPayrollPeriod).toHaveBeenCalledWith(
+      tx,
+      june,
+      "u1",
+      expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/),
+    );
+    expect(db.auditLog.create).toHaveBeenCalledTimes(1);
+    expect(db.auditLog.create.mock.calls[0]![0].data).toMatchObject({
+      action: "CREATE",
+      resourceType: "payroll_period_lock",
+      description: "Locked leave and attendance for June 2026.",
+    });
+    expect(res.body).toMatchObject({
+      data: { periodLocked: true, periodLock: { id: "lock-6", coversMonth: true } },
+    });
+  });
+
+  it("refuses while payslips are open or the month is running", async () => {
+    vi.mocked(payrollService.lockPayrollPeriod).mockResolvedValue(false);
+    const res = await call(payrollRunRouter, "post", "/:id/lock", { params: { id: "r1" } });
+    expect([res.statusCode, res.body]).toEqual([
+      409,
+      {
+        success: false,
+        message: "Publish or skip every payslip first. A month can be locked once it is over.",
+      },
+    ]);
+    expect(db.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it("does not find a payroll of another entity", async () => {
+    db.payrollRun.findFirst.mockResolvedValue(null);
+    const res = await call(payrollRunRouter, "post", "/:id/lock", { params: { id: "r9" } });
+    expect(res.statusCode).toBe(404);
+    expect(payrollService.lockPayrollPeriod).not.toHaveBeenCalled();
+  });
+
+  it("shows in the list which months are locked", async () => {
+    const july = {
+      ...june,
+      id: "r2",
+      periodMonth: 7,
+      periodStart: new Date("2026-07-01T00:00:00Z"),
+      periodEnd: new Date("2026-07-31T00:00:00Z"),
+    };
+    db.payrollRun.findMany.mockResolvedValue([july, june]);
+    const res = await call(payrollRunRouter, "get", "/", {});
+    expect((res.body as { data: { runs: unknown } }).data.runs).toMatchObject([
+      { id: "r2", periodLocked: false },
+      { id: "r1", periodLocked: true },
+    ]);
+    expect(payrollService.activePeriodLocks).toHaveBeenCalledTimes(1);
   });
 });
 
