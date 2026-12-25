@@ -11,6 +11,7 @@ const { db, getObject, putObject } = vi.hoisted(() => ({
     },
     payslip: { findMany: vi.fn() },
     membership: { findFirst: vi.fn(), findMany: vi.fn() },
+    employeeMove: { findMany: vi.fn() },
   },
   getObject: vi.fn(),
   putObject: vi.fn(),
@@ -114,6 +115,8 @@ const payrollSlip = (id: string, periodMonth: number) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  db.membership.findMany.mockResolvedValue([]);
+  db.employeeMove.findMany.mockResolvedValue([]);
 });
 
 describe("imported payslips", () => {
@@ -165,6 +168,43 @@ describe("imported payslips", () => {
     });
     expect(res.body).toMatchObject({
       data: { years: [2026], payslips: [{ id: "ip1", imported: true }] },
+    });
+  });
+});
+
+describe("payslips from an earlier entity", () => {
+  it("reads uploads up to the move, labels them, and only replaces within one entity", async () => {
+    db.membership.findMany.mockResolvedValue([{ id: "m1", userId: "u1", organizationId: "o1" }]);
+    db.employeeMove.findMany.mockResolvedValue([
+      {
+        fromMembershipId: "m0",
+        fromOrganizationId: "o0",
+        toMembershipId: "m1",
+        effectiveOn: new Date("2026-09-01T00:00:00Z"),
+        fromOrganization: { name: "Old Entity" },
+      },
+    ]);
+    db.importedPayslip.findMany.mockResolvedValue([
+      { ...slip, organizationId: "o0", membershipId: "m0" },
+    ]);
+    db.payslip.findMany.mockResolvedValue([payrollSlip("p8", 8)]);
+    const res = await call(mePayslipRouter, "/", {});
+    expect(db.importedPayslip.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            { organizationId: "o1", membershipId: "m1" },
+            {
+              organizationId: "o0",
+              membershipId: "m0",
+              OR: [{ periodYear: { lt: 2026 } }, { periodYear: 2026, periodMonth: { lte: 8 } }],
+            },
+          ],
+        },
+      }),
+    );
+    expect(res.body).toMatchObject({
+      data: { payslips: [{ id: "p8" }, { id: "ip1", fromEntity: "Old Entity" }] },
     });
   });
 });

@@ -63,6 +63,14 @@ export const PAYROLL_LOCK_PERMISSIONS = [
 export const hasPayrollLockAccess = (permissions: readonly string[] | undefined) =>
   hasAny(permissions, PAYROLL_LOCK_PERMISSIONS);
 
+/** Tabs of the Payroll page. Managing locks alone does not show payroll or any pay. */
+export const payrollTabs = (permissions: readonly string[] | undefined) => {
+  const tabs: Array<"runs" | "locks"> = [];
+  if (hasPayrollAccess(permissions)) tabs.push("runs");
+  if (hasPayrollLockAccess(permissions)) tabs.push("locks");
+  return tabs;
+};
+
 /** Payroll runs and payslips disappear when the organization turns the module off. */
 export const payrollModuleEnabled = (modules: ReadonlyArray<{ id: string }> | undefined) =>
   Boolean(modules?.some((module) => module.id === "payroll"));

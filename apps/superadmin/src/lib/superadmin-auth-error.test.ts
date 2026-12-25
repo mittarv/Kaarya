@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { SUPERADMIN_UNAUTHORIZED_MESSAGE, superadminGoogleFailureMessage } from "./auth.ts";
+import {
+  SUPERADMIN_SETUP_FAILED_MESSAGE,
+  SUPERADMIN_UNAUTHORIZED_MESSAGE,
+  superadminGoogleFailureMessage,
+} from "./auth.ts";
 
 describe("superadminGoogleFailureMessage", () => {
   it("shows the authorized superadmin portal guidance for unrecognized or unauthorized accounts", () => {
@@ -17,6 +21,16 @@ describe("superadminGoogleFailureMessage", () => {
       SUPERADMIN_UNAUTHORIZED_MESSAGE,
     );
     assert.equal(superadminGoogleFailureMessage(""), SUPERADMIN_UNAUTHORIZED_MESSAGE);
+  });
+
+  it("does not blame the account while the install has no owner", () => {
+    assert.equal(
+      superadminGoogleFailureMessage(
+        "This Google account isn't recognized for this organization.",
+        false,
+      ),
+      SUPERADMIN_SETUP_FAILED_MESSAGE,
+    );
   });
 
   it("preserves expiry and missing-token guidance clearly", () => {

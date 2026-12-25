@@ -1,5 +1,9 @@
 import { currentTaxYear, salaryTdsId, taxYearLabel, tdsSettingsFor } from "./salary-tds.js";
-import { professionalTaxId, professionalTaxSlabsFor } from "./professional-tax.js";
+import {
+  professionalTaxId,
+  professionalTaxSlabsFor,
+  professionalTaxStateFor,
+} from "./professional-tax.js";
 import { isEmployeePf } from "./employee-pf.js";
 import { decimalToString, toDateOnly } from "./payroll.helpers.js";
 
@@ -45,7 +49,10 @@ export const serializeSalaryComponent = (row: {
     ? { isSalaryTds: true, tdsYears: tdsYears(row.tdsSettings) }
     : { isSalaryTds: false }),
   ...(row.entityId && row.id === professionalTaxId(row.entityId)
-    ? { professionalTaxSlabs: professionalTaxSlabsFor(row.tdsSettings) }
+    ? {
+        professionalTaxSlabs: professionalTaxSlabsFor(row.tdsSettings),
+        professionalTaxState: professionalTaxStateFor(row.tdsSettings),
+      }
     : {}),
   name: row.name,
   code: row.code,

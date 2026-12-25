@@ -18,6 +18,7 @@ export type OverviewActivityItem = {
 export type PlatformOverviewDto = {
   greetingName: string;
   smtpConfigured: boolean;
+  structureConfigured: boolean;
   googleConfigured: boolean;
   alerts: OverviewAlert[];
   stats: {
@@ -43,6 +44,7 @@ export type PlatformOverviewDto = {
 export const serializePlatformOverview = (data: PlatformOverviewDto): PlatformOverviewDto => ({
   greetingName: data.greetingName,
   smtpConfigured: data.smtpConfigured,
+  structureConfigured: data.structureConfigured,
   googleConfigured: data.googleConfigured,
   alerts: data.alerts.map((alert) => ({
     id: alert.id,

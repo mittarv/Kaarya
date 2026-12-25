@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -10,6 +10,7 @@ import { orgPath } from "../lib/paths";
 import { personDisplayName } from "../lib/display-name";
 import { splitIdentityDocumentType } from "../lib/profile-display";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
+import { useMoveOptions } from "../lib/useMoveOptions";
 import type {
   EmployeeDocument,
   FieldSensitivityPolicy,
@@ -19,6 +20,7 @@ import type {
 import Button from "../ui/Button";
 import { isAbortError } from "../ui/DocumentLoadError";
 import LoadingMark from "../ui/LoadingMark";
+import MoveEmployeeDialog from "../ui/MoveEmployeeDialog";
 import OrgIdentityDocuments, { type IdentityDocument } from "../ui/OrgIdentityDocuments";
 import OrgNamedDocuments, { type OrgNamedDocumentsHandle } from "../ui/OrgNamedDocuments";
 import OrgEmployeeCenterCard from "../ui/OrgEmployeeCenterCard";
@@ -26,6 +28,7 @@ import OrgEmployeePayslips from "../ui/OrgEmployeePayslips";
 import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
 import {
   AttendanceHistoryPanel,
+  ClaimsHistoryPanel,
   ExitCaseHistoryPanel,
   LeaveHistoryPanel,
   OffboardedSummary,
@@ -201,6 +204,10 @@ export default function OrgEmployeePage({
     !readOnly && permissions.includes("people.edit") && (person?.canEdit ?? true);
   const canEdit = canEditRecord && !exited;
   const canOffboard = !readOnly && permissions.includes("exit.create_offboarding");
+  const { options: moveOptions } = useMoveOptions(
+    !readOnly && !inviteId && permissions.includes("people.move"),
+  );
+  const [moving, setMoving] = useState(false);
   const canAssignLegalEntity =
     !readOnly &&
     (person?.canEdit ?? true) &&
@@ -476,7 +483,8 @@ export default function OrgEmployeePage({
     !pending &&
     Boolean(person?.membershipId) &&
     (permissions.includes("payroll.view") || permissions.includes("payroll.export"));
-  const groups = adminEmployeeNavGroups(pending, exited && !pending);
+  const movedHere = Boolean(person?.earlierEntities?.length);
+  const groups = adminEmployeeNavGroups(pending, exited && !pending, movedHere);
   const offboardedHistory = useOffboardedHistory(person?.membershipId, exited && !pending);
   const visibleIds = groups.flatMap((group) => group.items.map((item) => item.id));
   const activeSection = visibleIds.includes(section) ? section : "job";
@@ -690,8 +698,12 @@ export default function OrgEmployeePage({
           }),
         ),
       });
-      // PATCH responses omit the layout; keep the one loaded with the record.
-      let nextPerson: PersonRecord = { ...body.data, customFieldLayout: person.customFieldLayout };
+      // PATCH responses omit these; keep what was loaded with the record.
+      let nextPerson: PersonRecord = {
+        ...body.data,
+        customFieldLayout: person.customFieldLayout,
+        earlierEntities: person.earlierEntities,
+      };
       if (
         editingSection === "job" &&
         canAssignLegalEntity &&
@@ -916,6 +928,10 @@ export default function OrgEmployeePage({
             <div className="employee-profile-scroll">
               <LeaveHistoryPanel membershipId={person.membershipId} />
             </div>
+          ) : activeSection === "claims" && person.membershipId ? (
+            <div className="employee-profile-scroll">
+              <ClaimsHistoryPanel membershipId={person.membershipId} />
+            </div>
           ) : activeSection === "exit" ? (
             <div className="employee-profile-scroll">
               <ExitCaseHistoryPanel history={offboardedHistory} />
@@ -1079,13 +1095,38 @@ export default function OrgEmployeePage({
         </section>
       </div>
 
+      {moveOptions && personId && !pending && !exited && person.isEmployed !== false ? (
+        <div className="employee-offboard-bar">
+          <div>
+            <h3 className="profile-exit-title">Move to another entity</h3>
+            <p className="profile-exit-subtitle">
+              They leave this entity and start in the other. Records issued here do not change.
+            </p>
+          </div>
+          <button type="button" className="profile-exit-action-btn" onClick={() => setMoving(true)}>
+            <ArrowRightLeft size={15} aria-hidden />
+            Move to another entity
+          </button>
+          {moving ? (
+            <MoveEmployeeDialog
+              orgSlug={slug ?? ""}
+              entities={moveOptions.entities}
+              person={{ userId: personId, name: displayName }}
+              onClose={() => setMoving(false)}
+              onMoved={() => void refreshLatestPerson({ force: true })}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
       {!pending && personId ? (
         <OrgEmployeeOffboard
           person={person}
           canEdit={canEditRecord}
           canOffboard={canOffboard}
           canOffboardImmediately={!readOnly && permissions.includes("exit.bypass_offboarding")}
-          onChanged={(next) => {
+          onChanged={(changed) => {
+            const next = { ...changed, earlierEntities: person.earlierEntities };
             setPerson(next);
             const nextForm = formFrom(next);
             setForm(nextForm);

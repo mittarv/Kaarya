@@ -1,5 +1,11 @@
 import { randomUUID } from "node:crypto";
 import { badRequest, HttpError, notFound } from "./errors.js";
+import {
+  addedBefore,
+  employmentScope,
+  fromEntityName,
+  loadEarlierEmployment,
+} from "./employment-history.js";
 import { getBlobStorage, readStoredUpload } from "./storage/create-blob-storage.js";
 import { employeeDocumentObjectKey } from "./storage/document-keys.js";
 import { prisma } from "./prisma.js";
@@ -450,6 +456,46 @@ const matchesQuickBankSlotTitle = (candidate: string | null | undefined, slotTit
   if (!normCandidate || !normSlot) return false;
   return normCandidate === normSlot || normCandidate.startsWith(`${normSlot} `);
 };
+
+type DocumentOwner = { organizationId: string; membershipId: string };
+
+const addedByInclude = {
+  uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+} as const;
+
+/** One person's documents as listed to them and to HR, with those from an earlier entity. */
+export const listPersonDocuments = async (own: DocumentOwner) => {
+  const earlier = await loadEarlierEmployment(prisma, own.organizationId, own.membershipId);
+  const rows = await prisma.employeeDocument.findMany({
+    where: {
+      ...employmentScope(own, earlier, addedBefore),
+      verificationStatus: { not: "rejected" },
+    },
+    include: addedByInclude,
+    orderBy: { createdAt: "desc" },
+  });
+  return rows.map((row) => ({
+    ...serializeEmployeeDocument(row),
+    fromEntity: fromEntityName(earlier, row.organizationId),
+  }));
+};
+
+/** A document to open, from here or an earlier entity. Changing one needs the entity's own row. */
+export const findPersonDocument = async (own: DocumentOwner, documentId: string) =>
+  prisma.employeeDocument.findFirst({
+    where: {
+      id: documentId,
+      ...employmentScope(
+        own,
+        await loadEarlierEmployment(prisma, own.organizationId, own.membershipId),
+        (ids, before) => ({
+          ...addedBefore(ids, before),
+          // An earlier entity's rejected file is not listed, so it does not open either.
+          ...(before ? { verificationStatus: { not: "rejected" } } : {}),
+        }),
+      ),
+    },
+  });
 
 /**
  * Finds an existing document for a quick-upload bank/statutory slot (`Aadhaar` or `PAN`)

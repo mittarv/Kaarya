@@ -46,6 +46,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import EmployeeDocumentModal from "../ui/EmployeeDocumentModal";
 import FormModal from "../ui/FormModal";
 import { ProfileChangeReviewModal, getProfileChangeSummary } from "../ui/ProfileChangeReviewModal";
+import FromEntityTag from "../ui/FromEntityTag";
 import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
@@ -2967,7 +2968,10 @@ export default function OrgLeaveOpsPage({
                     const canCancel = canWithdrawOwnLeave(row, undefined, autoApproval);
                     return (
                       <tr key={row.id}>
-                        <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
+                        <td>
+                          {row.leaveType?.name ?? row.leaveTypeId}{" "}
+                          <FromEntityTag name={row.fromEntity} />
+                        </td>
                         <td>
                           {row.startDate}
                           {row.endDate !== row.startDate ? ` → ${row.endDate}` : ""}

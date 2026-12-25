@@ -290,7 +290,14 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
       {reviewer && slip.notes.length ? (
         <ul className="payslip-notes">
           {slip.notes.map((note) => (
-            <li key={note.code} className={note.code === "negative_net_pay" ? "is-danger" : ""}>
+            <li
+              key={note.message}
+              className={
+                note.code === "negative_net_pay" || note.code === "arrears_outdated"
+                  ? "is-danger"
+                  : ""
+              }
+            >
               <Info size={14} aria-hidden />
               {note.message}
             </li>

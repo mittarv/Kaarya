@@ -71,7 +71,10 @@ hardcode a color that already has a token in the app's `src/index.css`.
 2. Return responses through `serialize(...)`. Never hand a database record
    straight to `res.json()`.
 3. Every tenant-scoped query filters on `organizationId` from the authenticated
-   context, never from request input.
+   context, never from request input. The one exception is
+   `apps/api/src/lib/employment-history.ts`, which lets an entity read the
+   records a person left in an earlier entity. Its entity ids come only from
+   `hrms_ce_employee_moves`, it stops at the move date, and it is read-only.
 4. New permissions go in `apps/api/src/lib/permissions.ts`.
 5. Never log or return a secret. Check `logger.ts` redaction when adding a field
    that holds one.

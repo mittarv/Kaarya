@@ -163,7 +163,7 @@ model SmtpSettings {
   host      String
   port      Int
   username  String
-  password  String
+  password  String   @db.Text
   fromEmail String
   fromName  String   @default("Kaarya HRMS")
   secure    Boolean  @default(false)
@@ -236,6 +236,7 @@ model User {
   employeeRequestComments         EmployeeRequestComment[]            @relation("EmployeeRequestCommentAuthor")
   employeeRequestAttachments      EmployeeRequestAttachment[]         @relation("EmployeeRequestAttachmentUploader")
   employeeRequestEvents           EmployeeRequestEvent[]              @relation("EmployeeRequestEventActor")
+  employeeMoves                   EmployeeMove[]
 
   @@map("hrms_ce_users")
 }
@@ -389,6 +390,8 @@ model Organization {
   biometricPunches                   BiometricPunch[]
   biometricSettings                  BiometricSettings?
   biometricDeviceCommands            BiometricDeviceCommand[]
+  employeeMovesOut EmployeeMove[] @relation("MoveFromOrganization")
+  employeeMovesIn EmployeeMove[] @relation("MoveToOrganization")
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -524,6 +527,8 @@ model Membership {
   requestIndexes                RequestIndex[]
   biometricUserMappings         BiometricUserMapping[]
   biometricPunches              BiometricPunch[]
+  movesOut                      EmployeeMove[]                      @relation("MoveFromMembership")
+  movesIn                       EmployeeMove[]                      @relation("MoveToMembership")
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -552,6 +557,34 @@ model EmploymentStint {
 
   @@index([membershipId], map: "hrms_ce_employment_stints_member_idx")
   @@map("hrms_ce_employment_stints")
+}
+
+/// Links the two memberships of one person when they move between entities.
+/// Rows are never edited or deleted: they decide which earlier records an entity may read.
+model EmployeeMove {
+  id                 String   @id @default(uuid(7)) @db.Char(36)
+  userId             String
+  fromMembershipId   String
+  fromOrganizationId String
+  toMembershipId     String
+  toOrganizationId   String
+  /// First day in the new entity.
+  effectiveOn        DateTime @db.Date
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromMembership   Membership   @relation("MoveFromMembership", fields: [fromMembershipId], references: [id], onDelete: Cascade)
+  fromOrganization Organization @relation("MoveFromOrganization", fields: [fromOrganizationId], references: [id], onDelete: Cascade)
+  toMembership     Membership   @relation("MoveToMembership", fields: [toMembershipId], references: [id], onDelete: Cascade)
+  toOrganization   Organization @relation("MoveToOrganization", fields: [toOrganizationId], references: [id], onDelete: Cascade)
+
+  @@unique([fromMembershipId, effectiveOn], map: "hrms_ce_employee_moves_from_date_key")
+  @@index([userId], map: "hrms_ce_employee_moves_userId_fkey")
+  @@index([toMembershipId])
+  @@index([fromOrganizationId, effectiveOn], map: "hrms_ce_employee_moves_from_org_idx")
+  @@index([toOrganizationId, effectiveOn], map: "hrms_ce_employee_moves_to_org_idx")
+  @@map("hrms_ce_employee_moves")
 }
 
 model EmployeeProfile {
@@ -1903,6 +1936,8 @@ model PayslipAdjustment {
   note            String?  @db.VarChar(500)
   /// YYYY-MM of the published month this pays the difference for, after a backdated salary change.
   arrearsFor      String?  @db.Char(7)
+  /// What payroll worked out for an arrears line (negative recovers). A different amount was edited.
+  autoAmount      Decimal? @db.Decimal(18, 2)
   /// The plan this line repeats, and which of its instalments it covers.
   recurringId     String?  @db.Char(36)
   instalment      Int?

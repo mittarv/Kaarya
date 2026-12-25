@@ -14,6 +14,12 @@ import {
   serializeEmployeeDocument,
 } from "../../lib/employee-documents.js";
 import { maskValue } from "../../lib/field-sensitivity.js";
+import {
+  addedBefore,
+  employmentScope,
+  fromEntityName,
+  loadEarlierEmployment,
+} from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import { ensureMemberAccessible } from "../../lib/employee-access.js";
 import {
@@ -100,13 +106,19 @@ export const syncProfileIdentity = async (
 export const refreshIdentityProfileComplete = async (membershipId: string) => {
   const membership = await prisma.membership.findUnique({
     where: { id: membershipId },
-    select: { id: true, userId: true, roleSlug: true },
+    select: { id: true, organizationId: true, userId: true, roleSlug: true },
   });
   if (!membership) return;
   const [profileRow, userRow, identityCount] = await Promise.all([
     prisma.employeeProfile.findUnique({ where: { membershipId } }),
     prisma.user.findUnique({ where: { id: membership.userId }, select: { phone: true } }),
-    prisma.employeeIdentityDocument.count({ where: { membershipId } }),
+    prisma.employeeIdentityDocument.count({
+      where: employmentScope(
+        { organizationId: membership.organizationId, membershipId },
+        await loadEarlierEmployment(prisma, membership.organizationId, membershipId),
+        addedBefore,
+      ),
+    }),
   ]);
   const profileComplete =
     membership.roleSlug === "org_admin" ||
@@ -232,10 +244,11 @@ router.get("/", async (req: AuthedRequest, res) => {
   const canSeeFullNumber =
     membership.userId === req.user!.id || (req.permissions || []).includes("people.edit");
   res.setHeader?.("Cache-Control", "private, no-store");
+  const own = { organizationId: req.organizationId!, membershipId: membership.id };
+  const earlier = await loadEarlierEmployment(prisma, own.organizationId, own.membershipId);
   const rows = await prisma.employeeIdentityDocument.findMany({
     where: {
-      organizationId: req.organizationId!,
-      membershipId: membership.id,
+      ...employmentScope(own, earlier, addedBefore),
       verificationStatus: { not: "rejected" },
     },
     include: {
@@ -247,7 +260,13 @@ router.get("/", async (req: AuthedRequest, res) => {
     },
     orderBy: { createdAt: "desc" },
   });
-  res.json({ success: true, data: rows.map((row) => serializeIdentity(row, canSeeFullNumber)) });
+  res.json({
+    success: true,
+    data: rows.map((row) => ({
+      ...serializeIdentity(row, canSeeFullNumber),
+      fromEntity: fromEntityName(earlier, row.organizationId),
+    })),
+  });
 });
 
 router.post(
@@ -396,11 +415,12 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
     res.status(403).json({ success: false, message: "You cannot view identity documents." });
     return;
   }
+  const own = { organizationId: req.organizationId!, membershipId: membership.id };
+  const earlier = await loadEarlierEmployment(prisma, own.organizationId, own.membershipId);
   const row = await prisma.employeeIdentityDocument.findFirst({
     where: {
       id: paramId(req.params.identityId),
-      organizationId: req.organizationId!,
-      membershipId: membership.id,
+      ...employmentScope(own, earlier, addedBefore),
       verificationStatus: { not: "rejected" },
     },
     include: { document: true },
@@ -412,8 +432,8 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
   let buffer: Buffer;
   try {
     buffer = await readEmployeeDocumentFile({
-      organizationId: req.organizationId!,
-      membershipId: membership.id,
+      organizationId: row.organizationId,
+      membershipId: row.membershipId,
       storageKey: row.document.storageKey,
     });
   } catch (err: unknown) {

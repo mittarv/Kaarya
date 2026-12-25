@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Info, Lock } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
@@ -10,6 +10,7 @@ import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
 import PagedTable from "../ui/PagedTable";
 import TextInput from "../ui/TextInput";
+import UnlockPeriodModal from "../ui/UnlockPeriodModal";
 
 type PayrollLock = {
   id: string;
@@ -25,7 +26,7 @@ type PayrollLock = {
 
 const emptyForm = { periodName: "", startDate: "", endDate: "", blockLeaveRequests: false };
 
-export default function OrgPayrollLocksPage() {
+export default function OrgPayrollLocksPage({ tabs }: { tabs?: ReactNode }) {
   const { showError, showSuccess } = useAppSnackbar();
   const [locks, setLocks] = useState<PayrollLock[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,8 +34,7 @@ export default function OrgPayrollLocksPage() {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [unlockTarget, setUnlockTarget] = useState<PayrollLock | null>(null);
-  const [unlockReason, setUnlockReason] = useState("");
-  const [unlockingId, setUnlockingId] = useState<string | null>(null);
+  const [lockOpen, setLockOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
 
   const load = useCallback(async () => {
@@ -51,7 +51,7 @@ export default function OrgPayrollLocksPage() {
     void load()
       .catch((err) => {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : "Could not load payroll locks.");
+          setError(err instanceof Error ? err.message : "Could not load period locks.");
         }
       })
       .finally(() => {
@@ -80,6 +80,7 @@ export default function OrgPayrollLocksPage() {
       });
       showSuccess("Payroll period locked.");
       setForm(emptyForm);
+      setLockOpen(false);
       await load();
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not lock period.");
@@ -88,49 +89,34 @@ export default function OrgPayrollLocksPage() {
     }
   };
 
-  const unlockPeriod = async () => {
-    if (!unlockTarget) return;
-    const reason = unlockReason.trim();
-    if (!reason) {
-      showError("An unlock reason is required.");
-      return;
-    }
-    setUnlockingId(unlockTarget.id);
-    try {
-      await api(`/api/org/attendance/payroll-locks/${unlockTarget.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ unlockReason: reason }),
-      });
-      await load();
-      setUnlockTarget(null);
-      showSuccess(`${unlockTarget.periodName} unlocked.`);
-    } catch (err) {
-      showError(err instanceof Error ? err.message : "Could not unlock period.");
-    } finally {
-      setUnlockingId(null);
-    }
-  };
-
   return (
     <div className="payrun-page">
       <header className="payrun-header">
         <div>
-          <h1>Payroll Locks</h1>
+          <h1>Payroll</h1>
           <p>Freeze leave and attendance for a date range once payroll for that period is done.</p>
         </div>
         <div className="payrun-header-actions">
           <Button type="button" variant="ghost" onClick={() => setGuideOpen(true)}>
             <Info size={16} aria-hidden /> How it works
           </Button>
+          <Button type="button" onClick={() => setLockOpen(true)}>
+            <Lock size={16} aria-hidden /> Lock a period
+          </Button>
         </div>
       </header>
 
-      <form
+      {tabs}
+
+      <FormModal
+        open={lockOpen}
+        title="Lock a period"
+        description="Leave and attendance for these dates cannot be changed until you unlock them."
         className="payrun-lock-form"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void createLock();
-        }}
+        busy={saving}
+        submitLabel="Lock period"
+        onClose={() => setLockOpen(false)}
+        onSubmit={createLock}
       >
         <div className="payrun-lock-field">
           <FieldLabel htmlFor="payroll-lock-period-name">Period name</FieldLabel>
@@ -182,14 +168,11 @@ export default function OrgPayrollLocksPage() {
             </small>
           </span>
         </label>
-        <Button type="submit" disabled={saving}>
-          <Lock size={16} aria-hidden /> {saving ? "Locking…" : "Lock period"}
-        </Button>
-      </form>
+      </FormModal>
 
       {error ? (
         <div className="callout" role="alert">
-          <strong>Could not load payroll locks</strong>
+          <strong>Could not load period locks</strong>
           <p>{error}</p>
           <Button type="button" onClick={() => void load()}>
             Try again
@@ -197,7 +180,7 @@ export default function OrgPayrollLocksPage() {
         </div>
       ) : null}
 
-      {loading ? <LoadingMark label="Loading payroll locks" /> : null}
+      {loading ? <LoadingMark label="Loading period locks" /> : null}
 
       {!loading && !error && locks.length === 0 ? (
         <div className="payrun-empty">
@@ -214,7 +197,7 @@ export default function OrgPayrollLocksPage() {
         <PagedTable
           items={locks}
           resetKey={locks.length}
-          itemLabel="payroll locks"
+          itemLabel="period locks"
           className="payrun-table-wrap"
         >
           {(rows) => (
@@ -248,13 +231,9 @@ export default function OrgPayrollLocksPage() {
                           <button
                             type="button"
                             className="text-btn"
-                            disabled={unlockingId === row.id}
-                            onClick={() => {
-                              setUnlockReason("");
-                              setUnlockTarget(row);
-                            }}
+                            onClick={() => setUnlockTarget(row)}
                           >
-                            {unlockingId === row.id ? "Unlocking…" : "Unlock"}
+                            Unlock
                           </button>
                         ) : row.unlockReason ? (
                           <span className="muted">{row.unlockReason}</span>
@@ -269,37 +248,21 @@ export default function OrgPayrollLocksPage() {
         </PagedTable>
       ) : null}
 
-      <FormModal
-        open={unlockTarget !== null}
-        title={`Unlock ${unlockTarget?.periodName ?? "payroll period"}`}
-        description={
-          unlockTarget
-            ? `Leave and attendance between ${formatWorkDate(unlockTarget.startDate)} and ${formatWorkDate(unlockTarget.endDate)} can be changed again. The reason is kept in the audit log.`
-            : undefined
-        }
-        busy={unlockingId !== null}
-        submitLabel="Unlock"
-        onClose={() => setUnlockTarget(null)}
-        onSubmit={unlockPeriod}
-      >
-        <label>
-          Reason for unlocking
-          <textarea
-            rows={3}
-            value={unlockReason}
-            onChange={(event) => setUnlockReason(event.target.value)}
-            required
-          />
-        </label>
-      </FormModal>
+      {unlockTarget ? (
+        <UnlockPeriodModal
+          lock={unlockTarget}
+          onClose={() => setUnlockTarget(null)}
+          onUnlocked={load}
+        />
+      ) : null}
 
       {guideOpen ? (
-        <GuideModal title="Payroll locks" onClose={() => setGuideOpen(false)}>
+        <GuideModal title="Period locks" onClose={() => setGuideOpen(false)}>
           <ol className="guide-steps">
             <li>
               <h3>What it is</h3>
               <p>
-                A payroll lock freezes leave and attendance for a date range once payroll for that
+                A period lock freezes leave and attendance for a date range once payroll for that
                 period has been run, so the numbers payroll used cannot change underneath it.
               </p>
             </li>
@@ -316,8 +279,8 @@ export default function OrgPayrollLocksPage() {
             <li>
               <h3>Unlocking</h3>
               <p>
-                Unlock a period if something has to be fixed after payroll. The reason is kept in
-                the audit log. Lock it again once the fix is done.
+                Unlock a period if something has to be fixed after payroll. The reason is kept with
+                the lock. Lock it again once the fix is done.
               </p>
             </li>
           </ol>

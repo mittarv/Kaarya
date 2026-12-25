@@ -32,6 +32,7 @@ type EntityActivity = {
 type PlatformOverview = {
   greetingName: string;
   smtpConfigured: boolean;
+  structureConfigured: boolean;
   stats: {
     totalEntities: number;
     pendingInvites: number;
@@ -53,7 +54,7 @@ const RANGE_OPTIONS: Array<{ id: OverviewRange; label: string }> = [
 export default function PlatformOverviewPage() {
   const {
     orgs,
-    smtp,
+    smtpConfigured,
     google,
     instanceGoogleConfigured,
     loading: platformLoading,
@@ -118,7 +119,7 @@ export default function PlatformOverviewPage() {
   const calendarsAttached =
     orgs.length > 0 && orgs.every((org) => (org.holidayCalendars?.length ?? 0) > 0);
 
-  // Setup Progress steps exactly as in Figma
+  // Email comes first because adding an entity needs it.
   const steps: Array<{
     id: string;
     label: string;
@@ -126,6 +127,13 @@ export default function PlatformOverviewPage() {
     href: string;
     actionLabel: string;
   }> = [
+    {
+      id: "email",
+      label: "Set up email",
+      done: Boolean(overview?.smtpConfigured || smtpConfigured),
+      href: "/platform/email",
+      actionLabel: "Set up",
+    },
     {
       id: "entities",
       label: "Entities added",
@@ -145,7 +153,7 @@ export default function PlatformOverviewPage() {
     {
       id: "structure",
       label: "Organization structure",
-      done: true,
+      done: Boolean(overview?.structureConfigured),
       href: "/platform/departments",
       actionLabel: "Configure",
     },
@@ -162,13 +170,6 @@ export default function PlatformOverviewPage() {
       done: calendarsAttached,
       href: "/platform/calendars",
       actionLabel: "Configure",
-    },
-    {
-      id: "email",
-      label: "Verify email domain",
-      done: Boolean(overview?.smtpConfigured || smtp.passwordSet),
-      href: "/platform/email",
-      actionLabel: "Verify",
     },
     {
       id: "policies",
@@ -206,6 +207,47 @@ export default function PlatformOverviewPage() {
         <p>Track employee headcount, entity readiness, and setup progress.</p>
       </div>
 
+      {showSetupProgress && (
+        <div className="figma-card figma-progress-card">
+          <div className="figma-card-header figma-progress-header">
+            <div className="figma-progress-titles">
+              <h2>Setup progress</h2>
+              <p>
+                {doneCount} of {steps.length} essential steps complete
+              </p>
+            </div>
+            <span className="figma-progress-percent">{progressPercent}%</span>
+          </div>
+
+          <div className="figma-progress-track">
+            <div className="figma-progress-fill" style={{ width: `${progressPercent}%` }} />
+          </div>
+
+          <div className="figma-steps-list">
+            {steps.map((step) => (
+              <Link key={step.id} to={step.href} className="figma-step-row">
+                <div className="figma-step-left">
+                  {step.done ? (
+                    <span className="figma-step-check">✓</span>
+                  ) : (
+                    <IconCircle className="figma-step-open" width={14} height={14} />
+                  )}
+                  <span className={`figma-step-name ${step.done ? "is-done" : ""}`}>
+                    {step.label}
+                  </span>
+                </div>
+
+                {step.done ? (
+                  <IconChevronRight className="figma-step-chevron" width={14} height={14} />
+                ) : (
+                  <span className="figma-step-action-link">{step.actionLabel}</span>
+                )}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* KPI Cards Row (2 Large Cards side by side) */}
       <div className="figma-kpi-grid">
         {/* Card 1: Total entities */}
@@ -218,7 +260,9 @@ export default function PlatformOverviewPage() {
           <div className="figma-kpi-box-right">
             <div className="figma-kpi-header-row">
               <span className="figma-kpi-label">Total entities</span>
-              <span className="figma-kpi-pill figma-pill-positive">{activeEntities} active</span>
+              {activeEntities > 0 ? (
+                <span className="figma-kpi-pill figma-pill-positive">{activeEntities} active</span>
+              ) : null}
             </div>
             <div className="figma-kpi-count">{totalEntities}</div>
             <div className="figma-kpi-subtext">
@@ -238,9 +282,11 @@ export default function PlatformOverviewPage() {
           <div className="figma-kpi-box-right">
             <div className="figma-kpi-header-row">
               <span className="figma-kpi-label">Employee headcount</span>
-              <span className="figma-kpi-pill figma-pill-positive">
-                {pendingInvites > 0 ? `+${pendingInvites} pending` : "Active"}
-              </span>
+              {pendingInvites > 0 || employees > 0 ? (
+                <span className="figma-kpi-pill figma-pill-positive">
+                  {pendingInvites > 0 ? `+${pendingInvites} pending` : "Active"}
+                </span>
+              ) : null}
             </div>
             <div className="figma-kpi-count">{employees}</div>
             <div className="figma-kpi-subtext">
@@ -364,47 +410,6 @@ export default function PlatformOverviewPage() {
             ) : null}
           </div>
         </div>
-
-        {showSetupProgress && (
-          <div className="figma-card figma-progress-card">
-            <div className="figma-card-header figma-progress-header">
-              <div className="figma-progress-titles">
-                <h2>Setup progress</h2>
-                <p>
-                  {doneCount} of {steps.length} essential steps complete
-                </p>
-              </div>
-              <span className="figma-progress-percent">{progressPercent}%</span>
-            </div>
-
-            <div className="figma-progress-track">
-              <div className="figma-progress-fill" style={{ width: `${progressPercent}%` }} />
-            </div>
-
-            <div className="figma-steps-list">
-              {steps.map((step) => (
-                <Link key={step.id} to={step.href} className="figma-step-row">
-                  <div className="figma-step-left">
-                    {step.done ? (
-                      <span className="figma-step-check">✓</span>
-                    ) : (
-                      <IconCircle className="figma-step-open" width={14} height={14} />
-                    )}
-                    <span className={`figma-step-name ${step.done ? "is-done" : ""}`}>
-                      {step.label}
-                    </span>
-                  </div>
-
-                  {step.done ? (
-                    <IconChevronRight className="figma-step-chevron" width={14} height={14} />
-                  ) : (
-                    <span className="figma-step-action-link">{step.actionLabel}</span>
-                  )}
-                </Link>
-              ))}
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
