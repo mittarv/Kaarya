@@ -19,17 +19,26 @@ import {
   formatShortDate,
   type PayslipDetail,
   type PayslipSummary,
+  type UploadedPayslip,
 } from "../lib/payroll";
 import Button from "../ui/Button";
 import CompactTableDetails from "../ui/CompactTableDetails";
 import LoadingMark from "../ui/LoadingMark";
 import MyForm16Panel from "../ui/MyForm16Panel";
-import OldPayslipsPanel, { type OldPayslipRow } from "../ui/OldPayslipsPanel";
 import PagedTable from "../ui/PagedTable";
+import PayslipPdfDrawer from "../ui/PayslipPdfDrawer";
 import PayslipView, { PayslipDrawerHeader } from "../ui/PayslipView";
 import Select from "../ui/Select";
 
-type MyPayslip = PayslipSummary & { period: { year: number; month: number; label: string } };
+type MyPayslip =
+  | (PayslipSummary & {
+      imported: false;
+      period: { year: number; month: number; label: string };
+    })
+  | (UploadedPayslip & { imported: true });
+
+const pdfPath = (row: Pick<MyPayslip, "id" | "imported">) =>
+  `/api/org/me/payslips/${row.imported ? "imported/" : ""}${row.id}/pdf`;
 
 type ListResponse = {
   success: true;
@@ -41,7 +50,7 @@ export default function OrgMyPayslipsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const openId = searchParams.get("payslip");
   const [data, setData] = useState<ListResponse["data"] | null>(null);
-  const [oldPayslips, setOldPayslips] = useState<OldPayslipRow[]>([]);
+  const [uploaded, setUploaded] = useState<UploadedPayslip | null>(null);
   const [year, setYear] = useState<number | null>(null);
   const [slip, setSlip] = useState<PayslipDetail | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
@@ -79,20 +88,6 @@ export default function OrgMyPayslipsPage() {
   }, [load]);
 
   useEffect(() => {
-    let cancelled = false;
-    api<{ success: true; data: { payslips: OldPayslipRow[] } }>("/api/org/me/payslips/imported")
-      .then((res) => {
-        if (!cancelled) setOldPayslips(res.data.payslips);
-      })
-      .catch(() => {
-        if (!cancelled) setOldPayslips([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
-
-  useEffect(() => {
     if (!openId) {
       ticket.current += 1;
       setSlip(null);
@@ -128,11 +123,16 @@ export default function OrgMyPayslipsPage() {
     setSearchParams(next);
   };
 
-  const download = async (id: string) => {
+  const openRow = (row: MyPayslip) => {
+    if (row.imported) setUploaded(row);
+    else setOpen(row.id);
+  };
+
+  const download = async (row: Pick<MyPayslip, "id" | "imported">) => {
     if (downloading) return;
-    setDownloading(id);
+    setDownloading(row.id);
     try {
-      await downloadFromApi(`/api/org/me/payslips/${id}/pdf`, "payslip.pdf");
+      await downloadFromApi(pdfPath(row), "payslip.pdf");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not download payslip.");
     } finally {
@@ -143,7 +143,7 @@ export default function OrgMyPayslipsPage() {
   const downloadYear = async () => {
     if (!year || downloading) return;
     if (data?.payslips.length === 1) {
-      await download(data.payslips[0].id);
+      await download(data.payslips[0]);
       return;
     }
     setDownloading("year");
@@ -182,14 +182,8 @@ export default function OrgMyPayslipsPage() {
     }
   };
 
-  const requestedTab = searchParams.get("tab");
-  const tab =
-    requestedTab === "form16"
-      ? "form16"
-      : requestedTab === "old" && oldPayslips.length > 0
-        ? "old"
-        : "payslips";
-  const setTab = (next: "payslips" | "old" | "form16") => {
+  const tab = searchParams.get("tab") === "form16" ? "form16" : "payslips";
+  const setTab = (next: "payslips" | "form16") => {
     const params = new URLSearchParams(searchParams);
     params.delete("fy");
     params.delete("payslip");
@@ -208,17 +202,6 @@ export default function OrgMyPayslipsPage() {
       >
         Payslips
       </button>
-      {oldPayslips.length > 0 ? (
-        <button
-          type="button"
-          role="tab"
-          aria-selected={tab === "old"}
-          className={`people-tab-pill${tab === "old" ? " is-active" : ""}`}
-          onClick={() => setTab("old")}
-        >
-          Old payslips
-        </button>
-      ) : null}
       <button
         type="button"
         role="tab"
@@ -241,23 +224,6 @@ export default function OrgMyPayslipsPage() {
         </header>
         {tabs}
         <MyForm16Panel focusYear={searchParams.get("fy")} />
-      </div>
-    );
-  }
-
-  if (tab === "old") {
-    return (
-      <div className="payrun-page">
-        <header className="payrun-header">
-          <div>
-            <h1>My Payslips</h1>
-          </div>
-        </header>
-        {tabs}
-        <OldPayslipsPanel
-          payslips={oldPayslips}
-          pdfPath={(id) => `/api/org/me/payslips/imported/${id}/pdf`}
-        />
       </div>
     );
   }
@@ -356,12 +322,18 @@ export default function OrgMyPayslipsPage() {
               </thead>
               <tbody>
                 {rows.map((row) => {
-                  const paidDays = `${formatDays(row.paidDays)} / ${row.daysInPeriod}`;
-                  const grossEarnings = formatMoney(row.grossEarnings, row.currency);
-                  const deductions = formatMoney(row.totalDeductions, row.currency);
+                  const paidDays = row.imported
+                    ? "—"
+                    : `${formatDays(row.paidDays)} / ${row.daysInPeriod}`;
+                  const grossEarnings = row.imported
+                    ? "—"
+                    : formatMoney(row.grossEarnings, row.currency);
+                  const deductions = row.imported
+                    ? "—"
+                    : formatMoney(row.totalDeductions, row.currency);
                   const published = formatShortDate(row.publishedAt);
                   return (
-                    <tr key={row.id} className="is-clickable" onClick={() => setOpen(row.id)}>
+                    <tr key={row.id} className="is-clickable" onClick={() => openRow(row)}>
                       <td>
                         <strong className="payrun-strong">{row.period.label}</strong>
                         <CompactTableDetails
@@ -376,7 +348,9 @@ export default function OrgMyPayslipsPage() {
                       <td className="num my-payslips-detail">{paidDays}</td>
                       <td className="num my-payslips-detail">{grossEarnings}</td>
                       <td className="num my-payslips-detail">{deductions}</td>
-                      <td className="num payrun-strong">{formatMoney(row.netPay, row.currency)}</td>
+                      <td className="num payrun-strong">
+                        {row.imported ? "—" : formatMoney(row.netPay, row.currency)}
+                      </td>
                       <td className="my-payslips-detail">{published}</td>
                       <td
                         className="my-payslips-actions"
@@ -386,7 +360,7 @@ export default function OrgMyPayslipsPage() {
                           <button
                             type="button"
                             className="payrun-icon-btn"
-                            onClick={() => void download(row.id)}
+                            onClick={() => void download(row)}
                             disabled={downloading === row.id}
                             aria-label={`Download ${row.period.label} payslip`}
                             title="Download PDF"
@@ -396,7 +370,7 @@ export default function OrgMyPayslipsPage() {
                           <button
                             type="button"
                             className="payrun-icon-btn"
-                            onClick={() => setOpen(row.id)}
+                            onClick={() => openRow(row)}
                             disabled={openingId === row.id}
                             aria-label={`Open ${row.period.label} payslip`}
                             title="Open payslip"
@@ -430,7 +404,7 @@ export default function OrgMyPayslipsPage() {
               >
                 <PayslipDrawerHeader
                   slip={slip}
-                  onDownload={() => void download(slip.id)}
+                  onDownload={() => void download({ id: slip.id, imported: false })}
                   downloading={downloading === slip.id}
                   onClose={() => setOpen(null)}
                 />
@@ -442,6 +416,18 @@ export default function OrgMyPayslipsPage() {
             document.body,
           )
         : null}
+
+      {uploaded ? (
+        <PayslipPdfDrawer
+          pdf={{
+            path: pdfPath({ id: uploaded.id, imported: true }),
+            title: "Payslip",
+            period: uploaded.period.label,
+            fileName: uploaded.fileName,
+          }}
+          onClose={() => setUploaded(null)}
+        />
+      ) : null}
 
       {hasPayslips && rangeModalOpen
         ? createPortal(

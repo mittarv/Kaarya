@@ -26,7 +26,8 @@ const MONTHS: Record<string, number> = {
 };
 
 export type ParsedPayslipFileName = {
-  employeeNumber: string;
+  /** Possible employee codes, longest first. Codes and names can both contain hyphens. */
+  employeeCodes: string[];
   periodYear: number;
   periodMonth: number;
 };
@@ -34,23 +35,29 @@ export type ParsedPayslipFileName = {
 const validPeriod = (year: number, month: number) =>
   Number.isInteger(year) && year >= 2000 && year <= 2100 && month >= 1 && month <= 12;
 
+/** "Asha-DEMO-01" gives "Asha-DEMO-01", "DEMO-01" and "01". */
+const codesFrom = (prefix: string) => {
+  const parts = prefix.split("-");
+  return parts.map((_, index) => parts.slice(index).join("-").trim()).filter(Boolean);
+};
+
 /** Razorpay files look like `Amitosh Kumar-SSA-Aug 2026-Payslip.pdf`. */
 export const parseImportedPayslipFileName = (fileName: string): ParsedPayslipFileName | null => {
   const base = fileName.replace(/^.*[/\\]/, "").trim();
-  const named = /^(.*)-([A-Za-z0-9]+)-([A-Za-z]{3,9})\s+(\d{4})-Payslip\.pdf$/i.exec(base);
+  const named = /^(.*-[^-]+)-([A-Za-z]{3,9})\s+(\d{4})-Payslip\.pdf$/i.exec(base);
   if (named) {
-    const month = MONTHS[named[3]!.toLowerCase()];
-    const year = Number(named[4]);
+    const month = MONTHS[named[2]!.toLowerCase()];
+    const year = Number(named[3]);
     if (month && validPeriod(year, month)) {
-      return { employeeNumber: named[2]!, periodYear: year, periodMonth: month };
+      return { employeeCodes: codesFrom(named[1]!), periodYear: year, periodMonth: month };
     }
   }
-  const iso = /^(.*)-([A-Za-z0-9]+)-(\d{4})-(\d{2})(?:-Payslip)?\.pdf$/i.exec(base);
+  const iso = /^(.*-[^-]+)-(\d{4})-(\d{2})(?:-Payslip)?\.pdf$/i.exec(base);
   if (iso) {
-    const year = Number(iso[3]);
-    const month = Number(iso[4]);
+    const year = Number(iso[2]);
+    const month = Number(iso[3]);
     if (validPeriod(year, month)) {
-      return { employeeNumber: iso[2]!, periodYear: year, periodMonth: month };
+      return { employeeCodes: codesFrom(iso[1]!), periodYear: year, periodMonth: month };
     }
   }
   return null;

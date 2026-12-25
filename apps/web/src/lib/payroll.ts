@@ -24,6 +24,14 @@ export type PayslipEmployee = {
 
 export type PayslipNote = { code: string; message: string };
 
+/** A payslip PDF from a previous payroll system. It has no amounts, only the file. */
+export type UploadedPayslip = {
+  id: string;
+  fileName: string;
+  publishedAt: string;
+  period: { year: number; month: number; label: string };
+};
+
 export type PayslipSummary = {
   id: string;
   runId: string;
@@ -383,8 +391,8 @@ const fileNameFrom = (header: string | null, fallback: string) => {
   }
 };
 
-/** Download a file from an authenticated API route (PDF payslip, CSV export, ZIP archive). */
-export const downloadFromApi = async (path: string, fallbackName: string, init?: RequestInit) => {
+/** Fetch a file from an authenticated API route. */
+export const fetchFromApi = async (path: string, init?: RequestInit) => {
   const headers = new Headers(init?.headers);
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -405,6 +413,12 @@ export const downloadFromApi = async (path: string, fallbackName: string, init?:
     }
     throw new Error(message);
   }
+  return res;
+};
+
+/** Download a file from an authenticated API route (PDF payslip, CSV export, ZIP archive). */
+export const downloadFromApi = async (path: string, fallbackName: string, init?: RequestInit) => {
+  const res = await fetchFromApi(path, init);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
