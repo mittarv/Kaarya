@@ -179,6 +179,50 @@ describe("calculatePayslip", () => {
     expect(result.grossEarnings + result.lopAmount).toBe(80_000);
   });
 
+  describe("loss of pay and variable pay", () => {
+    const withVariable = standard({
+      lines: [
+        ...standard().lines,
+        { ...line("Variable Pay", "earning", 120_000), variablePay: true },
+      ],
+    });
+
+    it("takes loss of pay from the fixed earnings only", () => {
+      const result = ok(base({ slices: [withVariable], manualLopDays: 3 }));
+      // 80,000 fixed gross ÷ 30 × 3 days.
+      expect(result.lopAmount).toBe(8_000);
+      expect(amountOf(result, "Basic")).toBe(45_000);
+      expect(amountOf(result, "Variable Pay")).toBe(10_000);
+      expect(result.grossEarnings).toBe(82_000);
+    });
+
+    it("does the same for approved unpaid leave", () => {
+      const unpaidLeave = new Map([["2026-09-07", 1]]);
+      const result = ok(base({ slices: [withVariable], unpaidLeave }));
+      expect(result.lopAmount).toBe(2_666.67);
+      expect(amountOf(result, "Variable Pay")).toBe(10_000);
+    });
+
+    it("still pays variable pay only for the days employed", () => {
+      const result = ok(base({ slices: [withVariable], joinedOn: "2026-09-16", manualLopDays: 1 }));
+      expect(amountOf(result, "Variable Pay")).toBe(5_000);
+    });
+  });
+
+  it("does not take a payroll-only deduction switched off for the month", () => {
+    const lunch = {
+      componentId: "lunch",
+      label: "Lunch",
+      taxable: false,
+      prorate: false,
+      byCompensationId: [{ compensationId: "v1", annualAmount: 12_000 }],
+    };
+    expect(amountOf(ok(base({ payrollDeductions: [lunch] })), "Lunch")).toBe(1_000);
+    const off = ok(base({ payrollDeductions: [lunch], excludedComponentIds: new Set(["lunch"]) }));
+    expect(amountOf(off, "Lunch")).toBeUndefined();
+    expect(off.notes.map((n) => n.message)).toContain("Not included this month: Lunch.");
+  });
+
   it("applies extra loss-of-pay days entered by payroll, capped at paid days", () => {
     const capped = ok(base({ lastWorkingDay: "2026-09-02", manualLopDays: 5 }));
     expect(capped.manualLopDays).toBe(2);

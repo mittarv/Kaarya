@@ -2028,9 +2028,10 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
 
                           {slip.optionalComponents?.length ? (
                             <div className="payrun-adjust-group">
-                              <h4>Optional pay this month</h4>
+                              <h4>Optional items this month</h4>
                               <p className="payrun-hint">
-                                Components only some people get. Turn on to include in this payslip.
+                                Components only some people have. Turn on to include in this
+                                payslip.
                               </p>
                               {slip.optionalComponents.map((option) => {
                                 const excluded =
@@ -2046,7 +2047,7 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
                                     <input
                                       type="checkbox"
                                       role="switch"
-                                      aria-label={`Pay ${option.label} this month`}
+                                      aria-label={`Include ${option.label} this month`}
                                       className="payrun-adjust-switch"
                                       checked={!excluded}
                                       disabled={busy}

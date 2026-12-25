@@ -34,6 +34,7 @@ export const serializeSalaryComponent = (row: {
   defaultFormula?: string | null;
   appliesIn?: string | null;
   appliesToAll?: boolean;
+  variablePay?: boolean;
   prorate?: boolean;
   referenceComponentId?: string | null;
   taxable: boolean;
@@ -63,6 +64,7 @@ export const serializeSalaryComponent = (row: {
   defaultFormula: row.defaultFormula ?? null,
   appliesIn: row.appliesIn === "payroll" ? "payroll" : "structure",
   appliesToAll: row.appliesToAll ?? true,
+  variablePay: row.variablePay ?? false,
   prorate: row.prorate ?? true,
   referenceComponentId: row.referenceComponentId ?? null,
   taxable: row.taxable,
@@ -197,6 +199,7 @@ export const serializeCompensation = (row: {
   supersedesId: string | null;
   createdAt: Date;
   updatedAt: Date;
+  optionalPayrollIds?: unknown;
   lines?: Array<Parameters<typeof serializeCompensationLine>[0]>;
   membership?: {
     id: string;
@@ -217,6 +220,7 @@ export const serializeCompensation = (row: {
   changeReason: row.changeReason,
   createdByUserId: row.createdByUserId,
   supersedesId: row.supersedesId,
+  optionalPayrollIds: Array.isArray(row.optionalPayrollIds) ? row.optionalPayrollIds : [],
   lines: row.lines?.map(serializeCompensationLine),
   employee: row.membership
     ? {
