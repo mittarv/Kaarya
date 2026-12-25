@@ -51,6 +51,7 @@ import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import OnboardAsEmployee from "../ui/OnboardAsEmployee";
 import OrgShell from "../ui/OrgShell";
+import EntityMovesPanel from "../ui/EntityMovesPanel";
 import MissedCheckoutModal from "../ui/MissedCheckoutModal";
 import AdjustLeaveBalanceModal from "../ui/AdjustLeaveBalanceModal";
 import BulkOnboardModal from "../ui/BulkOnboardModal";
@@ -72,6 +73,7 @@ import CompOffTeamPanel from "./CompOffTeamPanel";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgAttendancePage from "./OrgAttendancePage";
 import OrgUnifiedTrackerPage from "./OrgUnifiedTrackerPage";
+import { useMoveOptions } from "../lib/useMoveOptions";
 import { resolveOrgTrackerRoute, withOrgTrackerView } from "../lib/org-tracker-routing";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
@@ -177,6 +179,7 @@ const canOpenPeopleDirectory = (permissions: string[] | undefined) =>
   can(permissions, "people.read") ||
   can(permissions, "people.invite") ||
   can(permissions, "people.edit") ||
+  can(permissions, "people.move") ||
   can(permissions, "people.reveal_sensitive");
 
 export default function OrgHomePage() {
@@ -1212,7 +1215,7 @@ function LeaveSection({
 }
 
 type PeopleRoster = "onboarded" | "onboarding" | "offboarding" | "offboarded";
-type PeopleModuleTab = "employees" | "exit";
+type PeopleModuleTab = "employees" | "exit" | "move";
 const PEOPLE_PAGE_SIZE = 10;
 
 const parsePeopleRoster = (value: string | null): PeopleRoster => {
@@ -1234,6 +1237,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     canInvite ||
     canBulkOnboard ||
     permissions.includes("people.edit") ||
+    permissions.includes("people.move") ||
     permissions.includes("people.reveal_sensitive");
   const canViewEmployeeDetail = permissions.includes("people.read");
   const canAssignCenters = permissions.includes("centers.assign");
@@ -1294,7 +1298,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       : parsePeopleRoster(searchParams.get("roster")),
   );
   const canOpenExit = canViewExit || canCreateOffboard || canManageRoster;
+  const canMovePeople = !employeeDirectory && permissions.includes("people.move");
+  const { options: moveOptions, reload: reloadMoveOptions } = useMoveOptions(canMovePeople);
   const [moduleTab, setModuleTab] = useState<PeopleModuleTab>(() => {
+    if (canMovePeople && searchParams.get("tab") === "move") return "move";
     if (employeeDirectory || !canOpenExit) return "employees";
     return searchParams.get("tab") === "exit" || searchParams.get("action") === "offboard"
       ? "exit"
@@ -1462,6 +1469,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       if (offboardAction) next.set("action", "offboard");
       if (offboardMembershipId) next.set("membershipId", offboardMembershipId);
       if (exitRoster === "offboarded") next.set("roster", exitRoster);
+    } else if (moduleTab === "move" && !directoryView) {
+      next.set("tab", "move");
     } else {
       if (debouncedSearch) next.set("search", debouncedSearch);
       if (filterDepartmentId) next.set("departmentId", filterDepartmentId);
@@ -1755,6 +1764,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             <p className="lede">Loading employees…</p>
           ) : setupIncomplete || employeeDirectory ? null : moduleTab === "exit" ? (
             <p className="lede">Manage voluntary exits and company-initiated offboarding.</p>
+          ) : moduleTab === "move" ? (
+            <p className="lede">Move an employee between entities and see who has moved.</p>
           ) : (
             <p className="lede">Manage and view all employees across your organization.</p>
           )}
@@ -1813,7 +1824,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </section>
       ) : (
         <>
-          {!employeeDirectory && (canInvite || canOpenExit) ? (
+          {!employeeDirectory && (canInvite || canOpenExit || moveOptions) ? (
             <div className="people-tabs-bar" role="tablist" aria-label="Employee management">
               <button
                 type="button"
@@ -1858,6 +1869,21 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   Initiate Offboarding
                 </button>
               ) : null}
+              {moveOptions ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={moduleTab === "move"}
+                  className={`people-tab-pill ${moduleTab === "move" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setModuleTab("move");
+                    setExitCaseId("");
+                    setOffboardAction(false);
+                  }}
+                >
+                  Move to another entity
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -1883,6 +1909,17 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     }
                   />
                 </Suspense>
+              </div>
+            ) : moduleTab === "move" && moveOptions ? (
+              <div className="people-module-body">
+                <EntityMovesPanel
+                  orgSlug={orgSlug}
+                  options={moveOptions}
+                  onMoved={() => {
+                    void reloadMoveOptions();
+                    setDirectoryRetry((count) => count + 1);
+                  }}
+                />
               </div>
             ) : (
               <div

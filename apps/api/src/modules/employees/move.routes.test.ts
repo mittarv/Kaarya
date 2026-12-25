@@ -1,17 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Request, Response, Router } from "express";
 
-const { db, moveEmployee, loadMoveCheck, ensureMemberAccessible } = vi.hoisted(() => ({
-  db: {
-    membership: { findFirst: vi.fn(), findMany: vi.fn() },
-    organization: { findMany: vi.fn() },
-    department: { findMany: vi.fn() },
-    employeeMove: { findMany: vi.fn() },
-  },
-  moveEmployee: vi.fn(),
-  loadMoveCheck: vi.fn(),
-  ensureMemberAccessible: vi.fn(),
-}));
+const { db, moveEmployee, loadMoveCheck, ensureMemberAccessible, permissionsForRole } = vi.hoisted(
+  () => ({
+    db: {
+      membership: { findFirst: vi.fn(), findMany: vi.fn() },
+      organization: { findMany: vi.fn() },
+      department: { findMany: vi.fn() },
+      employeeMove: { findMany: vi.fn() },
+    },
+    moveEmployee: vi.fn(),
+    loadMoveCheck: vi.fn(),
+    ensureMemberAccessible: vi.fn(),
+    permissionsForRole: vi.fn(),
+  }),
+);
 
 vi.mock("../../middleware/auth.js", () => ({
   requirePermission:
@@ -36,6 +39,9 @@ vi.mock("./move.service.js", async () => {
   }
   return { loadMoveCheck, moveEmployee, MoveBlockedError };
 });
+
+vi.mock("../../middleware/module-enabled.js", () => ({ moduleEnabled: async () => true }));
+vi.mock("./provision.js", () => ({ permissionsForRole }));
 
 import { HttpError } from "../../lib/http.js";
 import moveRouter from "./move.routes.js";
@@ -94,6 +100,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   db.membership.findFirst.mockResolvedValue({ id: "m-bargo", userId: "u-bargo" });
   ensureMemberAccessible.mockResolvedValue({ viewer: { membershipId: "hr" } });
+  permissionsForRole.mockResolvedValue([]);
 });
 
 describe("move routes", () => {
@@ -131,6 +138,22 @@ describe("move routes", () => {
     });
   });
 
+  it("says whether the mover can set the salary there", async () => {
+    moveEmployee.mockResolvedValue({ personName: "Bargo", toEntity: { id: "b", name: "B" } });
+    const move = async () => {
+      const res = await call("post", "/:id/move", { ...signedIn, body });
+      return (res.body as { data: { canAssignSalary: boolean } }).data.canAssignSalary;
+    };
+    permissionsForRole.mockResolvedValue(["people.move", "compensation.assign"]);
+    expect(await move()).toBe(true);
+    permissionsForRole.mockResolvedValue(["people.move"]);
+    expect(await move()).toBe(false);
+    db.membership.findFirst
+      .mockResolvedValueOnce({ id: "m-bargo", userId: "u-bargo" })
+      .mockResolvedValueOnce(null);
+    expect(await move()).toBe(false);
+  });
+
   it("stops when the person is outside the viewer's scope", async () => {
     ensureMemberAccessible.mockResolvedValue(null);
     await call("post", "/:id/move", { ...signedIn, body });
@@ -155,5 +178,12 @@ describe("move routes", () => {
     });
     expect(res.statusCode).toBe(400);
     expect(db.department.findMany).not.toHaveBeenCalled();
+  });
+
+  it("lists nobody to move while there is no other entity", async () => {
+    db.organization.findMany.mockResolvedValue([]);
+    const res = await call("get", "/move-options", signedIn);
+    expect(res.body).toMatchObject({ data: { entities: [], people: [], choices: null } });
+    expect(db.membership.findMany).not.toHaveBeenCalled();
   });
 });

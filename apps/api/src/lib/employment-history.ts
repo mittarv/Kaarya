@@ -224,3 +224,40 @@ export const isMoveEnd = (
       move.fromMembershipId === membershipId &&
       move.effectiveOn.getTime() === Date.parse(`${lastDay}T00:00:00.000Z`) + 86_400_000,
   );
+
+/**
+ * Where members went, for those whose time here ended by a move. Only the entity they moved to
+ * and the day; what happened to them there is not looked at.
+ */
+export const loadMovedTo = async (
+  db: Pick<Prisma.TransactionClient, "employeeMove">,
+  organizationId: string,
+  members: Array<{ id: string; employmentStatus: string; lastWorkingDay: Date | null }>,
+) => {
+  const left = members.filter(
+    (member) => member.employmentStatus === "exited" && member.lastWorkingDay,
+  );
+  const result = new Map<string, { entity: string; effectiveOn: string }>();
+  if (!left.length) return result;
+  const moves = await db.employeeMove.findMany({
+    where: {
+      fromOrganizationId: organizationId,
+      OR: left.map((member) => ({
+        fromMembershipId: member.id,
+        effectiveOn: new Date(member.lastWorkingDay!.getTime() + 86_400_000),
+      })),
+    },
+    select: {
+      fromMembershipId: true,
+      effectiveOn: true,
+      toOrganization: { select: { name: true } },
+    },
+  });
+  for (const move of moves) {
+    result.set(move.fromMembershipId, {
+      entity: move.toOrganization.name,
+      effectiveOn: move.effectiveOn.toISOString().slice(0, 10),
+    });
+  }
+  return result;
+};

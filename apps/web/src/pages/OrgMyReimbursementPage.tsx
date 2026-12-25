@@ -20,6 +20,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
 import RowActions, { type RowAction } from "../ui/RowActions";
 import Select from "../ui/Select";
+import FromEntityTag from "../ui/FromEntityTag";
 import TablePagination from "../ui/TablePagination";
 import { REIMBURSEMENT_BUCKETS as BUCKETS } from "../ui/reimbursement-buckets";
 import SearchField from "../ui/SearchField";
@@ -48,6 +49,8 @@ type Attachment = { id: string; fileName: string; mimeType: string; fileSize: nu
 
 type Claim = {
   id: string;
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   status: string;
   expenseDate: string;
   description: string;
@@ -877,6 +880,7 @@ export default function OrgMyReimbursementPage() {
                           >
                             <td className="myr-title-cell" title={row.title || undefined}>
                               <div className="myr-title-text">{row.title || "—"}</div>
+                              <FromEntityTag name={row.fromEntity} />
                             </td>
                             <td>{formatDMY(row.expenseDate)}</td>
                             <td>
@@ -1305,10 +1309,11 @@ function DetailDialog({
   const approved = lastEvent(claim, isApprovedEvent);
   const rejected = lastEvent(claim, isRejectedEvent);
   const rejectionReason = claim.reviewerComment?.trim() || rejected?.comment?.trim() || "";
-  const canEdit = !externalReadOnly && (claim.status === "draft" || claim.status === "submitted");
+  const readOnly = externalReadOnly || Boolean(claim.fromEntity);
+  const canEdit = !readOnly && (claim.status === "draft" || claim.status === "submitted");
   const canWithdraw =
-    !externalReadOnly && (claim.status === "submitted" || claim.status === "under_review");
-  const canResubmit = !externalReadOnly && claim.status === "rejected";
+    !readOnly && (claim.status === "submitted" || claim.status === "under_review");
+  const canResubmit = !readOnly && claim.status === "rejected";
   const selectedCategory = categories.find((category) => category.id === categoryId) ?? null;
   const limitWarning = editing
     ? exceededClaimLimit(selectedCategory, parseAmount(amount), expenseDate, claims, claim.id)
@@ -1615,7 +1620,9 @@ function DetailDialog({
               <div className="myr-detail-main">
                 <div>
                   <span>Title</span>
-                  <strong>{claim.title || "—"}</strong>
+                  <strong>
+                    {claim.title || "—"} <FromEntityTag name={claim.fromEntity} />
+                  </strong>
                 </div>
                 <div>
                   <span>Type</span>

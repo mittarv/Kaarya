@@ -25,6 +25,8 @@ export type PayslipEmployee = {
 export type PayslipNote = { code: string; message: string };
 
 export type PayslipSummary = {
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   id: string;
   runId: string;
   membershipId: string;

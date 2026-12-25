@@ -23,6 +23,7 @@ import CompOffRequestModal from "../ui/CompOffRequestModal";
 import CompOffSummaryCard from "../ui/CompOffSummaryCard";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import LeaveApplySummary from "../ui/LeaveApplySummary";
+import FromEntityTag from "../ui/FromEntityTag";
 import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
@@ -733,7 +734,10 @@ export default function OrgMyLeavePage({
 
                       return (
                         <tr key={row.id}>
-                          <td className="att-td-date">{row.leaveType?.name ?? row.leaveTypeId}</td>
+                          <td className="att-td-date">
+                            {row.leaveType?.name ?? row.leaveTypeId}{" "}
+                            <FromEntityTag name={row.fromEntity} />
+                          </td>
                           <td>{formatTableDates(row.startDate, row.endDate)}</td>
                           <td>
                             {daysVal.toFixed(2)} day{daysVal === 1 ? "" : "s"}
@@ -1152,7 +1156,8 @@ export default function OrgMyLeavePage({
                 <dt>LEAVE TYPE</dt>
                 <dd>
                   {viewingRequest.leaveType?.name ?? "Leave"}
-                  <LeavePayTag paid={viewingRequest.leaveType?.paid} />
+                  <LeavePayTag paid={viewingRequest.leaveType?.paid} />{" "}
+                  <FromEntityTag name={viewingRequest.fromEntity} />
                 </dd>
               </div>
               <div className="la-details-cell">

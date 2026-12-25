@@ -356,10 +356,10 @@ const loadMove = async (db: Tx, input: MoveTarget) => {
     });
   }
   for (const lock of locks) {
-    const name = lock.organizationId === entity.id ? entity.name : member.organization.name;
+    const there = lock.organizationId === entity.id;
     blockers.push({
-      id: "locked_period",
-      label: `${lock.periodName} is locked in ${name}`,
+      id: there ? "locked_period_there" : "locked_period",
+      label: `${lock.periodName} is locked in ${there ? entity.name : member.organization.name}`,
       detail: "Unlock that period, or choose a date after it.",
     });
   }
@@ -1192,8 +1192,8 @@ export const moveEmployee = async (input: MoveInput) => {
       }
       const biometric = await moveBiometric(tx, input, toId);
       const repeatingLeftBehind = await moveRecurring(tx, input, toId, {
-        from: member.organization.currency,
-        to: entity.currency,
+        from: member.organization.currency || "INR",
+        to: entity.currency || "INR",
       });
 
       const personName = actorDisplayName(member.user) || "an employee";

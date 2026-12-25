@@ -9,6 +9,8 @@ import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-d
 import { type Prisma, prisma } from "../../lib/prisma.js";
 import { eligibleReportingManagerIds } from "../../lib/reporting-managers.js";
 import { requirePermission, type AuthedRequest } from "../../middleware/auth.js";
+import { moduleEnabled } from "../../middleware/module-enabled.js";
+import { permissionsForRole } from "./provision.js";
 import { loadMoveCheck, MoveBlockedError, moveEmployee } from "./move.service.js";
 
 const isoDate = z.string().refine(isValidIsoDate, "Enter a valid date.");
@@ -116,6 +118,28 @@ router.get("/moves", canMove, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: rows.map((row) => serializeMove(row, organizationId)) });
 });
 
+/** Employees of the signed-in entity that this viewer may move. */
+const movablePeople = async (req: AuthedRequest) => {
+  const organizationId = req.organizationId!;
+  const viewer = await loadDirectoryViewer(req);
+  if (!viewer) return [];
+  const scope = await resolvePermissionScope(organizationId, viewer, "people.move");
+  const visible = (await directoryScopeFilter(organizationId, scope, viewer)) ?? {};
+  const rows = await prisma.membership.findMany({
+    where: { AND: [visible, { organizationId, isEmployed: true, ...activeEmploymentFilter() }] },
+    select: {
+      employeeNumber: true,
+      user: { select: { id: true, firstName: true, lastName: true, email: true } },
+    },
+    orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
+  });
+  return rows.map((row) => ({
+    userId: row.user.id,
+    name: actorDisplayName(row.user) ?? row.user.email,
+    employeeNumber: row.employeeNumber,
+  }));
+};
+
 /**
  * Choices for the move form: the other active entities, and what can be picked inside the chosen
  * one. Names only; nothing else of the other entity is shown.
@@ -128,7 +152,9 @@ router.get("/move-options", canMove, async (req: AuthedRequest, res) => {
   });
   const wanted = typeof req.query.toOrganizationId === "string" ? req.query.toOrganizationId : null;
   if (!wanted) {
-    res.json({ success: true, data: { entities, choices: null } });
+    // Nobody can be moved without another entity, so the names are not loaded either.
+    const people = entities.length ? await movablePeople(req) : [];
+    res.json({ success: true, data: { entities, people, choices: null } });
     return;
   }
   const organizationId = entities.find((entity) => entity.id === wanted)?.id;
@@ -168,6 +194,7 @@ router.get("/move-options", canMove, async (req: AuthedRequest, res) => {
     success: true,
     data: {
       entities,
+      people: null,
       choices: {
         departments,
         designations,
@@ -201,6 +228,16 @@ router.get("/:id/move-check", canMove, async (req: AuthedRequest, res) => {
   }
 });
 
+/** Whether the person doing the move can go on to set the salary in the new entity. */
+const canAssignSalaryIn = async (req: AuthedRequest, organizationId: string) => {
+  const own = await prisma.membership.findFirst({
+    where: { organizationId, userId: req.user!.id, ...activeEmploymentFilter() },
+    select: { roleSlug: true, designationId: true },
+  });
+  if (!own || !(await moduleEnabled(organizationId, "payroll"))) return false;
+  return (await permissionsForRole(organizationId, own)).includes("compensation.assign");
+};
+
 router.post("/:id/move", canMove, async (req: AuthedRequest, res) => {
   const parsed = moveSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -223,7 +260,10 @@ router.post("/:id/move", canMove, async (req: AuthedRequest, res) => {
     res.status(201).json({
       success: true,
       message: `${moved.personName} moved to ${moved.toEntity.name}.`,
-      data: moved,
+      data: {
+        ...moved,
+        canAssignSalary: await canAssignSalaryIn(req, moved.toEntity.id).catch(() => false),
+      },
     });
   } catch (error) {
     fail(res, error);

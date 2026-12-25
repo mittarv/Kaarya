@@ -78,6 +78,7 @@ import {
 } from "../../lib/employee-documents.js";
 import { ACCESS_MESSAGES } from "../organization/access.validation.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
+import { loadEarlierEmployment, loadMovedTo } from "../../lib/employment-history.js";
 import { prisma, Prisma } from "../../lib/prisma.js";
 import { loadCustomFieldLayout, normalizeCustomValue } from "../../lib/custom-field-placement.js";
 import { HttpError } from "../../lib/http.js";
@@ -677,6 +678,7 @@ employeesRouter.get(
         })
       : [];
     const pendingByMember = groupPendingChangesByMembership(pendingRows);
+    const movedTo = await loadMovedTo(prisma, req.organizationId!, members);
 
     const directoryMembers = members.map((membership) => {
       const openExit =
@@ -720,6 +722,7 @@ employeesRouter.get(
         openExitCase: openExit
           ? { id: openExit.id, exitType: openExit.exitType, status: openExit.status }
           : null,
+        movedTo: movedTo.get(membership.id) ?? null,
         profileCompletion: calculateProfileCompletionPercent({
           employeeNumber: membership.employeeNumber,
           departmentId: membership.departmentId,
@@ -1856,6 +1859,22 @@ employeesRouter.post(
     if (!access) {
       return;
     }
+    // Someone who moved away and still works there would be paid by both entities.
+    const movedAway = await prisma.membership.findFirst({
+      where: {
+        userId: membership.userId,
+        employmentStatus: { not: DEACTIVATED_EMPLOYMENT_STATUS },
+        movesIn: { some: { effectiveOn: { gt: membership.lastWorkingDay! } } },
+      },
+      select: { id: true },
+    });
+    if (movedAway) {
+      res.status(409).json({
+        success: false,
+        message: "They moved to another entity and still work there. Move them back from there.",
+      });
+      return;
+    }
 
     const before = {
       employmentStatus: membership.employmentStatus,
@@ -2205,6 +2224,8 @@ employeesRouter.get(
       customFieldLayout,
       pendingRows,
       profileChangeStatuses,
+      movedTo,
+      earlier,
     ] = await Promise.all([
       prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
       loadDepartmentTools(membership.departmentId),
@@ -2223,6 +2244,8 @@ employeesRouter.get(
         orderBy: { createdAt: "asc" },
       }),
       loadProfileSectionStatuses(prisma, req.organizationId!, membership.id),
+      loadMovedTo(prisma, req.organizationId!, [membership]),
+      loadEarlierEmployment(prisma, req.organizationId!, membership.id),
     ]);
     const overlaid = applyPendingProfileOverlay(
       {
@@ -2297,6 +2320,9 @@ employeesRouter.get(
         customFieldLayout,
         canRevealSensitive,
         canEdit: canEditRecord,
+        movedTo: movedTo.get(membership.id) ?? null,
+        /** Entities they moved here from, whose records are part of their history. */
+        earlierEntities: earlier.map((period) => period.organizationName),
       },
     });
   },

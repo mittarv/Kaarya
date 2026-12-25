@@ -1,0 +1,422 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { api, ApiError } from "../lib/api";
+import { useAppSnackbar } from "../lib/app-snackbar";
+import { refreshEntityMemberships } from "../lib/auth";
+import { formatDmy } from "../lib/dates";
+import {
+  blockerLink,
+  emptyMoveForm,
+  leaveChoice,
+  leaveTargets,
+  moveFormProblem,
+  moveRequest,
+  type MoveCheck,
+  type MoveForm,
+  type MoveOptions,
+} from "../lib/employee-move";
+import { switchableEntityMemberships } from "../lib/org-routes";
+import { orgPath } from "../lib/paths";
+import { localIsoDate } from "../lib/salary-structure";
+import Button from "./Button";
+import Callout from "./Callout";
+import DetailList from "./DetailList";
+import FormModal from "./FormModal";
+import LoadingMark from "./LoadingMark";
+import Select from "./Select";
+
+type MoveResult = {
+  personName: string;
+  toMembershipId: string;
+  toEntity: { id: string; name: string; slug: string };
+  biometric: string;
+  repeatingLeftBehind: number;
+  canAssignSalary: boolean;
+};
+
+const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
+const options = (rows: Array<{ id: string; name: string }>) =>
+  rows.map((row) => ({ value: row.id, label: row.name }));
+const Req = () => (
+  <span className="req" aria-hidden="true">
+    *
+  </span>
+);
+
+/** Moves one employee to another entity: details, then a check, then a summary to confirm. */
+export default function MoveEmployeeDialog({
+  orgSlug,
+  entities,
+  people,
+  person,
+  onClose,
+  onMoved,
+}: {
+  orgSlug: string;
+  entities: MoveOptions["entities"];
+  /** Who can be chosen. Not needed when the person is already known. */
+  people?: MoveOptions["people"];
+  person?: { userId: string; name: string };
+  onClose: () => void;
+  onMoved: () => void;
+}) {
+  const { showError, showSuccess } = useAppSnackbar();
+  const navigate = useNavigate();
+  const [form, setForm] = useState<MoveForm>(() =>
+    emptyMoveForm(person?.userId ?? "", localIsoDate(new Date())),
+  );
+  const [choices, setChoices] = useState<MoveOptions["choices"]>(null);
+  const [check, setCheck] = useState<MoveCheck | null>(null);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [step, setStep] = useState<"details" | "blocked" | "confirm">("details");
+  const [busy, setBusy] = useState(false);
+  const { userId, toOrganizationId, effectiveOn } = form;
+  const name =
+    person?.name ?? people?.find((row) => row.userId === userId)?.name ?? "this employee";
+  const entityName = entities.find((row) => row.id === toOrganizationId)?.name ?? "the new entity";
+
+  const update = (patch: Partial<MoveForm>) => setForm((current) => ({ ...current, ...patch }));
+
+  useEffect(() => {
+    if (!toOrganizationId) return;
+    const controller = new AbortController();
+    setChoices(null);
+    api<{ data: MoveOptions }>(
+      `/api/org/employees/move-options?${new URLSearchParams({ toOrganizationId })}`,
+      { signal: controller.signal },
+    )
+      .then((body) => setChoices(body.data.choices))
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) showError(message(err, "Could not load the new entity."));
+      });
+    return () => controller.abort();
+  }, [toOrganizationId, showError]);
+
+  useEffect(() => {
+    setCheck(null);
+    setCheckError(null);
+    if (!userId || !toOrganizationId || !effectiveOn) return;
+    const controller = new AbortController();
+    api<{ data: MoveCheck }>(
+      `/api/org/employees/${userId}/move-check?${new URLSearchParams({ toOrganizationId, effectiveOn })}`,
+      { signal: controller.signal },
+    )
+      .then((body) => {
+        setCheck(body.data);
+        setStep((current) =>
+          current === "blocked" && body.data.canMove
+            ? "confirm"
+            : current === "confirm" && !body.data.canMove
+              ? "blocked"
+              : current,
+        );
+      })
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setCheckError(message(err, "Could not check the move."));
+      });
+    return () => controller.abort();
+  }, [userId, toOrganizationId, effectiveOn, attempt]);
+
+  const openSalary = async (result: MoveResult) => {
+    const user = await refreshEntityMemberships();
+    const there = switchableEntityMemberships(user).find(
+      (row) => row.organization.id === result.toEntity.id,
+    );
+    if (!there) return false;
+    navigate(
+      `${orgPath(there.organization.slug, "payroll")}?assign=${encodeURIComponent(result.toMembershipId)}`,
+    );
+    return true;
+  };
+
+  const move = async () => {
+    if (!check) return;
+    setBusy(true);
+    try {
+      const body = await api<{ message: string; data: MoveResult }>(
+        `/api/org/employees/${userId}/move`,
+        { method: "POST", body: JSON.stringify(moveRequest(form, check)) },
+      );
+      const result = body.data;
+      const opened =
+        result.canAssignSalary && (await openSalary(result).catch(() => false as const));
+      const next = [
+        opened ? null : `Their salary still has to be assigned in ${result.toEntity.name}.`,
+        result.biometric === "map_again" ? "Map them to a biometric device there." : null,
+        result.repeatingLeftBehind
+          ? "Repeating payroll items were not carried because the currencies differ. Add them there."
+          : null,
+      ].filter(Boolean);
+      showSuccess(body.message, next.join(" ") || undefined);
+      // The salary form is in the other entity, so there is nothing left here to refresh.
+      if (opened) return;
+      onMoved();
+      onClose();
+    } catch (err) {
+      showError(message(err, "Could not move this employee."));
+      // Something changed since the check, so look again and show what blocks it now.
+      if (err instanceof ApiError && err.status === 409) setAttempt((current) => current + 1);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submit = async () => {
+    if (step === "confirm") return move();
+    if (step === "blocked") return setAttempt((current) => current + 1);
+    const problem = moveFormProblem(form, check);
+    if (problem || !check) {
+      showError(problem ?? checkError ?? "Still checking. Try again in a moment.");
+      return;
+    }
+    setStep(check.canMove ? "confirm" : "blocked");
+  };
+
+  const label = (rows: Array<{ id: string; name: string }> | undefined, id: string) =>
+    rows?.find((row) => row.id === id)?.name ?? "None";
+  const ready = Boolean(userId && toOrganizationId && effectiveOn);
+
+  return (
+    <FormModal
+      open
+      portal
+      className="record-leave-modal"
+      title={
+        person || userId ? `Move ${name} to another entity` : "Move an employee to another entity"
+      }
+      busy={busy}
+      submitLabel={
+        step === "confirm" ? `Move ${name}` : step === "blocked" ? "Check again" : "Next"
+      }
+      submitDisabled={step === "details" ? !check || !choices : !check}
+      footerActions={
+        step === "details" ? null : (
+          <Button type="button" variant="ghost" disabled={busy} onClick={() => setStep("details")}>
+            Back
+          </Button>
+        )
+      }
+      onClose={onClose}
+      onSubmit={submit}
+    >
+      {step === "details" ? (
+        <>
+          {person ? null : (
+            <label>
+              <span className="field-label">
+                Employee <Req />
+              </span>
+              <Select
+                searchable
+                aria-label="Employee"
+                placeholder="Select employee"
+                value={userId}
+                onChange={(next) => update({ userId: next, leave: {}, employeeNumber: null })}
+                options={(people ?? []).map((row) => ({
+                  value: row.userId,
+                  label: row.employeeNumber ? `${row.name} (${row.employeeNumber})` : row.name,
+                }))}
+              />
+            </label>
+          )}
+          <div className="grid-2">
+            <label>
+              <span className="field-label">
+                New entity <Req />
+              </span>
+              <Select
+                aria-label="New entity"
+                placeholder="Select entity"
+                value={toOrganizationId}
+                onChange={(next) =>
+                  // Nothing picked in one entity exists in another.
+                  setForm({ ...emptyMoveForm(userId, effectiveOn), toOrganizationId: next })
+                }
+                options={options(entities)}
+              />
+            </label>
+            <label>
+              <span className="field-label">
+                First day there <Req />
+              </span>
+              <input
+                type="date"
+                value={effectiveOn}
+                max={localIsoDate(new Date())}
+                onChange={(event) => update({ effectiveOn: event.target.value })}
+              />
+            </label>
+          </div>
+          {toOrganizationId && !choices ? <LoadingMark label={`Loading ${entityName}`} /> : null}
+          {choices ? (
+            <>
+              <div className="grid-2">
+                <label>
+                  <span className="field-label">
+                    Department <Req />
+                  </span>
+                  <Select
+                    aria-label="Department"
+                    placeholder="Select department"
+                    value={form.departmentId}
+                    onChange={(next) => update({ departmentId: next, designationId: "" })}
+                    options={options(choices.departments)}
+                  />
+                </label>
+                <label>
+                  <span className="field-label">
+                    Job title <Req />
+                  </span>
+                  <Select
+                    aria-label="Job title"
+                    placeholder="Select job title"
+                    disabled={!form.departmentId}
+                    value={form.designationId}
+                    onChange={(next) => update({ designationId: next })}
+                    options={options(
+                      choices.designations.filter(
+                        (row) => !row.departmentId || row.departmentId === form.departmentId,
+                      ),
+                    )}
+                  />
+                </label>
+                <label>
+                  <span className="field-label">Manager</span>
+                  <Select
+                    aria-label="Manager"
+                    value={form.reportsToMembershipId}
+                    onChange={(next) => update({ reportsToMembershipId: next })}
+                    options={[{ value: "", label: "None" }, ...options(choices.managers)]}
+                  />
+                </label>
+                <label>
+                  <span className="field-label">Shift</span>
+                  <Select
+                    aria-label="Shift"
+                    value={form.shiftTypeId}
+                    onChange={(next) => update({ shiftTypeId: next })}
+                    options={[{ value: "", label: "Default shift" }, ...options(choices.shifts)]}
+                  />
+                </label>
+              </div>
+              <label>
+                <span className="field-label">Employee number</span>
+                <input
+                  maxLength={64}
+                  value={form.employeeNumber ?? check?.suggestedEmployeeNumber ?? ""}
+                  onChange={(event) => update({ employeeNumber: event.target.value })}
+                />
+                <span className="field-help">
+                  {check?.returning
+                    ? `Their earlier number in ${entityName}. You can change it.`
+                    : `The next free number in ${entityName}. You can change it.`}
+                </span>
+              </label>
+            </>
+          ) : null}
+          {ready && checkError ? (
+            <p className="field-error" role="alert">
+              {checkError}
+            </p>
+          ) : null}
+          {choices && check?.leave.length ? (
+            <div className="data-table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Leave balance on {formatDmy(check.lastDay)}</th>
+                    <th>Days</th>
+                    <th>Carry to</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {check.leave.map((row) => (
+                    <tr key={row.leaveTypeId}>
+                      <td>{row.name}</td>
+                      <td>{Number(row.days)}</td>
+                      <td>
+                        <Select
+                          compact
+                          aria-label={`Carry ${row.name} to`}
+                          value={leaveChoice(form, row)}
+                          onChange={(next) =>
+                            update({ leave: { ...form.leave, [row.leaveTypeId]: next } })
+                          }
+                          options={[
+                            { value: "", label: "Do not carry" },
+                            ...options(leaveTargets(row, choices.leaveTypes)),
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+        </>
+      ) : !check ? (
+        checkError ? (
+          <p className="field-error" role="alert">
+            {checkError}
+          </p>
+        ) : (
+          <LoadingMark label="Checking the move" />
+        )
+      ) : step === "blocked" ? (
+        <>
+          <p className="hint">Fix these first, then check again.</p>
+          {check.blockers.map((row, index) => {
+            const link = blockerLink(row.id);
+            return (
+              <Callout
+                key={`${row.id}-${index}`}
+                title={row.label}
+                dismissible={false}
+                action={
+                  link ? { label: link.label, to: orgPath(orgSlug, link.section) } : undefined
+                }
+              >
+                {row.detail}
+              </Callout>
+            );
+          })}
+        </>
+      ) : (
+        <>
+          <DetailList
+            items={[
+              {
+                label: "From",
+                value: `${check.fromEntity.name}, until ${formatDmy(check.lastDay)}`,
+              },
+              { label: "To", value: `${check.toEntity.name}, from ${formatDmy(effectiveOn)}` },
+              { label: "Department", value: label(choices?.departments, form.departmentId) },
+              { label: "Job title", value: label(choices?.designations, form.designationId) },
+              { label: "Manager", value: label(choices?.managers, form.reportsToMembershipId) },
+              {
+                label: "Employee number",
+                value: form.employeeNumber?.trim() || check.suggestedEmployeeNumber,
+              },
+              ...check.leave.map((row) => {
+                const to = leaveChoice(form, row);
+                return {
+                  label: `${row.name} balance`,
+                  value: to
+                    ? `${Number(row.days)} days to ${label(choices?.leaveTypes, to)}`
+                    : `${Number(row.days)} days not carried`,
+                };
+              }),
+            ]}
+          />
+          <Callout tone="info" title="What happens next" dismissible={false}>
+            {check.fromEntity.name} pays them until {formatDmy(check.lastDay)}, and its records do
+            not change. {check.toEntity.name} pays from {formatDmy(effectiveOn)}, once their salary
+            is assigned there.
+          </Callout>
+        </>
+      )}
+    </FormModal>
+  );
+}

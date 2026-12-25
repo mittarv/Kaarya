@@ -514,6 +514,51 @@ router.get("/tds-details", ...assign, async (req: AuthedRequest, res) => {
   });
 });
 
+/**
+ * The salary someone had in the entity they moved here from, to start the assign form with.
+ * Null without a move, when this entity pays in another currency, or when amounts are hidden.
+ */
+router.get("/moved-salary", ...assign, async (req: AuthedRequest, res) => {
+  const membershipId = typeof req.query.membershipId === "string" ? req.query.membershipId : "";
+  const member = await prisma.membership.findFirst({
+    where: { id: membershipId, organizationId: req.organizationId! },
+    include: { organization: { select: { currency: true } } },
+  });
+  if (!member) {
+    res.status(404).json({ success: false, message: "Employee not found." });
+    return;
+  }
+  if (!(await ensureMemberAccessible(req, res, member, "compensation.assign"))) return;
+  const [last] = await loadEarlierEmployment(prisma, req.organizationId!, membershipId);
+  const salary = last
+    ? await prisma.employeeCompensation.findFirst({
+        where: {
+          entityId: last.organizationId,
+          membershipId: last.membershipId,
+          effectiveFrom: { lt: last.before },
+          status: { not: "superseded" },
+          currency: member.organization.currency ?? "INR",
+        },
+        include: compensationInclude,
+        orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
+      })
+    : null;
+  const shown = salary ? await presentCompensation(req, salary) : null;
+  if (!last || !shown?.annualCtc || shown.maskedFields.includes("compensation.annualCtc")) {
+    res.json({ success: true, data: null });
+    return;
+  }
+  await auditOpenedCompensation(req, [membershipId]);
+  res.json({
+    success: true,
+    data: {
+      annualCtc: shown.annualCtc,
+      fromEntity: last.organizationName,
+      firstDay: last.before.toISOString().slice(0, 10),
+    },
+  });
+});
+
 router.get("/:id", ...view, async (req: AuthedRequest, res) => {
   const row = await prisma.employeeCompensation.findFirst({
     where: { id: paramId(req.params.id), entityId: req.organizationId! },

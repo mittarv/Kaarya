@@ -5,6 +5,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { form16Name, formatFileSize, type MyForm16, type MyForm16Year } from "../lib/form16";
 import { downloadFromApi, formatShortDate } from "../lib/payroll";
 import Button from "./Button";
+import FromEntityTag from "./FromEntityTag";
 import LoadingMark from "./LoadingMark";
 
 const BASE = "/api/org/me/form16";
@@ -124,7 +125,8 @@ export default function MyForm16Panel({ focusYear }: { focusYear: string | null 
                   <div>
                     <strong>
                       {doc.documentLabel}
-                      {doc.revised ? <span className="form16-tag">Revised</span> : null}
+                      {doc.revised ? <span className="form16-tag">Revised</span> : null}{" "}
+                      <FromEntityTag name={doc.fromEntity} />
                     </strong>
                     <span className="payrun-muted">
                       Published {formatShortDate(doc.publishedAt)} · {formatFileSize(doc.fileSize)}
@@ -141,10 +143,12 @@ export default function MyForm16Panel({ focusYear }: { focusYear: string | null 
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : null}
+          {year.documents.some((doc) => !doc.fromEntity) ? null : (
             <div className="form16-missing">
               <p>
-                {form16Name(year.financialYear)} for {year.label} is not available yet.
+                {form16Name(year.financialYear)} for {year.label}
+                {year.documents.length ? ` from ${data.entityName}` : ""} is not available yet.
               </p>
               {year.request?.status === "open" ? (
                 <span className="payrun-status is-finalized">

@@ -26,7 +26,9 @@ import meClaimRouter from "../payroll/me-reimbursement.routes.js";
 import claimRouter from "../payroll/reimbursement-claim.routes.js";
 import { errorHandler } from "../../middleware/error.js";
 import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
+import compensationRouter from "../payroll/employee-compensation.routes.js";
 import workspaceRouter from "../organization/workspace.routes.js";
+import employeesRouter from "./employees.routes.js";
 import documentRouter from "./employee-documents.routes.js";
 import identityRouter from "./identity-documents.routes.js";
 import { dayBefore } from "./move.rules.js";
@@ -542,6 +544,8 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
   app.use("/form16", form16Router);
   app.use("/me/form16", meForm16Router);
   app.use("/workspace", workspaceRouter);
+  app.use("/employees", express.json(), employeesRouter);
+  app.use("/compensations", compensationRouter);
   app.use("/people/:userId/documents", documentRouter);
   app.use("/people/:userId/identity", identityRouter);
   app.use(errorHandler);
@@ -557,6 +561,8 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     "form16.view",
     "people.read",
     "people.edit",
+    "people.reveal_sensitive",
+    "compensation.assign",
   ];
   const allow = async (entity: Entity) => {
     await prisma.organizationModule.createMany({
@@ -582,9 +588,10 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
       },
     });
   };
-  const get = async (memberId: string, path: string) => {
+  const get = async (memberId: string, path: string, body?: object) => {
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
-      headers: { "x-member": memberId },
+      headers: { "x-member": memberId, "content-type": "application/json" },
+      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
     });
     const text = await res.text();
     return { status: res.status, text, data: text.startsWith("{") ? JSON.parse(text).data : null };
@@ -778,6 +785,45 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
         expect((await get(b.adminId, `${list}?membershipId=${memberId}`)).data ?? []).toEqual([]);
       }
     }
+  });
+
+  it("tells A where they went, tells B where they came from, and nothing about B to A", async () => {
+    const inA = (await get(a.adminId, `/employees/${mover.userId}`)).data;
+    expect(inA.movedTo).toEqual({ entity: b.name, effectiveOn: "2026-06-01" });
+    expect(inA.earlierEntities).toEqual([]);
+    const inB = (await get(b.adminId, `/employees/${mover.userId}`)).data;
+    expect([inB.movedTo, inB.earlierEntities]).toEqual([null, [a.name]]);
+    const roster = (await get(a.adminId, "/employees?roster=offboarded")).data;
+    expect(
+      roster.members.map((row: { id: string; movedTo: unknown }) => [row.id, row.movedTo]),
+    ).toEqual([[mover.userId, inA.movedTo]]);
+  });
+
+  it("does not make them active again in A while they work in B", async () => {
+    const res = await get(a.adminId, `/employees/${mover.userId}/reactivate`, {
+      rejoinedOn: "2026-06-20",
+    });
+    expect(res.status).toBe(409);
+    expect(res.text).toContain("Move them back");
+  });
+
+  it("offers B the salary from A to start with, only for the person who moved", async () => {
+    const paying = await withPayroll(a);
+    await assignSalary(paying, mover.inA, 50_000, "2026-01-01");
+    await assignSalary(paying, mover.inA, 90_000, "2026-06-10");
+    await assignSalary(paying, stayer.id, 70_000, "2026-01-01");
+    const path = "/compensations/moved-salary?membershipId=";
+    expect((await get(b.adminId, path + mover.inB)).data).toEqual({
+      annualCtc: "600000",
+      fromEntity: a.name,
+      firstDay: "2026-06-01",
+    });
+    expect((await get(b.adminId, path + stayer.id)).status).toBe(404);
+    expect((await get(b.adminId, path + mover.inA)).status).toBe(404);
+    expect((await get(b.adminId, path + b.adminId)).data).toBeNull();
+    await prisma.organization.update({ where: { id: b.id }, data: { currency: "USD" } });
+    expect((await get(b.adminId, path + mover.inB)).data).toBeNull();
+    await prisma.organization.update({ where: { id: b.id }, data: { currency: "INR" } });
   });
 
   it("does not show B's records in A", async () => {
@@ -1120,7 +1166,7 @@ suite("moving an employee between entities", { timeout: 60_000 }, () => {
     for (const id of [
       "direct_reports",
       "pending_leave",
-      "locked_period",
+      "locked_period_there",
       "settled_payslip",
       "pending_claims",
       "exit_case",
