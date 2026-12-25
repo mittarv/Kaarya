@@ -10,6 +10,7 @@ import {
   lockPayrollRuns,
   payrollDeductionsFor,
   type PayrollRunRow,
+  type PreviewRow,
 } from "./payroll-run.service.js";
 import { salaryTdsId } from "./salary-tds.js";
 
@@ -402,10 +403,117 @@ describe("arrears for a finalized payslip that is not published", () => {
     expect(calls["payslipAdjustment.createMany"]?.[0]?.data).toMatchObject([
       { kind: "earning", label: "Arrears for January 2027", amount: 5_000, arrearsFor: "2027-01" },
     ]);
+    expect(calls["payslipAdjustment.createMany"]?.[0]?.data).toMatchObject([{ autoAmount: 5_000 }]);
     expect(savedNet(calls)).toBe(35_000);
     expect(await estimateArrears(fakeTx(handlers).tx, "o1", "m1")).toMatchObject([
       { key: "2027-01", amount: 5_000 },
     ]);
+  });
+
+  describe("when the salary changes again after they are on the draft", () => {
+    /** January is now owed 5,000. February already has a line for it, worked out as 3,000. */
+    const line = (overrides: Record<string, unknown> = {}) =>
+      lineOnDraft({
+        kind: "earning",
+        label: "Arrears for January 2027",
+        amount: 3_000,
+        autoAmount: 3_000,
+        taxable: true,
+        arrearsFor: "2027-01",
+        recurringId: null,
+        instalment: null,
+        instalments: null,
+        ...overrides,
+      });
+    const recalculate = async (
+      row: Record<string, unknown>,
+      { paid = 25_000, preview }: { paid?: number; preview?: PreviewRow[] } = {},
+    ) => {
+      const settled = {
+        ...january,
+        items: [{ section: "earning", label: "Basic", amount: paid }],
+      };
+      const { tx, calls } = fakeTx({
+        ...februaryHandlers({ plans: [] }),
+        "employeeCompensation.findMany": () => [revised],
+        "payslip.findMany": (args) =>
+          args.where?.runId
+            ? [{ id: "p1", membershipId: "m1", status: "draft", excludedComponentIds: [] }]
+            : (settledOnly(args) as unknown[]).length
+              ? [settled]
+              : [],
+        "payslipAdjustment.findMany": ({ where }: { where?: any }) =>
+          where.payslipId ? [row] : [],
+      });
+      await calculateRun(tx, february, { actorUserId: "u1", preview });
+      const saved = calls["payslip.update"]?.at(-1)?.data as
+        { netPay: number; notes: Array<{ code: string; message: string }> } | undefined;
+      return {
+        updates: calls["payslipAdjustment.update"] ?? [],
+        dropped: calls["payslipAdjustment.deleteMany"] ?? [],
+        added: calls["payslipAdjustment.createMany"] ?? [],
+        netPay: saved?.netPay,
+        warned: saved?.notes.filter((note) => note.code === "arrears_outdated") ?? [],
+      };
+    };
+
+    it("updates a line nobody edited", async () => {
+      const { updates, added, netPay, warned } = await recalculate(line());
+      expect(updates).toEqual([
+        { where: { id: "a1" }, data: { kind: "earning", amount: 5_000, autoAmount: 5_000 } },
+      ]);
+      expect(added).toEqual([]);
+      expect(netPay).toBe(35_000);
+      expect(warned).toEqual([]);
+    });
+
+    it("turns it into a deduction when the month is now overpaid", async () => {
+      const { updates, netPay } = await recalculate(line(), { paid: 32_000 });
+      expect(updates).toEqual([
+        { where: { id: "a1" }, data: { kind: "deduction", amount: 2_000, autoAmount: -2_000 } },
+      ]);
+      expect(netPay).toBe(28_000);
+    });
+
+    it("removes it when nothing is owed any more", async () => {
+      const { updates, dropped, netPay } = await recalculate(line(), { paid: 30_000 });
+      expect(updates).toEqual([]);
+      expect(dropped).toEqual([{ where: { id: { in: ["a1"] } } }]);
+      expect(netPay).toBe(30_000);
+    });
+
+    it("keeps an amount Finance edited, and says it is out of date", async () => {
+      const { updates, netPay, warned } = await recalculate(line({ amount: 4_000 }));
+      expect(updates).toEqual([]);
+      expect(netPay).toBe(34_000);
+      expect(warned[0]?.message).toContain("January 2027");
+    });
+
+    it("does not warn about an edit made to the latest amount", async () => {
+      const { netPay, warned } = await recalculate(line({ amount: 4_000, autoAmount: 5_000 }));
+      expect(netPay).toBe(34_000);
+      expect(warned).toEqual([]);
+    });
+
+    it("keeps a line Finance removed", async () => {
+      const { updates, added, netPay, warned } = await recalculate(line({ amount: 0 }));
+      expect([updates, added, warned]).toEqual([[], [], []]);
+      expect(netPay).toBe(30_000);
+    });
+
+    it("only warns about a line from before the worked-out amount was kept", async () => {
+      const { updates, netPay, warned } = await recalculate(line({ autoAmount: null }));
+      expect(updates).toEqual([]);
+      expect(netPay).toBe(33_000);
+      expect(warned).toHaveLength(1);
+    });
+
+    it("changes nothing while checking whether the draft is out of date", async () => {
+      const preview: PreviewRow[] = [];
+      const { updates, dropped } = await recalculate(line(), { preview });
+      expect([updates, dropped]).toEqual([[], []]);
+      expect(preview[0]?.values.netPay).toBe(35_000);
+    });
   });
 
   describe("when February is skipped and later restored", () => {

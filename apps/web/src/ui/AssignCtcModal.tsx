@@ -10,6 +10,7 @@ import {
   breakupTotals,
   COMPONENT_TYPE_INFO,
   COMPONENT_TYPE_ORDER,
+  ctcStartDate,
   currencySymbol,
   firstOfNextMonthIso,
   formatAmount,
@@ -121,7 +122,7 @@ export default function AssignCtcModal({
       ? reassignment.effectiveFrom
       : reassignment
         ? serverToday
-        : today,
+        : ctcStartDate(compensations, initialMembershipId ?? "", today),
   );
   /** For a date before the current CTC: use the new one from then on, or only until then. */
   const [onwards, setOnwards] = useState(true);
@@ -324,11 +325,9 @@ export default function AssignCtcModal({
     setPreview({ status: "idle" });
     setTdsInfo(null);
     setTdsEdit(null);
-    // The filled-in salary belongs to the person chosen before.
-    if (movedFrom) {
-      setAmount("");
-      setEffectiveFrom(today);
-    }
+    // The filled-in salary and date belong to the person chosen before.
+    if (movedFrom) setAmount("");
+    setEffectiveFrom(ctcStartDate(compensations, value, today));
     setMembershipId(value);
     setOptionalIds(optionalDefaultFor(value));
     setTemplateId(defaultTemplateFor(value));
@@ -785,8 +784,8 @@ export default function AssignCtcModal({
                 </p>
               ) : replacement ? (
                 <p className="sal-field-note">
-                  A CTC version starts on this date. Confirm the replacement after reviewing the
-                  breakup.
+                  This corrects the CTC that already starts on this date. For a raise, choose the
+                  date the raise starts.
                 </p>
               ) : effectiveFrom > today ? (
                 <p className="sal-field-note">
