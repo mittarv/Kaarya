@@ -4,6 +4,7 @@ import {
   amountInWords,
   FORMULA_PRESETS,
   breakupTotals,
+  ctcStartDate,
   professionalTaxOn,
   describeRule,
   firstOfNextMonthIso,
@@ -14,6 +15,18 @@ import {
 } from "./salary-structure";
 
 describe("salary-structure helpers", () => {
+  it("starts a revision on the saved CTC's date, and a first CTC today", () => {
+    const today = "2026-12-25";
+    const saved = [
+      { membershipId: "m1", status: "scheduled", effectiveFrom: "2027-04-01" },
+      { membershipId: "m1", status: "current", effectiveFrom: "2026-05-01" },
+      { membershipId: "m2", status: "scheduled", effectiveFrom: "2027-01-01" },
+    ];
+    assert.equal(ctcStartDate(saved, "m1", today), "2026-05-01");
+    assert.equal(ctcStartDate(saved, "m2", today), today);
+    assert.equal(ctcStartDate(saved, "", today), today);
+  });
+
   it("describes amounts in lakh and crore for INR", () => {
     assert.equal(amountInWords(800_000, "INR"), "8 lakh");
     assert.equal(amountInWords(1_250_000, "INR"), "12 lakh 50 thousand");

@@ -216,6 +216,7 @@ export const BLOCKING_NOTE_CODES = [
   "negative_net_pay",
   "payroll_deduction_failed",
   "professional_tax_state_missing",
+  "arrears_outdated",
 ] as const;
 
 export const blockingNotes = (notes: ReadonlyArray<{ code: string }>): string[] =>
