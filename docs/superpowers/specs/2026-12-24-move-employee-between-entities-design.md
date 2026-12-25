@@ -176,7 +176,8 @@ because A's last payslip may be finalized after the move.
 - B's draft shows a warning while A's last payslip is not finalized.
 - A's Professional Tax counts toward the yearly limit in B only when both entities have the same
   state saved in Professional Tax (India), because the limit is per state. If a state is missing it
-  is not counted, and the payslip says so.
+  is not counted, and the payslip cannot be finalized until Finance saves the states or types in a
+  Professional Tax amount.
 - Only payslips in rupees count, as today.
 
 ### Reading history across entities
