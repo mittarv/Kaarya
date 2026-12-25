@@ -37,6 +37,8 @@ export type SalaryComponent = {
   appliesIn?: ComponentAppliesIn;
   /** False: optional, only for employees whose salary includes it. */
   appliesToAll?: boolean;
+  /** Earnings only: loss of pay is not taken from it. */
+  variablePay?: boolean;
   /** Payroll-only items: false deducts the full month (PT, TDS). */
   prorate?: boolean;
   referenceComponentId?: string | null;
@@ -111,6 +113,8 @@ export type Compensation = {
   effectiveTo: string | null;
   status: string;
   changeReason: string | null;
+  /** Optional payroll-only deductions switched on for this person. */
+  optionalPayrollIds?: string[];
   employee?: { name: string | null; email: string | null; employeeNumber: string | null };
   lines?: CompensationLine[];
 };
