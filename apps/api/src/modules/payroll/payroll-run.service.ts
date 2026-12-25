@@ -68,6 +68,7 @@ import {
   tdsSettingsFor,
   type TdsInput,
 } from "./salary-tds.js";
+import { formatPayrollNumber } from "./money-display.js";
 import { payslipCompany } from "./serialize-payslip.js";
 import { instalmentsTakenOutside, recurringLineDue } from "./recurring-adjustments.js";
 
@@ -814,10 +815,10 @@ export const calculateRun = async (
       })),
       { holidays, workingDays },
     );
-    // Each corrected month gets one arrears line per draft. Once it exists it is
-    // the reviewer's to edit; a removed one stays behind at zero so it is not re-added.
-    const arrearsOnDraft = new Set(slipAdjustments.map((row) => row.arrearsFor).filter(Boolean));
-    const newArrears = arrearsDue({
+    // Each corrected month gets one arrears line per draft. It follows the salary until
+    // someone edits it; a removed one stays behind at zero so it is not re-added.
+    const arrearsOnDraft = slipAdjustments.filter((row) => row.arrearsFor);
+    const owedArrears = arrearsDue({
       fiscalYearStartMonth,
       joinedOn,
       lastWorkingDay,
@@ -838,18 +839,51 @@ export const calculateRun = async (
         ]),
       })),
       alreadyPaid: arrearsPaid.get(member.id) ?? new Map(),
-    })
-      .filter((line) => !arrearsOnDraft.has(line.key))
+    });
+    const newArrears = owedArrears
+      .filter((line) => !arrearsOnDraft.some((row) => row.arrearsFor === line.key))
       .map((line) => ({
         id: randomUUID(),
         kind: line.amount > 0 ? ("earning" as const) : ("deduction" as const),
         label: `Arrears for ${line.label}`,
         amount: Math.abs(line.amount),
+        autoAmount: line.amount,
         taxable: true,
         note: "Salary was revised after this month was finalized.",
         arrearsFor: line.key,
         currency: line.currency,
       }));
+    const arrearsSet = new Map<string, { kind: string; amount: number; autoAmount: number }>();
+    const arrearsToDrop: string[] = [];
+    const arrearsNotes: Array<{ code: string; message: string }> = [];
+    for (const row of arrearsOnDraft) {
+      const amount = decimalToNumber(row.amount) ?? 0;
+      if (amount <= 0) continue;
+      const shown = row.kind === "deduction" ? -amount : amount;
+      const due = owedArrears.find((line) => line.key === row.arrearsFor);
+      const owed = due?.amount ?? 0;
+      if (shown === owed && row.kind !== "reimbursement") continue;
+      const auto = decimalToNumber(row.autoAmount);
+      if (shown !== auto || row.kind === "reimbursement") {
+        // Edited, or added before autoAmount was kept: never overwrite it.
+        if (auto !== owed) {
+          const [year, month] = row.arrearsFor!.split("-").map(Number);
+          const currency = due?.currency ?? slices.at(-1)?.currency;
+          arrearsNotes.push({
+            code: "arrears_outdated",
+            message: `Check the arrears for ${periodLabel(year!, month!)}: the salary now gives ${formatPayrollNumber(owed, currency)}, not ${formatPayrollNumber(shown, currency)}.`,
+          });
+        }
+      } else if (owed === 0) {
+        arrearsToDrop.push(row.id);
+      } else {
+        arrearsSet.set(row.id, {
+          kind: owed > 0 ? "earning" : "deduction",
+          amount: Math.abs(owed),
+          autoAmount: owed,
+        });
+      }
+    }
     // Repeating lines are refreshed from their plan each time; a line Finance
     // removed for this month stays at zero, so the plan runs a month longer.
     const recurringOnDraft = new Map(
@@ -897,10 +931,11 @@ export const calculateRun = async (
         recurringToDrop.push(row.id);
       }
     }
+    const linesToDrop = [...recurringToDrop, ...arrearsToDrop];
     const draftLines = [
       ...slipAdjustments
-        .filter((row) => !recurringToDrop.includes(row.id))
-        .map((row) => ({ ...row, ...recurringSet.get(row.id) })),
+        .filter((row) => !linesToDrop.includes(row.id))
+        .map((row) => ({ ...row, ...recurringSet.get(row.id), ...arrearsSet.get(row.id) })),
       ...recurringToAdd,
     ];
     const monthSlices = slices.filter(
@@ -1057,7 +1092,7 @@ export const calculateRun = async (
       netPay: result.netPay,
       tds: result.tds ?? Prisma.DbNull,
       employee: employeeSnapshot(member, period, moves),
-      notes: [...result.notes, ...filterPayslipNotes(payrollNotes, result.items)],
+      notes: [...result.notes, ...filterPayslipNotes(payrollNotes, result.items), ...arrearsNotes],
       calculatedAt: now,
     };
     if (options.preview) {
@@ -1089,15 +1124,16 @@ export const calculateRun = async (
           taxable: line.taxable,
           note: line.note,
           arrearsFor: line.arrearsFor,
+          autoAmount: line.autoAmount,
           createdByUserId: options.actorUserId,
         })),
       });
     }
-    for (const [id, data] of recurringSet) {
+    for (const [id, data] of [...recurringSet, ...arrearsSet]) {
       await tx.payslipAdjustment.update({ where: { id }, data });
     }
-    if (recurringToDrop.length > 0) {
-      await tx.payslipAdjustment.deleteMany({ where: { id: { in: recurringToDrop } } });
+    if (linesToDrop.length > 0) {
+      await tx.payslipAdjustment.deleteMany({ where: { id: { in: linesToDrop } } });
     }
     if (recurringToAdd.length > 0) {
       await tx.payslipAdjustment.createMany({
