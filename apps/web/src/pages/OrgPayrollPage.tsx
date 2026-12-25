@@ -1753,6 +1753,7 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
                   const warn = row.notes.some(
                     (note) =>
                       note.code === "negative_net_pay" ||
+                      note.code === "arrears_outdated" ||
                       note.code === "payroll_deduction_failed" ||
                       note.code === "professional_tax_state_missing",
                   );
