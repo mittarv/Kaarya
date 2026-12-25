@@ -18,7 +18,12 @@ import SearchField from "../ui/SearchField";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
 
-type Status = { connected: boolean; lastSync: string | null; syncFailed: boolean };
+type Status = {
+  connected: boolean;
+  selected?: boolean;
+  lastSync: string | null;
+  syncFailed: boolean;
+};
 type Dates = { from: string; to: string };
 
 /** The most claims the API returns in one request. */
@@ -214,7 +219,16 @@ export default function BillablesReimbursements({
   }, [finance, dates, refreshKey]);
 
   if (!status && !error) return <LoadingMark label="Loading reimbursements" />;
-  if (status && !status.connected) return <>{children}</>;
+  if (status && !status.connected) {
+    if (status.selected)
+      return (
+        <p role="status">
+          Billables is selected for this entity. Ask a Kaarya administrator to connect Billables in
+          Superadmin.
+        </p>
+      );
+    return <>{children}</>;
+  }
 
   const inBucket = (claims ?? []).filter((claim) => billablesBucket(claim.status) === bucket);
   const visible = searchBillablesClaims(inBucket, { query: search, category });
