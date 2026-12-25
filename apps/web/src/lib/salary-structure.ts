@@ -25,6 +25,7 @@ export type SalaryComponent = {
   tdsYears?: TdsYear[];
   /** Built-in Professional Tax row only. */
   professionalTaxSlabs?: ProfessionalTaxSlab[];
+  professionalTaxState?: string | null;
   id: string;
   name: string;
   code: string | null;

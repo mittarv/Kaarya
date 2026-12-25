@@ -732,7 +732,7 @@ export const calculateRun = async (
         taxYear,
         before: toDate(period.start),
       })
-    : new Map<string, number>();
+    : null;
   const tdsDetails = groupBy(
     tdsComponent
       ? await tx.employeeTds.findMany({
@@ -967,7 +967,8 @@ export const calculateRun = async (
       tds,
       professionalTax: professionalTax && {
         ...professionalTax,
-        withheld: professionalTaxWithheld.get(member.id) ?? 0,
+        withheld: professionalTaxWithheld?.withheld.get(member.id) ?? 0,
+        earlierStateUnknown: professionalTaxWithheld?.stateUnknown.has(member.id) ?? false,
       },
       payrollDeductions,
       paidOnceComponentIds: paidOnceByMember.get(member.id),
