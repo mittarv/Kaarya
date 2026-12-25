@@ -344,6 +344,7 @@ model Organization {
   payrollPeriodLocks                 PayrollPeriodLock[]
   payrollRuns                        PayrollRun[]
   payslips                           Payslip[]
+  importedPayslips                   ImportedPayslip[]
   compOffCredits                     CompOffCredit[]
   compOffRequests                    CompOffRequest[]
   holidayCalendars                   OrganizationHolidayCalendar[]
@@ -496,6 +497,7 @@ model Membership {
   announcementExposures         AnnouncementExposure[]
   reimbursementClaims           ReimbursementClaim[]
   payslips                      Payslip[]
+  importedPayslips              ImportedPayslip[]
   employmentStints              EmploymentStint[]
   ownedCostCenters              CostCenter[]                        @relation("CostCenterOwner")
   ownedRevenueCenters           RevenueCenter[]                     @relation("RevenueCenterOwner")
@@ -1841,6 +1843,32 @@ model Payslip {
   @@index([entityId, membershipId, status], map: "hrms_ce_payslips_member_status_idx")
   @@index([runId, status], map: "hrms_ce_payslips_run_status_idx")
   @@map("hrms_ce_payslips")
+}
+
+/// Original payslip PDF from a previous payroll system. Shown under Payslips → Old payslips.
+/// These files are stored as uploaded; they are not recalculated by a Kaarya payroll run.
+model ImportedPayslip {
+  id               String   @id @default(uuid(7)) @db.Char(36)
+  organizationId   String
+  membershipId     String
+  periodYear       Int
+  periodMonth      Int
+  /// Previous payroll system that issued the file, e.g. razorpay.
+  source           String   @default("razorpay") @db.VarChar(32)
+  fileName         String   @db.VarChar(255)
+  mimeType         String   @db.VarChar(64)
+  fileSize         Int
+  storageKey       String   @db.VarChar(191)
+  uploadedByUserId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, periodYear, periodMonth], map: "hrms_ce_imported_payslips_member_period_key")
+  @@index([organizationId, membershipId], map: "hrms_ce_imported_payslips_org_member_idx")
+  @@map("hrms_ce_imported_payslips")
 }
 
 /// Calculated lines. Rebuilt on every recalculation of a draft payslip.

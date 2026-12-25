@@ -55795,6 +55795,65 @@ span.payrun-row-actions {
   padding: 0.35rem 1.5rem 1.35rem;
 }
 
+.old-payslip-preview {
+  padding: 0;
+  min-height: 0;
+}
+
+.old-payslip-preview iframe {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 5.5rem);
+  border: 0;
+  background: var(--surface);
+}
+
+.old-payslip-upload-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: var(--gap, 1rem);
+  margin-bottom: 1.25rem;
+}
+
+.old-payslip-card {
+  display: grid;
+  gap: 0.85rem;
+  padding: 1rem 1.1rem 1.15rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.old-payslip-card h2,
+.old-payslip-list-head h2 {
+  margin: 0;
+  font-family: var(--heading);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.old-payslip-card p,
+.old-payslip-file-count {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.88rem;
+}
+
+.old-payslip-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 0.5rem 0 0.85rem;
+}
+
+.old-payslip-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+}
+
 .payrun-download-btn {
   display: inline-flex;
   align-items: center;
