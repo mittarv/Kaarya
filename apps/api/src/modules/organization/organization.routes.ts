@@ -20,7 +20,7 @@ import {
 import { organizationStatusMessage } from "../../lib/org-status.js";
 import { platformEnterUrl } from "../../lib/platform-entity-access.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
-import { prisma } from "../../lib/prisma.js";
+import { prisma, type Prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
   requireEntityEnterAccess,
@@ -54,6 +54,18 @@ import {
   safeLeaveByEmailSettings,
 } from "../leave/leave-by-email.service.js";
 
+async function requireSharedBillables(db: Prisma.TransactionClient | typeof prisma) {
+  const instance = await db.instance.findUnique({ where: { singleton: 1 }, select: { id: true } });
+  if (
+    !instance ||
+    !(await db.billablesConnection.count({ where: { organizationId: instance.id } }))
+  ) {
+    throw Object.assign(new Error("Connect Billables in Security & Access first."), {
+      status: 409,
+    });
+  }
+}
+
 const organizationRouter = Router();
 
 type AsyncRoute = (req: AuthedRequest, res: Response, next: NextFunction) => Promise<void> | void;
@@ -77,7 +89,7 @@ const createOrgSchema = z.object({
   moduleIds: z.array(z.string()).optional(),
   holidayCalendarIds: z.array(z.string().min(1)).optional(),
   handbookPolicyIds: z.array(z.string().min(1)).optional(),
-  reimbursementSource: z.enum(["in_house", "external"]).optional(),
+  reimbursementSource: z.enum(["in_house", "external", "billables"]).optional(),
   reimbursementProvider: z.string().trim().max(120).optional(),
   reimbursementApiUrl: z.string().trim().max(2048).optional(),
   reimbursementApiToken: z.string().trim().max(4096).optional(),
@@ -92,7 +104,7 @@ const updateOrgSchema = z
     holidayCalendarIds: z.array(z.string().min(1)).optional(),
     handbookPolicyIds: z.array(z.string().min(1)).optional(),
     moduleIds: z.array(z.string()).optional(),
-    reimbursementSource: z.enum(["in_house", "external"]).optional(),
+    reimbursementSource: z.enum(["in_house", "external", "billables"]).optional(),
     reimbursementProvider: z.string().trim().max(120).optional(),
     reimbursementApiUrl: z.string().trim().max(2048).optional(),
     reimbursementApiToken: z.string().trim().max(4096).optional(),
@@ -326,6 +338,7 @@ organizationRouter.post(
     const subdomain = slugify(parsed.data.subdomain || name);
     const modules = resolveEnabledModules(parsed.data.moduleIds);
     const reimbursementSource = parsed.data.reimbursementSource ?? "in_house";
+    if (reimbursementSource === "billables") await requireSharedBillables(prisma);
     if (
       modules.some((module) => module.id === "reimbursements") &&
       reimbursementSource === "external"
@@ -897,10 +910,26 @@ organizationRouter.patch(
               externalApiTokenCipher?: string | null;
             } = {};
             if (parsed.data.reimbursementSource) {
-              if (await tx.billablesConnection.count({ where: { organizationId: existing.id } }))
-                throw Object.assign(new Error("Disconnect Billables before changing providers."), {
-                  status: 409,
+              if (source === "billables") await requireSharedBillables(tx);
+              if (
+                source !== "billables" &&
+                (await tx.billablesConnection.count({
+                  where: { organizationId: existing.id, legacyEntityId: existing.id },
+                }))
+              ) {
+                const instance = await tx.instance.findUnique({
+                  where: { singleton: 1 },
+                  select: { id: true },
                 });
+                if (
+                  !instance ||
+                  !(await tx.billablesConnection.count({ where: { organizationId: instance.id } }))
+                )
+                  throw Object.assign(
+                    new Error("Disconnect Billables before changing providers."),
+                    { status: 409 },
+                  );
+              }
               reimbursementUpdate.source = source;
               reimbursementUpdate.externalProvider = source === "external" ? provider : null;
               reimbursementUpdate.externalApiUrl = source === "external" ? apiUrl : null;
