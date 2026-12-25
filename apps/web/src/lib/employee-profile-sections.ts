@@ -24,6 +24,7 @@ export const PROFILE_SECTION_IDS = [
   "custom",
   "attendance",
   "leave",
+  "claims",
   "exit",
 ] as const;
 
@@ -45,6 +46,7 @@ export const PROFILE_SECTIONS: readonly ProfileSection[] = [
   { id: "custom", label: "Custom fields", group: "Additional" },
   { id: "attendance", label: "Attendance", group: "History" },
   { id: "leave", label: "Leave", group: "History" },
+  { id: "claims", label: "Claims", group: "History" },
   { id: "exit", label: "Exit case", group: "History" },
 ];
 
@@ -52,6 +54,7 @@ export const PROFILE_SECTIONS: readonly ProfileSection[] = [
 export const HISTORY_SECTION_IDS: ReadonlySet<ProfileSectionId> = new Set([
   "attendance",
   "leave",
+  "claims",
   "exit",
 ]);
 
@@ -296,10 +299,13 @@ export const visibleProfileSections = (input: {
   hasCustomFields?: boolean;
   canViewPayslips?: boolean;
   exited?: boolean;
+  movedHere?: boolean;
 }) =>
   PROFILE_SECTIONS.filter((section) => {
     if (input.pending) return section.id === "job";
-    if (HISTORY_SECTION_IDS.has(section.id)) return Boolean(input.exited);
+    if (section.id === "claims") return Boolean(input.movedHere);
+    if (section.id === "exit") return Boolean(input.exited);
+    if (HISTORY_SECTION_IDS.has(section.id)) return Boolean(input.exited || input.movedHere);
     if (section.id === "custom") return Boolean(input.hasCustomFields);
     if (section.id === "payslips") return Boolean(input.canViewPayslips);
     return true;
@@ -310,6 +316,7 @@ export const profileNavGroups = (input: {
   hasCustomFields?: boolean;
   canViewPayslips?: boolean;
   exited?: boolean;
+  movedHere?: boolean;
 }) => {
   const groups: Array<{ label: string; items: Array<{ id: ProfileSectionId; label: string }> }> =
     [];
@@ -324,14 +331,16 @@ export const profileNavGroups = (input: {
 
 /**
  * Admin employee profile shows 5 horizontal sections (no Other Documents or Custom fields).
- * An offboarded employee's record adds Other Documents and the History group.
+ * An offboarded employee's record adds Other Documents and the History group. Someone who moved
+ * here from another entity has History too, so records from before the move can be read.
  */
-export const adminEmployeeNavGroups = (pending: boolean, exited = false) =>
+export const adminEmployeeNavGroups = (pending: boolean, exited = false, movedHere = false) =>
   profileNavGroups({
     pending,
     hasCustomFields: false,
     canViewPayslips: !pending,
     exited,
+    movedHere,
   })
     .map((group) => ({
       ...group,

@@ -8,6 +8,7 @@ import {
   maskAccountNumber,
   periodLabel,
   payStartDate,
+  periodLockFor,
   periodHasEnded,
   periodOpenForPayroll,
   isFinalSettlement,
@@ -15,6 +16,35 @@ import {
   toCsv,
   unpaidLeaveByDate,
 } from "./payroll-run.rules.js";
+
+describe("the lock covering a payroll month", () => {
+  const month = { start: "2026-12-01", end: "2026-12-31" };
+  const lock = (start: string, end: string) => ({
+    id: start,
+    periodName: `${start} to ${end}`,
+    startDate: new Date(`${start}T00:00:00.000Z`),
+    endDate: new Date(`${end}T00:00:00.000Z`),
+  });
+
+  it("is the month's own only when the dates match exactly", () => {
+    expect(periodLockFor([lock("2026-12-01", "2026-12-31")], month)).toEqual({
+      id: "2026-12-01",
+      periodName: "2026-12-01 to 2026-12-31",
+      startDate: "2026-12-01",
+      endDate: "2026-12-31",
+      coversMonth: true,
+    });
+    expect(periodLockFor([lock("2026-11-26", "2026-12-25")], month)?.coversMonth).toBe(false);
+    expect(
+      periodLockFor([lock("2026-12-01", "2026-12-15"), lock("2026-12-16", "2026-12-31")], month)
+        ?.coversMonth,
+    ).toBe(false);
+  });
+
+  it("is nothing when no lock touches the month", () => {
+    expect(periodLockFor([lock("2026-10-01", "2026-11-30")], month)).toBeNull();
+  });
+});
 
 describe("employment stints", () => {
   const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -179,5 +209,6 @@ describe("isFinalSettlement", () => {
     expect(isFinalSettlement("2026-11-30", december)).toBe(false);
     expect(isFinalSettlement("2027-01-01", december)).toBe(false);
     expect(isFinalSettlement(null, december)).toBe(false);
+    expect(isFinalSettlement("2026-12-18", december, true)).toBe(false);
   });
 });

@@ -72,6 +72,12 @@ export const claimInclude = {
   attachments: { orderBy: { createdAt: "asc" as const } },
 };
 
+/** Claims an earlier entity handled. Unsent drafts there never reached anyone, so they stay out. */
+export const claimsBefore = (before: Date) => ({
+  expenseDate: { lt: before },
+  status: { not: "draft" },
+});
+
 export const inlineFileDisposition = (fileName: string) => {
   const cleanName =
     Array.from(fileName)

@@ -128,6 +128,10 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
     label: "Bulk Onboard Employees",
     description: "Download template, upload, validate and import employees in bulk",
   },
+  "people.move": {
+    label: "Move to Another Entity",
+    description: "Move an employee to another entity and see who moved in or out",
+  },
   "people.import_history": {
     label: "View Import History",
     description: "View previous bulk employee uploads and download their error reports",
@@ -725,7 +729,7 @@ export default function OrgAccessPage({
       }
       if (
         !turningOff &&
-        (permissionId === "people.invite" || permissionId === "people.bulk_onboard")
+        ["people.invite", "people.bulk_onboard", "people.move"].includes(permissionId)
       ) {
         selected.add("people.read");
       }

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { FIRST_DAY_SELECT, firstDayHere } from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/http.js";
 import { type Prisma, prisma } from "../../lib/prisma.js";
 import {
@@ -43,6 +44,8 @@ const loadMembership = async (organizationId: string, membershipId: string) =>
   prisma.membership.findFirst({
     where: { id: membershipId, organizationId },
     include: {
+      employmentStints: FIRST_DAY_SELECT.employmentStints,
+      movesIn: FIRST_DAY_SELECT.movesIn,
       user: { select: { firstName: true, lastName: true, email: true } },
     },
   });
@@ -305,8 +308,9 @@ assignmentRouter.put("/:membershipId/centers", ...assignWrite, async (req, res) 
 
   const effectiveFromIso = parsed.data.effectiveFrom ?? todayIsoDate();
 
-  if (membership.joinedOn) {
-    const joinedOnIso = membership.joinedOn.toISOString().slice(0, 10);
+  const firstDay = firstDayHere(membership);
+  if (firstDay) {
+    const joinedOnIso = firstDay.toISOString().slice(0, 10);
     if (effectiveFromIso < joinedOnIso) {
       res.status(400).json({
         success: false,
@@ -483,6 +487,8 @@ assignmentRouter.post("/bulk-center-assignment", ...assignWrite, async (req, res
   const memberships = await prisma.membership.findMany({
     where,
     include: {
+      employmentStints: FIRST_DAY_SELECT.employmentStints,
+      movesIn: FIRST_DAY_SELECT.movesIn,
       user: { select: { firstName: true, lastName: true, email: true } },
     },
   });
@@ -509,8 +515,9 @@ assignmentRouter.post("/bulk-center-assignment", ...assignWrite, async (req, res
       "Employee";
     const employeeNumber = m.employeeNumber || "";
 
-    if (m.joinedOn) {
-      const joinedOnIso = m.joinedOn.toISOString().slice(0, 10);
+    const firstDay = firstDayHere(m);
+    if (firstDay) {
+      const joinedOnIso = firstDay.toISOString().slice(0, 10);
       if (effectiveFromIso < joinedOnIso) {
         skipped.push({
           membershipId: m.id,
