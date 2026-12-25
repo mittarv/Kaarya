@@ -422,6 +422,15 @@ describe("saving salary components", () => {
     expect(res.statusCode).toBe(400);
   });
 
+  it("only earnings can be variable pay", async () => {
+    const save = (componentType: string) =>
+      call(salaryComponentRouter, "post", "/", {
+        body: { name: "Extra", componentType, calculationMethod: "fixed", variablePay: true },
+      });
+    expect((await save("deduction")).statusCode).toBe(400);
+    expect((await save("earning")).body).toMatchObject({ data: { variablePay: true } });
+  });
+
   it("checks a formula as the user types", async () => {
     const res = await call(salaryComponentRouter, "post", "/validate-formula", {
       body: { formula: "LUNCH * 2" },
@@ -509,6 +518,7 @@ describe("same-date salary corrections", () => {
       ],
     });
     db.employeeCompensation.findFirst.mockResolvedValue({ id: previousId });
+    db.employeeCompensation.findMany.mockReset().mockResolvedValue([]);
     tx.employeeCompensation.findMany
       .mockReset()
       .mockResolvedValueOnce([])
@@ -728,6 +738,99 @@ describe("same-date salary corrections", () => {
     });
     const data = (res.body as { data: { lines: Array<{ componentId: string }> } }).data;
     expect(data.lines.map((line) => line.componentId)).toContain("lunch");
+  });
+
+  describe("an optional payroll-only deduction", () => {
+    const lunch = {
+      id: "lunch-deduction",
+      name: "Lunch",
+      calculationMethod: "fixed",
+      defaultAmount: "12000",
+      taxable: false,
+      prorate: true,
+      appliesToAll: false,
+    };
+    beforeEach(() => {
+      db.salaryComponent.findMany.mockResolvedValue([lunch]);
+    });
+
+    it.each([
+      { ticked: [], deducted: [] },
+      { ticked: ["lunch-deduction"], deducted: [{ name: "Lunch", monthlyAmount: 1_000 }] },
+    ])("is previewed when ticked: $ticked", async ({ ticked, deducted }) => {
+      const res = await call(compensationRouter, "post", "/preview", {
+        body: { ...body, optionalComponentIds: ticked },
+      });
+      expect(res.body).toMatchObject({
+        data: {
+          optionalComponents: [
+            {
+              componentId: "lunch-deduction",
+              name: "Lunch",
+              chosen: ticked.length > 0,
+              locked: false,
+            },
+          ],
+          payrollDeductions: deducted,
+        },
+      });
+    });
+
+    it("is saved on the salary, and ids that are not one are dropped", async () => {
+      await call(compensationRouter, "post", "/", {
+        body: {
+          ...body,
+          confirm: true,
+          replaceVersionId: previousId,
+          optionalComponentIds: ["lunch-deduction", "basic"],
+        },
+      });
+      expect(tx.employeeCompensation.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ optionalPayrollIds: ["lunch-deduction"] }),
+        }),
+      );
+    });
+
+    // Lunch is on the salary in effect on the requested date, and not on the later one.
+    it.each([
+      { sent: "nothing", ticks: {}, kept: ["lunch-deduction"] },
+      { sent: "an empty list", ticks: { optionalComponentIds: [] }, kept: [] },
+    ])("previews what will be saved when the caller sends $sent", async ({ ticks, kept }) => {
+      const versions = [
+        { ...previous, optionalPayrollIds: ["lunch-deduction"] },
+        {
+          ...previous,
+          id: "later",
+          status: "current",
+          effectiveFrom: new Date("2026-06-01"),
+          effectiveTo: null,
+          optionalPayrollIds: [],
+        },
+      ];
+      db.employeeCompensation.findMany.mockResolvedValueOnce(versions);
+      tx.employeeCompensation.findMany
+        .mockReset()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce(versions);
+
+      const preview = await call(compensationRouter, "post", "/preview", {
+        body: { ...body, ...ticks },
+      });
+      expect(preview.body).toMatchObject({
+        data: {
+          optionalComponents: [{ componentId: "lunch-deduction", chosen: kept.length > 0 }],
+          payrollDeductions: kept.map(() => ({ name: "Lunch", monthlyAmount: 1_000 })),
+        },
+      });
+
+      await call(compensationRouter, "post", "/", {
+        body: { ...body, ...ticks, confirm: true, replaceVersionId: previousId },
+      });
+      expect(tx.employeeCompensation.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ optionalPayrollIds: kept }) }),
+      );
+    });
   });
 
   it("includes the target id in a same-date preview without writing", async () => {

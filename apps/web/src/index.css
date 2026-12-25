@@ -51775,8 +51775,8 @@ label.sal-add-field {
 
 .sal-line {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto auto;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 6.5rem auto;
+  align-items: start;
   gap: 0.35rem 0.75rem;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--line);
@@ -51805,26 +51805,17 @@ label.sal-add-field {
   font-weight: 600;
 }
 
-.sal-line-fields > :is(.sal-fixed-amount, .sal-formula-field) {
+.sal-line-fields > .sal-formula-field {
   grid-column: 1 / -1;
 }
 
-.sal-line-fields > .sal-unit-input {
-  justify-self: start;
-  max-width: 100%;
-}
-
+/* The amount and its basis sit under the component and method columns. */
 .sal-fixed-amount {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.4rem;
+  display: contents;
 }
 
-.sal-line-basis {
-  flex: 0 0 auto;
-  width: auto;
-  min-width: 7.5rem;
+.sal-line-fields .sal-unit-input > input[type="number"] {
+  flex: 1;
 }
 
 .sal-unit-input {
@@ -51887,17 +51878,21 @@ label.sal-add-field {
     grid-column: 1 / -1;
   }
 
-  .sal-line-result {
-    justify-self: start;
-    min-width: 0;
+  .sal-line > .sal-line-result {
+    align-items: flex-start;
   }
+}
+
+.sal-line-result,
+.sal-line-remove {
+  min-height: 2.4rem;
 }
 
 .sal-line-result {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  min-width: 6.5rem;
+  justify-content: center;
   line-height: 1.2;
 }
 

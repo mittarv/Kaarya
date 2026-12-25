@@ -37,6 +37,8 @@ export type SalaryComponent = {
   appliesIn?: ComponentAppliesIn;
   /** False: optional, only for employees whose salary includes it. */
   appliesToAll?: boolean;
+  /** Earnings only: loss of pay is not taken from it. */
+  variablePay?: boolean;
   /** Payroll-only items: false deducts the full month (PT, TDS). */
   prorate?: boolean;
   referenceComponentId?: string | null;
@@ -111,6 +113,8 @@ export type Compensation = {
   effectiveTo: string | null;
   status: string;
   changeReason: string | null;
+  /** Optional payroll-only deductions switched on for this person. */
+  optionalPayrollIds?: string[];
   employee?: { name: string | null; email: string | null; employeeNumber: string | null };
   lines?: CompensationLine[];
 };
@@ -416,6 +420,28 @@ export const ctcStartDate = (
 ) =>
   compensations.find((row) => row.membershipId === membershipId && row.status === "current")
     ?.effectiveFrom ?? today;
+
+/** Components on the salary being reassigned, or on the person's current one. */
+export const optionalIdsOf = <
+  T extends {
+    membershipId: string;
+    status: string;
+    lines?: Array<{ componentId?: string | null }>;
+    optionalPayrollIds?: string[];
+  },
+>(
+  compensations: T[],
+  membershipId: string,
+  reassignment?: T,
+) => {
+  const salary =
+    reassignment ??
+    compensations.find((row) => row.membershipId === membershipId && row.status === "current");
+  return [
+    ...(salary?.lines ?? []).flatMap((line) => (line.componentId ? [line.componentId] : [])),
+    ...(salary?.optionalPayrollIds ?? []),
+  ];
+};
 
 export const firstOfNextMonthIso = (from: Date = new Date()) =>
   localIsoDate(new Date(from.getFullYear(), from.getMonth() + 1, 1));
