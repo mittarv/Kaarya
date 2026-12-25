@@ -24,6 +24,12 @@ export const compOffProofObjectKey = (
 export const taxDocumentObjectKey = (organizationId: string, storageKey: string) =>
   path.posix.join("orgs", organizationId, "tax-documents", storageKey);
 
+export const importedPayslipObjectKey = (
+  organizationId: string,
+  membershipId: string,
+  storageKey: string,
+) => path.posix.join("orgs", organizationId, "imported-payslips", membershipId, storageKey);
+
 export const reimbursementReceiptObjectKey = (
   entityId: string,
   claimId: string,

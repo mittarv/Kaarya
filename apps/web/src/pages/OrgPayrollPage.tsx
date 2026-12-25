@@ -1065,6 +1065,9 @@ export default function OrgPayrollPage({ permissions }: Props) {
             <p>Run monthly payroll, review each payslip, then publish them to employees.</p>
           </div>
           <div className="payrun-header-actions">
+            <Link className="btn ghost" to={orgPath(orgSlug, "old-payslips")}>
+              Old payslips
+            </Link>
             {canEditPayroll ? (
               <Button variant="ghost" onClick={openAlerts}>
                 <Gift size={15} aria-hidden /> Anniversary alerts

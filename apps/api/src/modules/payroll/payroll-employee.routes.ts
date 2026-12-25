@@ -7,17 +7,18 @@ import { fileSafe, streamPayslipsZip } from "./payslip-bulk-download.js";
 import { loadPayslipDetails } from "./payslip-read.js";
 import { serializePayslipSummary } from "./serialize-payslip.js";
 import { periodLabel } from "./payroll-run.rules.js";
+import { sendImportedPayslipPdf, serializeImportedPayslip } from "./imported-payslip.js";
 
 const router = Router();
 const payrollOn = requireModuleEnabled("payroll");
 const view = [
   requireAuth,
-  requireAnyPermission("payroll.view", "payroll.export"),
+  requireAnyPermission("payroll.view", "payroll.export", "payroll.edit", "payroll.create"),
   payrollOn,
 ] as const;
 const exportPerm = [
   requireAuth,
-  requireAnyPermission("payroll.view", "payroll.export"),
+  requireAnyPermission("payroll.view", "payroll.export", "payroll.edit", "payroll.create"),
   payrollOn,
 ] as const;
 
@@ -33,6 +34,51 @@ const parseYearMonthValue = (raw: string): number | null => {
   }
   return year * 12 + month;
 };
+
+const loadOrgMembership = async (organizationId: string, membershipId: string) =>
+  prisma.membership.findFirst({
+    where: { id: membershipId, organizationId },
+    select: { id: true },
+  });
+
+/** Original payslip files imported from a previous payroll system. */
+router.get("/:membershipId/imported-payslips", ...view, async (req: AuthedRequest, res) => {
+  const membershipId = paramId(req.params.membershipId);
+  const membership = await loadOrgMembership(req.organizationId!, membershipId);
+  if (!membership) {
+    res.status(404).json({ success: false, message: "Employee not found." });
+    return;
+  }
+  const rows = await prisma.importedPayslip.findMany({
+    where: { organizationId: req.organizationId!, membershipId: membership.id },
+    orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
+  });
+  res.json({
+    success: true,
+    data: { payslips: rows.map(serializeImportedPayslip) },
+  });
+});
+
+router.get("/:membershipId/imported-payslips/:id/pdf", ...view, async (req: AuthedRequest, res) => {
+  const membershipId = paramId(req.params.membershipId);
+  const membership = await loadOrgMembership(req.organizationId!, membershipId);
+  if (!membership) {
+    res.status(404).json({ success: false, message: "Employee not found." });
+    return;
+  }
+  const row = await prisma.importedPayslip.findFirst({
+    where: {
+      id: paramId(req.params.id),
+      organizationId: req.organizationId!,
+      membershipId: membership.id,
+    },
+  });
+  if (!row) {
+    res.status(404).json({ success: false, message: "Payslip not found." });
+    return;
+  }
+  await sendImportedPayslipPdf(res, row, req.query.inline === "1");
+});
 
 /** List employee payslips for admin/finance (finalized and published). */
 router.get("/:membershipId/payslips", ...view, async (req: AuthedRequest, res) => {

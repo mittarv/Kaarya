@@ -24,6 +24,7 @@ import Button from "../ui/Button";
 import CompactTableDetails from "../ui/CompactTableDetails";
 import LoadingMark from "../ui/LoadingMark";
 import MyForm16Panel from "../ui/MyForm16Panel";
+import OldPayslipsPanel, { type OldPayslipRow } from "../ui/OldPayslipsPanel";
 import PagedTable from "../ui/PagedTable";
 import PayslipView, { PayslipDrawerHeader } from "../ui/PayslipView";
 import Select from "../ui/Select";
@@ -40,6 +41,7 @@ export default function OrgMyPayslipsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const openId = searchParams.get("payslip");
   const [data, setData] = useState<ListResponse["data"] | null>(null);
+  const [oldPayslips, setOldPayslips] = useState<OldPayslipRow[]>([]);
   const [year, setYear] = useState<number | null>(null);
   const [slip, setSlip] = useState<PayslipDetail | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
@@ -75,6 +77,20 @@ export default function OrgMyPayslipsPage() {
   useEffect(() => {
     void load(null);
   }, [load]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api<{ success: true; data: { payslips: OldPayslipRow[] } }>("/api/org/me/payslips/imported")
+      .then((res) => {
+        if (!cancelled) setOldPayslips(res.data.payslips);
+      })
+      .catch(() => {
+        if (!cancelled) setOldPayslips([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!openId) {
@@ -166,13 +182,19 @@ export default function OrgMyPayslipsPage() {
     }
   };
 
-  const tab = searchParams.get("tab") === "form16" ? "form16" : "payslips";
-  const setTab = (next: "payslips" | "form16") => {
+  const requestedTab = searchParams.get("tab");
+  const tab =
+    requestedTab === "form16"
+      ? "form16"
+      : requestedTab === "old" && oldPayslips.length > 0
+        ? "old"
+        : "payslips";
+  const setTab = (next: "payslips" | "old" | "form16") => {
     const params = new URLSearchParams(searchParams);
     params.delete("fy");
     params.delete("payslip");
-    if (next === "form16") params.set("tab", "form16");
-    else params.delete("tab");
+    if (next === "payslips") params.delete("tab");
+    else params.set("tab", next);
     setSearchParams(params);
   };
   const tabs = (
@@ -186,6 +208,17 @@ export default function OrgMyPayslipsPage() {
       >
         Payslips
       </button>
+      {oldPayslips.length > 0 ? (
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "old"}
+          className={`people-tab-pill${tab === "old" ? " is-active" : ""}`}
+          onClick={() => setTab("old")}
+        >
+          Old payslips
+        </button>
+      ) : null}
       <button
         type="button"
         role="tab"
@@ -208,6 +241,23 @@ export default function OrgMyPayslipsPage() {
         </header>
         {tabs}
         <MyForm16Panel focusYear={searchParams.get("fy")} />
+      </div>
+    );
+  }
+
+  if (tab === "old") {
+    return (
+      <div className="payrun-page">
+        <header className="payrun-header">
+          <div>
+            <h1>My Payslips</h1>
+          </div>
+        </header>
+        {tabs}
+        <OldPayslipsPanel
+          payslips={oldPayslips}
+          pdfPath={(id) => `/api/org/me/payslips/imported/${id}/pdf`}
+        />
       </div>
     );
   }

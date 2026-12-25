@@ -7,6 +7,7 @@ import { streamPayslipsZip } from "./payslip-bulk-download.js";
 import { loadPayslipDetail, loadPayslipDetails, sendPayslipPdf } from "./payslip-read.js";
 import { serializePayslipSummary } from "./serialize-payslip.js";
 import { periodLabel } from "./payroll-run.rules.js";
+import { sendImportedPayslipPdf, serializeImportedPayslip } from "./imported-payslip.js";
 
 const router = Router();
 const self = [
@@ -146,6 +147,35 @@ const handleBulkDownload = async (req: AuthedRequest, res: Response) => {
 
 router.get("/bulk-pdf", ...self, handleBulkDownload);
 router.get("/bulk-download", ...self, handleBulkDownload);
+
+/** Original files from a previous payroll system. Empty when none were imported. */
+router.get("/imported", ...self, async (req: AuthedRequest, res) => {
+  if (!requireMembership(req, res)) return;
+  const rows = await prisma.importedPayslip.findMany({
+    where: { organizationId: req.organizationId!, membershipId: req.membershipId! },
+    orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
+  });
+  res.json({
+    success: true,
+    data: { payslips: rows.map(serializeImportedPayslip) },
+  });
+});
+
+router.get("/imported/:id/pdf", ...self, async (req: AuthedRequest, res) => {
+  if (!requireMembership(req, res)) return;
+  const row = await prisma.importedPayslip.findFirst({
+    where: {
+      id: paramId(req.params.id),
+      organizationId: req.organizationId!,
+      membershipId: req.membershipId!,
+    },
+  });
+  if (!row) {
+    res.status(404).json({ success: false, message: "Payslip not found." });
+    return;
+  }
+  await sendImportedPayslipPdf(res, row, req.query.inline === "1");
+});
 
 /** Employees only ever see payslips payroll has published. */
 router.get("/", ...self, async (req: AuthedRequest, res) => {
