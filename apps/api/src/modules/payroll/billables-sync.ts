@@ -6,10 +6,15 @@ import { BillablesClient, BillablesHttpError } from "./billables-client.js";
 const client = new BillablesClient("");
 const active = new Set<string>();
 const eligible = {
-  organization: {
-    status: "ACTIVE" as const,
-    modules: { some: { moduleId: "reimbursements", enabled: true } },
-  },
+  OR: [
+    { legacyEntityId: null },
+    {
+      organization: {
+        status: "ACTIVE" as const,
+        modules: { some: { moduleId: "reimbursements", enabled: true } },
+      },
+    },
+  ],
 };
 
 export async function pollBillables(organizationId: string, drain = false) {
@@ -27,7 +32,14 @@ export async function pollBillables(organizationId: string, drain = false) {
   const locked = { ...owner, nextPoll: lease };
   try {
     const auth = { clientId: row.clientId, apiKey: decryptSecret(row.apiKeyCipher) };
-    await client.verify(auth, row.partnerEntityId ?? organizationId, row.providerOrgId);
+    const connection = await client.verify(
+      auth,
+      row.partnerEntityId ?? organizationId,
+      row.providerOrgId,
+    );
+    if (!row.legacyEntityId && connection.scope !== "organization") {
+      throw new Error("Shared Billables connection requires organization scope.");
+    }
     const page = await client.claims(auth, row.cursor, row.lastSync && !drain ? 20 : 0);
     if (
       BigInt(page.nextCursor) < BigInt(row.cursor) ||
@@ -86,7 +98,10 @@ export function startBillablesSync() {
   let stopped = false;
   const tick = async () => {
     const rows = await prisma.billablesConnection.findMany({
-      where: { ...eligible, nextPoll: { lte: new Date() } },
+      where: {
+        ...eligible,
+        nextPoll: { lte: new Date() },
+      },
       select: { organizationId: true },
       orderBy: { nextPoll: "asc" },
       take: 32,

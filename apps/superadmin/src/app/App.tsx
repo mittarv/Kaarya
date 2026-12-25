@@ -8,6 +8,7 @@ import { applyPublicBranding } from "@/lib/branding";
 import { orgPath } from "@/lib/paths";
 import PlatformLayout from "@/modules/admin/PlatformLayout";
 import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
+import BillablesSettingsPage from "@/pages/BillablesSettingsPage";
 import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationSettingsPage";
 import CalendarSettingsPage from "@/modules/calendars/CalendarSettingsPage";
 import HandbookPoliciesPage from "@/modules/policies/HandbookPoliciesPage";
@@ -165,6 +166,7 @@ export default function App() {
           <Route path="overview" element={<PanelRoute panel="overview" />} />
           <Route path="general" element={<Navigate to="overview" replace />} />
           <Route path="email" element={<PanelRoute panel="email" />} />
+          <Route path="billables" element={<PanelRoute panel="billables" />} />
           <Route path="authentication" element={<PanelRoute panel="authentication" />} />
           <Route path="branding" element={<PanelRoute panel="branding" />} />
           <Route path="calendars" element={<PanelRoute panel="calendars" />} />
@@ -186,6 +188,7 @@ function PanelRoute({
     | "overview"
     | "email"
     | "authentication"
+    | "billables"
     | "branding"
     | "calendars"
     | "policies"
@@ -194,7 +197,9 @@ function PanelRoute({
     | "uam";
 }) {
   const user = readUser();
-  const allowed = user?.isInstanceOwner || user?.instancePanels?.includes(panel);
+  const allowed =
+    user?.isInstanceOwner ||
+    user?.instancePanels?.includes(panel === "billables" ? "organizations" : panel);
   if (!allowed) {
     const fallback = firstPanelPath();
     const current = `/platform/${panel}`;
@@ -205,6 +210,7 @@ function PanelRoute({
   }
   if (panel === "overview") return <PlatformOverviewPage />;
   if (panel === "email") return <EmailSettingsPage />;
+  if (panel === "billables") return <BillablesSettingsPage />;
   if (panel === "authentication") return <AuthenticationSettingsPage />;
   if (panel === "branding") return <BrandingSettingsPage />;
   if (panel === "calendars") return <CalendarSettingsPage />;

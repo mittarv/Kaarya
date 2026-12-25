@@ -18975,3 +18975,53 @@ html.is-instance-admin body.is-instance-admin .la-pager-ellipsis {
 .billables-connection-alert :is(h1, p) {
   margin: 0;
 }
+
+.billables-settings {
+  display: grid;
+  gap: 1.25rem;
+}
+
+.billables-settings-header,
+.billables-settings-heading {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.billables-settings-heading {
+  justify-content: space-between;
+}
+
+.billables-settings-header img {
+  object-fit: contain;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.billables-settings :is(h1, h2, p) {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.billables-settings-details {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+}
+
+.billables-settings
+  :is(.billables-settings-state, .billables-settings-header p, .billables-settings-details > p) {
+  color: var(--muted);
+}
+
+.billables-settings-state {
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.billables-settings > .btn {
+  justify-self: start;
+}
