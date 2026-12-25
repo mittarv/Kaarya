@@ -421,6 +421,28 @@ export const ctcStartDate = (
   compensations.find((row) => row.membershipId === membershipId && row.status === "current")
     ?.effectiveFrom ?? today;
 
+/** Components on the salary being reassigned, or on the person's current one. */
+export const optionalIdsOf = <
+  T extends {
+    membershipId: string;
+    status: string;
+    lines?: Array<{ componentId?: string | null }>;
+    optionalPayrollIds?: string[];
+  },
+>(
+  compensations: T[],
+  membershipId: string,
+  reassignment?: T,
+) => {
+  const salary =
+    reassignment ??
+    compensations.find((row) => row.membershipId === membershipId && row.status === "current");
+  return [
+    ...(salary?.lines ?? []).flatMap((line) => (line.componentId ? [line.componentId] : [])),
+    ...(salary?.optionalPayrollIds ?? []),
+  ];
+};
+
 export const firstOfNextMonthIso = (from: Date = new Date()) =>
   localIsoDate(new Date(from.getFullYear(), from.getMonth() + 1, 1));
 

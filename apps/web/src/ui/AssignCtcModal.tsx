@@ -11,6 +11,7 @@ import {
   COMPONENT_TYPE_INFO,
   COMPONENT_TYPE_ORDER,
   ctcStartDate,
+  optionalIdsOf,
   currencySymbol,
   firstOfNextMonthIso,
   formatAmount,
@@ -136,15 +137,9 @@ export default function AssignCtcModal({
   /** Set once the salary is saved, when payrolls exist that have no payslip for this person. */
   const [missingMonths, setMissingMonths] = useState<MissingMonth[] | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
-  // Optional components (e.g. lunch allowance) this person gets; starts from their current salary.
-  const optionalDefaultFor = (id: string) => [
-    ...(currentFor(id)?.lines ?? []).flatMap((line) =>
-      line.componentId ? [line.componentId] : [],
-    ),
-    ...(currentFor(id)?.optionalPayrollIds ?? []),
-  ];
+  // Optional components (e.g. lunch allowance) this person gets.
   const [optionalIds, setOptionalIds] = useState<string[]>(() =>
-    optionalDefaultFor(initialMembershipId ?? ""),
+    optionalIdsOf(compensations, initialMembershipId ?? "", reassignment),
   );
   const [fixedCtcByTemplate, setFixedCtcByTemplate] = useState<Record<string, number | null>>({});
   const requestId = useRef(0);
@@ -333,7 +328,7 @@ export default function AssignCtcModal({
     if (movedFrom) setAmount("");
     setEffectiveFrom(ctcStartDate(compensations, value, today));
     setMembershipId(value);
-    setOptionalIds(optionalDefaultFor(value));
+    setOptionalIds(optionalIdsOf(compensations, value));
     setTemplateId(defaultTemplateFor(value));
     setReason((r) => r || (currentFor(value) ? "" : "New joiner"));
   };

@@ -518,6 +518,7 @@ describe("same-date salary corrections", () => {
       ],
     });
     db.employeeCompensation.findFirst.mockResolvedValue({ id: previousId });
+    db.employeeCompensation.findMany.mockReset().mockResolvedValue([]);
     tx.employeeCompensation.findMany
       .mockReset()
       .mockResolvedValueOnce([])
@@ -788,6 +789,46 @@ describe("same-date salary corrections", () => {
         expect.objectContaining({
           data: expect.objectContaining({ optionalPayrollIds: ["lunch-deduction"] }),
         }),
+      );
+    });
+
+    // Lunch is on the salary in effect on the requested date, and not on the later one.
+    it.each([
+      { sent: "nothing", ticks: {}, kept: ["lunch-deduction"] },
+      { sent: "an empty list", ticks: { optionalComponentIds: [] }, kept: [] },
+    ])("previews what will be saved when the caller sends $sent", async ({ ticks, kept }) => {
+      const versions = [
+        { ...previous, optionalPayrollIds: ["lunch-deduction"] },
+        {
+          ...previous,
+          id: "later",
+          status: "current",
+          effectiveFrom: new Date("2026-06-01"),
+          effectiveTo: null,
+          optionalPayrollIds: [],
+        },
+      ];
+      db.employeeCompensation.findMany.mockResolvedValueOnce(versions);
+      tx.employeeCompensation.findMany
+        .mockReset()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce(versions);
+
+      const preview = await call(compensationRouter, "post", "/preview", {
+        body: { ...body, ...ticks },
+      });
+      expect(preview.body).toMatchObject({
+        data: {
+          optionalComponents: [{ componentId: "lunch-deduction", chosen: kept.length > 0 }],
+          payrollDeductions: kept.map(() => ({ name: "Lunch", monthlyAmount: 1_000 })),
+        },
+      });
+
+      await call(compensationRouter, "post", "/", {
+        body: { ...body, ...ticks, confirm: true, replaceVersionId: previousId },
+      });
+      expect(tx.employeeCompensation.create).toHaveBeenLastCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ optionalPayrollIds: kept }) }),
       );
     });
   });
