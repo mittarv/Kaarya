@@ -1,5 +1,6 @@
 import { writeAuditLog } from "../../lib/audit.js";
 import { toDate } from "../../lib/date-only.js";
+import { FIRST_DAY_SELECT, firstDayHere } from "../../lib/employment-history.js";
 import { badRequest, notFound } from "../../lib/errors.js";
 import { logger } from "../../lib/logger.js";
 import { assertPayrollUnlockedForDates } from "../../lib/payroll-lock.js";
@@ -32,7 +33,7 @@ export const loadAttendanceEntityReferenceData = async (
       select: {
         id: true,
         employeeNumber: true,
-        joinedOn: true,
+        ...FIRST_DAY_SELECT,
         lastWorkingDay: true,
         employmentStatus: true,
         shiftTypeId: true,
@@ -82,7 +83,7 @@ export const loadAttendanceEntityReferenceData = async (
         employeeNumber: e.employeeNumber || "",
         name,
         email: e.user.email,
-        joinedOn: e.joinedOn ? e.joinedOn.toISOString().slice(0, 10) : null,
+        joinedOn: firstDayHere(e)?.toISOString().slice(0, 10) ?? null,
         lastWorkingDay: e.lastWorkingDay ? e.lastWorkingDay.toISOString().slice(0, 10) : null,
         employmentStatus: e.employmentStatus,
         shiftTypeId: e.shiftTypeId,

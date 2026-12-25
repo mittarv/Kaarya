@@ -1985,6 +1985,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           compensations={compensations}
           initialMembershipId={assignFor.membershipId}
           reassignment={assignFor.reassignment}
+          canAddToPayroll={permissions.includes("payroll.edit")}
           onClose={() => {
             setAssignFor(null);
             const returnTo = assignReturnTo.current;
@@ -2006,6 +2007,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       {editProfessionalTax && components.find((row) => row.professionalTaxSlabs) ? (
         <ProfessionalTaxModal
           slabs={components.find((row) => row.professionalTaxSlabs)!.professionalTaxSlabs!}
+          state={components.find((row) => row.professionalTaxSlabs)!.professionalTaxState ?? null}
           onClose={() => setEditProfessionalTax(false)}
           onSaved={loadComponents}
         />

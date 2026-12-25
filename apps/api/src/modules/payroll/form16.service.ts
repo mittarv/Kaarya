@@ -1,4 +1,11 @@
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
+import {
+  employmentScope,
+  FIRST_DAY_SELECT,
+  firstDayHere,
+  fromEntityName,
+  loadEarlierEmployment,
+} from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/errors.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { personName } from "../notifications/events/format.js";
@@ -12,6 +19,7 @@ import {
   draftSlotKey,
   employedDuringFinancialYear,
   financialYearLabel,
+  financialYearOf,
   form16Name,
   form16TypeLabel,
   normalizePan,
@@ -32,6 +40,7 @@ export type Form16Employee = {
   departmentId: string | null;
   departmentName: string | null;
   pan: string | null;
+  /** First day in this entity. */
   joinedOn: Date | null;
   lastWorkingDay: Date | null;
   exited: boolean;
@@ -56,7 +65,7 @@ export const loadForm16Employees = async (
       id: true,
       employeeNumber: true,
       departmentId: true,
-      joinedOn: true,
+      ...FIRST_DAY_SELECT,
       lastWorkingDay: true,
       employmentStatus: true,
       department: { select: { name: true } },
@@ -72,7 +81,7 @@ export const loadForm16Employees = async (
       departmentId: row.departmentId,
       departmentName: row.department?.name ?? null,
       pan: normalizePan(row.profile?.taxIdentifier) || null,
-      joinedOn: row.joinedOn,
+      joinedOn: firstDayHere(row),
       lastWorkingDay: row.lastWorkingDay,
       exited: row.employmentStatus === DEACTIVATED_EMPLOYMENT_STATUS,
     }))
@@ -230,6 +239,23 @@ export const serializeTaxDocument = (doc: DocRow, names: ReadonlyMap<string, str
   withdrawnAt: doc.withdrawnAt,
 });
 
+/**
+ * One person's tax forms. Each company issues its own, so from an earlier entity only the
+ * published ones for years they worked there are read.
+ */
+export const issuedToPerson = (
+  ids: { organizationId: string; membershipId: string },
+  before: Date | null,
+) => ({
+  ...ids,
+  ...(before
+    ? {
+        status: "published",
+        financialYear: { lte: financialYearOf(new Date(before.getTime() - 86_400_000)) },
+      }
+    : {}),
+});
+
 /** Every version for one employee and year, including superseded and withdrawn ones. */
 export const loadEmployeeForm16History = async (
   organizationId: string,
@@ -238,8 +264,12 @@ export const loadEmployeeForm16History = async (
 ) => {
   const [employee] = await loadForm16Employees(organizationId, [membershipId]);
   if (!employee) throw new HttpError(404, "NOT_FOUND", "Employee not found.");
+  const earlier = await loadEarlierEmployment(prisma, organizationId, membershipId);
   const docs = await prisma.taxDocument.findMany({
-    where: { organizationId, membershipId, financialYear },
+    where: {
+      financialYear,
+      ...employmentScope({ organizationId, membershipId }, earlier, issuedToPerson),
+    },
     orderBy: [{ documentType: "asc" }, { version: "desc" }],
   });
   const names = await userNames(
@@ -255,7 +285,10 @@ export const loadEmployeeForm16History = async (
       hasPan: Boolean(employee.pan),
       eligible: employedDuringFinancialYear(employee, financialYear),
     },
-    documents: docs.map((doc) => serializeTaxDocument(doc, names)),
+    documents: docs.map((doc) => ({
+      ...serializeTaxDocument(doc, names),
+      fromEntity: fromEntityName(earlier, doc.organizationId),
+    })),
   };
 };
 

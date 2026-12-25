@@ -827,6 +827,25 @@ describe("Professional Tax (India)", () => {
     expect(taxes(paid(50_000, { adjustments: [typed] }))).toEqual([200]);
   });
 
+  it("asks for the earlier state only while tax is taken without a reviewed amount", () => {
+    const unknown = { professionalTax: { ...professionalTax, earlierStateUnknown: true } };
+    const asks = (result: ReturnType<typeof ok>) =>
+      result.notes.some((note) => note.code === "professional_tax_state_missing");
+    const typed = {
+      id: "t",
+      kind: "deduction" as const,
+      label: "Professional Tax",
+      amount: 100,
+      taxable: false,
+    };
+    expect(asks(paid(50_000, unknown))).toBe(true);
+    expect(asks(paid(50_000))).toBe(false);
+    expect(asks(paid(15_000, unknown))).toBe(false);
+    const reviewed = paid(50_000, { ...unknown, adjustments: [typed] });
+    expect(asks(reviewed)).toBe(false);
+    expect(taxes(reviewed)).toEqual([100]);
+  });
+
   it("applies to rupee salaries only", () => {
     const usd = standard({ currency: "USD", lines: [line("Basic", "earning", 600_000)] });
     expect(taxes(paid(50_000, { slices: [usd] }))).toEqual([]);

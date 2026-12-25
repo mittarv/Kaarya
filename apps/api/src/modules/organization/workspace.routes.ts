@@ -65,6 +65,8 @@ import {
   resolveDocumentBackupOnApprove,
   saveCommittedDocumentBackupIfNeeded,
   saveEmployeeDocument,
+  findPersonDocument,
+  listPersonDocuments,
   serializeEmployeeDocument,
   supersedeEmployeeDocument,
 } from "../../lib/employee-documents.js";
@@ -628,17 +630,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
     loadDepartmentTools(membership.departmentId),
     loadCustomFieldValues(membership.id),
-    prisma.employeeDocument.findMany({
-      where: {
-        organizationId: req.organizationId!,
-        membershipId: membership.id,
-        verificationStatus: { not: "rejected" },
-      },
-      include: {
-        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-      },
-      orderBy: { createdAt: "desc" },
-    }),
+    listPersonDocuments({ organizationId: req.organizationId!, membershipId: membership.id }),
     loadCurrentMemberCenters(req.organizationId!, membership.id),
     prisma.profileChangeRequest.findMany({
       where: {
@@ -713,7 +705,7 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
       missingFields: membership.isEmployed === false ? [] : missingFields,
       maskedFields: [],
       canRevealSensitive: true,
-      documents: documents.map(serializeEmployeeDocument),
+      documents,
       documentTypes: EMPLOYEE_DOCUMENT_TYPES,
       permissions: {
         canEditJob: false,
@@ -1556,20 +1548,13 @@ workspaceRouter.use("/me/profile/identity-documents", identityDocumentsRouter);
 workspaceRouter.get("/me/profile/documents", ...member, async (req: AuthedRequest, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   if (rejectWithoutMembership(req, res)) return;
-  const rows = await prisma.employeeDocument.findMany({
-    where: {
-      organizationId: req.organizationId!,
-      membershipId: req.membershipId,
-      verificationStatus: { not: "rejected" },
-    },
-    include: {
-      uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-    },
-    orderBy: { createdAt: "desc" },
+  const documents = await listPersonDocuments({
+    organizationId: req.organizationId!,
+    membershipId: req.membershipId!,
   });
   res.json({
     success: true,
-    data: rows.map(serializeEmployeeDocument),
+    data: documents,
     documentTypes: EMPLOYEE_DOCUMENT_TYPES,
     canManage: (req.permissions || []).includes("profile.documents_manage"),
   });
@@ -1721,7 +1706,12 @@ workspaceRouter.get(
   "/me/profile/documents/:documentId/download",
   ...member,
   async (req: AuthedRequest, res) => {
-    const row = await ownDocument(req, String(req.params.documentId));
+    const row = req.membershipId
+      ? await findPersonDocument(
+          { organizationId: req.organizationId!, membershipId: req.membershipId },
+          String(req.params.documentId),
+        )
+      : null;
     if (!row) {
       res.status(404).json({ success: false, message: "Document not found." });
       return;
@@ -1729,7 +1719,7 @@ workspaceRouter.get(
     let buffer: Buffer;
     try {
       buffer = await readEmployeeDocumentFile({
-        organizationId: req.organizationId!,
+        organizationId: row.organizationId,
         membershipId: row.membershipId,
         storageKey: row.storageKey,
       });
