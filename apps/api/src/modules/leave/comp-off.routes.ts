@@ -2,6 +2,7 @@ import { Router, type NextFunction, type Response } from "express";
 import { actorDisplayName } from "../../lib/audit.js";
 import { canSelfDecideRequest, shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
+import { historyLabel, loadEarlierEmployment } from "../../lib/employment-history.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { prisma } from "../../lib/prisma.js";
 import {
@@ -135,15 +136,27 @@ router.get(
         : []
       : (baseIds ?? undefined);
     const requestedLimit = Number(req.query.limit);
+    const personId =
+      (mine || memberFilter) && membershipIds?.length === 1 ? membershipIds[0]! : null;
+    const earlier = personId
+      ? await loadEarlierEmployment(prisma, req.organizationId!, personId)
+      : [];
     const rows = await compOffService.listCompOffRequests({
       organizationId: req.organizationId!,
       membershipIds,
+      earlier,
       status: queryText(req.query.status) || undefined,
       from: DATE_PATTERN.test(from) ? from : undefined,
       to: DATE_PATTERN.test(to) ? to : undefined,
       limit: Number.isInteger(requestedLimit) && requestedLimit > 0 ? requestedLimit : undefined,
     });
-    res.json({ success: true, data: rows.map(serializeCompOffRequest) });
+    res.json({
+      success: true,
+      data: rows.map((row) => ({
+        ...serializeCompOffRequest(row),
+        ...historyLabel(earlier, row.organizationId, personId),
+      })),
+    });
   }),
 );
 

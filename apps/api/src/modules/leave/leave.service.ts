@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { writeAuditLog } from "../../lib/audit.js";
 import { todayInTimeZone } from "../../lib/date-only.js";
+import {
+  FIRST_DAY_SELECT,
+  firstDayHere,
+  historyOwner,
+  listScope,
+  type EmploymentPeriod,
+} from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/http.js";
 import { logger } from "../../lib/logger.js";
 import {
@@ -266,6 +273,8 @@ export type BalanceLeaveType = {
 /** What a member's leave years hang on: joining date, exit date and today in the org's timezone. */
 export type CycleContext = {
   joinedOn: string | null;
+  /** Later than joinedOn when they moved here from another entity. */
+  firstDayHere: string | null;
   lastWorkingDay: string | null;
   today: string;
   designationId: string | null;
@@ -282,7 +291,7 @@ export const loadCycleContext = async (
   const membership = await db.membership.findFirst({
     where: { id: membershipId, organizationId },
     select: {
-      joinedOn: true,
+      ...FIRST_DAY_SELECT,
       lastWorkingDay: true,
       designationId: true,
       employmentType: true,
@@ -292,8 +301,10 @@ export const loadCycleContext = async (
   if (!membership) {
     throw new HttpError(404, LEAVE_MESSAGES.membershipRequired);
   }
+  const firstDay = firstDayHere(membership);
   return {
     joinedOn: membership.joinedOn ? dateKey(membership.joinedOn) : null,
+    firstDayHere: firstDay ? dateKey(firstDay) : null,
     lastWorkingDay: membership.lastWorkingDay ? dateKey(membership.lastWorkingDay) : null,
     today: todayInTimeZone(membership.organization.timezone?.trim() || DEFAULT_TIMEZONE),
     designationId: membership.designationId,
@@ -332,7 +343,7 @@ const balanceDate = (context: CycleContext) =>
     ? context.lastWorkingDay
     : context.today;
 
-type LedgerRow = CycleLedgerRow & {
+export type LedgerRow = CycleLedgerRow & {
   leaveTypeId: string;
   sourceType: string | null;
   sourceId: string | null;
@@ -520,6 +531,8 @@ export const balanceSummary = async (
     date?: string;
     context?: CycleContext;
     excludeRequestId?: string;
+    /** Ledger rows that are not saved yet, counted as if they were. */
+    extraRows?: LedgerRow[];
   },
 ): Promise<LeaveBalanceSummary> => {
   const context =
@@ -539,7 +552,7 @@ export const balanceSummary = async (
     },
     context,
     date: args.date ?? balanceDate(context),
-    rows,
+    rows: args.extraRows ? [...rows, ...args.extraRows] : rows,
     pending,
   });
 };
@@ -689,7 +702,7 @@ export const createRequest = withRequestIndex(
     }
     await assertActiveMembership(prisma, args.organizationId, args.membershipId);
     const context = await loadCycleContext(prisma, args.organizationId, args.membershipId);
-    if (context.joinedOn && args.startDate < context.joinedOn) {
+    if (context.firstDayHere && args.startDate < context.firstDayHere) {
       throw new HttpError(400, LEAVE_MESSAGES.beforeJoining);
     }
     let overlapsPayrollLock = false;
@@ -1541,7 +1554,7 @@ export const previewRequest = async (args: {
   }
 
   const context = await loadCycleContext(prisma, args.organizationId, args.membershipId);
-  const beforeJoining = context.joinedOn !== null && args.startDate < context.joinedOn;
+  const beforeJoining = context.firstDayHere !== null && args.startDate < context.firstDayHere;
   const issues: string[] = [];
   if (leaveType.status !== "active") issues.push(LEAVE_MESSAGES.leaveTypeInactive);
   if (!leaveType.compOff) {
@@ -1651,6 +1664,22 @@ export const getRequest = (organizationId: string, requestId: string) =>
     include: requestInclude,
   });
 
+/** A request from an earlier entity, when it belongs to the history of a member here. Read only. */
+export const getEarlierRequest = async (organizationId: string, requestId: string) => {
+  const row = await prisma.leaveRequest.findUnique({
+    where: { id: requestId },
+    include: requestInclude,
+  });
+  const owner =
+    row &&
+    (await historyOwner(prisma, organizationId, {
+      organizationId: row.organizationId,
+      membershipId: row.membershipId,
+      on: row.startDate,
+    }));
+  return owner ? { row, ...owner } : null;
+};
+
 type RequestListFilter = {
   organizationId: string;
   membershipIds?: string[];
@@ -1658,11 +1687,12 @@ type RequestListFilter = {
   leaveTypeId?: string;
   from?: string;
   to?: string;
+  /** Earlier employments of the one person listed. */
+  earlier?: EmploymentPeriod[];
 };
 
 const requestListWhere = (args: RequestListFilter) => ({
-  organizationId: args.organizationId,
-  ...(args.membershipIds ? { membershipId: { in: args.membershipIds } } : {}),
+  ...listScope(args, (before) => ({ startDate: { lt: before } })),
   ...(args.status
     ? { status: args.status as "pending" | "approved" | "rejected" | "cancelled" }
     : {}),

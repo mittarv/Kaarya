@@ -219,6 +219,7 @@ const buildSidebar = (
     "people.invite",
     "people.bulk_onboard",
     "people.edit",
+    "people.move",
     "exit.view",
     "exit.create_offboarding",
   );
@@ -232,6 +233,7 @@ const buildSidebar = (
       "people.invite",
       "people.bulk_onboard",
       "people.edit",
+      "people.move",
       "people.reveal_sensitive",
     );
   const hasPolicies = isEmployed && knowledgeOn && allows(permissions, "knowledge.view");

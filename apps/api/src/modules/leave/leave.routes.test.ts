@@ -12,6 +12,7 @@ const {
 } = vi.hoisted(() => ({
   db: {
     membership: { count: vi.fn(), findMany: vi.fn() },
+    employeeMove: { findMany: async () => [] },
   },
   createRequest: vi.fn(),
   recordLeave: vi.fn(),

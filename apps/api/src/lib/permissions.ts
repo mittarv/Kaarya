@@ -73,6 +73,7 @@ const hrPermissions: Permission[] = [
   "people.bulk_onboard",
   "people.import_history",
   "people.edit",
+  "people.move",
   "people.reveal_sensitive",
   "documents.read",
   "documents.upload",

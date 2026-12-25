@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { endOfDayInTimeZone, todayInTimeZone } from "../../lib/date-only.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { isMoveEnd } from "../../lib/employment-history.js";
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import { HttpError } from "../../lib/http.js";
 import { isEmployeePf, needsPayrollPf } from "./employee-pf.js";
@@ -147,7 +148,11 @@ type RecurringFields = {
   instalments: number;
 };
 
-const employeeSnapshot = (member: RosterMember, period: { start: string; end: string }) => {
+const employeeSnapshot = (
+  member: RosterMember,
+  period: { start: string; end: string },
+  moves: Parameters<typeof isMoveEnd>[0],
+) => {
   const current = currentStint(member);
   const stint = stintForPeriod(
     [
@@ -166,6 +171,7 @@ const employeeSnapshot = (member: RosterMember, period: { start: string; end: st
     workLocation: member.workLocation,
     joinedOn: member.joinedOn ? toDateOnly(member.joinedOn) : null,
     lastWorkingDay: stint?.to ?? null,
+    ...(isMoveEnd(moves, member.id, stint?.to ?? null) ? { moved: true } : {}),
   };
 };
 
@@ -701,6 +707,10 @@ export const calculateRun = async (
       select: { recurringId: true, instalments: true },
     }),
   ]);
+  const moves = await tx.employeeMove.findMany({
+    where: { fromOrganizationId: run.entityId, fromMembershipId: { in: targetIds } },
+    select: { fromMembershipId: true, effectiveOn: true },
+  });
   const tdsId = salaryTdsId(run.entityId);
   const taxYear = indianTaxYear(run.periodYear, run.periodMonth);
   const tdsComponent = await tx.salaryComponent.findFirst({
@@ -845,7 +855,8 @@ export const calculateRun = async (
     const recurringOnDraft = new Map(
       slipAdjustments.filter((row) => row.recurringId).map((row) => [row.recurringId!, row]),
     );
-    const finalSettlement = isFinalSettlement(lastWorkingDay, period);
+    const finalSettlement =
+      isFinalSettlement(lastWorkingDay, period) && !isMoveEnd(moves, member.id, lastWorkingDay);
     const recurringSet = new Map<string, RecurringFields>();
     const recurringToAdd: Array<RecurringFields & { id: string; recurringId: string }> = [];
     const recurringToDrop: string[] = [];
@@ -904,7 +915,8 @@ export const calculateRun = async (
 
     let tds: TdsInput | null = null;
     if (tdsComponent) {
-      const { paidIncome, withheld, settled } = tdsHistory.get(member.id) ?? NO_TDS_HISTORY;
+      const { paidIncome, withheld, settled, waitingFor } =
+        tdsHistory.get(member.id) ?? NO_TDS_HISTORY;
       const details = tdsDetailsFor(tdsDetails.get(member.id) ?? [], taxYear);
       const missing = details?.ownPay
         ? []
@@ -922,6 +934,14 @@ export const calculateRun = async (
                 {
                   code: "tds_missing_pay",
                   message: `TDS does not include ${missing.join(", ")}: no finalized payslip. If we paid salary then, add it in this person's TDS details.`,
+                },
+              ]
+            : []),
+          ...(waitingFor.length
+            ? [
+                {
+                  code: "tds_previous_entity_pending",
+                  message: `TDS does not include ${waitingFor.join(", ")} yet: that payslip is not finalized there.`,
                 },
               ]
             : []),
@@ -1035,7 +1055,7 @@ export const calculateRun = async (
       lopAmount: result.lopAmount,
       netPay: result.netPay,
       tds: result.tds ?? Prisma.DbNull,
-      employee: employeeSnapshot(member, period),
+      employee: employeeSnapshot(member, period, moves),
       notes: [...result.notes, ...filterPayslipNotes(payrollNotes, result.items)],
       calculatedAt: now,
     };

@@ -38,7 +38,8 @@ const { tx, db } = vi.hoisted(() => {
     payslip: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn() },
     salaryComponent: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     salaryTemplateLine: { findMany: vi.fn() },
-    membership: { findFirst: vi.fn(), findMany: vi.fn() },
+    membership: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },
+    employeeMove: { findMany: vi.fn().mockResolvedValue([]) },
     employeeCompensation: { findFirst: vi.fn(), findMany: vi.fn() },
     payslipItem: { findMany: vi.fn().mockResolvedValue([]) },
     salaryTemplate: { findFirst: vi.fn(), create: vi.fn() },
@@ -54,6 +55,7 @@ vi.mock("../../lib/prisma.js", () => ({ Prisma: {}, prisma: db }));
 
 import mePayslipRouter from "./me-payslip.routes.js";
 import compensationRouter from "./employee-compensation.routes.js";
+import payrollEmployeeRouter from "./payroll-employee.routes.js";
 import payrollRunRouter from "./payroll-run.routes.js";
 import * as payrollService from "./payroll-run.service.js";
 import * as staleDrafts from "./stale-drafts.js";
@@ -1059,7 +1061,7 @@ describe("employee payslips", () => {
           id: "u2",
           firstName: "Mora",
           lastName: "Cruz",
-          memberships: [{ designation: { name: "Payroll Lead" } }],
+          memberships: [{ organizationId: "o1", designation: { name: "Payroll Lead" } }],
         },
       ]);
       const req = { params: { id: "doc-1" }, query: {} };
@@ -1106,6 +1108,75 @@ describe("employee payslips", () => {
         where: { entityId: "o1", membershipId: "m1", status: "published" },
       }),
     );
+  });
+
+  describe("after a move from another entity", () => {
+    const moved = () => {
+      db.membership.findMany.mockResolvedValue([{ id: "m1", userId: "u1", organizationId: "o1" }]);
+      db.employeeMove.findMany.mockResolvedValue([
+        {
+          fromMembershipId: "old-m",
+          fromOrganizationId: "old-o",
+          toMembershipId: "m1",
+          effectiveOn: new Date("2026-06-01T00:00:00.000Z"),
+          fromOrganization: { name: "Entity A" },
+        },
+      ]);
+    };
+    afterEach(() => {
+      db.membership.findMany.mockResolvedValue([]);
+      db.employeeMove.findMany.mockResolvedValue([]);
+    });
+    const scope = [
+      { entityId: "o1", membershipId: "m1" },
+      {
+        entityId: "old-o",
+        membershipId: "old-m",
+        run: { periodStart: { lt: new Date("2026-06-01T00:00:00.000Z") } },
+      },
+    ];
+
+    it("reads the old entity only through the move, for the employee", async () => {
+      moved();
+      db.payslip.findMany.mockResolvedValue([]);
+      db.payslip.findFirst.mockResolvedValue(null);
+      await call(mePayslipRouter, "get", "/", { query: {} });
+      expect(db.payslip.findMany.mock.lastCall![0].where).toEqual({
+        OR: scope,
+        status: "published",
+      });
+      await call(mePayslipRouter, "get", "/:id", { params: { id: "p1" } });
+      expect(db.payslip.findFirst.mock.lastCall![0].where).toEqual({
+        id: "p1",
+        status: "published",
+        OR: scope,
+      });
+    });
+
+    it("reads the old entity for an admin, without drafts", async () => {
+      moved();
+      db.payslip.findFirst.mockResolvedValue(null);
+      const res = await call(payrollEmployeeRouter, "get", "/:membershipId/payslips/:payslipId", {
+        params: { membershipId: "m1", payslipId: "p1" },
+      });
+      expect(res.statusCode).toBe(404);
+      expect(db.payslip.findFirst.mock.lastCall![0].where).toEqual({
+        id: "p1",
+        status: { in: ["finalized", "published"] },
+        OR: scope,
+      });
+    });
+
+    it("ignores a membership of another entity put in the address", async () => {
+      db.payslip.findFirst.mockResolvedValue(null);
+      await call(payrollEmployeeRouter, "get", "/:membershipId/payslips/:payslipId", {
+        params: { membershipId: "old-m", payslipId: "p1" },
+      });
+      expect(db.payslip.findFirst.mock.lastCall![0].where).toMatchObject({
+        entityId: "o1",
+        membershipId: "old-m",
+      });
+    });
   });
 
   it("rejects bulk download without year or from/to range", async () => {
