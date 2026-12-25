@@ -14,6 +14,7 @@ import {
   Timer,
   FileText,
   Trophy,
+  Upload,
   Fingerprint,
   Gauge,
   HandCoins,
@@ -38,6 +39,7 @@ import {
   hasForm16Access,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
+  hasPayrollAccess,
   payrollTabs,
 } from "../lib/finance-access";
 import { canParticipateInRewards, hasRewardsAdminAccess } from "../lib/rewards-access";
@@ -141,6 +143,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   salary: Banknote,
   reimbursement: Receipt,
   payroll_runs: HandCoins,
+  upload_payslips: Upload,
   form16: FileText,
   entity: EntityIcon as unknown as LucideIcon,
   access: Shield,
@@ -351,6 +354,9 @@ const buildSidebar = (
   const financeChildren: NavItem[] = [];
   if (payrollOn && payrollTabs(permissions).length > 0) {
     financeChildren.push(link("payroll_runs", "Payroll", path("payroll-runs")));
+  }
+  if (payrollOn && hasPayrollAccess(permissions)) {
+    financeChildren.push(link("upload_payslips", "Upload payslips", path("upload-payslips")));
   }
   if (payrollOn && hasSalaryAccess(permissions)) {
     financeChildren.push(link("salary", "Salary Structure", path("payroll")));

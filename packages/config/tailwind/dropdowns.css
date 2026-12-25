@@ -1,7 +1,7 @@
 :root {
   --kaarya-dropdown-text: var(--text, #111827);
   --kaarya-dropdown-trigger: #fff;
-  --kaarya-dropdown-menu: rgb(255 255 255 / 90%);
+  --kaarya-dropdown-menu: #fff;
   --kaarya-dropdown-highlight: color-mix(in srgb, var(--primary, #4255cb) 12%, #fff);
   --kaarya-dropdown-shadow: 0 4px 16px rgb(0 0 0 / 16%);
 }
@@ -47,7 +47,6 @@ body
   border-radius: 2px !important;
   background: var(--kaarya-dropdown-menu) !important;
   box-shadow: var(--kaarya-dropdown-shadow) !important;
-  backdrop-filter: blur(8px);
 }
 
 body
@@ -161,7 +160,6 @@ input.calendar-dropdown-search-input::placeholder {
     background: var(--kaarya-dropdown-menu);
     color: var(--kaarya-dropdown-text);
     box-shadow: var(--kaarya-dropdown-shadow);
-    backdrop-filter: blur(8px);
   }
 
   body select:not([multiple], [size]:not([size="1"])) option {

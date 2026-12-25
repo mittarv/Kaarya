@@ -55004,6 +55004,10 @@ button.lt-cal-cell:focus-visible {
   flex-wrap: wrap;
 }
 
+.payrun-header-actions a.btn {
+  text-decoration: none;
+}
+
 .payrun-header-actions .btn,
 .payrun-drawer .btn,
 .payrun-bulkbar .btn,
@@ -55799,6 +55803,114 @@ span.payrun-row-actions {
 .payrun-drawer.is-payslip-sheet .payrun-drawer-body {
   background: var(--surface, #ffffff);
   padding: 0.35rem 1.5rem 1.35rem;
+}
+
+.payrun-drawer.is-payslip-sheet .payslip-pdf-body {
+  padding: 0;
+  min-height: 0;
+}
+
+.payslip-pdf-body iframe {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 5.5rem);
+  border: 0;
+  background: var(--surface);
+}
+
+.payslip-upload-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 24rem), 1fr));
+  gap: 1.25rem;
+  margin-bottom: 1.5rem;
+}
+
+.payslip-upload-card {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.25rem 1.35rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.payslip-upload-card h2,
+.payslip-list-head h2 {
+  margin: 0;
+  font-family: var(--heading);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.payslip-upload-card p {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.payslip-upload-card p code {
+  display: block;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.payslip-upload-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 1rem;
+}
+
+.payslip-upload-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+}
+
+.payslip-month-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+}
+
+.payslip-month-menu .custom-select-option-content,
+.payslip-month-menu .custom-select-option-label {
+  width: 100%;
+}
+
+/* The closed field has no room for the tag; the warning below it says the same. */
+.custom-select-trigger .payslip-month-option small {
+  display: none;
+}
+
+.payslip-month-option small {
+  flex: none;
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  background: #fef3c7;
+  color: #92400e;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.payslip-bulk-results {
+  margin-bottom: 1.5rem;
+}
+
+.payslip-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 0.5rem 0 0.85rem;
+}
+
+.payslip-list-head .app-search-field {
+  width: min(100%, 20rem);
 }
 
 .payrun-download-btn {

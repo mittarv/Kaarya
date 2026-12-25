@@ -13,6 +13,14 @@ import {
 } from "./payslip-read.js";
 import { serializePayslipSummary } from "./serialize-payslip.js";
 import { periodLabel } from "./payroll-run.rules.js";
+import {
+  importedPayslipZipFiles,
+  importedPayslipScope,
+  loadImportedPayslips,
+  mergePayslips,
+  sendImportedPayslipPdf,
+  withoutReplacedPayslips,
+} from "./imported-payslip.js";
 
 const router = Router();
 const self = [
@@ -103,15 +111,20 @@ const handleBulkDownload = async (req: AuthedRequest, res: Response) => {
     orderBy: [{ run: { periodYear: "desc" } }, { run: { periodMonth: "desc" } }],
   });
 
-  const matchingRows = candidateRows.filter((row) => {
-    if (filter.type === "year") {
-      return row.run.periodYear === filter.year;
-    }
-    const val = row.run.periodYear * 12 + row.run.periodMonth;
+  const inFilter = (year: number, month: number) => {
+    if (filter.type === "year") return year === filter.year;
+    const val = year * 12 + month;
     return val >= filter.fromVal && val <= filter.toVal;
-  });
+  };
+  const imported = (
+    await loadImportedPayslips(req.organizationId!, req.membershipId!, earlier)
+  ).filter((row) => inFilter(row.periodYear, row.periodMonth));
+  const matchingRows = withoutReplacedPayslips(candidateRows, imported).filter((row) =>
+    inFilter(row.run.periodYear, row.run.periodMonth),
+  );
+  const count = matchingRows.length + imported.length;
 
-  if (matchingRows.length === 0) {
+  if (count === 0) {
     res.status(404).json({
       success: false,
       message: `No published payslips found for ${filter.label}.`,
@@ -141,9 +154,9 @@ const handleBulkDownload = async (req: AuthedRequest, res: Response) => {
     feature: "my_payslips",
     entityType: "payslip",
     entityId: req.membershipId!,
-    description: `Bulk downloaded ${slips.length} own payslips for ${filter.label}.`,
+    description: `Bulk downloaded ${count} own payslips for ${filter.label}.`,
     metadata: {
-      count: slips.length,
+      count,
       period: filter.label,
     },
   });
@@ -152,13 +165,31 @@ const handleBulkDownload = async (req: AuthedRequest, res: Response) => {
     res,
     zipFileName: filter.zipFileName,
     slips,
+    files: importedPayslipZipFiles(imported),
   });
 };
 
 router.get("/bulk-pdf", ...self, handleBulkDownload);
 router.get("/bulk-download", ...self, handleBulkDownload);
 
-/** Employees only ever see payslips payroll has published. */
+/** Original file from a previous payroll system. */
+router.get("/imported/:id/pdf", ...self, async (req: AuthedRequest, res) => {
+  if (!requireMembership(req, res)) return;
+  const earlier = await loadEarlierEmployment(prisma, req.organizationId!, req.membershipId!);
+  const row = await prisma.importedPayslip.findFirst({
+    where: {
+      id: paramId(req.params.id),
+      ...importedPayslipScope(req.organizationId!, req.membershipId!, earlier),
+    },
+  });
+  if (!row) {
+    res.status(404).json({ success: false, message: "Payslip not found." });
+    return;
+  }
+  await sendImportedPayslipPdf(res, row, req.query.inline === "1");
+});
+
+/** Employees see payslips payroll has published and the ones payroll uploaded for them. */
 router.get("/", ...self, async (req: AuthedRequest, res) => {
   if (!requireMembership(req, res)) return;
   const earlier = await loadEarlierEmployment(prisma, req.organizationId!, req.membershipId!);
@@ -170,7 +201,23 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
     include: { run: { select: { periodYear: true, periodMonth: true } } },
     orderBy: [{ run: { periodYear: "desc" } }, { run: { periodMonth: "desc" } }],
   });
-  const years = [...new Set(rows.map((row) => row.run.periodYear))].sort((a, b) => b - a);
+  const imported = await loadImportedPayslips(req.organizationId!, req.membershipId!, earlier);
+  const payslips = mergePayslips(
+    withoutReplacedPayslips(rows, imported).map((row) => ({
+      ...serializePayslipSummary(row),
+      fromEntity: fromEntityName(earlier, row.entityId),
+      notes: [],
+      skipReason: null,
+      period: {
+        year: row.run.periodYear,
+        month: row.run.periodMonth,
+        label: periodLabel(row.run.periodYear, row.run.periodMonth),
+      },
+    })),
+    imported,
+    earlier,
+  );
+  const years = [...new Set(payslips.map((row) => row.period.year))];
   const requested = Number(req.query.year);
   const year =
     Number.isInteger(requested) && years.includes(requested) ? requested : (years[0] ?? null);
@@ -179,19 +226,7 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
     data: {
       years,
       year,
-      payslips: rows
-        .filter((row) => year === null || row.run.periodYear === year)
-        .map((row) => ({
-          ...serializePayslipSummary(row),
-          fromEntity: fromEntityName(earlier, row.entityId),
-          notes: [],
-          skipReason: null,
-          period: {
-            year: row.run.periodYear,
-            month: row.run.periodMonth,
-            label: periodLabel(row.run.periodYear, row.run.periodMonth),
-          },
-        })),
+      payslips: payslips.filter((row) => year === null || row.period.year === year),
     },
   });
 });
