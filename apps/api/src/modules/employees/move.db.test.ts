@@ -506,6 +506,59 @@ suite("payroll across a move", { timeout: 60_000 }, () => {
     expect(codes(slip).includes("professional_tax_state_missing")).toBe(noted);
   });
 
+  it.each(["the state is saved", "Finance types in an amount"])(
+    "does not finalize with a Professional Tax state missing until %s",
+    async (settledBy) => {
+      const [from, to] = await Promise.all([
+        makeEntity("PtA").then((entity) => withPayroll(entity, { amount: 2_400 })),
+        makeEntity("PtB").then((entity) => withPayroll(entity, { state: "TS" })),
+      ]);
+      const person = await makePerson(from);
+      await assignSalary(from, person.id, 50_000, "2024-01-01");
+      await payMonth(from, 2026, 8);
+      const { toMembershipId } = await moveEmployee(inputFor(from, to, person.id, "2026-09-01"));
+      await assignSalary(to, toMembershipId, 50_000, "2026-09-01");
+      const run = await draftMonth(to, 2026, 9);
+      const { id } = await slipOf(toMembershipId, 2026, 9);
+      const finalize = () =>
+        prisma.$transaction(
+          (tx) =>
+            applyPayslipAction(tx, run, {
+              action: "finalize",
+              payslipIds: [id],
+              actorUserId: to.adminUserId,
+            }),
+          { timeout: 30_000 },
+        );
+
+      await expect(finalize()).rejects.toMatchObject({ status: 409 });
+      expect((await slipOf(toMembershipId, 2026, 9)).status).toBe("draft");
+
+      if (settledBy === "the state is saved") {
+        await prisma.salaryComponent.update({
+          where: { id: professionalTaxId(from.id) },
+          data: { tdsSettings: { slabs: [{ upTo: null, amount: 2_400 }], state: "TS" } },
+        });
+      } else {
+        await prisma.payslipAdjustment.create({
+          data: {
+            payslipId: id,
+            kind: "deduction",
+            label: "Professional Tax",
+            amount: 100,
+            taxable: false,
+            createdByUserId: to.adminUserId,
+          },
+        });
+      }
+      await finalize();
+      const settled = await slipOf(toMembershipId, 2026, 9);
+      expect(settled.status).toBe("finalized");
+      const taken = settled.items.filter((item) => item.label === "Professional Tax");
+      expect(taken.map((item) => Number(item.amount))).toEqual([100]);
+    },
+  );
+
   it.each([
     ["the 1st", "2026-09-01", 0, 30],
     ["mid-month", "2026-09-15", 14, 16],
