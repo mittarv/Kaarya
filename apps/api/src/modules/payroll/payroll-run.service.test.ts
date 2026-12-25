@@ -568,12 +568,14 @@ describe("arrears for a finalized payslip that is not published", () => {
           return { count: data.length };
         },
         "payslipAdjustment.deleteMany": ({ where }: any) => {
-          if (where.arrearsFor)
-            lines = lines.filter(
-              (row) => !where.payslipId.in.includes(row.payslipId) || row.amount <= 0,
-            );
+          if (where.id) lines = lines.filter((row) => !where.id.in.includes(row.id));
           return { count: 0 };
         },
+        "payslipAdjustment.update": ({ where, data }: any) =>
+          Object.assign(
+            lines.find((row) => row.id === where.id)!,
+            data,
+          ),
         "payslipAdjustment.findFirst": ({ where }: any) =>
           feb.status !== "skipped" &&
           lines.some((row) => row.arrearsFor === where.arrearsFor && row.amount > 0)
@@ -612,6 +614,9 @@ describe("arrears for a finalized payslip that is not published", () => {
         deleteJanuary: () => deleteRun(tx, januaryRun, "u1"),
         calculateFebruary: () => calculateRun(tx, february, { actorUserId: "u1" }),
         removeArrears: () => lines.forEach((row) => (row.amount = 0)),
+        changeArrears: (data: Record<string, unknown>) =>
+          lines.forEach((row) => Object.assign(row, data)),
+        februaryNotes: () => (feb.notes as Array<{ message: string }>).map((row) => row.message),
       };
     };
 
@@ -647,6 +652,33 @@ describe("arrears for a finalized payslip that is not published", () => {
       const { deleteJanuary, calculateFebruary } = twoMonths();
       await calculateFebruary();
       await expect(deleteJanuary()).rejects.toThrow("already on the February 2027 payslip");
+    });
+
+    it("keeps an amount Finance edited", async () => {
+      const { act, net, calculateFebruary, changeArrears, februaryNotes } = twoMonths();
+      await calculateFebruary();
+      changeArrears({ amount: 4_000 });
+      await act("feb", "skip");
+      await act("feb", "restore");
+      expect(net()).toEqual([25_000, 34_000]);
+      expect(februaryNotes()).toEqual([]);
+    });
+
+    it.each([
+      { line: "an edited line", data: { amount: 4_000 }, net: 34_000, shown: "4,000" },
+      { line: "an older line", data: { autoAmount: null }, net: 35_000, shown: "5,000" },
+    ])("keeps $line for review when January paid it meanwhile", async ({ data, ...expected }) => {
+      const { act, net, calculateFebruary, changeArrears, februaryNotes } = twoMonths();
+      await calculateFebruary();
+      changeArrears(data);
+      await act("feb", "skip");
+      await act("jan", "reopen");
+      await act("jan", "finalize");
+      await act("feb", "restore");
+      expect(net()).toEqual([30_000, expected.net]);
+      expect(februaryNotes()).toEqual([
+        `Check the arrears for January 2027: the salary now gives 0, not ${expected.shown}.`,
+      ]);
     });
 
     it("adds them again when they are still owed", async () => {
