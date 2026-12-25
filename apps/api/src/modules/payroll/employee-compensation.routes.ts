@@ -99,6 +99,20 @@ const assignSchema = z.object({
   optionalComponentIds: z.array(z.string().min(1).max(64)).max(50).optional(),
 });
 
+/**
+ * Optional payroll-only deductions for a salary from this date. A caller that does not send
+ * the choices keeps those of the salary in effect then. Versions are oldest first.
+ */
+const optionalPayrollChoices = (
+  sent: string[] | undefined,
+  versions: Array<{ effectiveFrom: Date; optionalPayrollIds: unknown }>,
+  effectiveFrom: Date,
+) =>
+  sent ??
+  componentIdList(
+    versions.findLast((row) => row.effectiveFrom <= effectiveFrom)?.optionalPayrollIds,
+  );
+
 /** TDS details are for the salary's tax year, or this one when the salary started earlier. */
 const tdsYearFor = (effectiveFrom: Date) =>
   Math.max(
@@ -629,6 +643,15 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     res.status(400).json({ success: false, message: "Invalid effectiveFrom date." });
     return;
   }
+  const timeline = await prisma.employeeCompensation.findMany({
+    where: {
+      entityId: req.organizationId!,
+      membershipId: member.id,
+      status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
+    },
+    select: { effectiveFrom: true, optionalPayrollIds: true },
+    orderBy: { effectiveFrom: "asc" },
+  });
   const taxYear = tdsYearFor(effectiveFrom);
   const savedTds = parsed.data.salaryTds
     ? null
@@ -639,7 +662,11 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     effectiveTo: null,
     annualCtc: parsed.data.annualCtc,
     currency: template.currency,
-    optionalPayrollIds: parsed.data.optionalComponentIds ?? [],
+    optionalPayrollIds: optionalPayrollChoices(
+      parsed.data.optionalComponentIds,
+      timeline,
+      effectiveFrom,
+    ),
     lines: calc.lines.map((line) => ({
       componentId: line.componentId,
       name: line.componentName,
@@ -979,12 +1006,11 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         })),
       };
 
-      // A caller that does not send the choices keeps the ones on the salary before.
-      const chosen =
-        parsed.data.optionalComponentIds ??
-        componentIdList(
-          versions.findLast((row) => row.effectiveFrom <= effectiveFrom)?.optionalPayrollIds,
-        );
+      const chosen = optionalPayrollChoices(
+        parsed.data.optionalComponentIds,
+        versions,
+        effectiveFrom,
+      );
       const version = await tx.employeeCompensation.create({
         data: {
           optionalPayrollIds: optionalPayroll
