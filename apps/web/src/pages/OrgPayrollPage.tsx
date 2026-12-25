@@ -1764,17 +1764,17 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
                     <div className="payrun-breakdown-status-content">
                       <span className={`payrun-status is-${row.status}`}>
                         {STATUS_LABEL[row.status]}
+                        {staleIds.has(row.id) ? (
+                          <span
+                            className="payrun-stale"
+                            role="img"
+                            aria-label="Out of date"
+                            title="Out of date"
+                          >
+                            <RefreshCw size={11} aria-hidden />
+                          </span>
+                        ) : null}
                       </span>
-                      {staleIds.has(row.id) ? (
-                        <span
-                          className="payrun-stale"
-                          role="img"
-                          aria-label="Out of date"
-                          title="Out of date"
-                        >
-                          <RefreshCw size={13} aria-hidden />
-                        </span>
-                      ) : null}
                       {row.notes.length ? (
                         <span
                           className={`payrun-note-dot${warn ? " is-danger" : ""}`}
@@ -2560,7 +2560,12 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
                     shows. Recalculate to review it first.
                   </p>
                   <StaleList rows={pendingStale} />
-                  <Button variant="ghost" onClick={() => void runAction()} disabled={busy}>
+                  <Button
+                    variant="ghost"
+                    data-skip-autofocus
+                    onClick={() => void runAction()}
+                    disabled={busy}
+                  >
                     Finalize anyway
                   </Button>
                 </div>

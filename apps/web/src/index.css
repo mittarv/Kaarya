@@ -55450,7 +55450,8 @@ td.payrun-row-actions {
 
 .payrun-stale {
   display: inline-flex;
-  color: var(--warning-text);
+  margin-inline-start: 0.3rem;
+  vertical-align: middle;
 }
 
 .payrun-confirm .payrun-callout .btn {
