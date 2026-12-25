@@ -45,7 +45,7 @@ const exchangeOnce = (key: string, run: () => Promise<ExchangedSession>) => {
   return promise;
 };
 
-export default function AuthCompletePage() {
+export default function AuthCompletePage({ setupDone = true }: { setupDone?: boolean }) {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const [failedMessage, setFailedMessage] = useState<string | null>(null);
@@ -106,7 +106,7 @@ export default function AuthCompletePage() {
   }, [navigate, params]);
 
   if (failedMessage) {
-    const errorCopy = superadminGoogleFailureMessage(failedMessage);
+    const errorCopy = superadminGoogleFailureMessage(failedMessage, setupDone);
     return (
       <AuthScreen
         title={

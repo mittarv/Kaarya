@@ -163,7 +163,7 @@ model SmtpSettings {
   host      String
   port      Int
   username  String
-  password  String
+  password  String   @db.Text
   fromEmail String
   fromName  String   @default("Kaarya HRMS")
   secure    Boolean  @default(false)
