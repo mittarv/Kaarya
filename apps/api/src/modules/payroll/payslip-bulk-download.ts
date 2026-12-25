@@ -41,9 +41,11 @@ export const streamPayslipsZip = async (args: {
   res: Response;
   zipFileName: string;
   slips?: PayslipDetail[];
+  /** Ready-made PDFs, read one at a time. */
+  files?: Array<{ name: string; load: () => Promise<Buffer> }>;
   fetchBatch?: (skip: number, batchSize: number) => Promise<PayslipDetail[]>;
 }): Promise<void> => {
-  const { res, zipFileName, slips, fetchBatch } = args;
+  const { res, zipFileName, slips, files = [], fetchBatch } = args;
 
   res.setHeader("Content-Type", "application/zip");
   res.setHeader("Content-Disposition", `attachment; filename="${fileSafe(zipFileName)}"`);
@@ -85,6 +87,10 @@ export const streamPayslipsZip = async (args: {
       const entryName = buildPayslipPdfFileName(slip, usedNames);
       archive.append(pdfBuffer, { name: entryName });
     }
+  }
+
+  for (const file of files) {
+    archive.append(await file.load(), { name: file.name });
   }
 
   await archive.finalize();

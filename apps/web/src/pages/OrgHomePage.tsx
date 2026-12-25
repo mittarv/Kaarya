@@ -101,7 +101,7 @@ const OrgExternalReimbursementFormatPage = lazy(
 );
 const OrgMyReimbursementPage = lazy(() => import("./OrgMyReimbursementPage"));
 const OrgPayrollPage = lazy(() => import("./OrgPayrollPage"));
-const OrgOldPayslipsPage = lazy(() => import("./OrgOldPayslipsPage"));
+const OrgUploadPayslipsPage = lazy(() => import("./OrgUploadPayslipsPage"));
 const OrgPayrollLocksPage = lazy(() => import("./OrgPayrollLocksPage"));
 const OrgMyPayslipsPage = lazy(() => import("./OrgMyPayslipsPage"));
 const OrgForm16Page = lazy(() => import("./OrgForm16Page"));
@@ -122,7 +122,7 @@ const KNOWN_SECTIONS = new Set([
   "reimbursement-provider-format",
   "payslips",
   "payroll-runs",
-  "old-payslips",
+  "upload-payslips",
   "payroll-locks",
   "form16",
   "complete-profile",
@@ -390,7 +390,7 @@ function OrgWorkspacePage() {
   if (section === "payroll-runs" && (!payrollOn || !hasPayrollAccess(permissions))) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "old-payslips" && (!payrollOn || !hasPayrollAccess(permissions))) {
+  if (section === "upload-payslips" && (!payrollOn || !hasPayrollAccess(permissions))) {
     return <Navigate to={navTo("")} replace />;
   }
   if (section === "form16" && (!payrollOn || !hasForm16Access(permissions))) {
@@ -712,9 +712,9 @@ function OrgWorkspacePage() {
           <OrgPayrollPage permissions={permissions} />
         </Suspense>
       ) : null}
-      {section === "old-payslips" ? (
-        <Suspense fallback={<LoadingMark label="Loading old payslips" />}>
-          <OrgOldPayslipsPage permissions={permissions} />
+      {section === "upload-payslips" ? (
+        <Suspense fallback={<LoadingMark label="Loading payslips" />}>
+          <OrgUploadPayslipsPage permissions={permissions} />
         </Suspense>
       ) : null}
       {section === "payroll-locks" ? (

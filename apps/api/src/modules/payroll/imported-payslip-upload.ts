@@ -69,7 +69,7 @@ export const expandImportedPayslipFiles = async (files: ImportedPayslipUploadFil
           void (async () => {
             const name = cleanFileName(entry.fileName);
             if (
-              /\/$/.test(entry.fileName) ||
+              entry.fileName.endsWith("/") ||
               name.startsWith(".") ||
               entry.fileName.includes("__MACOSX")
             ) {
