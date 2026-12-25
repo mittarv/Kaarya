@@ -36,6 +36,7 @@ const { tx, db } = vi.hoisted(() => {
     payrollRun: { findFirst: vi.fn(), findFirstOrThrow: vi.fn(), findMany: vi.fn() },
     organization: { findUniqueOrThrow: vi.fn(), findUnique: vi.fn(), update: vi.fn() },
     payslip: { findFirst: vi.fn(), findMany: vi.fn(), count: vi.fn(), groupBy: vi.fn() },
+    importedPayslip: { findMany: vi.fn(async () => []) },
     salaryComponent: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn() },
     salaryTemplateLine: { findMany: vi.fn() },
     membership: { findFirst: vi.fn(), findMany: vi.fn().mockResolvedValue([]) },

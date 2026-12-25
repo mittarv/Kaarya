@@ -16,6 +16,7 @@ import {
   Plus,
   RefreshCw,
   Unlock,
+  Upload,
   Wallet,
   X,
 } from "lucide-react";
@@ -1166,6 +1167,9 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
             <p>Run monthly payroll, review each payslip, then publish them to employees.</p>
           </div>
           <div className="payrun-header-actions">
+            <Link className="btn ghost" to={orgPath(orgSlug, "upload-payslips")}>
+              <Upload size={15} aria-hidden /> Upload payslips
+            </Link>
             {canEditPayroll ? (
               <Button variant="ghost" onClick={openAlerts}>
                 <Gift size={15} aria-hidden /> Anniversary alerts

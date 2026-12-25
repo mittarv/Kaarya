@@ -138,7 +138,7 @@ Compact trigger (`.custom-select.is-compact`): min-height `2.4rem`, padding `0.4
 - Matches the trigger’s outer width and left edge. Portaled menus shift only as needed to fit the viewport.
 - Opens `0.3rem` below the trigger, or above when `.is-open-above`
 - Padding `0`, max-height `20rem`, internal scroll inside `.custom-select-list` with visible thin scrollbar
-- Border `1px solid var(--line)`, radius `2px`, 90% white surface in light mode
+- Border `1px solid var(--line)`, radius `2px`, solid white surface in light mode
 - Shadow `0 4px 16px` at 16% black
 - Portaled menus use `position: fixed` and `z-index: var(--z-popover)` so they sit above dialogs
 
