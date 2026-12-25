@@ -45,7 +45,7 @@ describe("professional tax", () => {
       componentId: componentId ?? null,
       label,
       amount,
-      payslip: { membershipId },
+      payslip: { entityId: "org-1", membershipId },
     });
     const findMany = vi
       .fn()
@@ -56,13 +56,16 @@ describe("professional tax", () => {
         row("m2", "Profession tax", 208),
       ]);
     const before = new Date("2027-02-01T00:00:00Z");
-    const totals = await loadProfessionalTaxWithheld({ payslipItem: { findMany } } as never, {
-      entityId: "org-1",
-      membershipIds: ["m1", "m2"],
-      taxYear: 2026,
-      before,
-    });
-    expect([...totals]).toEqual([
+    const totals = await loadProfessionalTaxWithheld(
+      { payslipItem: { findMany }, membership: { findMany: async () => [] } } as never,
+      {
+        entityId: "org-1",
+        membershipIds: ["m1", "m2"],
+        taxYear: 2026,
+        before,
+      },
+    );
+    expect([...totals.withheld]).toEqual([
       ["m1", 350],
       ["m2", 208],
     ]);
@@ -71,6 +74,58 @@ describe("professional tax", () => {
       status: { in: ["finalized", "published"] },
       run: { periodStart: { gte: new Date("2026-04-01T00:00:00Z"), lt: before } },
     });
+  });
+
+  it.each([
+    ["the same state", "TS", "TS", 500, false],
+    ["different states", "TS", "KA", 200, false],
+    ["no state in the earlier entity", null, "KA", 200, true],
+    ["no state here", "TS", null, 200, true],
+    ["no state in either", null, null, 200, true],
+  ])("counts an earlier entity's tax with %s", async (_, there, here, withheld, unknown) => {
+    const slip = (entityId: string, membershipId: string, amount: number) => ({
+      componentId: professionalTaxId(entityId),
+      label: "Professional Tax",
+      amount,
+      payslip: { entityId, membershipId },
+    });
+    const settings = (entityId: string, state: string | null) => ({
+      entityId,
+      tdsSettings: { slabs: DEFAULT_PROFESSIONAL_TAX_SLABS, state },
+    });
+    const result = await loadProfessionalTaxWithheld(
+      {
+        payslipItem: { findMany: async () => [slip("a", "in-a", 300), slip("b", "in-b", 200)] },
+        membership: { findMany: async () => [{ id: "in-b", userId: "u", organizationId: "b" }] },
+        employeeMove: {
+          findMany: async () => [
+            {
+              fromMembershipId: "in-a",
+              fromOrganizationId: "a",
+              toMembershipId: "in-b",
+              effectiveOn: new Date("2026-09-01T00:00:00Z"),
+              fromOrganization: { name: "A" },
+            },
+          ],
+        },
+        salaryComponent: { findMany: async () => [settings("a", there), settings("b", here)] },
+      } as never,
+      {
+        entityId: "b",
+        membershipIds: ["in-b"],
+        taxYear: 2026,
+        before: new Date("2026-11-01T00:00:00Z"),
+      },
+    );
+    expect(result.withheld.get("in-b")).toBe(withheld);
+    expect(result.stateUnknown.has("in-b")).toBe(unknown);
+  });
+
+  it("accepts a listed state or none, and refuses any other", () => {
+    const slabs = DEFAULT_PROFESSIONAL_TAX_SLABS;
+    for (const state of ["TS", null, undefined])
+      expect(professionalTaxSchema.safeParse({ slabs, state }).success).toBe(true);
+    expect(professionalTaxSchema.safeParse({ slabs, state: "XX" }).success).toBe(false);
   });
 
   it("uses saved slabs, and the standard ones when nothing is saved", () => {

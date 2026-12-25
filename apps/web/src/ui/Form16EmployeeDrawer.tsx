@@ -17,6 +17,7 @@ import Button from "./Button";
 import ConfirmDialog from "./ConfirmDialog";
 import FilePicker from "./FilePicker";
 import FormModal from "./FormModal";
+import FromEntityTag from "./FromEntityTag";
 import LoadingMark from "./LoadingMark";
 
 const BASE = "/api/org/payroll/form16";
@@ -279,6 +280,7 @@ export default function Form16EmployeeDrawer({
                                     {DOC_STATUS_LABEL[doc.status]}
                                   </span>
                                   <strong>Version {doc.version}</strong>
+                                  <FromEntityTag name={doc.fromEntity} />
                                   <span className="payrun-muted">
                                     {doc.fileName} · {formatFileSize(doc.fileSize)}
                                   </span>
@@ -317,7 +319,7 @@ export default function Form16EmployeeDrawer({
                                 >
                                   <Download size={16} />
                                 </button>
-                                {canManage && doc.status === "draft" ? (
+                                {canManage && !doc.fromEntity && doc.status === "draft" ? (
                                   <>
                                     <Button
                                       onClick={() => void publish(doc)}
@@ -337,7 +339,7 @@ export default function Form16EmployeeDrawer({
                                     </button>
                                   </>
                                 ) : null}
-                                {canManage && doc.status === "published" ? (
+                                {canManage && !doc.fromEntity && doc.status === "published" ? (
                                   <>
                                     <Button
                                       variant="ghost"
@@ -362,7 +364,7 @@ export default function Form16EmployeeDrawer({
                                     </Button>
                                   </>
                                 ) : null}
-                                {canManage && doc.status === "withdrawn" ? (
+                                {canManage && !doc.fromEntity && doc.status === "withdrawn" ? (
                                   <button
                                     type="button"
                                     className="payrun-icon-btn payrun-danger"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useParams, useSearchParams, useLocation } from "react-router-dom";
 import {
@@ -8,26 +8,29 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
-  FileSpreadsheet,
+  Ellipsis,
   Gift,
   Info,
   Lock,
   Pencil,
   Plus,
   RefreshCw,
-  Trash2,
+  Unlock,
   Upload,
   Wallet,
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { hasPayrollLockAccess } from "../lib/finance-access";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   ACTION_LABEL,
   actionsForSelection,
   anniversaryLine,
+  describeMonths,
   downloadFromApi,
+  earlierDraftMonths,
   formatDays,
   formatMoney,
   formatPayslipMoney,
@@ -37,12 +40,16 @@ import {
   openPayrollMonths,
   parseAlertMonths,
   repeatLabel,
+  runNextStep,
+  staleAmong,
+  staleTitle,
   withStagedEdit,
   STAGE_LABEL,
   STATUS_LABEL,
   totalsByCurrency,
   type PayrollRun,
   type PayrollRunDetail,
+  type StaleDraft,
   type PayslipAction,
   type PayslipAdjustment,
   type PayslipDetail,
@@ -56,10 +63,12 @@ import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import PagedTable from "../ui/PagedTable";
 import PayslipView, { PayslipDrawerHeader } from "../ui/PayslipView";
+import RowActions, { type RowAction } from "../ui/RowActions";
 import Select from "../ui/Select";
 import SearchField from "../ui/SearchField";
+import UnlockPeriodModal from "../ui/UnlockPeriodModal";
 
-type Props = { permissions: string[] };
+type Props = { permissions: string[]; tabs?: ReactNode };
 
 type StatusFilter = "all" | PayslipStatus;
 
@@ -123,7 +132,19 @@ function MoneyLines({ lines }: { lines: string[] }) {
   );
 }
 
-export default function OrgPayrollPage({ permissions }: Props) {
+function StaleList({ rows }: { rows: StaleDraft[] }) {
+  return (
+    <ul>
+      {rows.map((row) => (
+        <li key={row.payslipId}>
+          <strong>{row.name}</strong>: {row.reasons.join(", ")}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function OrgPayrollPage({ permissions, tabs }: Props) {
   const can = (permission: string) => permissions.includes(permission);
   const canCreate = can("payroll.create");
   const canEditPayroll = can("payroll.edit");
@@ -156,6 +177,9 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [skipReason, setSkipReason] = useState("");
   const [lockPeriod, setLockPeriod] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [stale, setStale] = useState<StaleDraft[]>([]);
+  const [confirmLock, setConfirmLock] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
   const [showExcluded, setShowExcluded] = useState(false);
 
   const [customRangeOpen, setCustomRangeOpen] = useState(false);
@@ -212,6 +236,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
   >(null);
   const [componentLoadAttempt, setComponentLoadAttempt] = useState(0);
   const slipTicket = useRef(0);
+  const runIdRef = useRef(runId);
   const slipEditable = Boolean(slip && slip.status === "draft" && canEdit);
   const automaticEmployeePf = Boolean(slip?.automaticEmployeePf);
   const excludedPfAdjustments = slip?.automaticEmployeePf
@@ -303,6 +328,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
     setStatusFilter("all");
     setSearch("");
     setShowExcluded(false);
+    setPending(null);
+    runIdRef.current = runId;
     if (!runId) {
       setDetail(null);
       setDetailError(null);
@@ -310,6 +337,22 @@ export default function OrgPayrollPage({ permissions }: Props) {
     }
     void loadDetail(runId);
   }, [runId, loadDetail]);
+
+  // Checked apart from the payroll itself, so a slow or failed check never holds up the page.
+  const hasDrafts = canEdit && (detail?.counts.draft ?? 0) > 0;
+  useEffect(() => {
+    setStale([]);
+    if (!detail || !hasDrafts) return;
+    const controller = new AbortController();
+    api<{ success: true; data: StaleDraft[] }>(`/api/org/payroll/runs/${detail.id}/changes`, {
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!controller.signal.aborted) setStale(res.data);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [detail, hasDrafts]);
 
   const openRun = (id: string | null) => {
     const next = new URLSearchParams(searchParams);
@@ -411,8 +454,50 @@ export default function OrgPayrollPage({ permissions }: Props) {
       );
       applyDetail(res.data);
       showSuccess("Draft payslips recalculated.");
+      if (slip) {
+        if (res.data.payslips.some((row) => row.id === slip.id)) void openSlip(slip.id, true);
+        else closeSlip();
+      }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not recalculate.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const lockMonth = async () => {
+    if (!detail) return;
+    setBusy(true);
+    try {
+      const res = await api<{ success: true; data: PayrollRunDetail }>(
+        `/api/org/payroll/runs/${detail.id}/lock`,
+        { method: "POST" },
+      );
+      applyDetail(res.data);
+      setConfirmLock(false);
+      showSuccess(`${detail.label} locked.`);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not lock this month.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addMissing = async (person: { membershipId: string; name: string }) => {
+    if (!detail) return;
+    setBusy(true);
+    try {
+      const res = await api<{ success: true; data: { run: PayrollRunDetail } }>(
+        "/api/org/payroll/runs/add-missing",
+        {
+          method: "POST",
+          body: JSON.stringify({ membershipId: person.membershipId, runId: detail.id }),
+        },
+      );
+      applyDetail(res.data.run);
+      showSuccess(`${person.name} added to ${detail.label} payroll. Review the new draft.`);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not add them to payroll.");
     } finally {
       setBusy(false);
     }
@@ -914,8 +999,24 @@ export default function OrgPayrollPage({ permissions }: Props) {
     }
   };
 
-  const askAction = (action: PayslipAction, ids: string[]) => {
+  const askAction = async (action: PayslipAction, ids: string[]) => {
     if (ids.length === 0) return;
+    if (action === "finalize" && detail) {
+      // Someone may have changed a salary or leave since this page was opened.
+      setBusy(true);
+      try {
+        const res = await api<{ success: true; data: StaleDraft[] }>(
+          `/api/org/payroll/runs/${detail.id}/changes`,
+        );
+        if (runIdRef.current === detail.id) setStale(res.data);
+      } catch {
+        // Keep the last known result; finalizing recalculates in any case.
+      } finally {
+        setBusy(false);
+      }
+      // They moved to another month while this was checking.
+      if (runIdRef.current !== detail.id) return;
+    }
     setSkipReason("");
     setLockPeriod(true);
     setPending({ action, ids });
@@ -930,7 +1031,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
         return;
       }
     }
-    askAction(action, [id]);
+    void askAction(action, [id]);
   };
 
   const idsWithStatus = (status: PayslipStatus) =>
@@ -1096,6 +1197,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
           </div>
         </header>
 
+        {tabs}
+
         {runs.length === 0 ? (
           <div className="payrun-empty">
             <Wallet size={30} aria-hidden />
@@ -1128,6 +1231,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                 <colgroup>
                   <col className="payrun-run-month-col" />
                   <col className="payrun-run-status-col" />
+                  <col className="payrun-run-lock-col" />
                   <col className="payrun-run-employees-col" />
                   <col className="payrun-run-gross-col" />
                   <col className="payrun-run-net-col" />
@@ -1138,6 +1242,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                   <tr>
                     <th>Month</th>
                     <th>Status</th>
+                    <th>Attendance</th>
                     <th className="num">Employees</th>
                     <th className="num">Gross earnings</th>
                     <th className="num">Net pay</th>
@@ -1154,6 +1259,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                           {STAGE_LABEL[run.stage]}
                         </span>
                       </td>
+                      <td>{run.periodLocked ? "Locked" : "Open"}</td>
                       <td className="num">{run.totals.employees}</td>
                       <td className="num">
                         <MoneyLines
@@ -1210,6 +1316,35 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const counts = detail.counts;
   const pendingCopy = pending ? ACTION_COPY[pending.action] : null;
   const monthEnded = monthHasEnded(detail.year, detail.month, today);
+  const earlierDrafts =
+    canEdit && counts.draft > 0 ? describeMonths(earlierDraftMonths(runs ?? [], detail)) : "";
+  const nextStep = canEdit
+    ? runNextStep({
+        counts,
+        staleDrafts: stale.length,
+        periodLocked: detail.periodLocked,
+        monthEnded,
+      })
+    : null;
+  const staleIds = new Set(stale.map((row) => row.payslipId));
+  const pendingStale = pending?.action === "finalize" ? staleAmong(stale, pending.ids) : [];
+  const monthName = detail.label.split(" ")[0];
+  const downloads: RowAction[] = canExport
+    ? [
+        ...(detail.payslips.length > 0
+          ? [
+              {
+                kind: "payslips" as const,
+                onSelect: () => {
+                  setBulkDownloadSelection(null);
+                  setBulkDownloadOpen(true);
+                },
+              },
+            ]
+          : []),
+        { kind: "sheet", onSelect: () => void exportCsv() },
+      ]
+    : [];
   const showLockOption =
     pending?.action === "publish" && !detail.periodLocked && publishLeavesNothingOpen(pending.ids);
 
@@ -1228,60 +1363,94 @@ export default function OrgPayrollPage({ permissions }: Props) {
           <p>
             {formatShortDate(detail.periodStart)} – {formatShortDate(detail.periodEnd)} · Last
             calculated {formatShortDate(detail.calculatedAt)}
-            {detail.periodLocked ? (
-              <span className="payrun-locked">
-                <Lock size={13} aria-hidden /> Leave and attendance locked
-              </span>
-            ) : null}
           </p>
+          <div className="payrun-lock-line">
+            <span className="payrun-locked">
+              {detail.periodLocked ? (
+                <>
+                  <Lock size={13} aria-hidden /> Leave and attendance locked
+                </>
+              ) : (
+                <>
+                  <Unlock size={13} aria-hidden /> Leave and attendance open
+                </>
+              )}
+            </span>
+            {!detail.periodLock ? (
+              today && !monthEnded ? (
+                <span>Can be locked after {formatShortDate(detail.periodEnd)}</span>
+              ) : null
+            ) : !detail.periodLock.coversMonth ? (
+              <span>
+                Locked by “{detail.periodLock.periodName}”
+                {hasPayrollLockAccess(permissions) ? (
+                  <>
+                    {" · "}
+                    <Link to="?tab=locks">Period locks</Link>
+                  </>
+                ) : null}
+              </span>
+            ) : hasPayrollLockAccess(permissions) ? (
+              <button type="button" className="text-btn" onClick={() => setUnlocking(true)}>
+                Unlock
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="payrun-header-actions">
           {canEdit && (counts.draft > 0 || counts.published === 0 || detail.excluded.length > 0) ? (
-            <Button variant="ghost" onClick={() => void recalculate()} disabled={busy}>
-              <RefreshCw size={15} aria-hidden /> Recalculate drafts
-            </Button>
-          ) : null}
-          {canExport ? (
             <Button
               variant="ghost"
-              onClick={() => void exportCsv()}
-              disabled={downloading === "export"}
+              className={stale.length > 0 ? "payrun-warning" : ""}
+              onClick={() => void recalculate()}
+              disabled={busy}
             >
-              <FileSpreadsheet size={15} aria-hidden /> Export CSV
+              <RefreshCw size={15} aria-hidden /> Recalculate
+              {stale.length > 0 ? ` ${stale.length} draft${stale.length === 1 ? "" : "s"}` : ""}
             </Button>
           ) : null}
-          {canExport && detail.payslips.length > 0 ? (
+          <RowActions
+            items={downloads}
+            subject="Download"
+            disabled={downloading !== null}
+            trigger={
+              <>
+                <Download size={15} aria-hidden /> Download <ChevronDown size={15} aria-hidden />
+              </>
+            }
+          />
+          {canEdit && counts.draft > 0 ? (
             <Button
-              variant="ghost"
-              onClick={() => {
-                setBulkDownloadSelection(null);
-                setBulkDownloadOpen(true);
-              }}
-              disabled={downloading === "run_bulk"}
+              variant={nextStep === "finalize" ? "primary" : "ghost"}
+              onClick={() => void askAction("finalize", idsWithStatus("draft"))}
+              disabled={busy}
             >
-              <Download size={15} aria-hidden /> Download payslips
+              Finalize {counts.draft} draft{counts.draft === 1 ? "" : "s"}
+            </Button>
+          ) : nextStep === "publish" ? (
+            <Button
+              onClick={() => void askAction("publish", idsWithStatus("finalized"))}
+              disabled={busy}
+            >
+              Publish {counts.finalized} payslip{counts.finalized === 1 ? "" : "s"}
+            </Button>
+          ) : nextStep === "lock" ? (
+            <Button onClick={() => setConfirmLock(true)} disabled={busy}>
+              <Lock size={15} aria-hidden /> Lock {monthName}
             </Button>
           ) : null}
           {canDelete && counts.published === 0 ? (
-            <Button
-              variant="ghost"
-              className="payrun-danger"
-              onClick={() => setConfirmDelete(true)}
-            >
-              <Trash2 size={15} aria-hidden /> Delete
-            </Button>
-          ) : null}
-          {canEdit && counts.draft > 0 ? (
-            <Button onClick={() => askAction("finalize", idsWithStatus("draft"))} disabled={busy}>
-              Finalize all drafts ({counts.draft})
-            </Button>
-          ) : canEdit && counts.finalized > 0 ? (
-            <Button
-              onClick={() => askAction("publish", idsWithStatus("finalized"))}
-              disabled={busy}
-            >
-              Publish payslips ({counts.finalized})
-            </Button>
+            <RowActions
+              items={[
+                {
+                  kind: "delete",
+                  label: "Delete payroll",
+                  onSelect: () => setConfirmDelete(true),
+                },
+              ]}
+              subject="More actions"
+              trigger={<Ellipsis size={18} aria-hidden />}
+            />
           ) : null}
         </div>
       </header>
@@ -1334,6 +1503,71 @@ export default function OrgPayrollPage({ permissions }: Props) {
           <div>
             <strong>This payroll is closed</strong>
             <p>{detail.closedMessage}</p>
+          </div>
+        </section>
+      ) : null}
+
+      {stale.length > 0 ? (
+        <section className="payrun-callout" role="status">
+          <AlertTriangle size={17} aria-hidden />
+          <div>
+            <strong>{staleTitle(stale.length)}</strong>
+            <p>Recalculate and review the new amounts before you finalize.</p>
+            <StaleList rows={stale} />
+          </div>
+        </section>
+      ) : null}
+
+      {earlierDrafts ? (
+        <section className="payrun-callout">
+          <Info size={17} aria-hidden />
+          <div>
+            <strong>Finalize {earlierDrafts} first</strong>
+            <p>
+              Drafts are still open there. Going oldest month first lets each month's tax count the
+              ones before it.
+            </p>
+          </div>
+        </section>
+      ) : null}
+
+      {detail.missingPeople.length > 0 ? (
+        <section className="payrun-callout">
+          <AlertTriangle size={17} aria-hidden />
+          <div>
+            <strong>
+              {detail.missingPeople.length}{" "}
+              {detail.missingPeople.length === 1 ? "person has" : "people have"} a salary for this
+              month but no payslip
+            </strong>
+            {!canEditPayroll ? (
+              <p>Ask Finance to add them.</p>
+            ) : detail.closed ? (
+              <p>
+                Adding someone reopens this payroll for their payslip only. Attendance and leave
+                stay locked.
+              </p>
+            ) : null}
+            <ul className="payrun-excluded-list">
+              {detail.missingPeople.map((person) => (
+                <li key={person.membershipId}>
+                  <span>{person.name}</span>
+                  {canEditPayroll ? (
+                    <span className="payrun-excluded-actions">
+                      <Button
+                        variant="ghost"
+                        className="btn-sm"
+                        aria-label={`Add ${person.name}`}
+                        disabled={busy}
+                        onClick={() => void addMissing(person)}
+                      >
+                        Add
+                      </Button>
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
           </div>
         </section>
       ) : null}
@@ -1455,7 +1689,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                   key={action}
                   variant={action === "publish" || action === "finalize" ? "primary" : "ghost"}
                   onClick={() =>
-                    askAction(
+                    void askAction(
                       action,
                       selectedRows.map((row) => row.id),
                     )
@@ -1522,7 +1756,10 @@ export default function OrgPayrollPage({ permissions }: Props) {
                   const lop = row.unpaidLeaveDays + row.manualLopDays;
                   const warn = row.notes.some(
                     (note) =>
-                      note.code === "negative_net_pay" || note.code === "payroll_deduction_failed",
+                      note.code === "negative_net_pay" ||
+                      note.code === "arrears_outdated" ||
+                      note.code === "payroll_deduction_failed" ||
+                      note.code === "professional_tax_state_missing",
                   );
                   const paidDays = (
                     <>
@@ -1543,6 +1780,16 @@ export default function OrgPayrollPage({ permissions }: Props) {
                     <div className="payrun-breakdown-status-content">
                       <span className={`payrun-status is-${row.status}`}>
                         {STATUS_LABEL[row.status]}
+                        {staleIds.has(row.id) ? (
+                          <span
+                            className="payrun-stale"
+                            role="img"
+                            aria-label="Out of date"
+                            title="Out of date"
+                          >
+                            <RefreshCw size={11} aria-hidden />
+                          </span>
+                        ) : null}
                       </span>
                       {row.notes.length ? (
                         <span
@@ -2300,17 +2547,48 @@ export default function OrgPayrollPage({ permissions }: Props) {
         open={Boolean(pending)}
         title={pendingCopy?.title ?? ""}
         confirmLabel={
-          pending
-            ? `${pendingCopy?.confirm} ${pending.ids.length} payslip${pending.ids.length === 1 ? "" : "s"}`
-            : ""
+          pendingStale.length > 0
+            ? "Recalculate"
+            : pending
+              ? `${pendingCopy?.confirm} ${pending.ids.length} payslip${pending.ids.length === 1 ? "" : "s"}`
+              : ""
         }
         danger={pending?.action === "skip"}
         busy={busy}
         onClose={() => setPending(null)}
-        onConfirm={runAction}
+        onConfirm={
+          pendingStale.length > 0
+            ? async () => {
+                await recalculate();
+                setPending(null);
+              }
+            : runAction
+        }
         description={
           <div className="payrun-confirm">
-            <p>{pendingCopy?.body}</p>
+            {pendingStale.length > 0 ? (
+              <div className="payrun-callout">
+                <AlertTriangle size={17} aria-hidden />
+                <div>
+                  <strong>{staleTitle(pendingStale.length)}</strong>
+                  <p>
+                    Finalizing uses the latest details, so pay will differ from what this page
+                    shows. Recalculate to review it first.
+                  </p>
+                  <StaleList rows={pendingStale} />
+                  <Button
+                    variant="ghost"
+                    data-skip-autofocus
+                    onClick={() => void runAction()}
+                    disabled={busy}
+                  >
+                    Finalize anyway
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <p>{pendingCopy?.body}</p>
+            )}
             {pending?.action === "skip" ? (
               <label className="payrun-field">
                 <span>Reason (optional)</span>
@@ -2389,6 +2667,26 @@ export default function OrgPayrollPage({ permissions }: Props) {
           setRepeatToRemove(null);
         }}
       />
+
+      <ConfirmDialog
+        open={confirmLock}
+        title={`Lock ${detail.label}?`}
+        description="Leave and attendance for these dates cannot be changed until you unlock them."
+        confirmLabel={`Lock ${monthName}`}
+        busy={busy}
+        onClose={() => setConfirmLock(false)}
+        onConfirm={lockMonth}
+      />
+
+      {unlocking && detail.periodLock ? (
+        <UnlockPeriodModal
+          lock={detail.periodLock}
+          onClose={() => setUnlocking(false)}
+          onUnlocked={async () => {
+            await Promise.all([loadDetail(detail.id), loadRuns()]);
+          }}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={confirmDelete}

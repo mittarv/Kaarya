@@ -61,6 +61,11 @@ describe("leaveYearLabel", () => {
 });
 
 describe("canWithdrawOwnLeave", () => {
+  it("never allows leave from an earlier entity", () => {
+    const row = { status: "approved", startDate: "2026-12-04", fromEntity: "Alpha" } as const;
+    assert.equal(canWithdrawOwnLeave(row, "2026-12-02"), false);
+  });
+
   const today = "2026-11-25";
 
   it("allows pending and approved leave only before its start date", () => {

@@ -107,6 +107,8 @@ export type Form16Overview = {
 export type Form16DocumentStatus = "draft" | "published" | "superseded" | "withdrawn";
 
 export type Form16Document = {
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   id: string;
   membershipId: string;
   documentType: Form16DocumentType;
@@ -205,6 +207,8 @@ export const formatFileSize = (bytes: number) =>
 export type MyForm16Year = {
   financialYear: string;
   label: string;
+  /** False for a year known only from an earlier entity. */
+  employedHere: boolean;
   documents: Array<{
     id: string;
     documentType: Form16DocumentType;
@@ -213,6 +217,7 @@ export type MyForm16Year = {
     revised: boolean;
     publishedAt: string | null;
     fileSize: number;
+    fromEntity?: string | null;
   }>;
   request: { status: "open" | "fulfilled"; requestedAt: string } | null;
 };

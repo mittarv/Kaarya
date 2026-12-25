@@ -10,9 +10,11 @@ services:
       MYSQL_USER: hrms
       MYSQL_PASSWORD: hrms
     # utf8mb4 throughout so names and addresses in any script (and emoji) round-trip.
+    # unicode_ci matches the migrations: a table created without a collation takes
+    # this default, and its foreign keys fail if the two differ.
     command:
       - --character-set-server=utf8mb4
-      - --collation-server=utf8mb4_0900_ai_ci
+      - --collation-server=utf8mb4_unicode_ci
       - --sql-mode=STRICT_TRANS_TABLES,NO_ENGINE_SUBSTITUTION
     ports:
       - "3306:3306"

@@ -1,3 +1,4 @@
+import { hereOn } from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import { toCsv } from "../payroll/payroll-run.rules.js";
 import { openAssignmentWhere, todayIsoDate } from "./centers.shared.js";
@@ -204,7 +205,7 @@ export const getCenterReport = async (
   const potentialUnassignedMembers = await prisma.membership.findMany({
     where: {
       organizationId,
-      joinedOn: { lte: asOf },
+      ...hereOn(asOf),
       employmentStatus: { not: "exited" },
       ...(departmentId ? { departmentId } : {}),
     },
@@ -367,7 +368,7 @@ export const getCenterDrilldown = async (
     const potential = await prisma.membership.findMany({
       where: {
         organizationId,
-        joinedOn: { lte: asOf },
+        ...hereOn(asOf),
         employmentStatus: { not: "exited" },
         ...(departmentId ? { departmentId } : {}),
       },
