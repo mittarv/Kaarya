@@ -1,6 +1,8 @@
 import nodemailer from "nodemailer";
 import type { Transporter } from "nodemailer";
 import { env } from "../../config/env.js";
+import { decryptSecret } from "../../lib/crypto.js";
+import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   ANNOUNCEMENT_ILLUSTRATION_CID,
@@ -77,9 +79,30 @@ const fromEnv = () =>
 export const SMTP_REQUIRED_MESSAGE =
   "Save SMTP on the Email panel before inviting entity users. Invites and one-time codes need mail.";
 
+const SMTP_PASSWORD_AGAIN_MESSAGE =
+  "The saved SMTP password can no longer be read. Enter the password again on the Email page.";
+
+/** The page always saves a password with a username, so a blank one means it cannot be read. */
+const needsPasswordAgain = (smtp: SmtpConfig) =>
+  smtp.source === "database" && Boolean(smtp.username) && !smtp.password;
+
+/** Null when mail can be sent. */
 export const missingSmtpMessage = async () => {
   const smtp = await getSmtpConfig();
-  return smtp ? null : SMTP_REQUIRED_MESSAGE;
+  if (!smtp) return SMTP_REQUIRED_MESSAGE;
+  return needsPasswordAgain(smtp) ? SMTP_PASSWORD_AGAIN_MESSAGE : null;
+};
+
+/** Empty when it was saved under a different JWT_SECRET, so the Email page asks for it again. */
+const readStoredPassword = (stored: string) => {
+  try {
+    return decryptSecret(stored);
+  } catch {
+    logger.warn(
+      "Stored SMTP password cannot be decrypted with this server's JWT_SECRET; save it again on the Email page.",
+    );
+    return "";
+  }
 };
 
 export const getSmtpConfig = async () => {
@@ -94,7 +117,7 @@ export const getSmtpConfig = async () => {
       host: stored.host,
       port: stored.port,
       username: stored.username,
-      password: stored.password,
+      password: readStoredPassword(stored.password),
       fromEmail: stored.fromEmail,
       fromName: stored.fromName,
       source: "database" as const,
@@ -636,6 +659,9 @@ export const deliverMail = async (
   attachments: MailAttachment[] = [],
   options: { includeBrandMark?: boolean } = {},
 ) => {
+  if (needsPasswordAgain(mailer.config)) {
+    throw new Error(SMTP_PASSWORD_AGAIN_MESSAGE);
+  }
   const includeBrandMark = options.includeBrandMark ?? true;
   await mailer.transporter.sendMail({
     from: `"${mailer.config.fromName}" <${mailer.config.fromEmail}>`,
@@ -698,7 +724,7 @@ export const sendSmtpTestMail = async (
     fromName: override?.fromName?.trim() || stored!.fromName,
   };
 
-  if (!config.password) {
+  if (config.username && !config.password) {
     throw new Error("SMTP password is required to send a test email.");
   }
 
