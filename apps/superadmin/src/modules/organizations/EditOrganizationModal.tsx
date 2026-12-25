@@ -82,7 +82,10 @@ const reimbursementSetupFromOrg = (org: OrgRow): ReimbursementSetup => {
     return { source: "in_house", provider: "", apiUrl: "", apiToken: "" };
   }
   return {
-    source: settings.source === "external" ? "external" : "in_house",
+    source:
+      settings.source === "external" || settings.source === "billables"
+        ? settings.source
+        : "in_house",
     provider: settings.externalProvider ?? "",
     apiUrl: settings.externalApiUrl ?? "",
     apiToken: "",
@@ -453,7 +456,6 @@ export default function EditOrganizationModal({
         selectedModuleIds.includes("reimbursements") &&
         !initialModuleIds.has("reimbursements");
       const shouldWriteReimbursementSetup =
-        org.reimbursementSettings?.source !== "billables" &&
         selectedModuleIds.includes("reimbursements") &&
         (enablingReimbursements || reimbursementSetupTouched);
       if (shouldWriteReimbursementSetup && reimbursementSetup.source === "external") {
@@ -929,6 +931,19 @@ export default function EditOrganizationModal({
                 )}
               </div>
 
+              {editingFeatures && selectedModuleIds.includes("reimbursements") && (
+                <div>
+                  <button
+                    type="button"
+                    className="entity-modules-btn"
+                    onClick={() => setShowReimbursementSetup(true)}
+                    disabled={saving}
+                  >
+                    Configure reimbursements
+                  </button>
+                </div>
+              )}
+
               <div className="entity-details-features-scroll">
                 <EntityModulesSelector
                   modules={modules}
@@ -953,23 +968,6 @@ export default function EditOrganizationModal({
                   }}
                   disabled={saving || !editingFeatures}
                 />
-                {selectedModuleIds.includes("reimbursements") ? (
-                  <button
-                    type="button"
-                    className="entity-modules-btn"
-                    style={{ marginTop: "0.75rem" }}
-                    onClick={() => setShowReimbursementSetup(true)}
-                    disabled={saving}
-                  >
-                    Configure Reimbursements (
-                    {org.reimbursementSettings?.source === "billables"
-                      ? "Billables"
-                      : reimbursementSetup.source === "external"
-                        ? "External provider"
-                        : "Default"}
-                    )
-                  </button>
-                ) : null}
                 {selectedModuleIds.includes("leave_by_email") ? (
                   <button
                     type="button"
@@ -1579,7 +1577,6 @@ export default function EditOrganizationModal({
       {showReimbursementSetup ? (
         <ReimbursementSetupModal
           entityId={org.id}
-          connected={org.reimbursementSettings?.source === "billables"}
           onDisconnected={() => onSaved("Disconnected Billables.")}
           value={reimbursementSetup}
           onChange={(setup) => {

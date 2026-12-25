@@ -26,7 +26,7 @@ type StaffRow = {
   };
 };
 
-const FIGMA_PANEL_ORDER: AdminSectionId[] = [
+const FIGMA_PANEL_ORDER: Exclude<AdminSectionId, "billables">[] = [
   "overview",
   "organizations",
   "branding",
@@ -38,7 +38,10 @@ const FIGMA_PANEL_ORDER: AdminSectionId[] = [
   "uam",
 ];
 
-const FIGMA_PANEL_META: Record<AdminSectionId, { title: string; subtitle: string }> = {
+const FIGMA_PANEL_META: Record<
+  Exclude<AdminSectionId, "billables">,
+  { title: string; subtitle: string }
+> = {
   overview: {
     title: "System Dashboard",
     subtitle: "View and manage organization Dashboard details.",

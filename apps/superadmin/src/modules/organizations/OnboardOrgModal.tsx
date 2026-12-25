@@ -57,7 +57,7 @@ export default function OnboardOrgModal({
     logoDataUrl: null as string | null,
     moduleIds: modules.filter((module) => module.defaultEnabled).map((module) => module.id),
     holidayCalendarIds: [] as string[],
-    reimbursementSource: "in_house" as "in_house" | "external",
+    reimbursementSource: "in_house" as "in_house" | "external" | "billables",
     reimbursementProvider: "",
     reimbursementApiUrl: "",
     reimbursementApiToken: "",
