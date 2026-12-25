@@ -195,8 +195,14 @@ describe("blockingNotes", () => {
         { code: "unpaid_leave" },
         { code: "negative_net_pay" },
         { code: "professional_tax_state_missing" },
+        { code: "arrears_outdated" },
       ]),
-    ).toEqual(["payroll_deduction_failed", "negative_net_pay", "professional_tax_state_missing"]);
+    ).toEqual([
+      "payroll_deduction_failed",
+      "negative_net_pay",
+      "professional_tax_state_missing",
+      "arrears_outdated",
+    ]);
   });
 });
 
