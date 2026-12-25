@@ -537,6 +537,13 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
   },
   { id: "people.edit", featureId: "people_directory", name: "Edit", action: "edit", locked: false },
   {
+    id: "people.move",
+    featureId: "people_directory",
+    name: "Move to another entity",
+    action: "edit",
+    locked: false,
+  },
+  {
     id: "people.bulk_onboard",
     featureId: "people_directory",
     name: "Bulk Onboard Employees",

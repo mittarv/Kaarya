@@ -1,5 +1,6 @@
 import { writeAuditLog } from "../../lib/audit.js";
 import { endOfDayInTimeZone, startOfDayInTimeZone } from "../../lib/date-only.js";
+import { employmentScope, listScope, type EmploymentPeriod } from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/http.js";
 import { assertPayrollUnlockedForDates, type PayrollWriteContext } from "../../lib/payroll-lock.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
@@ -627,22 +628,21 @@ type AttendanceListInput = {
   search?: string;
   includeStatusCounts?: boolean;
   sortBy?: "first_check_in";
+  /** Earlier employments of the one person listed. */
+  earlier?: EmploymentPeriod[];
   skip: number;
   take: number;
 };
 
-export const listRecords = async (args: AttendanceListInput) => {
-  const membershipFilter =
-    args.membershipIds === null
-      ? {}
-      : args.membershipIds?.length
-        ? { membershipId: { in: args.membershipIds } }
-        : { membershipId: { in: [] as string[] } };
+const beforeDay = (before: Date) => ({ workDate: { lt: before } });
 
+export const listRecords = async (args: AttendanceListInput) => {
   const searchTerms = args.search?.trim().split(/\s+/).filter(Boolean).slice(0, 6) ?? [];
   const scope: Prisma.AttendanceRecordWhereInput = {
-    organizationId: args.organizationId,
-    ...membershipFilter,
+    ...listScope(
+      { ...args, membershipIds: args.membershipIds === null ? null : (args.membershipIds ?? []) },
+      beforeDay,
+    ),
     ...(args.shiftTypeId ? { shiftTypeId: args.shiftTypeId } : {}),
     ...(args.from || args.to
       ? {
@@ -673,7 +673,8 @@ export const listRecords = async (args: AttendanceListInput) => {
 
   const [total, rows, statusCounts] = await Promise.all([
     prisma.attendanceRecord.count({ where }),
-    args.sortBy === "first_check_in"
+    // One person has one record a day, so their history needs no check-in order.
+    args.sortBy === "first_check_in" && !args.earlier?.length
       ? listFirstCheckInPage(args, searchTerms, where)
       : prisma.attendanceRecord.findMany({
           where,
@@ -771,18 +772,14 @@ export const listRecordsForExport = (args: {
   membershipIds?: string[] | null;
   from?: string;
   to?: string;
+  earlier?: EmploymentPeriod[];
 }) => {
-  const membershipFilter =
-    args.membershipIds === null
-      ? {}
-      : args.membershipIds?.length
-        ? { membershipId: { in: args.membershipIds } }
-        : { membershipId: { in: [] as string[] } };
-
   return prisma.attendanceRecord.findMany({
     where: {
-      organizationId: args.organizationId,
-      ...membershipFilter,
+      ...listScope(
+        { ...args, membershipIds: args.membershipIds === null ? null : (args.membershipIds ?? []) },
+        beforeDay,
+      ),
       ...(args.from || args.to
         ? {
             workDate: {
@@ -1538,9 +1535,16 @@ export const bulkCorrect = async (args: {
     });
 
 /** An employee's own recent correction requests, newest first. */
-export const listMyRegularizations = (args: { organizationId: string; membershipId: string }) =>
+export const listMyRegularizations = (args: {
+  organizationId: string;
+  membershipId: string;
+  earlier: EmploymentPeriod[];
+}) =>
   prisma.attendanceRegularizationRequest.findMany({
-    where: { organizationId: args.organizationId, membershipId: args.membershipId },
+    where: employmentScope(args, args.earlier, (ids, before) => ({
+      ...ids,
+      ...(before ? { record: { workDate: { lt: before } } } : {}),
+    })),
     include: regInclude,
     orderBy: [{ createdAt: "desc" }],
     take: 20,

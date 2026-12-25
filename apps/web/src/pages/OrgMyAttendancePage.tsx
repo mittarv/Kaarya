@@ -42,6 +42,7 @@ import type {
 } from "../lib/types";
 import AttendanceCheckoutButton from "../ui/AttendanceCheckoutButton";
 import FormModal from "../ui/FormModal";
+import FromEntityTag from "../ui/FromEntityTag";
 import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
 import OrgMyLeavePage, { LeaveBalanceTable } from "./OrgMyLeavePage";
@@ -1243,7 +1244,8 @@ export default function OrgMyAttendancePage({
                                 </button>
                               ) : (
                                 <span className="att-history-date">{dateLabel}</span>
-                              )}
+                              )}{" "}
+                              <FromEntityTag name={row.fromEntity} />
                             </td>
                             <td>{formatTime(row.checkIn)}</td>
                             <td>{formatTime(row.checkOut)}</td>

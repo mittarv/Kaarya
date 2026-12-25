@@ -22,6 +22,7 @@ import {
 } from "../lib/payroll";
 import Button from "../ui/Button";
 import CompactTableDetails from "../ui/CompactTableDetails";
+import FromEntityTag from "../ui/FromEntityTag";
 import LoadingMark from "../ui/LoadingMark";
 import MyForm16Panel from "../ui/MyForm16Panel";
 import PagedTable from "../ui/PagedTable";
@@ -313,7 +314,8 @@ export default function OrgMyPayslipsPage() {
                   return (
                     <tr key={row.id} className="is-clickable" onClick={() => setOpen(row.id)}>
                       <td>
-                        <strong className="payrun-strong">{row.period.label}</strong>
+                        <strong className="payrun-strong">{row.period.label}</strong>{" "}
+                        <FromEntityTag name={row.fromEntity} />
                         <CompactTableDetails
                           items={[
                             { label: "Paid days", value: paidDays },

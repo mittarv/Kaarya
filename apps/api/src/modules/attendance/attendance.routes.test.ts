@@ -16,6 +16,7 @@ const {
     attendanceRegularizationRequest: { findFirst: vi.fn() },
     attendanceRecord: { findMany: vi.fn() },
     membership: { count: vi.fn(), findMany: vi.fn() },
+    employeeMove: { findMany: async () => [] },
   },
   decideRegularization: vi.fn(),
   getOldestMissedCheckout: vi.fn(),
@@ -271,6 +272,7 @@ describe("GET /api/org/attendance/export selected membership scope", () => {
     expect(listRecordsForExport).toHaveBeenCalledWith({
       organizationId: "org-1",
       membershipIds: ["member-1", "member-2"],
+      earlier: [],
       from: "2026-12-01",
       to: "2026-12-31",
     });
@@ -283,6 +285,7 @@ describe("GET /api/org/attendance/export selected membership scope", () => {
     expect(listRecordsForExport).toHaveBeenCalledWith({
       organizationId: "org-1",
       membershipIds: ["member-2"],
+      earlier: [],
       from: undefined,
       to: undefined,
     });
@@ -295,6 +298,7 @@ describe("GET /api/org/attendance/export selected membership scope", () => {
     expect(listRecordsForExport).toHaveBeenCalledWith({
       organizationId: "org-1",
       membershipIds: [],
+      earlier: [],
       from: undefined,
       to: undefined,
     });

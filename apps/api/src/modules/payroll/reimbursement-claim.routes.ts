@@ -9,6 +9,12 @@ import {
   memberInDirectoryScope,
   resolvePermissionScope,
 } from "../../lib/employee-access.js";
+import {
+  employmentScope,
+  historyLabel,
+  historyOwner,
+  loadEarlierEmployment,
+} from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { reimbursementReceiptObjectKey } from "../../lib/storage/document-keys.js";
@@ -24,6 +30,7 @@ import { decimalToNumber, parseDateOnly } from "./payroll.helpers.js";
 import {
   appendEvent,
   claimInclude,
+  claimsBefore,
   inlineFileDisposition,
   loadPayrollCycleNames,
   validateDisbursementPaidAt,
@@ -163,12 +170,35 @@ router.get("/", ...anyOpsRead, async (req: AuthedRequest, res) => {
   );
   const scopeFilter = await directoryScopeFilter(req.organizationId!, scope, viewer);
 
+  // One person's list also holds the claims an earlier entity handled, if they are in scope here.
+  const inScope =
+    membershipId &&
+    (await prisma.membership.count({
+      where: {
+        AND: [{ id: membershipId, organizationId: req.organizationId! }, scopeFilter ?? {}],
+      },
+    }));
+  const earlier = inScope
+    ? await loadEarlierEmployment(prisma, req.organizationId!, membershipId)
+    : [];
   const rows = await prisma.reimbursementClaim.findMany({
     where: {
-      entityId: req.organizationId!,
-      ...(status ? { status } : {}),
-      ...(membershipId ? { membershipId } : {}),
-      membership: { ...scopeFilter },
+      ...(status ? { AND: [{ status }] } : {}),
+      ...(earlier.length
+        ? employmentScope(
+            { organizationId: req.organizationId!, membershipId: membershipId! },
+            earlier,
+            (ids, before) => ({
+              entityId: ids.organizationId,
+              membershipId: ids.membershipId,
+              ...(before ? claimsBefore(before) : {}),
+            }),
+          )
+        : {
+            entityId: req.organizationId!,
+            ...(membershipId ? { membershipId } : {}),
+            membership: { ...scopeFilter },
+          }),
     },
     include: claimInclude,
     orderBy: [{ createdAt: "desc" }],
@@ -182,7 +212,10 @@ router.get("/", ...anyOpsRead, async (req: AuthedRequest, res) => {
 
   res.json({
     success: true,
-    data: rows.map((row) => serializeReimbursementClaim(row, { cycleNames })),
+    data: rows.map((row) => ({
+      ...serializeReimbursementClaim(row, { cycleNames }),
+      ...historyLabel(earlier, row.entityId, membershipId ?? null),
+    })),
   });
 });
 
@@ -256,32 +289,38 @@ router.get("/:id", ...anyOpsRead, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: serializeReimbursementClaim(claim, { cycleNames }) });
 });
 
-router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
-  const row = await prisma.reimbursementClaim.findFirst({
-    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+/** A claim here, or one an earlier entity handled for a member here, with that member. */
+const findReadableClaim = async (organizationId: string, id: string) => {
+  const claim = await prisma.reimbursementClaim.findUnique({
+    where: { id },
     include: {
       membership: {
-        select: {
-          id: true,
-          userId: true,
-          departmentId: true,
-          reportsToMembershipId: true,
-        },
+        select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
       },
     },
   });
+  if (!claim) return null;
+  if (claim.entityId === organizationId) return { claim, member: claim.membership };
+  if (claim.status === "draft") return null;
+  const owner = await historyOwner(prisma, organizationId, {
+    organizationId: claim.entityId,
+    membershipId: claim.membershipId,
+    on: claim.expenseDate,
+  });
+  return owner ? { claim, member: owner.member } : null;
+};
+
+router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
+  const found = await findReadableClaim(req.organizationId!, paramId(req.params.id));
+  const row = found?.claim;
   if (!row?.receiptStorageKey) {
     res.status(404).json({ success: false, message: "Receipt not found." });
     return;
   }
-  if (!(await ensureOpsClaimAccessible(req, res, row.membership))) {
+  if (!(await ensureOpsClaimAccessible(req, res, found!.member))) {
     return;
   }
-  const objectKey = reimbursementReceiptObjectKey(
-    req.organizationId!,
-    row.id,
-    row.receiptStorageKey,
-  );
+  const objectKey = reimbursementReceiptObjectKey(row.entityId, row.id, row.receiptStorageKey);
   try {
     const blob = await getBlobStorage().getObject(objectKey);
     res.setHeader("Content-Type", row.receiptMimeType || "application/octet-stream");
@@ -293,20 +332,13 @@ router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
 });
 
 router.get("/:id/receipts/:attachmentId", ...anyOpsRead, async (req: AuthedRequest, res) => {
-  const claim = await prisma.reimbursementClaim.findFirst({
-    where: { id: paramId(req.params.id), entityId: req.organizationId! },
-    select: {
-      id: true,
-      membership: {
-        select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
-      },
-    },
-  });
-  if (!claim) {
+  const found = await findReadableClaim(req.organizationId!, paramId(req.params.id));
+  if (!found) {
     res.status(404).json({ success: false, message: "Claim not found." });
     return;
   }
-  if (!(await ensureOpsClaimAccessible(req, res, claim.membership))) return;
+  const { claim, member } = found;
+  if (!(await ensureOpsClaimAccessible(req, res, member))) return;
   const attachment = await prisma.reimbursementClaimAttachment.findFirst({
     where: { id: paramId(req.params.attachmentId), claimId: claim.id },
   });
@@ -316,7 +348,7 @@ router.get("/:id/receipts/:attachmentId", ...anyOpsRead, async (req: AuthedReque
   }
   try {
     const blob = await getBlobStorage().getObject(
-      reimbursementReceiptObjectKey(req.organizationId!, claim.id, attachment.storageKey),
+      reimbursementReceiptObjectKey(claim.entityId, claim.id, attachment.storageKey),
     );
     res.setHeader("Content-Type", attachment.mimeType);
     res.setHeader("Content-Disposition", inlineFileDisposition(attachment.fileName));

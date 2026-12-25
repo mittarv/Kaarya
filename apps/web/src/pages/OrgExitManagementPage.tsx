@@ -2356,6 +2356,12 @@ export default function OrgExitManagementPage({
                                   .trim() || member.email}
                               </strong>
                               <span className="muted">{member.email}</span>
+                              {member.movedTo ? (
+                                <span className="muted">
+                                  Moved to {member.movedTo.entity} on{" "}
+                                  {formatDmy(member.movedTo.effectiveOn)}
+                                </span>
+                              ) : null}
                             </div>
                           </td>
                           <td>{member.employeeNumber || "—"}</td>

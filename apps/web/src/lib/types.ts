@@ -1,4 +1,5 @@
 import type { ColorScheme } from "./colors";
+import type { MovedTo } from "./employee-move";
 
 export type Organization = {
   id: string;
@@ -219,6 +220,8 @@ export type AuditOptions = {
 
 export type PersonSummary = {
   id: string;
+  /** Set when their time here ended by a move to another entity. */
+  movedTo?: MovedTo | null;
   membershipId?: string;
   email: string;
   firstName: string;
@@ -303,6 +306,10 @@ export type PersonTool = {
 export type PersonRecord = {
   id: string;
   membershipId: string;
+  /** Set when their time here ended by a move to another entity. */
+  movedTo?: MovedTo | null;
+  /** Entities they moved here from. */
+  earlierEntities?: string[];
   pending?: boolean;
   isEmployed?: boolean;
   email: string;
@@ -423,6 +430,8 @@ export type ManagerOption = {
 };
 
 export type EmployeeDocument = {
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   id: string;
   documentType: string;
   documentTypeLabel: string;
@@ -530,6 +539,8 @@ export type ShiftType = {
 };
 
 export type LeaveRequest = {
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   id: string;
   membershipId: string;
   leaveTypeId: string;
@@ -679,6 +690,8 @@ export type AttendanceSegment = {
 };
 
 export type AttendanceRecord = {
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   id: string;
   membershipId: string;
   workDate: string;

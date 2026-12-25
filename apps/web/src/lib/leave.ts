@@ -6,11 +6,12 @@ export const localTodayIso = (now: Date = new Date()) => now.toLocaleDateString(
 
 /** Employees may withdraw their own leave only before its start date, unless auto-approval is on. */
 export const canWithdrawOwnLeave = (
-  row: Pick<LeaveRequest, "status" | "startDate">,
+  row: Pick<LeaveRequest, "status" | "startDate" | "fromEntity">,
   today: string = localTodayIso(),
   autoApproval = false,
 ) =>
   !autoApproval &&
+  !row.fromEntity &&
   (row.status === "pending" || row.status === "approved") &&
   row.startDate.slice(0, 10) > today;
 

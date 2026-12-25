@@ -118,7 +118,9 @@ export default function OrgEmployeeOffboard({
         <div className="profile-exit-card-header">
           <h3 className="profile-exit-title">Offboarded</h3>
           <p className="profile-exit-subtitle">
-            This employee is exited and excluded from active headcount.
+            {person.movedTo
+              ? `They moved to ${person.movedTo.entity} on ${formatDmy(person.movedTo.effectiveOn)}. This entity's records stay here.`
+              : "This employee is exited and excluded from active headcount."}
           </p>
         </div>
         <div className="profile-exit-status-box">
