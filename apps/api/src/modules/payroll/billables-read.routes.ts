@@ -29,11 +29,16 @@ async function reimbursementConnection(organizationId: string) {
     select: { source: true },
   });
   if (settings?.source !== "billables") return null;
+  const select = { organizationId: true, lastSync: true, failures: true };
+  const legacy = await prisma.billablesConnection.findFirst({
+    where: { organizationId, legacyEntityId: organizationId },
+    select,
+  });
+  if (legacy) return legacy;
   const instance = await prisma.instance.findUnique({
     where: { singleton: 1 },
     select: { id: true },
   });
-  const select = { organizationId: true, lastSync: true, failures: true };
   if (instance) {
     const shared = await prisma.billablesConnection.findUnique({
       where: { organizationId: instance.id },
@@ -41,7 +46,7 @@ async function reimbursementConnection(organizationId: string) {
     });
     if (shared) return shared;
   }
-  return prisma.billablesConnection.findUnique({ where: { organizationId }, select });
+  return null;
 }
 
 router.get(

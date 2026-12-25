@@ -1577,7 +1577,6 @@ export default function EditOrganizationModal({
       {showReimbursementSetup ? (
         <ReimbursementSetupModal
           entityId={org.id}
-          connected={org.reimbursementSettings?.source === "billables"}
           onDisconnected={() => onSaved("Disconnected Billables.")}
           value={reimbursementSetup}
           onChange={(setup) => {

@@ -18976,23 +18976,6 @@ html.is-instance-admin body.is-instance-admin .la-pager-ellipsis {
   margin: 0;
 }
 
-.billables-connected-projects {
-  list-style: none;
-  margin: 0.75rem 0 0;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-}
-
-.billables-connected-projects li {
-  padding: 0.65rem 0.85rem;
-  overflow-wrap: anywhere;
-}
-
-.billables-connected-projects li + li {
-  border-top: 1px solid var(--line);
-}
-
 .billables-settings {
   display: grid;
   gap: 1.25rem;

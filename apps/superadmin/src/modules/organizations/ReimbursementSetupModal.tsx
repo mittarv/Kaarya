@@ -35,7 +35,6 @@ type Props = {
   connectAfterCreate?: boolean;
   onConnectAfterCreateChange?: (selected: boolean) => void;
   entityId?: string;
-  connected?: boolean;
   onDisconnected?: () => void;
   value: ReimbursementSetup;
   onChange: (value: ReimbursementSetup) => void;
@@ -57,7 +56,6 @@ export default function ReimbursementSetupModal({
   entityId,
   connectAfterCreate = false,
   onConnectAfterCreateChange,
-  connected = false,
   onDisconnected,
   value: initialValue,
   onChange,
@@ -65,26 +63,32 @@ export default function ReimbursementSetupModal({
   formatDocsHref = "https://github.com/mittarv/hrms/blob/dev/docs/integrations/external-reimbursements.md",
 }: Props) {
   const [value, setValue] = useState(initialValue);
-  const [provider, setProvider] = useState(
-    connected || connectAfterCreate ? "billables" : value.source,
-  );
-  const [shared, setShared] = useState<{ connected: boolean; organizationName: string | null }>();
+  const [provider, setProvider] = useState(connectAfterCreate ? "billables" : value.source);
+  const [shared, setShared] = useState<{
+    connected: boolean;
+    organizationName: string | null;
+    entityConnected: boolean;
+  }>();
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const connected = shared?.entityConnected === true;
   useEffect(() => {
     let active = true;
-    void api<{ connected: boolean; organizationName: string | null }>(
-      "/api/platform/billables/shared",
+    void api<NonNullable<typeof shared>>(
+      "/api/platform/billables/shared" +
+        (entityId ? `?entityId=${encodeURIComponent(entityId)}` : ""),
     ).then(
       (result) => {
         if (active) setShared(result);
       },
       () => {
-        if (active) setShared({ connected: false, organizationName: null });
+        if (active) setLoadFailed(true);
       },
     );
     return () => {
       active = false;
     };
-  }, []);
+  }, [entityId, refresh]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [canReset, setCanReset] = useState(false);
@@ -125,7 +129,8 @@ export default function ReimbursementSetupModal({
     setAttempted(true);
     if (provider === "external" && externalInvalid) return;
     onConnectAfterCreateChange?.(provider === "billables" && !shared?.connected);
-    if (provider !== "billables" || shared?.connected) onChange({ ...value, source: provider });
+    if (provider !== "billables" || shared?.connected || connected)
+      onChange({ ...value, source: provider });
     onClose();
   };
 
@@ -163,7 +168,7 @@ export default function ReimbursementSetupModal({
         <button
           type="button"
           role="radio"
-          disabled={(connected && !shared?.connected) || busy}
+          disabled={busy || connected || Boolean(entityId && !shared)}
           aria-checked={provider === "in_house"}
           className={`reimbursement-setup-option${provider === "in_house" ? " is-selected" : ""}`}
           onClick={() => {
@@ -208,7 +213,7 @@ export default function ReimbursementSetupModal({
 
       {provider === "billables" ? (
         <div className="reimbursement-setup-fields">
-          {shared?.connected && (
+          {shared?.connected && !connected && (
             <section
               className="billables-connection-status"
               aria-label="Shared Billables connection"
@@ -220,12 +225,28 @@ export default function ReimbursementSetupModal({
               </p>
             </section>
           )}
-          {!shared && <p role="status">Checking Billables connection…</p>}
-          {shared?.connected === false && (
+          {!shared &&
+            (loadFailed ? (
+              <div className="billables-connection-alert" role="alert">
+                <p>Couldn’t load the Billables connection.</p>
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setLoadFailed(false);
+                    setRefresh((value) => value + 1);
+                  }}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              <p role="status">Checking Billables connection…</p>
+            ))}
+          {shared && (connected || !shared.connected) && (
             <>
               <p>
                 {connected
-                  ? "This entity is connected to Billables. Manage the organization-wide connection under Security & Access."
+                  ? "This entity uses its own Billables connection. Disconnect it to change how this entity receives reimbursements."
                   : entityId
                     ? "Connect once for the organization to use Billables across entities."
                     : "After you create this entity, Kaarya will open Billables for authorization."}
