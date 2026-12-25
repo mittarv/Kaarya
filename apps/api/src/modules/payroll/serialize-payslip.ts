@@ -3,7 +3,12 @@ import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
 import { filterPayslipNotes } from "./payslip-notes.js";
 import { decimalToNumber, toDateOnly } from "./payroll.helpers.js";
 import type { TdsWorking } from "./salary-tds.js";
-import { isFinalSettlement, maskAccountNumber, periodLabel } from "./payroll-run.rules.js";
+import {
+  isFinalSettlement,
+  maskAccountNumber,
+  periodKey,
+  periodLabel,
+} from "./payroll-run.rules.js";
 
 type Money = { toString(): string } | number | null;
 const money = (value: Money) => decimalToNumber(value) ?? 0;
@@ -42,6 +47,12 @@ export const runStage = (counts: RunStatusCounts) => {
   if (counts.finalized > 0) return "ready_to_publish";
   return counts.published > 0 ? "published" : "in_progress";
 };
+
+export const serializeMissingMonth = (row: { year: number; month: number; closed: boolean }) => ({
+  month: periodKey(row.year, row.month),
+  label: periodLabel(row.year, row.month),
+  closed: row.closed,
+});
 
 export const serializeRun = (
   run: {

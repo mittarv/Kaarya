@@ -46,6 +46,7 @@ import {
   currentStint,
   earlierStints,
   fiscalStartMonth,
+  hasPaidDay,
   isFinalSettlement,
   maskAccountNumber,
   periodHasEnded,
@@ -451,15 +452,34 @@ const replacedTdsIds = (tds: unknown, slices: ArrearsVersion[]) =>
       )
     : [];
 
+/** What a draft would hold if it were recalculated now. */
+export type PreviewRow = {
+  payslipId: string;
+  values: {
+    currency: string;
+    paidDays: number;
+    unpaidLeaveDays: number;
+    reimbursementTotal: number;
+    netPay: number;
+  };
+  items: Array<{ section: string; label: string; amount: number }>;
+};
+
 /**
  * Recalculate draft payslips (and create missing ones) for the run. Finalized,
  * published and skipped payslips are never touched. With `membershipIds`, only
- * those people are recalculated.
+ * those people are recalculated. With `preview`, results for existing drafts are
+ * added to it and no payroll record is changed.
  */
 export const calculateRun = async (
   tx: Tx,
   run: PayrollRunRow,
-  options: { actorUserId: string; membershipIds?: string[] | null; checkAdjustmentId?: string },
+  options: {
+    actorUserId: string;
+    membershipIds?: string[] | null;
+    checkAdjustmentId?: string;
+    preview?: PreviewRow[];
+  },
 ) => {
   const scope = options.membershipIds ?? null;
   const period = payrollPeriod(run.periodYear, run.periodMonth);
@@ -505,7 +525,7 @@ export const calculateRun = async (
 
   const retireContext = { entityId: run.entityId, label, actorUserId: options.actorUserId };
   for (const slip of existing) {
-    if (slip.status === "draft" && !rosterIds.has(slip.membershipId)) {
+    if (!options.preview && slip.status === "draft" && !rosterIds.has(slip.membershipId)) {
       await retireDraft(
         tx,
         slip,
@@ -982,7 +1002,7 @@ export const calculateRun = async (
           reason: result.message,
         });
       }
-      if (slip) await retireDraft(tx, slip, result.message, retireContext);
+      if (slip && !options.preview) await retireDraft(tx, slip, result.message, retireContext);
       continue;
     }
 
@@ -1019,6 +1039,10 @@ export const calculateRun = async (
       notes: [...result.notes, ...filterPayslipNotes(payrollNotes, result.items)],
       calculatedAt: now,
     };
+    if (options.preview) {
+      if (slip) options.preview.push({ payslipId: slip.id, values, items: result.items });
+      continue;
+    }
     const payslipId = slip
       ? (await tx.payslip.update({ where: { id: slip.id }, data: values })).id
       : (
@@ -1078,6 +1102,8 @@ export const calculateRun = async (
       await claimForPayslip(tx, claim, payslipId, run.id, options.actorUserId, label);
     }
   }
+
+  if (options.preview) return;
 
   const previous = Array.isArray(run.excluded) ? (run.excluded as ExcludedMember[]) : [];
   const kept = scope ? previous.filter((row) => !scope.includes(row.membershipId)) : [];
@@ -1344,6 +1370,13 @@ export const periodLockActive = async (
     }),
   );
 
+export const activePeriodLocks = (db: Tx, entityId: string) =>
+  db.payrollPeriodLock.findMany({
+    where: { organizationId: entityId, locked: true },
+    select: { id: true, periodName: true, startDate: true, endDate: true },
+    orderBy: { startDate: "asc" },
+  });
+
 /**
  * A run closed by publishing with the period lock stays read-only until someone
  * unlocks the period, so paid months cannot change behind locked leave and attendance.
@@ -1395,6 +1428,163 @@ export const lockPayrollPeriod = async (
     update: data,
   });
   return true;
+};
+
+export type MissingPayslip = {
+  runId: string;
+  membershipId: string;
+  name: string;
+  year: number;
+  month: number;
+  /** Adding the person has to reopen this payroll. */
+  closed: boolean;
+};
+
+/**
+ * People employed on a salary for at least one day of a payroll month who have no payslip
+ * in it, oldest month first. A skipped payslip counts as one: Finance skipped it on purpose.
+ */
+export const findMissingPayslips = async (
+  tx: Tx,
+  entityId: string,
+  filter: { membershipId?: string; runId?: string },
+): Promise<MissingPayslip[]> => {
+  const { membershipId, runId } = filter;
+  const runs = await tx.payrollRun.findMany({
+    where: { entityId, id: runId },
+    select: { id: true, entityId: true, periodYear: true, periodMonth: true, closedAt: true },
+    orderBy: [{ periodYear: "asc" }, { periodMonth: "asc" }],
+  });
+  if (runs.length === 0) return [];
+  const periods = runs.map((run) => payrollPeriod(run.periodYear, run.periodMonth));
+  const span = { start: periods[0]!.start, end: periods.at(-1)!.end };
+
+  const [payslips, salaries] = await Promise.all([
+    tx.payslip.findMany({
+      where: { entityId, membershipId, runId },
+      select: { runId: true, membershipId: true },
+    }),
+    tx.employeeCompensation.findMany({
+      where: {
+        entityId,
+        membershipId,
+        status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
+        effectiveFrom: { lte: toDate(span.end) },
+        OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(span.start) } }],
+      },
+      select: { membershipId: true, effectiveFrom: true, effectiveTo: true },
+    }),
+  ]);
+  const onRun = new Set(payslips.map((slip) => `${slip.runId}:${slip.membershipId}`));
+  const salariesByMember = new Map<string, Array<{ from: string; to: string | null }>>();
+  for (const row of salaries) {
+    if (runs.every((run) => onRun.has(`${run.id}:${row.membershipId}`))) continue;
+    const list = salariesByMember.get(row.membershipId) ?? [];
+    list.push({
+      from: toDateOnly(row.effectiveFrom),
+      to: row.effectiveTo ? toDateOnly(row.effectiveTo) : null,
+    });
+    salariesByMember.set(row.membershipId, list);
+  }
+  if (salariesByMember.size === 0) return [];
+  const members = await rosterForPeriod(tx, entityId, span, [...salariesByMember.keys()]);
+
+  const missing: MissingPayslip[] = [];
+  for (const [index, run] of runs.entries()) {
+    const people = members.filter((member) => {
+      const current = currentStint(member);
+      return (
+        !onRun.has(`${run.id}:${member.id}`) &&
+        hasPaidDay(
+          [
+            ...earlierStints(member.employmentStints),
+            { from: current.joinedOn, to: current.lastWorkingDay },
+          ],
+          salariesByMember.get(member.id)!,
+          periods[index]!,
+        )
+      );
+    });
+    if (people.length === 0) continue;
+    const closed = Boolean(run.closedAt) && (await periodLockActive(tx, entityId, periods[index]!));
+    for (const member of people) {
+      missing.push({
+        runId: run.id,
+        membershipId: member.id,
+        name: fullName(member.user),
+        year: run.periodYear,
+        month: run.periodMonth,
+        closed,
+      });
+    }
+  }
+  return missing;
+};
+
+/**
+ * Give one person a draft payslip in every month they are missing from, oldest first so
+ * each month counts the ones before it. A closed payroll is reopened for it, while the
+ * attendance and leave lock stays on. Call `lockPayrollRuns` first.
+ */
+export const addMissingPayslips = async (
+  tx: Tx,
+  input: {
+    entityId: string;
+    membershipId: string;
+    runId?: string;
+    actorUserId: string;
+    actorName: string | null;
+  },
+) => {
+  const { entityId, membershipId, runId, actorUserId, actorName } = input;
+  const missing = await findMissingPayslips(tx, entityId, { membershipId, runId });
+  for (const { runId: id, name, year, month, closed } of missing) {
+    const label = periodLabel(year, month);
+    const run = await tx.payrollRun.findUniqueOrThrow({ where: { id } });
+    if (run.closedAt) await tx.payrollRun.update({ where: { id }, data: { closedAt: null } });
+    await calculateRun(tx, run, { actorUserId, membershipIds: [membershipId] });
+    const payslip = await tx.payslip.findFirst({
+      where: { runId: id, membershipId },
+      select: { id: true },
+    });
+    if (!payslip) {
+      const { excluded } = await tx.payrollRun.findUniqueOrThrow({ where: { id } });
+      const reason = (excluded as ExcludedMember[]).find(
+        (row) => row.membershipId === membershipId,
+      )?.reason;
+      throw new HttpError(
+        409,
+        `Could not add ${name} to ${label} payroll, so nothing was added. ${reason ?? ""}`.trim(),
+      );
+    }
+    const entry = {
+      organizationId: entityId,
+      actorUserId,
+      actorName,
+      module: "payroll",
+      feature: "payroll_run",
+    };
+    if (closed) {
+      await writeAuditLog(tx, {
+        ...entry,
+        action: "UPDATE",
+        entityType: "payroll_run",
+        entityId: id,
+        description: `Reopened ${label} payroll to add ${name}. Attendance and leave stay locked.`,
+        changedFields: ["closedAt"],
+        previousValues: { closedAt: run.closedAt!.toISOString() },
+        updatedValues: { closedAt: null },
+      });
+    }
+    await writeAuditLog(tx, {
+      ...entry,
+      action: "CREATE",
+      entityType: "payslip",
+      entityId: payslip.id,
+      description: `Added ${name} to ${label} payroll.`,
+    });
+  }
+  return missing;
 };
 
 /** Delete a run that has not paid anyone yet, handing its claims back to the queue. */

@@ -1,4 +1,5 @@
 import { describeLeaveDays, parseUnits } from "../leave/leave-units.js";
+import { toDateOnly } from "./payroll.helpers.js";
 
 export const PAYSLIP_STATUSES = ["draft", "finalized", "published", "skipped"] as const;
 export type PayslipStatus = (typeof PAYSLIP_STATUSES)[number];
@@ -76,6 +77,22 @@ export const stintForPeriod = (
         (!stint.from || stint.from <= period.end) && (!stint.to || stint.to >= period.start),
     ) ?? null;
 
+type DateSpan = { from: string | null; to: string | null };
+
+/** Whether any day of the month falls inside both a stint and a salary. */
+export const hasPaidDay = (
+  stints: DateSpan[],
+  salaries: DateSpan[],
+  period: { start: string; end: string },
+) =>
+  stints.some((stint) =>
+    salaries.some((salary) => {
+      const from = [period.start, stint.from ?? "", salary.from ?? ""].sort().at(-1)!;
+      const to = [period.end, stint.to ?? period.end, salary.to ?? period.end].sort()[0]!;
+      return from <= to;
+    }),
+  );
+
 /** The payslip for the month someone leaves in is their full and final settlement. */
 export const isFinalSettlement = (
   lastWorkingDay: string | null,
@@ -83,7 +100,30 @@ export const isFinalSettlement = (
 ) => Boolean(lastWorkingDay && lastWorkingDay >= period.start && lastWorkingDay <= period.end);
 
 export const payrollClosedMessage = (year: number, month: number) =>
-  `${periodLabel(year, month)} payroll is closed and its period is locked. Unlock the period in Attendance under Payroll locks to make changes.`;
+  `${periodLabel(year, month)} payroll is closed and its period is locked. Unlock it on the payroll page to make changes.`;
+
+type LockRow = { id: string; periodName: string; startDate: Date; endDate: Date };
+
+/**
+ * The lock on a payroll month. `coversMonth` is false when it also covers days of another
+ * month or only part of this one, so unlocking it is not a decision about this month alone.
+ */
+export const periodLockFor = (locks: LockRow[], period: { start: string; end: string }) => {
+  const found = locks
+    .map((lock) => {
+      const startDate = toDateOnly(lock.startDate);
+      const endDate = toDateOnly(lock.endDate);
+      return {
+        id: lock.id,
+        periodName: lock.periodName,
+        startDate,
+        endDate,
+        coversMonth: startDate === period.start && endDate === period.end,
+      };
+    })
+    .filter((lock) => lock.startDate <= period.end && lock.endDate >= period.start);
+  return found.find((lock) => lock.coversMonth) ?? found[0] ?? null;
+};
 
 export const periodKey = (year: number, month: number) =>
   `${year}-${String(month).padStart(2, "0")}`;

@@ -1985,6 +1985,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           compensations={compensations}
           initialMembershipId={assignFor.membershipId}
           reassignment={assignFor.reassignment}
+          canAddToPayroll={permissions.includes("payroll.edit")}
           onClose={() => {
             setAssignFor(null);
             const returnTo = assignReturnTo.current;

@@ -336,6 +336,8 @@ const SECTION_ORDER: Record<PayslipSection, number> = {
   reimbursement: 3,
 };
 
+export const NO_SALARY_THIS_MONTH = "No salary is assigned for this month.";
+
 export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => {
   const period = payrollPeriod(input.year, input.month);
   const stints: Array<{ from: string | null; to: string | null }> = [
@@ -367,7 +369,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     return {
       ok: false,
       code: "no_compensation",
-      message: "No salary is assigned for this month.",
+      message: NO_SALARY_THIS_MONTH,
     };
   }
   const currency = monthSlices[0]!.currency;
