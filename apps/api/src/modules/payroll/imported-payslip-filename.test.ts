@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseImportedPayslipFileName } from "./imported-payslip-filename.js";
+import { isSameEmployeeName, parseImportedPayslipFileName } from "./imported-payslip-filename.js";
 
 describe("parseImportedPayslipFileName", () => {
   it("reads the Razorpay payslip file name", () => {
@@ -33,5 +33,21 @@ describe("parseImportedPayslipFileName", () => {
 
   it("rejects a file name without an employee code and month", () => {
     expect(parseImportedPayslipFileName("payslip.pdf")).toBeNull();
+  });
+});
+
+describe("isSameEmployeeName", () => {
+  it("allows a missing middle name, initials, hyphens and case", () => {
+    expect(isSameEmployeeName("asha rao-", "Asha Devi Rao")).toBe(true);
+    expect(isSameEmployeeName("Asha Rao", "Asha R")).toBe(true);
+    expect(isSameEmployeeName("Mary-Ann Dsouza", "Mary Ann Dsouza")).toBe(true);
+    expect(isSameEmployeeName("आशा राव", "आशा राव")).toBe(true);
+  });
+
+  it("rejects a different person, a shared surname, and initials alone", () => {
+    expect(isSameEmployeeName("Asha Rao-ABC", "Ravi")).toBe(false);
+    expect(isSameEmployeeName("Asha Rao", "Ravi Rao")).toBe(false);
+    expect(isSameEmployeeName("Asha Rao", "A R")).toBe(false);
+    expect(isSameEmployeeName("-", "Ravi")).toBe(false);
   });
 });

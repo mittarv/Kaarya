@@ -2,6 +2,7 @@ import path from "node:path";
 import Busboy from "busboy";
 import type { NextFunction, Response } from "express";
 import yauzl from "yauzl";
+import { HttpError } from "../../lib/errors.js";
 import type { AuthedRequest } from "../../middleware/auth.js";
 
 export const IMPORTED_PAYSLIP_MAX_FILE_BYTES = 10 * 1024 * 1024;
@@ -19,6 +20,11 @@ export type ImportedPayslipUploadRequest = AuthedRequest & {
     files: ImportedPayslipUploadFile[];
   };
 };
+
+const FILE_TOO_LARGE = "Each payslip must be 10 MB or smaller.";
+const BATCH_TOO_LARGE = "Upload at most 50 MB at a time.";
+
+const isZip = (fileName: string) => /\.zip$/i.test(fileName);
 
 const cleanFileName = (value: string) =>
   path.posix.basename(value.replaceAll("\\", "/")).trim().slice(0, 255) || "file.pdf";
@@ -60,8 +66,9 @@ const readZipEntry = (zip: yauzl.ZipFile, entry: yauzl.Entry) =>
 
 export const expandImportedPayslipFiles = async (files: ImportedPayslipUploadFile[]) => {
   const expanded: ImportedPayslipUploadFile[] = [];
+  let unpackedBytes = 0;
   for (const file of files) {
-    if (/\.zip$/i.test(file.fileName)) {
+    if (isZip(file.fileName)) {
       const zip = await openZip(file.buffer);
       await new Promise<void>((resolve, reject) => {
         zip.readEntry();
@@ -79,6 +86,21 @@ export const expandImportedPayslipFiles = async (files: ImportedPayslipUploadFil
             if (!/\.pdf$/i.test(name)) {
               zip.readEntry();
               return;
+            }
+            // Checked from the ZIP's own index, before anything is unpacked into memory.
+            unpackedBytes += entry.uncompressedSize;
+            if (expanded.length >= IMPORTED_PAYSLIP_MAX_FILES) {
+              throw new HttpError(
+                400,
+                "too_many_files",
+                `Upload at most ${IMPORTED_PAYSLIP_MAX_FILES} payslips at a time.`,
+              );
+            }
+            if (entry.uncompressedSize > IMPORTED_PAYSLIP_MAX_FILE_BYTES) {
+              throw new HttpError(400, "file_too_large", FILE_TOO_LARGE);
+            }
+            if (unpackedBytes > IMPORTED_PAYSLIP_MAX_BATCH_BYTES) {
+              throw new HttpError(400, "batch_too_large", BATCH_TOO_LARGE);
             }
             const buffer = await readZipEntry(zip, entry);
             expanded.push({ fileName: name, buffer });
@@ -113,7 +135,8 @@ export const parseImportedPayslipUpload =
     const busboy = Busboy({
       headers: req.headers,
       defParamCharset: "utf8",
-      limits: { files: options.maxFiles, fileSize: IMPORTED_PAYSLIP_MAX_FILE_BYTES },
+      // Busboy cuts a file off at its limit, so allow one byte more for readStream to notice.
+      limits: { files: options.maxFiles, fileSize: IMPORTED_PAYSLIP_MAX_BATCH_BYTES + 1 },
     });
 
     busboy.on("field", (name, value) => {
@@ -122,18 +145,19 @@ export const parseImportedPayslipUpload =
 
     busboy.on("file", (_name, stream, info) => {
       const fileName = cleanFileName(info.filename || "file.pdf");
+      const zip = isZip(fileName);
       writes.push(
-        readStream(stream, IMPORTED_PAYSLIP_MAX_FILE_BYTES)
+        readStream(stream, zip ? IMPORTED_PAYSLIP_MAX_BATCH_BYTES : IMPORTED_PAYSLIP_MAX_FILE_BYTES)
           .then((buffer) => {
             totalBytes += buffer.length;
             if (totalBytes > IMPORTED_PAYSLIP_MAX_BATCH_BYTES) {
-              failure ??= "Upload at most 50 MB at a time.";
+              failure ??= BATCH_TOO_LARGE;
               return;
             }
             files.push({ fileName, buffer });
           })
           .catch(() => {
-            failure ??= "Each payslip must be 10 MB or smaller.";
+            failure ??= zip ? BATCH_TOO_LARGE : FILE_TOO_LARGE;
           }),
       );
     });
