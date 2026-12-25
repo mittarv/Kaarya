@@ -11,13 +11,15 @@ export default function BillablesCallbackPage() {
     started.current = true;
     const params = new URLSearchParams(location.hash.slice(1));
     history.replaceState(history.state, "", location.pathname);
-    void api<{ organizationId: string }>("/api/platform/billables/callback", {
+    void api<{ organizationId: string | null }>("/api/platform/billables/callback", {
       method: "POST",
       body: JSON.stringify(Object.fromEntries(params)),
     })
       .then((result) =>
         navigate(
-          `/platform/organizations?entity=${encodeURIComponent(result.organizationId)}&panel=features`,
+          result.organizationId
+            ? `/platform/organizations?entity=${encodeURIComponent(result.organizationId)}&panel=features`
+            : "/platform/billables",
           { replace: true },
         ),
       )
