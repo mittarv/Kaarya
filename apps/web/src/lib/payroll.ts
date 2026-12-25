@@ -379,6 +379,15 @@ export const runNextStep = ({
   return monthEnded && !periodLocked && counts.published + counts.skipped > 0 ? "lock" : null;
 };
 
+/** A draft whose pay would change if it were recalculated now. */
+export type StaleDraft = { payslipId: string; name: string; reasons: string[] };
+
+export const staleAmong = (stale: StaleDraft[], ids: string[]) =>
+  stale.filter((row) => ids.includes(row.payslipId));
+
+export const staleTitle = (count: number) =>
+  count === 1 ? "1 draft is out of date" : `${count} drafts are out of date`;
+
 export const monthHasEnded = (year: number, month: number, today: string) =>
   Boolean(today) && `${year}-${String(month).padStart(2, "0")}` < today.slice(0, 7);
 

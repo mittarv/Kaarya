@@ -55442,6 +55442,21 @@ td.payrun-row-actions {
   background: color-mix(in srgb, var(--primary, #0284c7) 5%, var(--surface, #ffffff));
 }
 
+.payrun-warning.btn.ghost {
+  border-color: var(--warning-line);
+  background: var(--warning-surface);
+  color: var(--warning-text);
+}
+
+.payrun-stale {
+  display: inline-flex;
+  color: var(--warning-text);
+}
+
+.payrun-confirm .payrun-callout .btn {
+  margin-top: 0.75rem;
+}
+
 .payrun-callout {
   display: flex;
   gap: 0.7rem;

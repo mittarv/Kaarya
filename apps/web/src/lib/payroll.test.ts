@@ -20,6 +20,8 @@ import {
   parseAlertMonths,
   repeatLabel,
   runNextStep,
+  staleAmong,
+  staleTitle,
 } from "./payroll";
 
 describe("the next step on a payroll month", () => {
@@ -41,6 +43,20 @@ describe("the next step on a payroll month", () => {
     assert.equal(step({ counts: { ...none, published: 5 }, monthEnded: false }), null);
     assert.equal(step({ counts: { ...none, published: 5 }, periodLocked: true }), null);
     assert.equal(step({ counts: none }), null);
+  });
+});
+
+describe("out-of-date drafts", () => {
+  it("counts them in the title", () => {
+    assert.equal(staleTitle(1), "1 draft is out of date");
+    assert.equal(staleTitle(2), "2 drafts are out of date");
+  });
+
+  it("warns only about the ones being finalized", () => {
+    const draft = (payslipId: string) => ({ payslipId, name: payslipId, reasons: ["Why"] });
+    assert.deepEqual(staleAmong([draft("varsha"), draft("ravi")], ["ravi", "asha"]), [
+      draft("ravi"),
+    ]);
   });
 });
 
