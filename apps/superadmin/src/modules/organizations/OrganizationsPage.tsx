@@ -1,5 +1,5 @@
 import { usePlatform } from "../admin/PlatformContext";
-import { IconArrowUpRight, IconSearch, IconX } from "../admin/icons";
+import { IconArrowUpRight, IconSearch, IconWarning, IconX } from "../admin/icons";
 import { initials, orgStatusLabel, uniqueEntityAdmins, type OrgRow } from "../admin/utils";
 import OnboardOrgModal from "./OnboardOrgModal";
 import EditOrganizationModal from "./EditOrganizationModal";
@@ -7,9 +7,43 @@ import { api } from "../../lib/api";
 import { readUser } from "../../lib/auth";
 import TablePagination from "../../ui/TablePagination";
 import Select from "@hrms/ui/select";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
+
+const EMAIL_NEEDED = "Set up email before adding an entity. Invites and one-time codes need it.";
+
+/** While email is missing the button stays focusable, so hover, keyboard and touch all show why. */
+function AddEntityButton({
+  emailNeeded,
+  disabled,
+  onClick,
+}: {
+  emailNeeded: boolean;
+  disabled: boolean;
+  onClick: () => void;
+}) {
+  const tipId = useId();
+  return (
+    <span className="auth-info-tip">
+      <button
+        type="button"
+        className="figma-btn-add-entity"
+        disabled={disabled}
+        aria-disabled={emailNeeded || undefined}
+        aria-describedby={emailNeeded ? tipId : undefined}
+        onClick={emailNeeded ? undefined : onClick}
+      >
+        Add Entity
+      </button>
+      {emailNeeded ? (
+        <span id={tipId} className="auth-info-popover" role="tooltip">
+          {EMAIL_NEEDED}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 const calendarLabel = (org: OrgRow) =>
   (org.holidayCalendars ?? []).map((row) => row.name || `${row.country} ${row.year}`).join(", ") ||
@@ -40,7 +74,7 @@ export default function OrganizationsPage() {
     redirectUri,
     instanceRedirectUri,
     instanceGoogleConfigured,
-    smtp,
+    smtpConfigured: smtpReady,
     loading,
     reloadOrgs,
     setNotice,
@@ -111,9 +145,7 @@ export default function OrganizationsPage() {
     return filteredOrgs.slice(start, start + PAGE_SIZE);
   }, [filteredOrgs, safePage]);
 
-  const smtpReady = Boolean(smtp.passwordSet);
-  const smtpBlock =
-    "Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes need mail.";
+  const emailNeeded = !loading && !smtpReady;
   const sessionUser = readUser();
   const canOpenEntity =
     sessionUser?.isInstanceOwner || sessionUser?.instancePanels?.includes("uam");
@@ -646,23 +678,23 @@ export default function OrganizationsPage() {
               Each entity is a legal company with its own payroll, calendars and administrators.
             </p>
           </div>
-          <button
-            type="button"
-            className="figma-btn-add-entity"
-            disabled={!smtpReady || loading}
-            title={!smtpReady ? smtpBlock : undefined}
+          <AddEntityButton
+            emailNeeded={emailNeeded}
+            disabled={loading}
             onClick={() => setOnboardOpen(true)}
-          >
-            Add Entity
-          </button>
+          />
         </div>
 
-        {/* Notice if SMTP not ready */}
-        {!smtpReady ? (
-          <p className="admin-inline-note">
-            Save SMTP on the Email panel before onboarding an entity. Invites and one-time codes
-            need mail.
-          </p>
+        {emailNeeded ? (
+          <div className="overview-alert is-warning">
+            <div className="overview-alert-copy">
+              <IconWarning width={20} height={20} aria-hidden="true" />
+              <strong>{EMAIL_NEEDED}</strong>
+            </div>
+            <Link to="/platform/email" className="btn admin-btn-primary overview-alert-action">
+              Set up email
+            </Link>
+          </div>
         ) : null}
 
         {/* Main 1150px Container Card */}
@@ -735,16 +767,11 @@ export default function OrganizationsPage() {
                   : "Try adjusting your search or filter options."}
               </p>
               {orgs.length === 0 && (
-                <button
-                  type="button"
-                  className="figma-btn-add-entity"
-                  disabled={!smtpReady}
-                  title={!smtpReady ? smtpBlock : undefined}
+                <AddEntityButton
+                  emailNeeded={emailNeeded}
+                  disabled={loading}
                   onClick={() => setOnboardOpen(true)}
-                  style={{ marginTop: 12, marginInline: "auto" }}
-                >
-                  Add Entity
-                </button>
+                />
               )}
             </div>
           ) : (

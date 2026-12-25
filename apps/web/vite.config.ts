@@ -52,6 +52,8 @@ export default defineConfig({
       "/superadmin": {
         target: `http://127.0.0.1:${superadminPort}`,
         changeOrigin: false,
+        // Without this, live reload sockets go unhandled and crash the dev server.
+        ws: true,
       },
       "/god": {
         target: `http://127.0.0.1:${superadminPort}`,

@@ -105,6 +105,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       success: true;
       data: Omit<SmtpForm, "password"> & {
         port: number;
+        configured?: boolean;
         isEditable?: boolean;
         storedInDatabase?: boolean;
       };
@@ -120,6 +121,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       isEditable: smtpBody.data.isEditable !== false,
       storedInDatabase: Boolean(smtpBody.data.storedInDatabase),
     });
+    if (smtpBody.data.configured) setSmtpStatusConfigured(true);
   }, []);
 
   useEffect(() => {
