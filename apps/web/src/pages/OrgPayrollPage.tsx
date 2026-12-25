@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Link, useParams, useSearchParams, useLocation } from "react-router-dom";
 import {
@@ -60,7 +60,7 @@ import PayslipView, { PayslipDrawerHeader } from "../ui/PayslipView";
 import Select from "../ui/Select";
 import SearchField from "../ui/SearchField";
 
-type Props = { permissions: string[] };
+type Props = { permissions: string[]; tabs?: ReactNode };
 
 type StatusFilter = "all" | PayslipStatus;
 
@@ -124,7 +124,7 @@ function MoneyLines({ lines }: { lines: string[] }) {
   );
 }
 
-export default function OrgPayrollPage({ permissions }: Props) {
+export default function OrgPayrollPage({ permissions, tabs }: Props) {
   const can = (permission: string) => permissions.includes(permission);
   const canCreate = can("payroll.create");
   const canEditPayroll = can("payroll.edit");
@@ -1114,6 +1114,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
           </div>
         </header>
 
+        {tabs}
+
         {runs.length === 0 ? (
           <div className="payrun-empty">
             <Wallet size={30} aria-hidden />
@@ -1146,6 +1148,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                 <colgroup>
                   <col className="payrun-run-month-col" />
                   <col className="payrun-run-status-col" />
+                  <col className="payrun-run-lock-col" />
                   <col className="payrun-run-employees-col" />
                   <col className="payrun-run-gross-col" />
                   <col className="payrun-run-net-col" />
@@ -1156,6 +1159,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                   <tr>
                     <th>Month</th>
                     <th>Status</th>
+                    <th>Attendance</th>
                     <th className="num">Employees</th>
                     <th className="num">Gross earnings</th>
                     <th className="num">Net pay</th>
@@ -1172,6 +1176,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                           {STAGE_LABEL[run.stage]}
                         </span>
                       </td>
+                      <td>{run.periodLocked ? "Locked" : "Open"}</td>
                       <td className="num">{run.totals.employees}</td>
                       <td className="num">
                         <MoneyLines

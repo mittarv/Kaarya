@@ -222,11 +222,22 @@ export type PayrollRun = {
   excluded: ExcludedMember[];
   calculatedAt: string | null;
   createdAt: string | null;
+  /** Leave and attendance are locked for at least part of the month. */
+  periodLocked: boolean;
+};
+
+export type PeriodLock = {
+  id: string;
+  periodName: string;
+  startDate: string;
+  endDate: string;
+  /** Its dates are exactly this payroll month. */
+  coversMonth: boolean;
 };
 
 export type PayrollRunDetail = PayrollRun & {
   anniversaries: RunAnniversary[];
-  periodLocked: boolean;
+  periodLock: PeriodLock | null;
   /** Settled and locked on publish; read-only until the period is unlocked. */
   closed: boolean;
   closedMessage: string | null;

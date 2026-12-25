@@ -12,11 +12,11 @@ import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import {
   hasForm16Access,
-  hasPayrollAccess,
   hasPayrollLockAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
   payrollModuleEnabled,
+  payrollTabs,
 } from "../lib/finance-access";
 import {
   canParticipateInRewards,
@@ -100,8 +100,7 @@ const OrgExternalReimbursementFormatPage = lazy(
   () => import("./OrgExternalReimbursementFormatPage"),
 );
 const OrgMyReimbursementPage = lazy(() => import("./OrgMyReimbursementPage"));
-const OrgPayrollPage = lazy(() => import("./OrgPayrollPage"));
-const OrgPayrollLocksPage = lazy(() => import("./OrgPayrollLocksPage"));
+const OrgPayrollHomePage = lazy(() => import("./OrgPayrollHomePage"));
 const OrgMyPayslipsPage = lazy(() => import("./OrgMyPayslipsPage"));
 const OrgForm16Page = lazy(() => import("./OrgForm16Page"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
@@ -382,10 +381,10 @@ function OrgWorkspacePage() {
   if (section === "my-reimbursement" && !reimbursementsOn) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "payroll-locks" && (!payrollOn || !hasPayrollLockAccess(permissions))) {
-    return <Navigate to={navTo("")} replace />;
+  if (section === "payroll-locks") {
+    return <Navigate to={`${navTo("payroll-runs")}?tab=locks`} replace />;
   }
-  if (section === "payroll-runs" && (!payrollOn || !hasPayrollAccess(permissions))) {
+  if (section === "payroll-runs" && (!payrollOn || payrollTabs(permissions).length === 0)) {
     return <Navigate to={navTo("")} replace />;
   }
   if (section === "form16" && (!payrollOn || !hasForm16Access(permissions))) {
@@ -704,12 +703,7 @@ function OrgWorkspacePage() {
       ) : null}
       {section === "payroll-runs" ? (
         <Suspense fallback={<LoadingMark label="Loading payroll" />}>
-          <OrgPayrollPage permissions={permissions} />
-        </Suspense>
-      ) : null}
-      {section === "payroll-locks" ? (
-        <Suspense fallback={<LoadingMark label="Loading payroll locks" />}>
-          <OrgPayrollLocksPage />
+          <OrgPayrollHomePage permissions={permissions} />
         </Suspense>
       ) : null}
       {section === "form16" ? (
@@ -995,7 +989,7 @@ function LeaveSection({
     leave: canTeamLeave,
   });
   if (requestedTab === "payroll-locks" && hasPayrollLockAccess(effectivePermissions)) {
-    return <Navigate to={orgPath(orgSlug, "payroll-locks")} replace />;
+    return <Navigate to={`${orgPath(orgSlug, "payroll-runs")}?tab=locks`} replace />;
   }
   const defaultTab: OpsTab = canUnified
     ? "unified-tracker"
