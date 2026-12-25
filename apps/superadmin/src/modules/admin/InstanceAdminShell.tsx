@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NavLink, useLocation } from "react-router-dom";
+import billablesLogo from "../../assets/billables.jpg";
 import { logout, readUser, refreshSession } from "../../lib/auth";
 import { applyPublicBranding } from "../../lib/branding";
 import type { User } from "../../lib/types";
@@ -53,7 +54,10 @@ export default function InstanceAdminShell({ children }: Props) {
   const userInitials = initialsOf(userLabel);
 
   const allowed = (id: AdminSectionId) =>
-    Boolean(user?.isInstanceOwner || user?.instancePanels?.includes(id));
+    Boolean(
+      user?.isInstanceOwner ||
+      user?.instancePanels?.includes(id === "billables" ? "organizations" : id),
+    );
 
   // Accordion state: In Figma, Organization is expanded by default
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({
@@ -337,12 +341,22 @@ export default function InstanceAdminShell({ children }: Props) {
                           setMobileNavOpen(false);
                         }}
                       >
-                        <Icon
-                          className="figma-card-submenu-icon"
-                          width={16}
-                          height={16}
-                          aria-hidden
-                        />
+                        {id === "billables" ? (
+                          <img
+                            src={billablesLogo}
+                            alt=""
+                            className="figma-card-submenu-icon rounded-full"
+                            width={16}
+                            height={16}
+                          />
+                        ) : (
+                          <Icon
+                            className="figma-card-submenu-icon"
+                            width={16}
+                            height={16}
+                            aria-hidden
+                          />
+                        )}
                         <span>{label}</span>
                       </NavLink>
                     ))}

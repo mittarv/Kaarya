@@ -6,6 +6,7 @@ import { partnerEntity, relayPath } from "./billables-handoff.js";
 import { once } from "node:events";
 import { expect, it, vi } from "vitest";
 import { createApp } from "../../app.js";
+import { ensureInstance } from "../../lib/instance-identity.js";
 import { prisma } from "../../lib/prisma.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
@@ -17,6 +18,7 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
   async () => {
     const url = new URL(process.env.DATABASE_URL!);
     expect(["localhost", "127.0.0.1"]).toContain(url.hostname);
+    const instance = await ensureInstance();
     const tag = randomUUID();
     const org = await prisma.organization.create({
       data: { name: tag, slug: tag, subdomain: tag },
@@ -67,9 +69,15 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
         }),
       };
     }
-    async function request(path: string, token: string, body?: object, organizationId = org.id) {
+    async function request(
+      path: string,
+      token: string,
+      body?: object,
+      organizationId = org.id,
+      method = body ? "POST" : "GET",
+    ) {
       return localFetch(`http://127.0.0.1:${typeof address === "object" && address?.port}${path}`, {
-        method: body ? "POST" : "GET",
+        method,
         headers: {
           origin,
           authorization: `Bearer ${token}`,
@@ -137,15 +145,17 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
         if (path.endsWith("/token"))
           return Response.json({
             organization: providerOrg,
-            partnerOrganizationId: partnerEntity(origin, org.id),
+            partnerOrganizationId: partnerEntity(origin, instance.id),
             credentials,
             permissions,
           });
         if (path.endsWith("/connection"))
           return Response.json({
             organization: providerOrg,
-            partnerOrgId: partnerEntity(origin, org.id),
+            partnerOrgId: partnerEntity(origin, instance.id),
             permissions,
+            scope: "organization",
+            projects: null,
           });
         if (path.endsWith("/claims")) return Response.json(pages.shift());
         if (path.endsWith("/revoke")) return new Response(null, { status: 401 });
@@ -197,8 +207,13 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
       expect((await request(callback, otherAdmin.token, grant)).status).toBe(400);
       expect((await request(callback, admin.token, grant)).status).toBe(200);
       expect((await request(callback, admin.token, grant)).status).toBe(400);
-      expect(await pollBillables(org.id)).toBe(true);
-      expect(await pollBillables(org.id, true)).toBe(false);
+      const sharedPath = "/api/platform/billables/shared";
+      expect((await request(sharedPath, employee.token)).status).toBe(403);
+      expect(await (await request(sharedPath, admin.token)).json()).toMatchObject({
+        connected: true,
+      });
+      expect(await pollBillables(instance.id)).toBe(true);
+      expect(await pollBillables(instance.id, true)).toBe(false);
       const base = "/api/org/payroll/billables";
       const mine = base + "/me?page=1&size=20";
       const all = base + "/finance?page=1&size=20";
@@ -210,19 +225,71 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
         total: 1,
         claims: [{ id: claim.id }],
       });
+      const legacyClaim = { ...claim, id: randomUUID(), title: "Legacy claim" };
+      await prisma.billablesConnection.create({
+        data: {
+          organizationId: org.id,
+          legacyEntityId: org.id,
+          providerOrgId: randomUUID(),
+          clientId: randomUUID(),
+          apiKeyCipher: "unused",
+          claims: {
+            create: {
+              externalId: legacyClaim.id,
+              employeeEmail: employee.email,
+              expenseDate: legacyClaim.expenseDate,
+              details: legacyClaim,
+            },
+          },
+        },
+      });
+      expect(
+        await (await request(sharedPath + "?entityId=" + org.id, admin.token)).json(),
+      ).toMatchObject({
+        connected: true,
+        entityConnected: true,
+      });
+      expect(await (await request(mine, employee.token)).json()).toMatchObject({
+        total: 1,
+        claims: [{ id: legacyClaim.id }],
+      });
+      const updateProvider = (reimbursementSource: "billables" | "in_house") =>
+        request(
+          "/api/platform/organizations/" + org.id,
+          admin.token,
+          {
+            moduleIds: ["reimbursements"],
+            reimbursementSource,
+          },
+          org.id,
+          "PATCH",
+        );
+      expect((await updateProvider("billables")).status).toBe(200);
+      await prisma.billablesConnection.delete({ where: { organizationId: org.id } });
       expect((await request(all, employee.token)).status).toBe(403);
       expect((await request(mine, employee.token, undefined, other.id)).status).toBe(403);
-      await pollBillables(org.id);
+      await pollBillables(instance.id);
       expect(await (await request(mine, employee.token)).json()).toMatchObject({ total: 0 });
-      const disconnect = `/api/platform/billables/${org.id}/disconnect`;
+      const disconnect = "/api/platform/billables/shared/disconnect";
       const rejected = await request(disconnect, admin.token, {});
       expect(rejected.status).toBe(409);
-      expect(await prisma.billablesConnection.count({ where: { organizationId: org.id } })).toBe(1);
+      expect(
+        await prisma.billablesConnection.count({ where: { organizationId: instance.id } }),
+      ).toBe(1);
       expect((await request(disconnect, admin.token, { confirmLocalReset: true })).ok).toBe(true);
-      expect(await prisma.billablesClaim.count({ where: { organizationId: org.id } })).toBe(0);
+      expect(await prisma.billablesClaim.count({ where: { organizationId: instance.id } })).toBe(0);
       expect(
         await prisma.reimbursementSettings.findUnique({ where: { entityId: org.id } }),
-      ).toMatchObject({ source: "in_house" });
+      ).toMatchObject({ source: "billables" });
+      expect(
+        await (await request(sharedPath + "?entityId=" + org.id, admin.token)).json(),
+      ).toMatchObject({
+        connected: false,
+        entityConnected: false,
+      });
+      expect((await updateProvider("billables")).status).toBe(200);
+      expect((await updateProvider("in_house")).status).toBe(200);
+      expect((await updateProvider("billables")).status).toBe(409);
     } finally {
       vi.unstubAllGlobals();
       vi.unstubAllEnvs();
@@ -230,6 +297,8 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
       await new Promise<void>((resolve) => relayServer.close(() => resolve()));
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
+      await prisma.billablesConnection.deleteMany({ where: { organizationId: instance.id } });
+      await prisma.billablesGrant.deleteMany({ where: { organizationId: instance.id } });
       await prisma.organization.deleteMany({ where: { id: { in: [org.id, other.id] } } });
       await prisma.user.deleteMany({ where: { id: { in: users } } });
     }

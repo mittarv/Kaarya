@@ -1,5 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
+import { ensureInstance } from "../../lib/instance-identity.js";
+import { logger } from "../../lib/logger.js";
 import { prisma } from "../../lib/prisma.js";
 import { decryptSecret, encryptSecret, hashInviteToken } from "../../lib/crypto.js";
 import { badRequest, conflict, notFound, HttpError } from "../../lib/errors.js";
@@ -25,15 +27,40 @@ function relayOrigin() {
   return webOrigin(origin);
 }
 
+router.get("/shared", async (req, res) => {
+  const entityId = z.uuid().optional().parse(req.query.entityId);
+  const instance = await ensureInstance();
+  const connection = await prisma.billablesConnection.findUnique({
+    where: { organizationId: instance.id },
+    select: { providerOrgName: true },
+  });
+  const entityConnection =
+    entityId &&
+    (await prisma.billablesConnection.findFirst({
+      where: { organizationId: entityId, legacyEntityId: entityId },
+      select: { organizationId: true },
+    }));
+  res.set("Cache-Control", "no-store").json({
+    entityConnected: Boolean(entityConnection),
+    connected: Boolean(connection),
+    organizationName: connection?.providerOrgName ?? null,
+  });
+});
+
 router.post("/:id/connect", async (req, res) => {
   const relay = relayOrigin();
   const origin = webOrigin(req.get("Origin"));
-  const org = await prisma.organization.findUnique({
-    where: { id: req.params.id },
-    select: { id: true, name: true, billablesConnection: { select: { clientId: true } } },
-  });
-  if (!org) throw notFound("Entity not found.");
-  if (org.billablesConnection) throw conflict("Billables is already connected.");
+  const instance = await ensureInstance();
+  const entity =
+    req.params.id === "shared"
+      ? null
+      : await prisma.organization.findUnique({
+          where: { id: req.params.id },
+          select: { id: true, name: true },
+        });
+  if (req.params.id !== "shared" && !entity) throw notFound("Entity not found.");
+  if (await prisma.billablesConnection.findUnique({ where: { organizationId: instance.id } }))
+    throw conflict("The shared Billables connection is already active.");
   try {
     const ready = await fetch(relay + relayPath + "/ready", {
       redirect: "error",
@@ -50,19 +77,21 @@ router.post("/:id/connect", async (req, res) => {
   const data = {
     stateHash: hashInviteToken(grant.state),
     sessionHash: hashInviteToken(req.headers.authorization!),
-    verifierCipher: encryptSecret(JSON.stringify({ verifier: grant.verifier, origin, relay })),
+    verifierCipher: encryptSecret(
+      JSON.stringify({ verifier: grant.verifier, origin, relay, entityId: entity?.id }),
+    ),
     expiresAt: new Date(Date.now() + 600000),
   };
   await prisma.billablesGrant.upsert({
-    where: { organizationId: org.id },
-    create: { organizationId: org.id, ...data },
+    where: { organizationId: instance.id },
+    create: { organizationId: instance.id, ...data },
     update: data,
   });
   res.set("Cache-Control", "no-store").json({
     action: relay + relayPath + "/start",
     fields: {
-      organizationId: org.id,
-      organizationName: Array.from(org.name).slice(0, 80).join(""),
+      organizationId: instance.id,
+      organizationName: "Kaarya reimbursements",
       state: grant.state,
       challenge: grant.challenge,
     },
@@ -95,15 +124,24 @@ router.post("/callback", async (req, res) => {
   if (input.data.error || !input.data.ticket)
     throw badRequest("Billables authorization was cancelled.");
   const organizationId = grant.organizationId;
-  const binding = z.object({ verifier: nonce, origin: z.string(), relay: z.string() }).safeParse(
-    (() => {
-      try {
-        return JSON.parse(decryptSecret(grant.verifierCipher));
-      } catch {
-        return null;
-      }
-    })(),
-  );
+  if (organizationId !== (await ensureInstance()).id)
+    throw badRequest("Start a fresh Billables connection.");
+  const binding = z
+    .object({
+      verifier: nonce,
+      origin: z.string(),
+      relay: z.string(),
+      entityId: z.uuid().optional(),
+    })
+    .safeParse(
+      (() => {
+        try {
+          return JSON.parse(decryptSecret(grant.verifierCipher));
+        } catch {
+          return null;
+        }
+      })(),
+    );
   if (
     !binding.success ||
     binding.data.origin !== webOrigin(req.get("Origin")) ||
@@ -132,22 +170,34 @@ router.post("/callback", async (req, res) => {
     .extend({ partnerOrganizationId: z.literal(partnerEntity(origin, organizationId)) })
     .parse(await response.json());
   const client = new BillablesClient("");
-  await client.verify(result.credentials, result.partnerOrganizationId, result.organization.id);
+  const entityId = binding.data.entityId;
   try {
+    const connection = await client.verify(
+      result.credentials,
+      result.partnerOrganizationId,
+      result.organization.id,
+    );
+    if (connection.scope !== "organization") {
+      throw badRequest(
+        "Approve organization-wide reimbursement access in Billables to connect all active projects.",
+      );
+    }
     await prisma.$transaction(async (tx) => {
       await tx.billablesConnection.create({
         data: {
           organizationId,
           partnerEntityId: result.partnerOrganizationId,
           providerOrgId: result.organization.id,
+          providerOrgName: result.organization.org_name.slice(0, 191),
           clientId: result.credentials.clientId,
           apiKeyCipher: encryptSecret(result.credentials.apiKey),
         },
       });
+      if (!entityId) return;
       const moduleId = "reimbursements";
       await tx.organizationModule.upsert({
-        where: { organizationId_moduleId: { organizationId, moduleId } },
-        create: { organizationId, moduleId, enabled: true, employeeAccess: true },
+        where: { organizationId_moduleId: { organizationId: entityId, moduleId } },
+        create: { organizationId: entityId, moduleId, enabled: true, employeeAccess: true },
         update: { enabled: true },
       });
       const settings = {
@@ -158,25 +208,28 @@ router.post("/callback", async (req, res) => {
         externalLastSync: null,
       };
       await tx.reimbursementSettings.upsert({
-        where: { entityId: organizationId },
-        create: { entityId: organizationId, ...settings },
+        where: { entityId },
+        create: { entityId, ...settings },
         update: settings,
       });
     });
   } catch (error) {
-    await client.revoke(result.credentials);
+    await client
+      .revoke(result.credentials)
+      .catch(() => logger.warn("Could not revoke an unused Billables credential"));
     throw error;
   }
-  res.set("Cache-Control", "no-store").json({ connected: true, organizationId });
+  res.set("Cache-Control", "no-store").json({ connected: true, organizationId: entityId ?? null });
 });
 
 router.post("/:id/disconnect", async (req, res) => {
-  const organizationId = req.params.id;
+  const shared = req.params.id === "shared";
+  const organizationId = shared ? (await ensureInstance()).id : req.params.id;
   const { confirmLocalReset } = z
     .object({ confirmLocalReset: z.literal(true).optional() })
     .parse(req.body ?? {});
   const row = await prisma.billablesConnection.findUnique({ where: { organizationId } });
-  if (row) {
+  if (row && (shared ? row.legacyEntityId === null : row.legacyEntityId === organizationId)) {
     try {
       await new BillablesClient("").revoke({
         clientId: row.clientId,
@@ -198,7 +251,7 @@ router.post("/:id/disconnect", async (req, res) => {
       const removed = await tx.billablesConnection.deleteMany({
         where: { organizationId, clientId: row.clientId },
       });
-      if (removed.count)
+      if (removed.count && !shared)
         await tx.reimbursementSettings.updateMany({
           where: { entityId: organizationId, source: "billables" },
           data: { source: "in_house" },

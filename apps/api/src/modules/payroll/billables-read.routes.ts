@@ -23,6 +23,32 @@ const ops = [
   "reimbursement.reports.view",
 ] as const;
 
+async function reimbursementConnection(organizationId: string) {
+  const settings = await prisma.reimbursementSettings.findUnique({
+    where: { entityId: organizationId },
+    select: { source: true },
+  });
+  if (settings?.source !== "billables") return null;
+  const select = { organizationId: true, lastSync: true, failures: true };
+  const legacy = await prisma.billablesConnection.findFirst({
+    where: { organizationId, legacyEntityId: organizationId },
+    select,
+  });
+  if (legacy) return legacy;
+  const instance = await prisma.instance.findUnique({
+    where: { singleton: 1 },
+    select: { id: true },
+  });
+  if (instance) {
+    const shared = await prisma.billablesConnection.findUnique({
+      where: { organizationId: instance.id },
+      select,
+    });
+    if (shared) return shared;
+  }
+  return null;
+}
+
 router.get(
   "/status",
   requireAnyPermission(
@@ -32,12 +58,14 @@ router.get(
     "reimbursement.self.submit",
   ),
   async (req: AuthedRequest, res) => {
-    const row = await prisma.billablesConnection.findUnique({
-      where: { organizationId: req.organizationId! },
-      select: { lastSync: true, failures: true },
+    const row = await reimbursementConnection(req.organizationId!);
+    const settings = await prisma.reimbursementSettings.findUnique({
+      where: { entityId: req.organizationId! },
+      select: { source: true },
     });
     res.json({
       connected: Boolean(row),
+      selected: settings?.source === "billables",
       lastSync: row?.lastSync ?? null,
       syncFailed: Boolean(row?.failures),
     });
@@ -91,6 +119,11 @@ async function list(req: AuthedRequest, res: Response, emails: string[], finance
       size: z.coerce.number().int().min(1).max(1000),
     })
     .parse(req.query);
+  const connection = await reimbursementConnection(organizationId);
+  if (!connection) {
+    res.set("Cache-Control", "private, no-store").json({ total: 0, page: 1, claims: [] });
+    return;
+  }
   const matchingMembers =
     finance && q
       ? await prisma.membership.findMany({
@@ -111,7 +144,7 @@ async function list(req: AuthedRequest, res: Response, emails: string[], finance
         })
       : [];
   const where = {
-    organizationId,
+    organizationId: connection.organizationId,
     employeeEmail: { in: emails },
     ...(from || to ? { expenseDate: { gte: from, lte: to } } : {}),
     AND: [

@@ -191,7 +191,11 @@ router.get("/settings", ...read, async (req: AuthedRequest, res) => {
 });
 
 router.put("/settings", ...manage, async (req: AuthedRequest, res) => {
-  if (await prisma.billablesConnection.count({ where: { organizationId: req.organizationId! } })) {
+  const settings = await prisma.reimbursementSettings.findUnique({
+    where: { entityId: req.organizationId! },
+    select: { source: true },
+  });
+  if (settings?.source === "billables") {
     res
       .status(409)
       .json({ success: false, message: "Manage the Billables connection in Entity Features." });

@@ -86,8 +86,8 @@ beforeEach(() => {
 });
 
 describe("entity reimbursement settings", () => {
-  it("rejects settings changes while Billables is connected", async () => {
-    db.billablesConnection.count.mockResolvedValueOnce(1);
+  it("rejects settings changes when Billables is the reimbursement source", async () => {
+    db.reimbursementSettings.findUnique.mockResolvedValueOnce({ source: "billables" });
     const result = await saveSettings(categoryRouter, "put", "/settings", {
       financeThreshold: 1500,
     });
