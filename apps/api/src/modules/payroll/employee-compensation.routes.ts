@@ -27,6 +27,7 @@ import {
   findMissingPayslips,
   loadPayrollOnlyComponents,
   loadSalaryVersions,
+  componentIdList,
   payrollDeductionsFor,
 } from "./payroll-run.service.js";
 import {
@@ -609,7 +610,7 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     return;
   }
 
-  const { picked, optionalComponents } = linesForAssignment(
+  const { picked, optionalComponents: onTemplate } = linesForAssignment(
     template,
     parsed.data.optionalComponentIds,
   );
@@ -638,9 +639,13 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     effectiveTo: null,
     annualCtc: parsed.data.annualCtc,
     currency: template.currency,
+    optionalPayrollIds: parsed.data.optionalComponentIds ?? [],
     lines: calc.lines.map((line) => ({
       componentId: line.componentId,
       name: line.componentName,
+      variablePay: template.lines.some(
+        (row) => row.componentId === line.componentId && row.component.variablePay,
+      ),
       code: line.code ?? null,
       componentType: line.componentType,
       annualAmount: line.annualAmount,
@@ -669,6 +674,17 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
       select: { tdsSettings: true },
     }),
   ]);
+  const optionalComponents = [
+    ...onTemplate,
+    ...payrollOnly
+      .filter((row) => row.appliesToAll === false)
+      .map((row) => ({
+        componentId: row.id,
+        name: row.name,
+        chosen: salary.optionalPayrollIds.includes(row.id),
+        locked: false,
+      })),
+  ];
   const versions = savedVersions.filter(
     (row) =>
       !replaceLater || row.effectiveFrom <= salary.effectiveFrom || row.effectiveFrom > today,
@@ -808,6 +824,9 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
   }
 
   const today = parseDateOnly(new Date().toISOString().slice(0, 10))!;
+  const optionalPayroll = (await loadPayrollOnlyComponents(prisma, req.organizationId!)).filter(
+    (row) => row.appliesToAll === false,
+  );
 
   try {
     const created = await prisma.$transaction(async (tx) => {
@@ -960,8 +979,17 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         })),
       };
 
+      // A caller that does not send the choices keeps the ones on the salary before.
+      const chosen =
+        parsed.data.optionalComponentIds ??
+        componentIdList(
+          versions.findLast((row) => row.effectiveFrom <= effectiveFrom)?.optionalPayrollIds,
+        );
       const version = await tx.employeeCompensation.create({
         data: {
+          optionalPayrollIds: optionalPayroll
+            .map((row) => row.id)
+            .filter((id) => chosen.includes(id)),
           entityId: req.organizationId!,
           membershipId: parsed.data.membershipId,
           templateId: template.id,

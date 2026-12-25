@@ -945,6 +945,8 @@ model SalaryComponent {
   description          String?   @db.VarChar(500)
   /// false = optional: only employees whose salary includes it get it.
   appliesToAll         Boolean   @default(true)
+  /// Earnings only: loss of pay is not taken from it.
+  variablePay          Boolean   @default(false)
   /// Payroll-only items: false pays the full month amount (PT, TDS) instead of splitting by paid days.
   prorate              Boolean   @default(true)
   /// Base for percent_of_component defaults and payroll-only items.
@@ -1028,6 +1030,8 @@ model EmployeeCompensation {
   templateSnapshot     Json
   annualCtc            Decimal   @db.Decimal(18, 2)
   currency             String    @db.Char(3)
+  /// Optional payroll-only deductions this person has. Those on a template are lines instead.
+  optionalPayrollIds   Json?
   effectiveFrom        DateTime  @db.Date
   effectiveTo          DateTime? @db.Date
   status               String    @db.VarChar(16)
