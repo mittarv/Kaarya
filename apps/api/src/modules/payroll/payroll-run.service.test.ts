@@ -667,8 +667,9 @@ describe("arrears for a finalized payslip that is not published", () => {
     it.each([
       { line: "an edited line", data: { amount: 4_000 }, net: 34_000, shown: "4,000" },
       { line: "an older line", data: { autoAmount: null }, net: 35_000, shown: "5,000" },
-    ])("keeps $line for review when January paid it meanwhile", async ({ data, ...expected }) => {
-      const { act, net, calculateFebruary, changeArrears, februaryNotes } = twoMonths();
+    ])("holds $line for review when January paid it meanwhile", async ({ data, ...expected }) => {
+      const { act, net, calculateFebruary, changeArrears, removeArrears, februaryNotes } =
+        twoMonths();
       await calculateFebruary();
       changeArrears(data);
       await act("feb", "skip");
@@ -679,6 +680,12 @@ describe("arrears for a finalized payslip that is not published", () => {
       expect(februaryNotes()).toEqual([
         `Check the arrears for January 2027: the salary now gives 0, not ${expected.shown}.`,
       ]);
+      await expect(act("feb", "finalize")).rejects.toThrow(
+        "arrears need to be corrected or removed",
+      );
+      removeArrears();
+      await act("feb", "finalize");
+      expect(net()).toEqual([30_000, 30_000]);
     });
 
     it("adds them again when they are still owed", async () => {

@@ -1330,7 +1330,7 @@ export const applyPayslipAction = async (
     if (blocked.length > 0) {
       throw new HttpError(
         409,
-        `${blocked.length} payslip(s) need attention: a payroll deduction could not be calculated, Professional Tax needs a state or a reviewed amount, or net pay is negative.`,
+        `${blocked.length} payslip(s) need attention: a payroll deduction could not be calculated, Professional Tax needs a state or a reviewed amount, arrears need to be corrected or removed, or net pay is negative.`,
       );
     }
     await tx.payslip.updateMany({
