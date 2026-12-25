@@ -39,7 +39,13 @@ import {
   isOrgAdminGoogleAvailable,
 } from "./instance-google.js";
 import { completeOrgAdminGoogleLogin } from "./org-admin-relay-login.js";
-import { relayAudienceIsShared, splitDisplayName, verifyRelayAuthToken } from "./relay-token.js";
+import {
+  orgAdminAuthCompleteUrl,
+  relayAudienceIsShared,
+  relayCallbackMatches,
+  splitDisplayName,
+  verifyRelayAuthToken,
+} from "./relay-token.js";
 import {
   LOGIN_OTP_MAX_ATTEMPTS,
   LOGIN_OTP_RESEND_MS,
@@ -846,6 +852,26 @@ identityRouter.post("/complete", async (req, res) => {
     return;
   }
   const source = sharedSuperadminStart ? "superadmin" : profile.source;
+  // The nonce is chosen by the client. The bound callback is what the relay verified.
+  // Check it before any owner, user, or session is created.
+  if (source === "superadmin") {
+    if (profile.tenantCallback) {
+      if (!relayCallbackMatches(profile.tenantCallback, orgAdminAuthCompleteUrl())) {
+        res.status(400).json({
+          success: false,
+          message: "Google sign-in was issued for a different app.",
+        });
+        return;
+      }
+    } else if (relayAudienceIsShared()) {
+      res.status(400).json({
+        success: false,
+        message:
+          "The Google sign-in service is out of date. Update it, or set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to use your own Google client.",
+      });
+      return;
+    }
+  }
   if (source === "web" && relayContext && platformStart !== "web") {
     if (state?.audience !== "org" || state.source !== "web" || !state.orgId) {
       res.status(400).json({ success: false, message: "Google sign-in expired. Try again." });

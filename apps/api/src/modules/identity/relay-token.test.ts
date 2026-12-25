@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { env } from "../../config/env.js";
-import { verifyRelayAuthToken, webAuthAudience } from "./relay-token.js";
+import { relayCallbackMatches, verifyRelayAuthToken, webAuthAudience } from "./relay-token.js";
 
 const { privateKey, publicKey } = await generateKeyPair("EdDSA");
 const jwk = { ...(await exportJWK(publicKey)), kid: "test", alg: "EdDSA" };
@@ -38,5 +38,29 @@ describe("verifyRelayAuthToken", () => {
       "sign-in-1",
     );
     expect((await verifyRelayAuthToken(await token({}))).nonce).toBeNull();
+  });
+
+  it("reads the callback the relay bound", async () => {
+    const callback = "http://localhost:3000/login/google/callback";
+
+    expect(
+      (await verifyRelayAuthToken(await token({ tenant_callback: callback }))).tenantCallback,
+    ).toBe(callback);
+    expect((await verifyRelayAuthToken(await token({}))).tenantCallback).toBeNull();
+  });
+
+  it("treats a trailing slash as the same callback", () => {
+    expect(
+      relayCallbackMatches(
+        "http://localhost:3000/superadmin/auth/complete/",
+        "http://localhost:3000/superadmin/auth/complete",
+      ),
+    ).toBe(true);
+    expect(
+      relayCallbackMatches(
+        "http://localhost:3000/login/google/callback",
+        "http://localhost:3000/superadmin/auth/complete",
+      ),
+    ).toBe(false);
   });
 });
