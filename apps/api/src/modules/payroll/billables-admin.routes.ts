@@ -27,13 +27,21 @@ function relayOrigin() {
   return webOrigin(origin);
 }
 
-router.get("/shared", async (_req, res) => {
+router.get("/shared", async (req, res) => {
+  const entityId = z.uuid().optional().parse(req.query.entityId);
   const instance = await ensureInstance();
   const connection = await prisma.billablesConnection.findUnique({
     where: { organizationId: instance.id },
     select: { providerOrgName: true },
   });
+  const entityConnection =
+    entityId &&
+    (await prisma.billablesConnection.findFirst({
+      where: { organizationId: entityId, legacyEntityId: entityId },
+      select: { organizationId: true },
+    }));
   res.set("Cache-Control", "no-store").json({
+    entityConnected: Boolean(entityConnection),
     connected: Boolean(connection),
     organizationName: connection?.providerOrgName ?? null,
   });
@@ -212,43 +220,6 @@ router.post("/callback", async (req, res) => {
     throw error;
   }
   res.set("Cache-Control", "no-store").json({ connected: true, organizationId: entityId ?? null });
-});
-
-router.get("/:id/projects", async (req, res) => {
-  const row = await prisma.billablesConnection.findUnique({
-    where: { organizationId: req.params.id },
-  });
-  if (!row || row.legacyEntityId !== req.params.id)
-    throw notFound("This entity is not connected to Billables.");
-  try {
-    const connection = await new BillablesClient("").verify(
-      { clientId: row.clientId, apiKey: decryptSecret(row.apiKeyCipher) },
-      row.partnerEntityId ?? row.organizationId,
-      row.providerOrgId,
-    );
-    const projects = connection.projects?.filter((project) =>
-      project.permissions.includes("reimbursements.read"),
-    );
-    res.set("Cache-Control", "no-store").json({ projects: projects ?? null });
-  } catch (error) {
-    const providerStatus = error instanceof BillablesHttpError ? error.status : undefined;
-    logger.warn(
-      { organizationId: row.organizationId, providerStatus },
-      "Could not load Billables projects",
-    );
-    if (providerStatus === 401 || providerStatus === 403) {
-      throw new HttpError(
-        409,
-        "billables_projects_reconnect",
-        "Billables rejected this connection. Disconnect and reconnect Billables to restore access.",
-      );
-    }
-    throw new HttpError(
-      502,
-      "billables_projects_unavailable",
-      "Could not load connected projects from Billables.",
-    );
-  }
 });
 
 router.post("/:id/disconnect", async (req, res) => {

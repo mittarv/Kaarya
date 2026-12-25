@@ -97,19 +97,9 @@ export async function pollBillables(organizationId: string, drain = false) {
 export function startBillablesSync() {
   let stopped = false;
   const tick = async () => {
-    const instance = await prisma.instance.findUnique({
-      where: { singleton: 1 },
-      select: { id: true },
-    });
-    const shared =
-      instance &&
-      (await prisma.billablesConnection.findUnique({
-        where: { organizationId: instance.id },
-        select: { organizationId: true },
-      }));
     const rows = await prisma.billablesConnection.findMany({
       where: {
-        ...(shared ? { organizationId: shared.organizationId } : eligible),
+        ...eligible,
         nextPoll: { lte: new Date() },
       },
       select: { organizationId: true },
