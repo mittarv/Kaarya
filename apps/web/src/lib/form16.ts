@@ -207,6 +207,8 @@ export const formatFileSize = (bytes: number) =>
 export type MyForm16Year = {
   financialYear: string;
   label: string;
+  /** False for a year known only from an earlier entity. */
+  employedHere: boolean;
   documents: Array<{
     id: string;
     documentType: Form16DocumentType;

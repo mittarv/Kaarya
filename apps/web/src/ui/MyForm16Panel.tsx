@@ -144,7 +144,7 @@ export default function MyForm16Panel({ focusYear }: { focusYear: string | null 
               ))}
             </ul>
           ) : null}
-          {year.documents.some((doc) => !doc.fromEntity) ? null : (
+          {!year.employedHere || year.documents.some((doc) => !doc.fromEntity) ? null : (
             <div className="form16-missing">
               <p>
                 {form16Name(year.financialYear)} for {year.label}

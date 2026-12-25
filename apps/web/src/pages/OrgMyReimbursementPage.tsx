@@ -732,6 +732,16 @@ export default function OrgMyReimbursementPage() {
 
   if (loading) return <LoadingMark label="Loading reimbursement" />;
 
+  const notConfigured = (
+    <section className="myr-card myr-empty">
+      <span className="myr-empty-icon" aria-hidden="true">
+        <FileText size={28} />
+      </span>
+      <h2>Reimbursement not configured</h2>
+      <p>Reimbursement is not configured for your organization yet.</p>
+    </section>
+  );
+
   return (
     <div className="myr-page">
       <header className="myr-header">
@@ -739,14 +749,8 @@ export default function OrgMyReimbursementPage() {
         <p>Track and manage your expense claims</p>
       </header>
 
-      {categories.length === 0 && !externalProvider ? (
-        <section className="myr-card myr-empty">
-          <span className="myr-empty-icon" aria-hidden="true">
-            <FileText size={28} />
-          </span>
-          <h2>Reimbursement not configured</h2>
-          <p>Reimbursement is not configured for your organization yet.</p>
-        </section>
+      {categories.length === 0 && !externalProvider && claims.length === 0 ? (
+        notConfigured
       ) : (
         <>
           <div className="myr-stats">
@@ -931,7 +935,9 @@ export default function OrgMyReimbursementPage() {
                 </p>
               </div>
             </section>
-          ) : !activeBucket ? (
+          ) : activeBucket ? null : categories.length === 0 ? (
+            notConfigured
+          ) : (
             <section className="myr-card myr-form-card">
               <div className="myr-form-head">
                 <h2>Claim a Reimbursement</h2>
@@ -1158,7 +1164,7 @@ export default function OrgMyReimbursementPage() {
                 ) : null}
               </form>
             </section>
-          ) : null}
+          )}
         </>
       )}
 

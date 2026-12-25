@@ -100,6 +100,7 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
         return {
           financialYear,
           label: financialYearLabel(financialYear),
+          employedHere: employedDuringFinancialYear(member, financialYear),
           documents: own
             .toSorted(
               (a, b) =>

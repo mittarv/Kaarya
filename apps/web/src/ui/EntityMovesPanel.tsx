@@ -39,9 +39,9 @@ export default function EntityMovesPanel({
 
   return (
     <div className="people-group">
-      <div className="people-group-head">
+      <div className="employee-profile-panel-head">
         <h2>Moved employees</h2>
-        <Button type="button" className="btn-sm" onClick={() => setMoving(true)}>
+        <Button type="button" className="people-toolbar-action" onClick={() => setMoving(true)}>
           <ArrowRightLeft size={15} aria-hidden /> Move an employee
         </Button>
       </div>

@@ -321,39 +321,32 @@ export default function MoveEmployeeDialog({
             </p>
           ) : null}
           {choices && check?.leave.length ? (
-            <div className="data-table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>Leave balance on {formatDmy(check.lastDay)}</th>
-                    <th>Days</th>
-                    <th>Carry to</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {check.leave.map((row) => (
-                    <tr key={row.leaveTypeId}>
-                      <td>{row.name}</td>
-                      <td>{Number(row.days)}</td>
-                      <td>
-                        <Select
-                          compact
-                          aria-label={`Carry ${row.name} to`}
-                          value={leaveChoice(form, row)}
-                          onChange={(next) =>
-                            update({ leave: { ...form.leave, [row.leaveTypeId]: next } })
-                          }
-                          options={[
-                            { value: "", label: "Do not carry" },
-                            ...options(leaveTargets(row, choices.leaveTypes)),
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <h3 className="offboarded-subhead">Leave balance on {formatDmy(check.lastDay)}</h3>
+              <div className="grid-2">
+                {check.leave.map((row) => (
+                  <label key={row.leaveTypeId}>
+                    <span className="field-label">
+                      {row.name}: {Number(row.days)} days
+                    </span>
+                    <Select
+                      aria-label={`Carry ${row.name} to`}
+                      value={leaveChoice(form, row)}
+                      onChange={(next) =>
+                        update({ leave: { ...form.leave, [row.leaveTypeId]: next } })
+                      }
+                      options={[
+                        { value: "", label: "Do not carry" },
+                        ...leaveTargets(row, choices.leaveTypes).map((type) => ({
+                          value: type.id,
+                          label: `Carry to ${type.name}`,
+                        })),
+                      ]}
+                    />
+                  </label>
+                ))}
+              </div>
+            </>
           ) : null}
         </>
       ) : !check ? (

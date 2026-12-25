@@ -723,6 +723,8 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     const own = (await get(mover.inB, "/me/form16")).data.years;
     const forms = own.flatMap((year: { documents: [] }) => year.documents);
     expect(ids(forms)).toEqual([[past.taxForm.id, a.name]]);
+    // They were not in B that year, so the page must not offer to request B's form.
+    expect(own.map((year: { employedHere: boolean }) => year.employedHere)).toEqual([false]);
     const drawer = await get(b.adminId, `/form16/employees/${mover.inB}?financialYear=2025-26`);
     expect(ids(drawer.data.documents)).toEqual([[past.taxForm.id, a.name]]);
   });
