@@ -12,6 +12,7 @@ import {
   formatMonthly,
   formatPayout,
   formatPlainNumber,
+  optionalIdsOf,
 } from "./salary-structure";
 
 describe("salary-structure helpers", () => {
@@ -25,6 +26,21 @@ describe("salary-structure helpers", () => {
     assert.equal(ctcStartDate(saved, "m1", today), "2026-05-01");
     assert.equal(ctcStartDate(saved, "m2", today), today);
     assert.equal(ctcStartDate(saved, "", today), today);
+  });
+
+  it("starts the optional ticks from the salary being reassigned, else the current one", () => {
+    const salary = (status: string, componentId: string, optionalPayrollIds: string[]) => ({
+      membershipId: "m1",
+      status,
+      lines: [{ componentId }],
+      optionalPayrollIds,
+    });
+    const current = salary("current", "basic", ["lunch"]);
+    const scheduled = salary("scheduled", "meal", ["gym"]);
+    const saved = [scheduled, current];
+    assert.deepEqual(optionalIdsOf(saved, "m1", scheduled), ["meal", "gym"]);
+    assert.deepEqual(optionalIdsOf(saved, "m1"), ["basic", "lunch"]);
+    assert.deepEqual(optionalIdsOf(saved, "m2"), []);
   });
 
   it("describes amounts in lakh and crore for INR", () => {
