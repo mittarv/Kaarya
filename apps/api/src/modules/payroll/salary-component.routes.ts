@@ -23,6 +23,7 @@ import {
   professionalTaxId,
   professionalTaxSchema,
   professionalTaxSlabsFor,
+  professionalTaxStateFor,
 } from "./professional-tax.js";
 import { serializeSalaryComponent } from "./serialize-payroll.js";
 
@@ -648,9 +649,14 @@ router.put("/professional-tax/settings", ...manage, async (req: AuthedRequest, r
     res.status(404).json({ success: false, message: "Component not found." });
     return;
   }
+  const before = {
+    slabs: professionalTaxSlabsFor(existing.tdsSettings),
+    state: professionalTaxStateFor(existing.tdsSettings),
+  };
+  const settings = { ...before, ...parsed.data };
   const row = await prisma.salaryComponent.update({
     where: { id },
-    data: { tdsSettings: parsed.data },
+    data: { tdsSettings: settings },
   });
   await writeAuditLog(prisma, {
     organizationId: entityId,
@@ -661,8 +667,8 @@ router.put("/professional-tax/settings", ...manage, async (req: AuthedRequest, r
     entityId: id,
     module: "payroll",
     feature: "salary_structure",
-    description: "Updated Professional Tax (India) slabs.",
-    ...snapshotDiff({ slabs: professionalTaxSlabsFor(existing.tdsSettings) }, parsed.data),
+    description: "Updated Professional Tax (India) settings.",
+    ...snapshotDiff(before, settings),
   });
   res.json({ success: true, data: serializeSalaryComponent(row) });
 });

@@ -2007,6 +2007,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       {editProfessionalTax && components.find((row) => row.professionalTaxSlabs) ? (
         <ProfessionalTaxModal
           slabs={components.find((row) => row.professionalTaxSlabs)!.professionalTaxSlabs!}
+          state={components.find((row) => row.professionalTaxSlabs)!.professionalTaxState ?? null}
           onClose={() => setEditProfessionalTax(false)}
           onSaved={loadComponents}
         />

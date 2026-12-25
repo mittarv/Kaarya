@@ -107,6 +107,8 @@ export type PayslipCalcInput = {
     slabs: ProfessionalTaxSlabs;
     /** Already deducted this tax year on settled payslips. */
     withheld: number;
+    /** Tax from an earlier entity is not in `withheld`, because a state is not saved. */
+    earlierStateUnknown?: boolean;
   } | null;
   year: number;
   month: number;
@@ -740,6 +742,12 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
         amount,
         taxable: false,
         sortOrder: 7890,
+      });
+    if (pt.earlierStateUnknown)
+      notes.push({
+        code: "professional_tax_state_missing",
+        message:
+          "Professional Tax from an earlier entity is not counted toward the yearly limit. Choose the state in Professional Tax (India) in both entities, then recalculate.",
       });
     if (skippedPt.length > 0) {
       notes.push({

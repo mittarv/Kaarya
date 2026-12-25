@@ -250,7 +250,7 @@ const approvedLeave = async (
 };
 
 /** Basic pay, TDS (India), and a Professional Tax of 300 a month, so the yearly limit is reached. */
-const withPayroll = async (entity: Entity) => {
+const withPayroll = async (entity: Entity, tax: { state?: string; amount?: number } = {}) => {
   const component = (id: string, name: string, componentType: string, extra: object = {}) =>
     prisma.salaryComponent.create({
       data: {
@@ -267,7 +267,7 @@ const withPayroll = async (entity: Entity) => {
   await component(salaryTdsId(entity.id), "TDS (India)", "deduction");
   await component(professionalTaxId(entity.id), "Professional Tax (India)", "deduction", {
     appliesIn: "payroll",
-    tdsSettings: { slabs: [{ upTo: null, amount: 300 }] },
+    tdsSettings: { slabs: [{ upTo: null, amount: tax.amount ?? 300 }], state: tax.state ?? null },
   });
   const template = await prisma.salaryTemplate.create({
     data: {
@@ -368,8 +368,8 @@ suite("payroll across a move", { timeout: 60_000 }, () => {
   let b: PayingEntity;
   beforeEach(async () => {
     [a, b] = await Promise.all([
-      makeEntity("PayA").then(withPayroll),
-      makeEntity("PayB").then(withPayroll),
+      makeEntity("PayA").then((entity) => withPayroll(entity, { state: "TS" })),
+      makeEntity("PayB").then((entity) => withPayroll(entity, { state: "TS" })),
     ]);
   }, 60_000);
 
@@ -483,6 +483,27 @@ suite("payroll across a move", { timeout: 60_000 }, () => {
         },
       ),
     ).toBeNull();
+  });
+
+  it.each([
+    ["the same state", "TS", "TS", 100, false],
+    ["different states", "TS", "KA", 300, false],
+    ["a state missing", undefined, "TS", 300, true],
+  ])("counts A's Professional Tax in B with %s", async (_, stateA, stateB, taken, noted) => {
+    const [from, to] = await Promise.all([
+      makeEntity("PtA").then((entity) => withPayroll(entity, { state: stateA, amount: 2_400 })),
+      makeEntity("PtB").then((entity) => withPayroll(entity, { state: stateB })),
+    ]);
+    const person = await makePerson(from);
+    await assignSalary(from, person.id, 50_000, "2024-01-01");
+    await payMonth(from, 2026, 8);
+    const { toMembershipId } = await moveEmployee(inputFor(from, to, person.id, "2026-09-01"));
+    await assignSalary(to, toMembershipId, 50_000, "2026-09-01");
+    await draftMonth(to, 2026, 9);
+    const slip = await slipOf(toMembershipId, 2026, 9);
+    const tax = slip.items.find((item) => item.componentId === professionalTaxId(to.id));
+    expect(Number(tax?.amount)).toBe(taken);
+    expect(codes(slip).includes("professional_tax_state_missing")).toBe(noted);
   });
 
   it.each([
