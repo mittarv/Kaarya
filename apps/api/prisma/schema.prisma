@@ -1908,6 +1908,8 @@ model PayslipAdjustment {
   note            String?  @db.VarChar(500)
   /// YYYY-MM of the published month this pays the difference for, after a backdated salary change.
   arrearsFor      String?  @db.Char(7)
+  /// What payroll worked out for an arrears line (negative recovers). A different amount was edited.
+  autoAmount      Decimal? @db.Decimal(18, 2)
   /// The plan this line repeats, and which of its instalments it covers.
   recurringId     String?  @db.Char(36)
   instalment      Int?
