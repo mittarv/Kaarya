@@ -3,6 +3,11 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
+import {
+  employmentScope,
+  fromEntityName,
+  loadEarlierEmployment,
+} from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { reimbursementReceiptObjectKey } from "../../lib/storage/document-keys.js";
@@ -27,6 +32,7 @@ import {
 import {
   appendEvent,
   claimInclude,
+  claimsBefore,
   findDuplicateOpen,
   inlineFileDisposition,
   loadClaimActors,
@@ -72,12 +78,23 @@ const serializeOwn = async (
   return serializeReimbursementClaim(row, { ...opts, actors });
 };
 
-const serializeOwnMany = async (organizationId: string, rows: OwnClaim[]) => {
-  const actors = await loadClaimActors(
-    organizationId,
-    rows.flatMap((row) => (row.events ?? []).map((event) => event.actorUserId)),
+const serializeOwnMany = async (rows: Array<OwnClaim & { entityId: string }>) => {
+  const entityIds = [...new Set(rows.map((row) => row.entityId))];
+  const actorsByEntity = new Map(
+    await Promise.all(
+      entityIds.map(async (entityId) => {
+        const events = rows.flatMap((row) => (row.entityId === entityId ? (row.events ?? []) : []));
+        const actors = await loadClaimActors(
+          entityId,
+          events.map((event) => event.actorUserId),
+        );
+        return [entityId, actors] as const;
+      }),
+    ),
   );
-  return rows.map((row) => serializeReimbursementClaim(row, { actors }));
+  return rows.map((row) =>
+    serializeReimbursementClaim(row, { actors: actorsByEntity.get(row.entityId) }),
+  );
 };
 
 const claimBodySchema = z.object({
@@ -107,70 +124,77 @@ const isExternalReimbursementSource = async (entityId: string) => {
   return settings?.source === "external" || settings?.source === "billables";
 };
 
+/** The signed-in person's claims, with those an earlier entity handled. For reading only. */
+const readableClaims = async (organizationId: string, membershipId: string) => {
+  const [external, earlier] = await Promise.all([
+    isExternalReimbursementSource(organizationId),
+    loadEarlierEmployment(prisma, organizationId, membershipId),
+  ]);
+  return {
+    earlier,
+    where: employmentScope({ organizationId, membershipId }, earlier, (ids, before) => ({
+      entityId: ids.organizationId,
+      membershipId: ids.membershipId,
+      ...(before ? claimsBefore(before) : external ? { externalImport: { isNot: null } } : {}),
+    })),
+  };
+};
+
 router.get("/", ...view, async (req: AuthedRequest, res) => {
   const membershipId = requireMembership(req, res);
   if (!membershipId) return;
 
+  const { where, earlier } = await readableClaims(req.organizationId!, membershipId);
   const rows = await prisma.reimbursementClaim.findMany({
-    where: {
-      entityId: req.organizationId!,
-      membershipId,
-      ...((await isExternalReimbursementSource(req.organizationId!))
-        ? { externalImport: { isNot: null } }
-        : {}),
-    },
+    where,
     include: claimInclude,
     orderBy: { createdAt: "desc" },
     take: 200,
   });
-  res.json({ success: true, data: await serializeOwnMany(req.organizationId!, rows) });
+  res.json({
+    success: true,
+    data: (await serializeOwnMany(rows)).map((claim, index) => ({
+      ...claim,
+      fromEntity: fromEntityName(earlier, rows[index]!.entityId),
+    })),
+  });
 });
 
 router.get("/:id", ...view, async (req: AuthedRequest, res) => {
   const membershipId = requireMembership(req, res);
   if (!membershipId) return;
 
+  const { where, earlier } = await readableClaims(req.organizationId!, membershipId);
   const row = await prisma.reimbursementClaim.findFirst({
-    where: {
-      id: paramId(req.params.id),
-      entityId: req.organizationId!,
-      membershipId,
-      ...((await isExternalReimbursementSource(req.organizationId!))
-        ? { externalImport: { isNot: null } }
-        : {}),
-    },
+    where: { id: paramId(req.params.id), ...where },
     include: claimInclude,
   });
   if (!row) {
     res.status(404).json({ success: false, message: "Claim not found." });
     return;
   }
-  res.json({ success: true, data: await serializeOwn(req.organizationId!, row) });
+  res.json({
+    success: true,
+    data: {
+      ...(await serializeOwn(row.entityId, row)),
+      fromEntity: fromEntityName(earlier, row.entityId),
+    },
+  });
 });
 
 router.get("/:id/receipt", ...view, async (req: AuthedRequest, res) => {
   const membershipId = requireMembership(req, res);
   if (!membershipId) return;
 
+  const { where } = await readableClaims(req.organizationId!, membershipId);
   const row = await prisma.reimbursementClaim.findFirst({
-    where: {
-      id: paramId(req.params.id),
-      entityId: req.organizationId!,
-      membershipId,
-      ...((await isExternalReimbursementSource(req.organizationId!))
-        ? { externalImport: { isNot: null } }
-        : {}),
-    },
+    where: { id: paramId(req.params.id), ...where },
   });
   if (!row?.receiptStorageKey) {
     res.status(404).json({ success: false, message: "Receipt not found." });
     return;
   }
-  const objectKey = reimbursementReceiptObjectKey(
-    req.organizationId!,
-    row.id,
-    row.receiptStorageKey,
-  );
+  const objectKey = reimbursementReceiptObjectKey(row.entityId, row.id, row.receiptStorageKey);
   try {
     const blob = await getBlobStorage().getObject(objectKey);
     res.setHeader("Content-Type", row.receiptMimeType || "application/octet-stream");
@@ -184,18 +208,14 @@ router.get("/:id/receipt", ...view, async (req: AuthedRequest, res) => {
 router.get("/:id/receipts/:attachmentId", ...view, async (req: AuthedRequest, res) => {
   const membershipId = requireMembership(req, res);
   if (!membershipId) return;
+  const { where } = await readableClaims(req.organizationId!, membershipId);
   const attachment = await prisma.reimbursementClaimAttachment.findFirst({
     where: {
       id: paramId(req.params.attachmentId),
       claimId: paramId(req.params.id),
-      claim: {
-        entityId: req.organizationId!,
-        membershipId,
-        ...((await isExternalReimbursementSource(req.organizationId!))
-          ? { externalImport: { isNot: null } }
-          : {}),
-      },
+      claim: where,
     },
+    include: { claim: { select: { entityId: true } } },
   });
   if (!attachment) {
     res.status(404).json({ success: false, message: "Receipt not found." });
@@ -204,7 +224,7 @@ router.get("/:id/receipts/:attachmentId", ...view, async (req: AuthedRequest, re
   try {
     const blob = await getBlobStorage().getObject(
       reimbursementReceiptObjectKey(
-        req.organizationId!,
+        attachment.claim.entityId,
         paramId(req.params.id),
         attachment.storageKey,
       ),

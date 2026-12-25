@@ -5,6 +5,7 @@ vi.mock("./prisma.js", () => ({ prisma: {} }));
 const {
   earlierEmploymentsFrom,
   employmentScope,
+  firstDayHere,
   isMoveEnd,
   loadEarlierEmployment,
   loadEarlierEmployments,
@@ -137,5 +138,23 @@ describe("isMoveEnd", () => {
     expect(isMoveEnd(moves, "m-A", "2026-04-30")).toBe(false);
     expect(isMoveEnd(moves, "m-B", "2026-05-31")).toBe(false);
     expect(isMoveEnd(moves, "m-A", null)).toBe(false);
+  });
+});
+
+describe("firstDayHere", () => {
+  const joinedOn = day("2024-01-10");
+  const movesIn = [{ effectiveOn: day("2026-06-01") }];
+
+  it("is the joining date for someone who never moved", () => {
+    expect(firstDayHere({ joinedOn, movesIn: [], employmentStints: [] })).toEqual(joinedOn);
+  });
+
+  it("is the move date for someone who moved in, whose joining date is from the earlier entity", () => {
+    expect(firstDayHere({ joinedOn, movesIn })).toEqual(day("2026-06-01"));
+  });
+
+  it("is the joining date for someone who worked here, left and moved back", () => {
+    const employmentStints = [{ endedOn: day("2025-03-31") }];
+    expect(firstDayHere({ joinedOn, movesIn, employmentStints })).toEqual(joinedOn);
   });
 });

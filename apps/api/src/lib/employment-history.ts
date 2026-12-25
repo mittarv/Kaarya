@@ -89,6 +89,60 @@ export const loadEarlierEmployment = async (
 ) => (await loadEarlierEmployments(db, organizationId, [membershipId])).get(membershipId) ?? [];
 
 /**
+ * The signed-in entity's member whose history holds one of an earlier entity's records, or null
+ * when the record is not part of anyone's history here. Permission checks then run on that member.
+ */
+export const historyOwner = async (
+  db: HistoryDb,
+  organizationId: string,
+  record: { organizationId: string; membershipId: string; on: Date },
+) => {
+  const member = await db.membership.findFirst({
+    where: { organizationId, user: { memberships: { some: { id: record.membershipId } } } },
+    select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
+  });
+  if (!member) return null;
+  const period = (await loadEarlierEmployment(db, organizationId, member.id)).find(
+    (row) =>
+      row.membershipId === record.membershipId &&
+      row.organizationId === record.organizationId &&
+      record.on < row.before,
+  );
+  return period ? { member, fromEntity: period.organizationName } : null;
+};
+
+/** What `firstDayHere` needs from a membership. */
+export const FIRST_DAY_SELECT = {
+  joinedOn: true,
+  employmentStints: { select: { endedOn: true }, orderBy: { endedOn: "asc" }, take: 1 },
+  movesIn: { select: { effectiveOn: true }, orderBy: { effectiveOn: "asc" }, take: 1 },
+} as const satisfies Prisma.MembershipSelect;
+
+/**
+ * Someone's first day in this entity. `joinedOn` counts tenure from an earlier entity too, so
+ * use this wherever the question is whether they worked here on a day.
+ */
+export const firstDayHere = (member: {
+  joinedOn: Date | null;
+  employmentStints?: Array<{ endedOn: Date }>;
+  movesIn?: Array<{ effectiveOn: Date }>;
+}) => {
+  const movedIn = member.movesIn?.[0]?.effectiveOn;
+  const firstEnd = member.employmentStints?.[0]?.endedOn;
+  if (!movedIn || (firstEnd && firstEnd < movedIn)) return member.joinedOn;
+  return movedIn;
+};
+
+/** Members already working here on a day, leaving out those who moved here later. */
+export const hereOn = (day: Date): Prisma.MembershipWhereInput => ({
+  joinedOn: { lte: day },
+  OR: [
+    { movesIn: { none: { effectiveOn: { gt: day } } } },
+    { employmentStints: { some: { endedOn: { gte: day } } } },
+  ],
+});
+
+/**
  * A where filter over one person's own records plus the bounded earlier ones. `build` names
  * the model's own columns; `before` is null for the signed-in entity.
  */
@@ -112,9 +166,51 @@ export const employmentScope = <T extends object>(
   };
 };
 
+/**
+ * Whose records a list covers. `earlier` counts only when the list is about one person; a null
+ * `membershipIds` means everyone in the entity.
+ */
+export const listScope = <T extends object>(
+  args: {
+    organizationId: string;
+    membershipIds?: string[] | null;
+    earlier?: readonly EmploymentPeriod[];
+  },
+  datedBefore: (before: Date) => T,
+) => {
+  const { organizationId, membershipIds, earlier } = args;
+  if (!membershipIds) return { organizationId };
+  if (!earlier?.length || membershipIds.length !== 1)
+    return { organizationId, membershipId: { in: membershipIds } };
+  return employmentScope(
+    { organizationId, membershipId: membershipIds[0]! },
+    earlier,
+    (ids, before) => ({ ...ids, ...(before ? datedBefore(before) : {}) }),
+  );
+};
+
+/** For records with no date of their own, such as documents: those added before the move. */
+export const addedBefore = (
+  ids: { organizationId: string; membershipId: string },
+  before: Date | null,
+) => ({ ...ids, ...(before ? { createdAt: { lt: before } } : {}) });
+
 /** Name of the earlier entity a record came from, or null for the signed-in entity. */
 export const fromEntityName = (earlier: readonly EmploymentPeriod[], organizationId: string) =>
   earlier.find((period) => period.organizationId === organizationId)?.organizationName ?? null;
+
+/**
+ * Marks a row from an earlier entity for the person's list: which entity it is from, under the
+ * id the person has here. Rows of the signed-in entity stay as they are.
+ */
+export const historyLabel = (
+  earlier: readonly EmploymentPeriod[],
+  rowOrganizationId: string,
+  membershipId: string | null,
+) => {
+  const fromEntity = fromEntityName(earlier, rowOrganizationId);
+  return fromEntity && membershipId ? { membershipId, fromEntity } : {};
+};
 
 /** True when a stint ended because the person moved to another entity, not because they left. */
 export const isMoveEnd = (

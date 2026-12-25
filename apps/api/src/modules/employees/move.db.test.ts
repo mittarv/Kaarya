@@ -4,7 +4,9 @@
  * It only adds its own entities and never touches other rows.
  */
 import { randomUUID } from "node:crypto";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AddressInfo } from "node:net";
+import express from "express";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { toDate, todayInTimeZone } from "../../lib/date-only.js";
 import { loadEarlierEmployment } from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
@@ -15,6 +17,18 @@ import { applyPayslipAction, calculateRun } from "../payroll/payroll-run.service
 import { professionalTaxId } from "../payroll/professional-tax.js";
 import { salaryTdsId } from "../payroll/salary-tds.js";
 import { balanceSummary } from "../leave/leave.service.js";
+import attendanceRouter from "../attendance/attendance.routes.js";
+import compOffRouter from "../leave/comp-off.routes.js";
+import leaveRouter from "../leave/leave.routes.js";
+import form16Router from "../payroll/form16.routes.js";
+import meForm16Router from "../payroll/me-form16.routes.js";
+import meClaimRouter from "../payroll/me-reimbursement.routes.js";
+import claimRouter from "../payroll/reimbursement-claim.routes.js";
+import { errorHandler } from "../../middleware/error.js";
+import { requireAuth, type AuthedRequest } from "../../middleware/auth.js";
+import workspaceRouter from "../organization/workspace.routes.js";
+import documentRouter from "./employee-documents.routes.js";
+import identityRouter from "./identity-documents.routes.js";
 import { dayBefore } from "./move.rules.js";
 import { loadMoveCheck, moveEmployee, type MoveInput } from "./move.service.js";
 
@@ -23,6 +37,26 @@ vi.mock("../attendance/attendance-day-engine.js", async (original) => {
   return { ...actual, recomputeAttendanceRange: vi.fn(actual.recomputeAttendanceRange) };
 });
 vi.mock("../notifications/events/employee-move.js", () => ({ notifyEmployeeMoved: vi.fn() }));
+
+vi.mock("../../lib/storage/create-blob-storage.js", async (original) => ({
+  ...(await original<object>()),
+  // The key names the entity the file is read from, so a test can check it.
+  getBlobStorage: () => ({ getObject: async (key: string) => Buffer.from(key) }),
+  readStoredUpload: async (key: string) => Buffer.from(key),
+}));
+/** Signs a request in as the user of a membership. The rest of the real access check runs. */
+vi.mock("../../middleware/auth.js", async (original) => ({
+  ...(await original<object>()),
+  requireAuth: async (req: AuthedRequest, _res: unknown, next: () => void) => {
+    const member = await prisma.membership.findUniqueOrThrow({
+      where: { id: String(req.headers["x-member"]) },
+      include: { user: true },
+    });
+    req.headers["x-organization-id"] = member.organizationId;
+    Object.assign(req, { user: member.user });
+    next();
+  },
+}));
 
 const suite = process.env.MOVE_DB_TEST === "1" ? describe : describe.skip;
 
@@ -492,6 +526,268 @@ suite("payroll across a move", { timeout: 60_000 }, () => {
     });
     await assignSalary(a, person.id, 40_000, "2026-08-01");
     expect((await loadMoveCheck(target)).blockers.map((row) => row.id)).toEqual(["arrears"]);
+  });
+});
+
+suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
+  const BEFORE = "2026-05-10";
+  const AFTER = "2026-06-10";
+  const app = express();
+  app.use(requireAuth);
+  app.use("/leave/comp-off", compOffRouter);
+  app.use("/leave", leaveRouter);
+  app.use("/attendance", attendanceRouter);
+  app.use("/claims", claimRouter);
+  app.use("/me/claims", meClaimRouter);
+  app.use("/form16", form16Router);
+  app.use("/me/form16", meForm16Router);
+  app.use("/workspace", workspaceRouter);
+  app.use("/people/:userId/documents", documentRouter);
+  app.use("/people/:userId/identity", identityRouter);
+  app.use(errorHandler);
+  const server = app.listen(0);
+  afterAll(() => server.close());
+
+  const SELF = ["space.view", "documents.read", "form16.self.view", "reimbursement.self.view"];
+  const REVIEW = [
+    "leave.view",
+    "leave.approve",
+    "attendance.view",
+    "reimbursement.claims.review",
+    "form16.view",
+    "people.read",
+    "people.edit",
+  ];
+  const allow = async (entity: Entity) => {
+    await prisma.organizationModule.createMany({
+      data: ["reimbursements", "payroll"].map((moduleId) => ({
+        organizationId: entity.id,
+        moduleId,
+        enabled: true,
+      })),
+    });
+    const admin = await prisma.orgRole.findFirstOrThrow({ where: { organizationId: entity.id } });
+    await prisma.orgRole.update({
+      where: { id: admin.id },
+      data: {
+        permissions: { create: [...SELF, ...REVIEW].map((permission) => ({ permission })) },
+      },
+    });
+    await prisma.orgRole.create({
+      data: {
+        organizationId: entity.id,
+        slug: "member",
+        name: "Member",
+        permissions: { create: SELF.map((permission) => ({ permission })) },
+      },
+    });
+  };
+  const get = async (memberId: string, path: string) => {
+    const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
+      headers: { "x-member": memberId },
+    });
+    const text = await res.text();
+    return { status: res.status, text, data: text.startsWith("{") ? JSON.parse(text).data : null };
+  };
+
+  /** One record of each kind on a day, with a file where the kind has one. */
+  const makeRecords = async (entity: Entity, membershipId: string, day: string, year: string) => {
+    const own = { organizationId: entity.id, membershipId };
+    const file = { fileName: "a.pdf", mimeType: "application/pdf", fileSize: 1 };
+    const createdAt = toDate(day);
+    const category = await prisma.reimbursementCategory.create({
+      data: { entityId: entity.id, name: `Travel ${day}`, nameKey: randomUUID() },
+    });
+    const [leave, compOff, attendance, claim, document, taxForm] = await Promise.all([
+      approvedLeave(entity, membershipId, entity.casual, day, day, "1.00"),
+      prisma.compOffRequest.create({
+        data: {
+          ...own,
+          leaveTypeId: entity.compOff.id,
+          workDate: toDate(day),
+          dayPortion: "full",
+          amount: "1.00",
+          reason: "Release",
+          status: "approved",
+          liveKey: randomUUID(),
+        },
+      }),
+      prisma.attendanceRecord.create({ data: { ...own, workDate: toDate(day) } }),
+      prisma.reimbursementClaim.create({
+        data: {
+          entityId: entity.id,
+          membershipId,
+          categoryId: category.id,
+          status: "paid",
+          expenseDate: toDate(day),
+          description: "Taxi",
+          currency: "INR",
+          amountClaimed: 100,
+          receiptStorageKey: "r.pdf",
+          receiptFileName: "r.pdf",
+          attachments: { create: { ...file, storageKey: "x.pdf" } },
+        },
+        include: { attachments: true },
+      }),
+      prisma.employeeDocument.create({
+        data: { ...own, ...file, title: "Offer", storageKey: "d.pdf", createdAt },
+      }),
+      prisma.taxDocument.create({
+        data: {
+          ...own,
+          documentType: "form16_combined",
+          financialYear: year,
+          version: 1,
+          status: "published",
+          slotKey: randomUUID(),
+          fileName: "f.pdf",
+          storageKey: "f.pdf",
+          fileSize: 1,
+          publishedAt: createdAt,
+        },
+      }),
+    ]);
+    const identity = await prisma.employeeIdentityDocument.create({
+      data: { ...own, documentType: "pan", documentId: document.id, createdAt },
+    });
+    return { leave, compOff, attendance, claim, document, taxForm, identity };
+  };
+
+  let a: Entity;
+  let b: Entity;
+  let mover: { inA: string; inB: string; userId: string };
+  let stayer: Awaited<ReturnType<typeof makePerson>>;
+  let past: Awaited<ReturnType<typeof makeRecords>>;
+  let later: Awaited<ReturnType<typeof makeRecords>>;
+  let others: Awaited<ReturnType<typeof makeRecords>>;
+
+  beforeAll(async () => {
+    [a, b] = await Promise.all([makeEntity("HistA"), makeEntity("HistB")]);
+    await Promise.all([allow(a), allow(b)]);
+    const person = await makePerson(a);
+    stayer = await makePerson(a);
+    past = await makeRecords(a, person.id, BEFORE, "2025-26");
+    others = await makeRecords(a, stayer.id, BEFORE, "2025-26");
+    const moved = await moveEmployee(inputFor(a, b, person.id, "2026-06-01"));
+    mover = { inA: person.id, inB: moved.toMembershipId, userId: person.userId };
+    // Planted in A after the move, as if the person had returned there: B must never see these.
+    later = await makeRecords(a, person.id, AFTER, "2026-27");
+    await prisma.taxDocument.update({
+      where: { id: later.taxForm.id },
+      data: { financialYear: "2027-28" },
+    });
+  }, 60_000);
+
+  const ids = (rows: Array<{ id: string; fromEntity?: string | null }>) =>
+    rows.map((row) => [row.id, row.fromEntity ?? null]);
+
+  it("lists only what came before the move, named, for the admin and the employee", async () => {
+    const lists: Array<[string, string, string]> = [
+      [b.adminId, `/leave/requests?membershipId=${mover.inB}`, past.leave.id],
+      [b.adminId, `/leave/requests?membershipId=${mover.inB}&page=1`, past.leave.id],
+      [mover.inB, "/leave/requests?mine=true", past.leave.id],
+      [b.adminId, `/leave/comp-off/requests?membershipId=${mover.inB}`, past.compOff.id],
+      [mover.inB, "/leave/comp-off/requests?mine=true", past.compOff.id],
+      [b.adminId, `/attendance?membershipId=${mover.inB}`, past.attendance.id],
+      [
+        b.adminId,
+        `/attendance?membershipId=${mover.inB}&sortBy=first_check_in`,
+        past.attendance.id,
+      ],
+      [mover.inB, "/attendance/me", past.attendance.id],
+      [b.adminId, `/claims?membershipId=${mover.inB}`, past.claim.id],
+      [mover.inB, "/me/claims", past.claim.id],
+      [b.adminId, `/people/${mover.userId}/documents`, past.document.id],
+      [mover.inB, "/workspace/me/profile/documents", past.document.id],
+      [mover.inB, "/workspace/me/profile/identity-documents", past.identity.id],
+      [b.adminId, `/people/${mover.userId}/identity`, past.identity.id],
+    ];
+    const seen = await Promise.all(
+      lists.map(async ([viewer, path, id]) => {
+        const res = await get(viewer, path);
+        const rows = (res.data ?? []) as Array<{ id: string; fromEntity?: string }>;
+        // The move copied nothing else into B on these days, so other rows must be B's own.
+        return [path, res.status, ids(rows.filter((row) => row.fromEntity)), [[id, a.name]]];
+      }),
+    );
+    for (const [path, status, got, expected] of seen) {
+      expect([path, status, got]).toEqual([path, 200, expected]);
+    }
+    const own = (await get(mover.inB, "/me/form16")).data.years;
+    const forms = own.flatMap((year: { documents: [] }) => year.documents);
+    expect(ids(forms)).toEqual([[past.taxForm.id, a.name]]);
+    const drawer = await get(b.adminId, `/form16/employees/${mover.inB}?financialYear=2025-26`);
+    expect(ids(drawer.data.documents)).toEqual([[past.taxForm.id, a.name]]);
+  });
+
+  const records = (owned: typeof past, userId: string) => [
+    `/leave/requests/${owned.leave.id}`,
+    `/claims/${owned.claim.id}/receipt`,
+    `/claims/${owned.claim.id}/receipts/${owned.claim.attachments[0]!.id}`,
+    `/form16/documents/${owned.taxForm.id}/file`,
+    `/people/${userId}/documents/${owned.document.id}/download`,
+    `/people/${userId}/identity/${owned.identity.id}/download`,
+  ];
+
+  it("opens those records in B, from A's files, and cannot approve them", async () => {
+    const paths = records(past, mover.userId);
+    const opened = await Promise.all(paths.map((path) => get(b.adminId, path)));
+    expect(opened.map((res) => res.status)).toEqual(paths.map(() => 200));
+    expect(opened[0]!.data).toMatchObject({ fromEntity: a.name, canApprove: false });
+    for (const file of opened.slice(1)) expect(file.text).toContain(a.id);
+    const mine = await Promise.all(
+      [
+        `/me/claims/${past.claim.id}`,
+        `/me/claims/${past.claim.id}/receipt`,
+        `/me/claims/${past.claim.id}/receipts/${past.claim.attachments[0]!.id}`,
+        `/me/form16/${past.taxForm.id}/file`,
+        `/workspace/me/profile/documents/${past.document.id}/download`,
+      ].map((path) => get(mover.inB, path)),
+    );
+    expect(mine.map((res) => res.status)).toEqual([200, 200, 200, 200, 200]);
+  });
+
+  it("refuses records after the move, and those of people who never moved", async () => {
+    const paths = [
+      ...records(later, mover.userId),
+      ...records(others, mover.userId),
+      ...records(others, stayer.userId),
+    ];
+    const opened = await Promise.all(paths.map((path) => get(b.adminId, path)));
+    expect(paths.filter((_, index) => opened[index]!.status !== 404)).toEqual([]);
+    const asMover = await Promise.all(
+      [others, later].flatMap((row) =>
+        [
+          `/leave/requests/${row.leave.id}`,
+          `/me/claims/${row.claim.id}`,
+          `/me/claims/${row.claim.id}/receipt`,
+          `/me/form16/${row.taxForm.id}/file`,
+          `/workspace/me/profile/documents/${row.document.id}/download`,
+        ].map((path) => get(mover.inB, path)),
+      ),
+    );
+    expect(new Set(asMover.map((res) => res.status))).toEqual(new Set([404]));
+    // Naming A's membership in the query is not a way in either.
+    for (const memberId of [mover.inA, stayer.id]) {
+      for (const list of [
+        "/leave/requests",
+        "/leave/comp-off/requests",
+        "/attendance",
+        "/claims",
+      ]) {
+        expect((await get(b.adminId, `${list}?membershipId=${memberId}`)).data ?? []).toEqual([]);
+      }
+    }
+  });
+
+  it("does not show B's records in A", async () => {
+    const inB = await makeRecords(b, mover.inB, "2026-07-10", "2025-26");
+    const opened = await Promise.all(
+      records(inB, mover.userId).map((path) => get(a.adminId, path)),
+    );
+    expect(new Set(opened.map((res) => res.status))).toEqual(new Set([404]));
+    const listed = await get(a.adminId, `/leave/requests?membershipId=${mover.inA}`);
+    expect(listed.data.map((row: { id: string }) => row.id)).not.toContain(inB.leave.id);
   });
 });
 

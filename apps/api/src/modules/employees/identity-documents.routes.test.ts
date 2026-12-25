@@ -52,6 +52,7 @@ const mocks = vi.hoisted(() => {
 
   const mockPrisma = {
     membership: {
+      findMany: vi.fn().mockResolvedValue([]),
       findFirst: vi.fn().mockResolvedValue(mockMembership),
       count: vi.fn().mockResolvedValue(1),
       findUnique: vi.fn().mockResolvedValue({
