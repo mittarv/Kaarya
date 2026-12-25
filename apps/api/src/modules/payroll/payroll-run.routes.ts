@@ -26,6 +26,7 @@ import {
   findMissingPayslips,
   lockPayrollPeriod,
   lockPayrollRuns,
+  periodLockActive,
   type ExcludedMember,
 } from "./payroll-run.service.js";
 import {
@@ -42,6 +43,7 @@ import {
 import { NO_SALARY_THIS_MONTH, payrollPeriod } from "./payslip-calc.js";
 import { instalmentsTakenOutside } from "./recurring-adjustments.js";
 import { fileSafe, streamPayslipsZip } from "./payslip-bulk-download.js";
+import { findStaleDrafts } from "./stale-drafts.js";
 import { loadPayslipDetail, loadPayslipDetails, sendPayslipPdf } from "./payslip-read.js";
 import { serializeAdjustmentComponent } from "./serialize-payroll.js";
 import {
@@ -609,6 +611,23 @@ router.get("/:id", ...view, async (req: AuthedRequest, res) => {
     return;
   }
   res.json({ success: true, data: await runResponse(req, run.id) });
+});
+
+/** Drafts whose pay would change if they were recalculated now. */
+router.get("/:id/changes", ...edit, async (req: AuthedRequest, res) => {
+  const run = await findRun(req);
+  if (!run) {
+    res.status(404).json({ success: false, message: "Payroll not found." });
+    return;
+  }
+  // One transaction so every read sees the same moment. Payroll is not locked for it:
+  // opening the page must not hold up someone finalizing.
+  const data = await prisma.$transaction(async (tx) => {
+    const period = payrollPeriod(run.periodYear, run.periodMonth);
+    if (run.closedAt && (await periodLockActive(tx, run.entityId, period))) return [];
+    return findStaleDrafts(tx, run, req.user!.id);
+  }, RUN_TX);
+  res.json({ success: true, data });
 });
 
 router.post("/:id/recalculate", ...edit, async (req: AuthedRequest, res) => {

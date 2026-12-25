@@ -56,6 +56,7 @@ import mePayslipRouter from "./me-payslip.routes.js";
 import compensationRouter from "./employee-compensation.routes.js";
 import payrollRunRouter from "./payroll-run.routes.js";
 import * as payrollService from "./payroll-run.service.js";
+import * as staleDrafts from "./stale-drafts.js";
 import * as employeeAccess from "../../lib/employee-access.js";
 import { HttpError } from "../../lib/http.js";
 import salaryComponentRouter from "./salary-component.routes.js";
@@ -1474,6 +1475,27 @@ describe("closed payroll", () => {
     });
     expect(adjust.statusCode).toBe(409);
     expect(tx.payslip.findFirst).not.toHaveBeenCalled();
+  });
+
+  it("lists no out-of-date drafts while locked, since nobody can recalculate", async () => {
+    tx.payrollPeriodLock.findFirst.mockResolvedValue({ id: "lock-1" });
+    const find = vi.spyOn(staleDrafts, "findStaleDrafts");
+    const res = await call(payrollRunRouter, "get", "/:id/changes", { params: { id: "r1" } });
+    expect(res.body).toEqual({ success: true, data: [] });
+    expect(find).not.toHaveBeenCalled();
+  });
+
+  it("lists out-of-date drafts once open, and only for this entity's payroll", async () => {
+    tx.payrollPeriodLock.findFirst.mockResolvedValue(null);
+    const rows = [{ payslipId: "p1", name: "Varsha", reasons: ["Salary changed on 23 Dec"] }];
+    const find = vi.spyOn(staleDrafts, "findStaleDrafts").mockResolvedValue(rows);
+    const res = await call(payrollRunRouter, "get", "/:id/changes", { params: { id: "r1" } });
+    expect(find).toHaveBeenCalledWith(tx, closedRun, "u1");
+    expect(res.body).toEqual({ success: true, data: rows });
+
+    db.payrollRun.findFirst.mockResolvedValue(null);
+    const other = await call(payrollRunRouter, "get", "/:id/changes", { params: { id: "r9" } });
+    expect(other.statusCode).toBe(404);
   });
 
   it("opens up again once the period is unlocked", async () => {
