@@ -5,9 +5,11 @@ vi.mock("../../lib/prisma.js", () => ({ Prisma: {}, prisma: {} }));
 import {
   addMissingPayslips,
   assertRunOpen,
+  calculateRun,
   findMissingPayslips,
   periodLockActive,
 } from "./payroll-run.service.js";
+import { findStaleDrafts } from "./stale-drafts.js";
 
 type Row = Record<string, any>;
 
@@ -453,5 +455,134 @@ describe("adding the missing payslips", () => {
       message:
         "Could not add Person to May 2026 payroll, so nothing was added. Salary versions in this period use different currencies.",
     });
+  });
+});
+
+describe("drafts whose pay is out of date", () => {
+  const december = async (over: Record<string, Row[]> = {}) => {
+    const db = database({
+      organization: [org],
+      membership: [person("varsha", "Varsha"), person("ravi", "Ravi")],
+      employeeCompensation: [
+        salary("varsha", { createdAt: day("2026-04-01") }),
+        salary("ravi", { createdAt: day("2026-04-01") }),
+      ],
+      payrollRun: [run(12)],
+      ...over,
+    });
+    const payroll = db.rows("payrollRun")[0] as never;
+    await calculateRun(db.tx, payroll, { actorUserId: "u1" });
+    for (const slip of db.rows("payslip")) slip.calculatedAt = day("2026-12-22");
+    return { ...db, stale: () => findStaleDrafts(db.tx, payroll, "u1") };
+  };
+  const reasons = async (db: Awaited<ReturnType<typeof december>>) =>
+    (await db.stale()).map((row) => [row.name, ...row.reasons]);
+  const raise = (db: Awaited<ReturnType<typeof december>>, membershipId: string) => {
+    const old = db.rows("employeeCompensation").find((row) => row.membershipId === membershipId)!;
+    old.status = "superseded";
+    db.rows("employeeCompensation").push(
+      salary(membershipId, {
+        id: "raise",
+        createdAt: day("2026-12-23"),
+        lines: [{ ...old.lines[0], annualAmount: 744_000 }],
+        annualCtc: 744_000,
+      }),
+    );
+  };
+  const leave = (over: Row = {}): Row => ({
+    organizationId: "o1",
+    membershipId: "ravi",
+    status: "approved",
+    leaveType: { paid: false },
+    startDate: day("2026-12-10"),
+    endDate: day("2026-12-10"),
+    startHalfDay: null,
+    endHalfDay: null,
+    updatedAt: day("2026-12-24"),
+    ...over,
+  });
+
+  it("finds none right after calculating, arrears included", async () => {
+    const db = await december({
+      employeeCompensation: [salary("varsha"), salary("ravi")],
+      payslip: [published("ravi", 11)],
+      payrollRun: [run(12), run(11)],
+      payslipItem: [
+        {
+          id: "november",
+          payslipId: "slip-ravi-11",
+          section: "earning",
+          source: "structure",
+          payFrequency: "monthly",
+          label: "Basic",
+          amount: 21_000,
+        },
+      ],
+    });
+    expect(db.rows("payslipAdjustment")).toHaveLength(1);
+    expect(await db.stale()).toEqual([]);
+  });
+
+  it("names the person and the day their salary changed", async () => {
+    const db = await december();
+    raise(db, "varsha");
+    expect(await reasons(db)).toEqual([["Varsha", "Salary changed on 23 Dec"]]);
+  });
+
+  it("notices unpaid leave approved, and unpaid leave cancelled", async () => {
+    const approved = await december();
+    approved.rows("leaveRequest").push(leave());
+    expect(await reasons(approved)).toEqual([["Ravi", "Unpaid leave changed on 24 Dec"]]);
+
+    const cancelled = await december({ leaveRequest: [leave()] });
+    cancelled.rows("leaveRequest")[0]!.status = "cancelled";
+    expect(await reasons(cancelled)).toEqual([["Ravi", "Unpaid leave changed on 24 Dec"]]);
+  });
+
+  it("notices a reimbursement approved later", async () => {
+    const db = await december();
+    db.rows("reimbursementClaim").push({
+      id: "claim",
+      entityId: "o1",
+      membershipId: "ravi",
+      status: "ready_for_payout",
+      readyForPayoutAt: null,
+      payrollRecordId: null,
+      currency: "INR",
+      amountApproved: 900,
+      expenseDate: day("2026-12-05"),
+      category: { name: "Travel", taxable: false },
+    });
+    expect(await reasons(db)).toEqual([["Ravi", "Reimbursements changed"]]);
+  });
+
+  it("notices other changes, someone who left before the month included", async () => {
+    const db = await december();
+    db.rows("membership")[0]!.joinedOn = day("2026-12-16");
+    db.rows("membership")[1]!.lastWorkingDay = day("2026-11-30");
+    expect(await reasons(db)).toEqual([
+      ["Ravi", "Pay details changed"],
+      ["Varsha", "Pay details changed"],
+    ]);
+  });
+
+  it("says nothing about paid leave, or about someone already published", async () => {
+    const db = await december();
+    db.rows("leaveRequest").push(leave({ leaveType: { paid: true } }));
+    raise(db, "varsha");
+    db.rows("payslip").find((row) => row.membershipId === "varsha")!.status = "published";
+    expect(await db.stale()).toEqual([]);
+  });
+
+  it("writes nothing while checking", async () => {
+    const db = await december();
+    raise(db, "varsha");
+    db.rows("membership")[1]!.lastWorkingDay = day("2026-11-30");
+    const tables = ["payslip", "payslipItem", "payslipAdjustment", "reimbursementClaim"];
+    const copy = () =>
+      JSON.stringify([...tables, "payrollRun", "auditLog"].map((name) => db.rows(name)));
+    const before = copy();
+    expect(await db.stale()).toHaveLength(2);
+    expect(copy()).toBe(before);
   });
 });

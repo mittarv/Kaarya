@@ -452,15 +452,34 @@ const replacedTdsIds = (tds: unknown, slices: ArrearsVersion[]) =>
       )
     : [];
 
+/** What a draft would hold if it were recalculated now. */
+export type PreviewRow = {
+  payslipId: string;
+  values: {
+    currency: string;
+    paidDays: number;
+    unpaidLeaveDays: number;
+    reimbursementTotal: number;
+    netPay: number;
+  };
+  items: Array<{ section: string; label: string; amount: number }>;
+};
+
 /**
  * Recalculate draft payslips (and create missing ones) for the run. Finalized,
  * published and skipped payslips are never touched. With `membershipIds`, only
- * those people are recalculated.
+ * those people are recalculated. With `preview`, results for existing drafts are
+ * added to it and no payroll record is changed.
  */
 export const calculateRun = async (
   tx: Tx,
   run: PayrollRunRow,
-  options: { actorUserId: string; membershipIds?: string[] | null; checkAdjustmentId?: string },
+  options: {
+    actorUserId: string;
+    membershipIds?: string[] | null;
+    checkAdjustmentId?: string;
+    preview?: PreviewRow[];
+  },
 ) => {
   const scope = options.membershipIds ?? null;
   const period = payrollPeriod(run.periodYear, run.periodMonth);
@@ -506,7 +525,7 @@ export const calculateRun = async (
 
   const retireContext = { entityId: run.entityId, label, actorUserId: options.actorUserId };
   for (const slip of existing) {
-    if (slip.status === "draft" && !rosterIds.has(slip.membershipId)) {
+    if (!options.preview && slip.status === "draft" && !rosterIds.has(slip.membershipId)) {
       await retireDraft(
         tx,
         slip,
@@ -983,7 +1002,7 @@ export const calculateRun = async (
           reason: result.message,
         });
       }
-      if (slip) await retireDraft(tx, slip, result.message, retireContext);
+      if (slip && !options.preview) await retireDraft(tx, slip, result.message, retireContext);
       continue;
     }
 
@@ -1020,6 +1039,10 @@ export const calculateRun = async (
       notes: [...result.notes, ...filterPayslipNotes(payrollNotes, result.items)],
       calculatedAt: now,
     };
+    if (options.preview) {
+      if (slip) options.preview.push({ payslipId: slip.id, values, items: result.items });
+      continue;
+    }
     const payslipId = slip
       ? (await tx.payslip.update({ where: { id: slip.id }, data: values })).id
       : (
@@ -1079,6 +1102,8 @@ export const calculateRun = async (
       await claimForPayslip(tx, claim, payslipId, run.id, options.actorUserId, label);
     }
   }
+
+  if (options.preview) return;
 
   const previous = Array.isArray(run.excluded) ? (run.excluded as ExcludedMember[]) : [];
   const kept = scope ? previous.filter((row) => !scope.includes(row.membershipId)) : [];
