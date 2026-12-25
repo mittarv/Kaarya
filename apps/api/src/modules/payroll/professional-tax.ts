@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { IN_STATES } from "../../lib/countries.js";
 import type { Prisma } from "../../lib/prisma.js";
 import { slabsAscend, systemComponentId } from "./salary-tds.js";
 import { taxYearPayslips } from "./tax-year-payslips.js";
@@ -28,6 +29,12 @@ export const professionalTaxSchema = z.object({
       slabsAscend,
       "Each slab must end above the one before it, and the last slab has no upper limit.",
     ),
+  /** The state these slabs are for. The yearly limit is counted for each state separately. */
+  state: z
+    .string()
+    .refine((code) => IN_STATES.some((row) => row.code === code), "Choose a state from the list.")
+    .nullable()
+    .optional(),
 });
 export type ProfessionalTaxSlabs = z.infer<typeof professionalTaxSchema>["slabs"];
 
@@ -44,6 +51,9 @@ export const DEFAULT_PROFESSIONAL_TAX_SLABS: ProfessionalTaxSlabs = [
 export const professionalTaxSlabsFor = (stored: unknown): ProfessionalTaxSlabs =>
   professionalTaxSchema.safeParse(stored).data?.slabs ?? DEFAULT_PROFESSIONAL_TAX_SLABS;
 
+export const professionalTaxStateFor = (stored: unknown) =>
+  professionalTaxSchema.safeParse(stored).data?.state ?? null;
+
 /** `withheld` is what this tax year's earlier payslips already took. */
 export const professionalTaxOn = (
   slabs: ProfessionalTaxSlabs,
@@ -55,9 +65,17 @@ export const professionalTaxOn = (
   return Math.min(amount, left);
 };
 
-/** Professional Tax on finalized payslips of the tax year before `before`, under any name, per person. */
+/**
+ * Professional Tax on finalized payslips of the tax year before `before`, under any name, per
+ * person. Tax taken in an earlier entity counts only when both entities have the same state
+ * saved. `stateUnknown` holds people whose earlier tax was left out because a state is missing.
+ * shortcut: uses the state saved now, store it on each payslip if an entity changes state mid-year.
+ */
 export const loadProfessionalTaxWithheld = async (
-  db: Pick<Prisma.TransactionClient, "payslipItem" | "membership" | "employeeMove">,
+  db: Pick<
+    Prisma.TransactionClient,
+    "payslipItem" | "membership" | "employeeMove" | "salaryComponent"
+  >,
   input: { entityId: string; membershipIds: string[]; taxYear: number; before: Date },
 ) => {
   const { where, ownerOf } = await taxYearPayslips(db, input);
@@ -70,12 +88,31 @@ export const loadProfessionalTaxWithheld = async (
       payslip: { select: { entityId: true, membershipId: true } },
     },
   });
-  const byMember = new Map<string, number>();
-  for (const item of items) {
-    const ptId = professionalTaxId(item.payslip.entityId);
-    if (item.componentId !== ptId && !isProfessionalTaxLabel(item.label)) continue;
-    const membershipId = ownerOf(item.payslip.membershipId);
-    byMember.set(membershipId, (byMember.get(membershipId) ?? 0) + Number(item.amount));
+  const taxItems = items.filter(
+    (item) =>
+      item.componentId === professionalTaxId(item.payslip.entityId) ||
+      isProfessionalTaxLabel(item.label),
+  );
+  const entityIds = new Set(taxItems.map((item) => item.payslip.entityId));
+  const states = new Map<string, string | null>();
+  if ([...entityIds].some((id) => id !== input.entityId)) {
+    const components = await db.salaryComponent.findMany({
+      where: { id: { in: [...entityIds.add(input.entityId)].map(professionalTaxId) } },
+      select: { entityId: true, tdsSettings: true },
+    });
+    for (const row of components)
+      states.set(row.entityId, professionalTaxStateFor(row.tdsSettings));
   }
-  return byMember;
+  const withheld = new Map<string, number>();
+  const stateUnknown = new Set<string>();
+  for (const item of taxItems) {
+    const membershipId = ownerOf(item.payslip.membershipId);
+    if (item.payslip.entityId !== input.entityId) {
+      const [there, here] = [states.get(item.payslip.entityId), states.get(input.entityId)];
+      if (!there || !here) stateUnknown.add(membershipId);
+      if (!there || there !== here) continue;
+    }
+    withheld.set(membershipId, (withheld.get(membershipId) ?? 0) + Number(item.amount));
+  }
+  return { withheld, stateUnknown };
 };
