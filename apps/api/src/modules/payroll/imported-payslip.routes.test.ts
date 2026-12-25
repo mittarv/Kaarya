@@ -1,23 +1,35 @@
 import type { Request, Response, Router } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { db, getObject } = vi.hoisted(() => ({
+const { db, getObject, putObject } = vi.hoisted(() => ({
   db: {
-    importedPayslip: { findMany: vi.fn(), findFirst: vi.fn() },
-    membership: { findFirst: vi.fn() },
+    importedPayslip: {
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      findUnique: vi.fn(),
+      create: vi.fn(),
+    },
+    payslip: { findMany: vi.fn() },
+    membership: { findFirst: vi.fn(), findMany: vi.fn() },
   },
   getObject: vi.fn(),
+  putObject: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({ prisma: db }));
 vi.mock("../../lib/storage/create-blob-storage.js", () => ({
-  getBlobStorage: () => ({ getObject }),
+  getBlobStorage: () => ({ getObject, putObject, deleteObject: vi.fn() }),
+}));
+vi.mock("../../lib/audit.js", () => ({
+  writeAuditLog: vi.fn(),
+  actorDisplayName: () => "Finance",
 }));
 
+import importedPayslipAdminRouter from "./imported-payslip-admin.routes.js";
 import mePayslipRouter from "./me-payslip.routes.js";
 import payrollEmployeeRouter from "./payroll-employee.routes.js";
 
-type Method = "get";
+type Method = "get" | "post";
 
 type Layer = {
   route?: {
@@ -35,7 +47,12 @@ const handlerFor = (router: Router, method: Method, path: string) => {
   return stack[stack.length - 1]!.handle;
 };
 
-const call = async (router: Router, path: string, req: Record<string, unknown>) => {
+const call = async (
+  router: Router,
+  path: string,
+  req: Record<string, unknown>,
+  method: Method = "get",
+) => {
   const res = {
     statusCode: 200,
     body: null as unknown,
@@ -58,7 +75,7 @@ const call = async (router: Router, path: string, req: Record<string, unknown>) 
   };
   await handlerFor(
     router,
-    "get",
+    method,
     path,
   )(
     {
@@ -85,26 +102,35 @@ const slip = {
   mimeType: "application/pdf",
   fileSize: 1200,
   storageKey: "file.pdf",
+  updatedAt: new Date("2026-12-20T10:00:00Z"),
 };
+
+const payrollSlip = (id: string, periodMonth: number) => ({
+  id,
+  membershipId: "m1",
+  status: "published",
+  run: { periodYear: 2026, periodMonth },
+});
 
 beforeEach(() => {
   vi.clearAllMocks();
 });
 
 describe("imported payslips", () => {
-  it("lists only the caller's imported payslips in their organization", async () => {
+  it("lists payroll and uploaded payslips together, with the upload winning its month", async () => {
     db.importedPayslip.findMany.mockResolvedValue([slip]);
-    const res = await call(mePayslipRouter, "/imported", {});
+    db.payslip.findMany.mockResolvedValue([payrollSlip("p9", 9), payrollSlip("p8", 8)]);
+    const res = await call(mePayslipRouter, "/", {});
     expect(db.importedPayslip.findMany).toHaveBeenCalledWith({
       where: { organizationId: "o1", membershipId: "m1" },
       orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
     });
-    expect(res.body).toMatchObject({
-      success: true,
-      data: {
-        payslips: [{ id: "ip1", period: { year: 2026, month: 8, label: "August 2026" } }],
-      },
-    });
+    const { payslips } = (res.body as { data: { payslips: unknown[] } }).data;
+    expect(payslips).toHaveLength(2);
+    expect(payslips).toMatchObject([
+      { id: "p9", imported: false },
+      { id: "ip1", imported: true, publishedAt: "2026-12-20T10:00:00.000Z" },
+    ]);
   });
 
   it("does not return another employee's imported payslip file", async () => {
@@ -127,29 +153,79 @@ describe("imported payslips", () => {
     expect((res.body as Buffer).subarray(0, 5).toString()).toBe("%PDF-");
   });
 
-  it("lists imported payslips for an employee in the same organization", async () => {
-    db.membership.findFirst.mockResolvedValue({ id: "m2" });
+  it("adds uploaded payslips to the admin's list for an employee in the organization", async () => {
+    db.payslip.findMany.mockResolvedValue([]);
     db.importedPayslip.findMany.mockResolvedValue([{ ...slip, membershipId: "m2" }]);
-    const res = await call(payrollEmployeeRouter, "/:membershipId/imported-payslips", {
+    const res = await call(payrollEmployeeRouter, "/:membershipId/payslips", {
       params: { membershipId: "m2" },
-    });
-    expect(db.membership.findFirst).toHaveBeenCalledWith({
-      where: { id: "m2", organizationId: "o1" },
-      select: { id: true },
     });
     expect(db.importedPayslip.findMany).toHaveBeenCalledWith({
       where: { organizationId: "o1", membershipId: "m2" },
       orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
     });
-    expect(res.statusCode).toBe(200);
+    expect(res.body).toMatchObject({
+      data: { years: [2026], payslips: [{ id: "ip1", imported: true }] },
+    });
+  });
+});
+
+describe("uploading payslips", () => {
+  const buffer = Buffer.from("%PDF-1.4");
+  const member = {
+    id: "m1",
+    employeeNumber: "DEMO-01",
+    user: { firstName: "Asha", lastName: "Rao" },
+  };
+  const post = (path: string, fileNames: string[], fields: Record<string, string> = {}) =>
+    call(
+      importedPayslipAdminRouter,
+      path,
+      {
+        importedPayslipUpload: {
+          fields: { membershipId: "m1", periodYear: "2026", periodMonth: "8", ...fields },
+          files: fileNames.map((fileName) => ({ fileName, buffer })),
+        },
+      },
+      "post",
+    );
+
+  beforeEach(() => {
+    db.membership.findFirst.mockResolvedValue(member);
+    db.membership.findMany.mockResolvedValue([member]);
+    db.importedPayslip.findMany.mockResolvedValue([]);
+    db.importedPayslip.findUnique.mockResolvedValue(null);
+    db.importedPayslip.create.mockResolvedValue(slip);
+    db.payslip.findMany.mockResolvedValue([]);
   });
 
-  it("returns 404 when the employee is not in the organization", async () => {
-    db.membership.findFirst.mockResolvedValue(null);
-    const res = await call(payrollEmployeeRouter, "/:membershipId/imported-payslips", {
-      params: { membershipId: "missing" },
+  it("asks before replacing an uploaded or a payroll payslip", async () => {
+    db.importedPayslip.findMany.mockResolvedValueOnce([slip]);
+    expect((await post("/", ["a.pdf"])).statusCode).toBe(409);
+    db.payslip.findMany.mockResolvedValueOnce([payrollSlip("p8", 8)]);
+    expect((await post("/", ["a.pdf"])).statusCode).toBe(409);
+    expect(putObject).not.toHaveBeenCalled();
+
+    db.payslip.findMany.mockResolvedValueOnce([payrollSlip("p8", 8)]);
+    expect((await post("/", ["a.pdf"], { replace: "1" })).statusCode).toBe(200);
+    expect(putObject).toHaveBeenCalledTimes(1);
+  });
+
+  it("uploads new months in bulk and holds back existing ones until confirmed", async () => {
+    const august = "Asha-DEMO-01-Aug 2026-Payslip.pdf";
+    const september = "Asha-DEMO-01-Sep 2026-Payslip.pdf";
+    db.importedPayslip.findMany.mockResolvedValue([slip]);
+    const first = await post("/bulk", [august, september, "Asha-NOPE-Sep 2026-Payslip.pdf"]);
+    expect(first.body).toMatchObject({
+      data: { results: [{ status: "exists" }, { status: "uploaded" }, { status: "unmatched" }] },
     });
-    expect(res.statusCode).toBe(404);
-    expect(db.importedPayslip.findMany).not.toHaveBeenCalled();
+    expect(putObject).toHaveBeenCalledTimes(1);
+
+    const second = await post("/bulk", [august, september], {
+      replace: JSON.stringify([august]),
+    });
+    expect(second.body).toMatchObject({
+      data: { results: [{ fileName: august, status: "replaced" }] },
+    });
+    expect(putObject).toHaveBeenCalledTimes(2);
   });
 });

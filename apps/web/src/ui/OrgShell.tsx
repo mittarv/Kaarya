@@ -14,6 +14,7 @@ import {
   Timer,
   FileText,
   Trophy,
+  Upload,
   Fingerprint,
   Gauge,
   HandCoins,
@@ -143,7 +144,7 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   salary: Banknote,
   reimbursement: Receipt,
   payroll_runs: HandCoins,
-  old_payslips: FileText,
+  upload_payslips: Upload,
   payroll_locks: Lock,
   form16: FileText,
   entity: EntityIcon as unknown as LucideIcon,
@@ -353,7 +354,7 @@ const buildSidebar = (
   const financeChildren: NavItem[] = [];
   if (payrollOn && hasPayrollAccess(permissions)) {
     financeChildren.push(link("payroll_runs", "Payroll", path("payroll-runs")));
-    financeChildren.push(link("old_payslips", "Old payslips", path("old-payslips")));
+    financeChildren.push(link("upload_payslips", "Upload payslips", path("upload-payslips")));
   }
   if (payrollOn && hasPayrollLockAccess(permissions)) {
     financeChildren.push(link("payroll_locks", "Payroll Locks", path("payroll-locks")));

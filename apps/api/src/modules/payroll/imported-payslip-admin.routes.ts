@@ -7,6 +7,8 @@ import { looksLikePdf } from "./form16.rules.js";
 import { parseImportedPayslipFileName } from "./imported-payslip-filename.js";
 import {
   deleteImportedPayslipFile,
+  loadPayslipPeriodKeys,
+  payslipPeriodKey,
   saveImportedPayslip,
   serializeImportedPayslip,
 } from "./imported-payslip.js";
@@ -37,6 +39,17 @@ const parsePeriod = (yearRaw: string | undefined, monthRaw: string | undefined) 
   if (!Number.isInteger(year) || year < 2000 || year > 2100) return null;
   if (!Number.isInteger(month) || month < 1 || month > 12) return null;
   return { year, month };
+};
+
+/** File names the admin agreed to replace, sent as a JSON list. */
+const parseReplaceNames = (raw: string | undefined): Set<string> | null => {
+  if (!raw) return null;
+  try {
+    const names: unknown = JSON.parse(raw);
+    return Array.isArray(names) ? new Set(names.map(String)) : null;
+  } catch {
+    return null;
+  }
 };
 
 const pdfProblem = (fileName: string, buffer: Buffer) => {
@@ -133,6 +146,17 @@ router.post(
       res.status(404).json({ success: false, message: "Employee not found." });
       return;
     }
+    const exists = (await loadPayslipPeriodKeys(req.organizationId!, [membership.id])).has(
+      payslipPeriodKey(membership.id, period.year, period.month),
+    );
+    if (exists && upload?.fields.replace !== "1") {
+      res.status(409).json({
+        success: false,
+        code: "payslip_exists",
+        message: `${employeeName(membership.user)} already has a payslip for ${periodLabel(period.year, period.month)}.`,
+      });
+      return;
+    }
     const saved = await saveImportedPayslip({
       organizationId: req.organizationId!,
       membershipId: membership.id,
@@ -146,16 +170,16 @@ router.post(
       organizationId: req.organizationId!,
       actorUserId: req.user?.id ?? null,
       actorName: actorDisplayName(req.user),
-      action: saved.replaced ? "UPDATE" : "CREATE",
+      action: exists ? "UPDATE" : "CREATE",
       module: "payroll",
       feature: "payroll_runs",
       entityType: "imported_payslip",
       entityId: saved.row.id,
-      description: `${saved.replaced ? "Replaced" : "Uploaded"} old payslip for ${employeeName(membership.user)} (${periodLabel(period.year, period.month)}).`,
+      description: `${exists ? "Replaced" : "Uploaded"} payslip for ${employeeName(membership.user)} (${periodLabel(period.year, period.month)}).`,
     });
-    res.status(saved.replaced ? 200 : 201).json({
+    res.status(exists ? 200 : 201).json({
       success: true,
-      message: saved.replaced ? "Payslip replaced." : "Payslip uploaded.",
+      message: exists ? "Payslip replaced." : "Payslip uploaded.",
       data: serializeImportedPayslip(saved.row),
     });
   },
@@ -210,21 +234,32 @@ router.post(
       byCode.set(code, list);
     }
 
+    const replaceNames = parseReplaceNames(upload.fields.replace);
+    if (replaceNames) files = files.filter((file) => replaceNames.has(file.fileName));
+
+    const parsedFiles = files.map((file) => {
+      const parsed = parseImportedPayslipFileName(file.fileName);
+      const code = parsed?.employeeCodes.find((value) => byCode.has(value.toUpperCase()));
+      return { file, parsed, matches: code ? byCode.get(code.toUpperCase())! : [] };
+    });
+    const taken = await loadPayslipPeriodKeys(req.organizationId!, [
+      ...new Set(parsedFiles.flatMap(({ matches }) => matches.map((member) => member.id))),
+    ]);
+
     const results: Array<{
       fileName: string;
-      status: "uploaded" | "replaced" | "unmatched" | "invalid";
+      status: "uploaded" | "replaced" | "exists" | "unmatched" | "invalid";
       message: string;
       employeeName?: string;
       periodLabel?: string;
     }> = [];
 
-    for (const file of files) {
+    for (const { file, parsed, matches } of parsedFiles) {
       const problem = pdfProblem(file.fileName, file.buffer);
       if (problem) {
         results.push({ fileName: file.fileName, status: "invalid", message: problem });
         continue;
       }
-      const parsed = parseImportedPayslipFileName(file.fileName);
       if (!parsed) {
         results.push({
           fileName: file.fileName,
@@ -233,20 +268,34 @@ router.post(
         });
         continue;
       }
-      const matches = byCode.get(parsed.employeeNumber.toUpperCase()) ?? [];
       if (matches.length !== 1) {
         results.push({
           fileName: file.fileName,
           status: "unmatched",
           message:
             matches.length === 0
-              ? `No employee found with code ${parsed.employeeNumber}.`
-              : `More than one employee uses code ${parsed.employeeNumber}.`,
+              ? "No employee code in this file name matches an employee."
+              : `More than one employee uses code ${matches[0]!.employeeNumber}.`,
         });
         continue;
       }
       const member = matches[0]!;
-      const saved = await saveImportedPayslip({
+      const key = payslipPeriodKey(member.id, parsed.periodYear, parsed.periodMonth);
+      const exists = taken.has(key);
+      const details = {
+        fileName: file.fileName,
+        employeeName: employeeName(member.user),
+        periodLabel: periodLabel(parsed.periodYear, parsed.periodMonth),
+      };
+      if (exists && !replaceNames) {
+        results.push({
+          ...details,
+          status: "exists",
+          message: "This month already has a payslip. Not uploaded.",
+        });
+        continue;
+      }
+      await saveImportedPayslip({
         organizationId: req.organizationId!,
         membershipId: member.id,
         periodYear: parsed.periodYear,
@@ -256,12 +305,11 @@ router.post(
         uploadedByUserId: req.user?.id ?? null,
         source: "razorpay",
       });
+      taken.add(key);
       results.push({
-        fileName: file.fileName,
-        status: saved.replaced ? "replaced" : "uploaded",
-        message: saved.replaced ? "Replaced the existing payslip." : "Uploaded.",
-        employeeName: employeeName(member.user),
-        periodLabel: periodLabel(parsed.periodYear, parsed.periodMonth),
+        ...details,
+        status: exists ? "replaced" : "uploaded",
+        message: exists ? "Replaced the existing payslip." : "Uploaded.",
       });
     }
 
@@ -277,7 +325,7 @@ router.post(
       feature: "payroll_runs",
       entityType: "imported_payslip",
       entityId: req.organizationId!,
-      description: `Imported ${savedCount} old payslip${savedCount === 1 ? "" : "s"}.`,
+      description: `Uploaded ${savedCount} payslip${savedCount === 1 ? "" : "s"}.`,
       metadata: { saved: savedCount, total: results.length },
     });
 
@@ -311,7 +359,7 @@ router.delete("/:id", ...manage, async (req: AuthedRequest, res) => {
     feature: "payroll_runs",
     entityType: "imported_payslip",
     entityId: row.id,
-    description: `Deleted old payslip for ${periodLabel(row.periodYear, row.periodMonth)}.`,
+    description: `Deleted uploaded payslip for ${periodLabel(row.periodYear, row.periodMonth)}.`,
   });
   res.json({ success: true, message: "Payslip deleted." });
 });

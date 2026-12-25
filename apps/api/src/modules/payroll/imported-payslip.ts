@@ -17,6 +17,7 @@ export type ImportedPayslipRow = {
   mimeType: string;
   fileSize: number;
   storageKey: string;
+  updatedAt: Date;
 };
 
 export const serializeImportedPayslip = (row: ImportedPayslipRow) => ({
@@ -24,12 +25,73 @@ export const serializeImportedPayslip = (row: ImportedPayslipRow) => ({
   source: row.source,
   fileName: row.fileName,
   fileSize: row.fileSize,
+  publishedAt: row.updatedAt.toISOString(),
   period: {
     year: row.periodYear,
     month: row.periodMonth,
     label: periodLabel(row.periodYear, row.periodMonth),
   },
 });
+
+type PayrollPeriodRow = { run: { periodYear: number; periodMonth: number } };
+
+export const loadImportedPayslips = (organizationId: string, membershipId: string) =>
+  prisma.importedPayslip.findMany({
+    where: { organizationId, membershipId },
+    orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
+  });
+
+/** An uploaded payslip replaces the payroll one for the same month. Payroll figures stay as they are. */
+export const withoutReplacedPayslips = <T extends PayrollPeriodRow>(
+  rows: T[],
+  imported: Array<{ periodYear: number; periodMonth: number }>,
+) => {
+  const replaced = new Set(imported.map((row) => `${row.periodYear}-${row.periodMonth}`));
+  return rows.filter((row) => !replaced.has(`${row.run.periodYear}-${row.run.periodMonth}`));
+};
+
+/** One list, newest month first, for payroll payslips and uploaded ones. */
+export const mergePayslips = <T extends { period: { year: number; month: number } }>(
+  payslips: T[],
+  imported: ImportedPayslipRow[],
+) =>
+  [
+    ...payslips.map((row) => ({ ...row, imported: false as const })),
+    ...imported.map((row) => ({ ...serializeImportedPayslip(row), imported: true as const })),
+  ].sort((a, b) => b.period.year - a.period.year || b.period.month - a.period.month);
+
+export const payslipPeriodKey = (membershipId: string, year: number, month: number) =>
+  `${membershipId}:${year}-${month}`;
+
+/** Months that already have an uploaded, finalized or published payslip. */
+export const loadPayslipPeriodKeys = async (organizationId: string, membershipIds: string[]) => {
+  const membershipId = { in: membershipIds };
+  const [imported, payslips] = await Promise.all([
+    prisma.importedPayslip.findMany({
+      where: { organizationId, membershipId },
+      select: { membershipId: true, periodYear: true, periodMonth: true },
+    }),
+    prisma.payslip.findMany({
+      where: {
+        entityId: organizationId,
+        membershipId,
+        status: { in: ["finalized", "published"] },
+      },
+      select: { membershipId: true, run: { select: { periodYear: true, periodMonth: true } } },
+    }),
+  ]);
+  return new Set([
+    ...imported.map((row) => payslipPeriodKey(row.membershipId, row.periodYear, row.periodMonth)),
+    ...payslips.map((row) =>
+      payslipPeriodKey(row.membershipId, row.run.periodYear, row.run.periodMonth),
+    ),
+  ]);
+};
+
+export const readImportedPayslipFile = (row: ImportedPayslipRow) =>
+  getBlobStorage().getObject(
+    importedPayslipObjectKey(row.organizationId, row.membershipId, row.storageKey),
+  );
 
 export const importedPayslipDownloadName = (row: ImportedPayslipRow) => {
   const month = String(row.periodMonth).padStart(2, "0");
@@ -44,9 +106,7 @@ export const sendImportedPayslipPdf = async (
 ) => {
   let body: Buffer;
   try {
-    body = await getBlobStorage().getObject(
-      importedPayslipObjectKey(row.organizationId, row.membershipId, row.storageKey),
-    );
+    body = await readImportedPayslipFile(row);
   } catch {
     res.status(404).json({ success: false, message: "The payslip file could not be found." });
     return;
@@ -59,6 +119,12 @@ export const sendImportedPayslipPdf = async (
   res.setHeader("Cache-Control", "private, no-store");
   res.send(body);
 };
+
+export const importedPayslipZipFiles = (rows: ImportedPayslipRow[]) =>
+  rows.map((row) => ({
+    name: importedPayslipDownloadName(row),
+    load: () => readImportedPayslipFile(row),
+  }));
 
 export const saveImportedPayslip = async (input: {
   organizationId: string;
