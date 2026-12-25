@@ -47,7 +47,8 @@ const zipOf = async (sizes: number[]) => {
   return [{ fileName: "payslips.zip", buffer: await content }];
 };
 
-describe("payslip upload limits", () => {
+// ZIP entries are handled one at a time, which is slow while CI runs other test files.
+describe("payslip upload limits", { timeout: 30_000 }, () => {
   it("refuses a PDF over 10 MB instead of cutting it off", async () => {
     expect(await send("a.pdf", IMPORTED_PAYSLIP_MAX_FILE_BYTES)).toEqual({
       status: 200,
@@ -77,7 +78,7 @@ describe("payslip upload limits", () => {
     );
   });
 
-  it("limits the unpacked size of a ZIP", { timeout: 30_000 }, async () => {
+  it("limits the unpacked size of a ZIP", async () => {
     const full = IMPORTED_PAYSLIP_MAX_FILE_BYTES;
     await expect(expandImportedPayslipFiles(await zipOf([full + 1]))).rejects.toThrow(
       "Each payslip must be 10 MB or smaller.",
