@@ -361,6 +361,24 @@ export const actionsForSelection = (statuses: PayslipStatus[]): PayslipAction[] 
 
 /** Months that can still get a payroll: up to the current month, newest first. */
 /** A month can be locked once its last day has passed; `today` is the entity's date. */
+/** The main button of a payroll month: finalize, then publish, then lock. */
+export const runNextStep = ({
+  counts,
+  staleDrafts,
+  periodLocked,
+  monthEnded,
+}: {
+  counts: RunCounts;
+  /** Drafts whose pay is out of date; recalculating comes first. */
+  staleDrafts: number;
+  periodLocked: boolean;
+  monthEnded: boolean;
+}): "finalize" | "publish" | "lock" | null => {
+  if (counts.draft > 0) return staleDrafts > 0 ? null : "finalize";
+  if (counts.finalized > 0) return "publish";
+  return monthEnded && !periodLocked && counts.published + counts.skipped > 0 ? "lock" : null;
+};
+
 export const monthHasEnded = (year: number, month: number, today: string) =>
   Boolean(today) && `${year}-${String(month).padStart(2, "0")}` < today.slice(0, 7);
 

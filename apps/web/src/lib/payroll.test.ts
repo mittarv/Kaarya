@@ -19,7 +19,30 @@ import {
   monthlyAmount,
   parseAlertMonths,
   repeatLabel,
+  runNextStep,
 } from "./payroll";
+
+describe("the next step on a payroll month", () => {
+  const none = { draft: 0, finalized: 0, published: 0, skipped: 0 };
+  const step = (over: Partial<Parameters<typeof runNextStep>[0]>) =>
+    runNextStep({ counts: none, staleDrafts: 0, periodLocked: false, monthEnded: true, ...over });
+
+  it("finalizes, then publishes, then locks", () => {
+    assert.equal(step({ counts: { ...none, draft: 2, finalized: 1 } }), "finalize");
+    assert.equal(step({ counts: { ...none, finalized: 3, published: 1 } }), "publish");
+    assert.equal(step({ counts: { ...none, published: 5, skipped: 1 } }), "lock");
+  });
+
+  it("has nothing to push while drafts are out of date", () => {
+    assert.equal(step({ counts: { ...none, draft: 2 }, staleDrafts: 1 }), null);
+  });
+
+  it("does not offer to lock a running, locked or empty month", () => {
+    assert.equal(step({ counts: { ...none, published: 5 }, monthEnded: false }), null);
+    assert.equal(step({ counts: { ...none, published: 5 }, periodLocked: true }), null);
+    assert.equal(step({ counts: none }), null);
+  });
+});
 
 describe("actionsForSelection", () => {
   it("offers only actions every selected payslip can take", () => {

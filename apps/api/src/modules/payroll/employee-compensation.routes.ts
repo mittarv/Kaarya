@@ -1000,7 +1000,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
     const warning = arrears.length > 0 ? arrearsWarning(arrears) : null;
     const months = drafts.map(({ run }) => periodLabel(run.periodYear, run.periodMonth));
     const staleDrafts = months.length
-      ? `The draft payslip for ${months.join(", ")} still has the old salary. Choose Recalculate drafts in Payroll to update it.`
+      ? `The draft payslip for ${months.join(", ")} still has the old salary. Choose Recalculate in Payroll to update it.`
       : null;
     res.status(201).json({
       success: true,

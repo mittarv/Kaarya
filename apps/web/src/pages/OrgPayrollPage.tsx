@@ -8,18 +8,19 @@ import {
   ChevronDown,
   ChevronRight,
   Download,
-  FileSpreadsheet,
+  Ellipsis,
   Gift,
   Info,
   Lock,
   Pencil,
   Plus,
   RefreshCw,
-  Trash2,
+  Unlock,
   Wallet,
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { hasPayrollLockAccess } from "../lib/finance-access";
 import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
@@ -38,6 +39,7 @@ import {
   openPayrollMonths,
   parseAlertMonths,
   repeatLabel,
+  runNextStep,
   withStagedEdit,
   STAGE_LABEL,
   STATUS_LABEL,
@@ -57,8 +59,10 @@ import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import PagedTable from "../ui/PagedTable";
 import PayslipView, { PayslipDrawerHeader } from "../ui/PayslipView";
+import RowActions, { type RowAction } from "../ui/RowActions";
 import Select from "../ui/Select";
 import SearchField from "../ui/SearchField";
+import UnlockPeriodModal from "../ui/UnlockPeriodModal";
 
 type Props = { permissions: string[]; tabs?: ReactNode };
 
@@ -157,6 +161,8 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
   const [skipReason, setSkipReason] = useState("");
   const [lockPeriod, setLockPeriod] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmLock, setConfirmLock] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
   const [showExcluded, setShowExcluded] = useState(false);
 
   const [customRangeOpen, setCustomRangeOpen] = useState(false);
@@ -414,6 +420,24 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
       showSuccess("Draft payslips recalculated.");
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not recalculate.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const lockMonth = async () => {
+    if (!detail) return;
+    setBusy(true);
+    try {
+      const res = await api<{ success: true; data: PayrollRunDetail }>(
+        `/api/org/payroll/runs/${detail.id}/lock`,
+        { method: "POST" },
+      );
+      applyDetail(res.data);
+      setConfirmLock(false);
+      showSuccess(`${detail.label} locked.`);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not lock this month.");
     } finally {
       setBusy(false);
     }
@@ -1235,6 +1259,26 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
   const monthEnded = monthHasEnded(detail.year, detail.month, today);
   const earlierDrafts =
     canEdit && counts.draft > 0 ? describeMonths(earlierDraftMonths(runs ?? [], detail)) : "";
+  const nextStep = canEdit
+    ? runNextStep({ counts, staleDrafts: 0, periodLocked: detail.periodLocked, monthEnded })
+    : null;
+  const monthName = detail.label.split(" ")[0];
+  const downloads: RowAction[] = canExport
+    ? [
+        ...(detail.payslips.length > 0
+          ? [
+              {
+                kind: "payslips" as const,
+                onSelect: () => {
+                  setBulkDownloadSelection(null);
+                  setBulkDownloadOpen(true);
+                },
+              },
+            ]
+          : []),
+        { kind: "sheet", onSelect: () => void exportCsv() },
+      ]
+    : [];
   const showLockOption =
     pending?.action === "publish" && !detail.periodLocked && publishLeavesNothingOpen(pending.ids);
 
@@ -1253,60 +1297,84 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
           <p>
             {formatShortDate(detail.periodStart)} – {formatShortDate(detail.periodEnd)} · Last
             calculated {formatShortDate(detail.calculatedAt)}
-            {detail.periodLocked ? (
-              <span className="payrun-locked">
-                <Lock size={13} aria-hidden /> Leave and attendance locked
-              </span>
-            ) : null}
           </p>
+          <div className="payrun-lock-line">
+            <span className="payrun-locked">
+              {detail.periodLocked ? (
+                <>
+                  <Lock size={13} aria-hidden /> Leave and attendance locked
+                </>
+              ) : (
+                <>
+                  <Unlock size={13} aria-hidden /> Leave and attendance open
+                </>
+              )}
+            </span>
+            {!detail.periodLock ? (
+              today && !monthEnded ? (
+                <span>Can be locked after {formatShortDate(detail.periodEnd)}</span>
+              ) : null
+            ) : !detail.periodLock.coversMonth ? (
+              <span>
+                Locked by “{detail.periodLock.periodName}”
+                {hasPayrollLockAccess(permissions) ? (
+                  <>
+                    {" · "}
+                    <Link to="?tab=locks">Period locks</Link>
+                  </>
+                ) : null}
+              </span>
+            ) : hasPayrollLockAccess(permissions) ? (
+              <button type="button" className="text-btn" onClick={() => setUnlocking(true)}>
+                Unlock
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="payrun-header-actions">
           {canEdit && (counts.draft > 0 || counts.published === 0 || detail.excluded.length > 0) ? (
             <Button variant="ghost" onClick={() => void recalculate()} disabled={busy}>
-              <RefreshCw size={15} aria-hidden /> Recalculate drafts
+              <RefreshCw size={15} aria-hidden /> Recalculate
             </Button>
           ) : null}
-          {canExport ? (
-            <Button
-              variant="ghost"
-              onClick={() => void exportCsv()}
-              disabled={downloading === "export"}
-            >
-              <FileSpreadsheet size={15} aria-hidden /> Export CSV
-            </Button>
-          ) : null}
-          {canExport && detail.payslips.length > 0 ? (
-            <Button
-              variant="ghost"
-              onClick={() => {
-                setBulkDownloadSelection(null);
-                setBulkDownloadOpen(true);
-              }}
-              disabled={downloading === "run_bulk"}
-            >
-              <Download size={15} aria-hidden /> Download payslips
-            </Button>
-          ) : null}
-          {canDelete && counts.published === 0 ? (
-            <Button
-              variant="ghost"
-              className="payrun-danger"
-              onClick={() => setConfirmDelete(true)}
-            >
-              <Trash2 size={15} aria-hidden /> Delete
-            </Button>
-          ) : null}
-          {canEdit && counts.draft > 0 ? (
+          <RowActions
+            items={downloads}
+            subject="Download"
+            disabled={downloading !== null}
+            trigger={
+              <>
+                <Download size={15} aria-hidden /> Download <ChevronDown size={15} aria-hidden />
+              </>
+            }
+          />
+          {nextStep === "finalize" ? (
             <Button onClick={() => askAction("finalize", idsWithStatus("draft"))} disabled={busy}>
-              Finalize all drafts ({counts.draft})
+              Finalize {counts.draft} draft{counts.draft === 1 ? "" : "s"}
             </Button>
-          ) : canEdit && counts.finalized > 0 ? (
+          ) : nextStep === "publish" ? (
             <Button
               onClick={() => askAction("publish", idsWithStatus("finalized"))}
               disabled={busy}
             >
-              Publish payslips ({counts.finalized})
+              Publish {counts.finalized} payslip{counts.finalized === 1 ? "" : "s"}
             </Button>
+          ) : nextStep === "lock" ? (
+            <Button onClick={() => setConfirmLock(true)} disabled={busy}>
+              <Lock size={15} aria-hidden /> Lock {monthName}
+            </Button>
+          ) : null}
+          {canDelete && counts.published === 0 ? (
+            <RowActions
+              items={[
+                {
+                  kind: "delete",
+                  label: "Delete payroll",
+                  onSelect: () => setConfirmDelete(true),
+                },
+              ]}
+              subject="More actions"
+              trigger={<Ellipsis size={18} aria-hidden />}
+            />
           ) : null}
         </div>
       </header>
@@ -2468,6 +2536,26 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
           setRepeatToRemove(null);
         }}
       />
+
+      <ConfirmDialog
+        open={confirmLock}
+        title={`Lock ${detail.label}?`}
+        description="Leave and attendance for these dates cannot be changed until you unlock them."
+        confirmLabel={`Lock ${monthName}`}
+        busy={busy}
+        onClose={() => setConfirmLock(false)}
+        onConfirm={lockMonth}
+      />
+
+      {unlocking && detail.periodLock ? (
+        <UnlockPeriodModal
+          lock={detail.periodLock}
+          onClose={() => setUnlocking(false)}
+          onUnlocked={async () => {
+            await Promise.all([loadDetail(detail.id), loadRuns()]);
+          }}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={confirmDelete}

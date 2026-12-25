@@ -55073,6 +55073,16 @@ button.lt-cal-cell:focus-visible {
   color: var(--primary, #0284c7);
 }
 
+.payrun-lock-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+  margin-top: 0.4rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 .payrun-locked {
   display: inline-flex;
   align-items: center;
