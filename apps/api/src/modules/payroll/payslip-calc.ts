@@ -20,7 +20,7 @@ import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
  *
  * - Monthly components pay annual / 12, prorated by paid days over calendar days.
  * - Paid days = days employed in the month that a salary version covers, less unpaid
- *   leave and any loss-of-pay days payroll adds by hand.
+ *   leave and any loss-of-pay days payroll adds by hand. Variable pay ignores loss of pay.
  * - Quarterly, half-yearly and yearly components pay in the last month of their
  *   fiscal-year bucket, prorated by days employed in that bucket. Loss of pay does not
  *   reduce them. A leaver is paid the share accrued so far in their final month.
@@ -59,6 +59,8 @@ export type CompensationSliceLine = {
   calculationMethod?: string | null;
   referenceComponentId?: string | null;
   percent?: number | null;
+  /** Loss of pay is not taken from it. */
+  variablePay?: boolean;
 };
 
 export type CompensationSlice = {
@@ -68,6 +70,8 @@ export type CompensationSlice = {
   annualCtc: number;
   currency: string;
   lines: CompensationSliceLine[];
+  /** Optional payroll-only deductions this salary has. */
+  optionalPayrollIds?: string[];
 };
 
 export type PayslipAdjustmentInput = {
@@ -507,13 +511,13 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   for (const slice of monthSlices) {
     const days = daysBySlice.get(slice.compensationId);
     if (!days) continue;
-    const paid = days.covered - days.lop - days.manual;
-    const lost = days.lop + days.manual;
+    const lopDays = days.lop + days.manual;
     for (const line of payableLines(slice, excluded)) {
       if (asPayFrequency(line.payFrequency) !== "monthly") continue;
       if (skipReplaced(line)) continue;
       const rate = line.annualAmount / 12;
-      accumulate(slice, line, "monthly", rate, (rate * paid) / period.days);
+      const lost = line.variablePay ? 0 : lopDays;
+      accumulate(slice, line, "monthly", rate, (rate * (days.covered - lost)) / period.days);
       if (line.componentType === "earning") lopAmount += (rate * lost) / period.days;
     }
   }
@@ -622,6 +626,10 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
 
   (input.payrollDeductions ?? []).forEach((deduction, index) => {
     if (skipReplaced({ ...deduction, name: deduction.label, componentType: "deduction" })) return;
+    if (excluded.has(deduction.componentId)) {
+      excludedNames.push(deduction.label);
+      return;
+    }
     let amount = 0;
     let monthlyRate = 0;
     let rateFrom = "";
@@ -881,7 +889,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   if (excludedNames.length > 0) {
     notes.push({
       code: "component_excluded",
-      message: `Not paid this month: ${excludedNames.join(", ")}.`,
+      message: `Not included this month: ${excludedNames.join(", ")}.`,
     });
   }
   if (extraDaysAmount > 0) {

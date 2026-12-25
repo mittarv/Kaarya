@@ -166,6 +166,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     defaultFormula: "",
     appliesIn: "structure" as ComponentAppliesIn,
     appliesToAll: true,
+    variablePay: false,
     prorate: true,
     referenceComponentId: "",
     taxable: true,
@@ -500,6 +501,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       defaultFormula: "",
       appliesIn: "structure",
       appliesToAll: true,
+      variablePay: false,
       prorate: true,
       referenceComponentId: "",
       taxable: type === "earning",
@@ -520,6 +522,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       defaultFormula: row.defaultFormula ?? "",
       appliesIn: row.appliesIn ?? "structure",
       appliesToAll: row.appliesToAll ?? true,
+      variablePay: row.variablePay ?? false,
       prorate: row.prorate ?? true,
       referenceComponentId: row.referenceComponentId ?? "",
       taxable: row.taxable,
@@ -551,7 +554,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           method === "custom_formula" ? componentForm.defaultFormula.trim() || null : null,
         appliesIn:
           componentForm.componentType === "deduction" ? componentForm.appliesIn : "structure",
-        appliesToAll: payrollOnlyForm ? true : componentForm.appliesToAll,
+        appliesToAll:
+          componentForm.appliesToAll || isRemainingMethod(componentForm.calculationMethod),
+        variablePay: componentForm.componentType === "earning" && componentForm.variablePay,
         prorate: payrollOnlyForm ? componentForm.prorate : true,
         referenceComponentId:
           method === "percent_of_component" && componentForm.referenceComponentId
@@ -989,8 +994,16 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                             <td className="salary-td-name">
                               <div className="salary-td-template-name">
                                 <span className="salary-template-title">{row.name}</span>
-                                {row.code ? (
-                                  <span className="salary-template-desc">{row.code}</span>
+                                {row.code || row.appliesToAll === false || row.variablePay ? (
+                                  <span className="salary-template-desc">
+                                    {[
+                                      row.code,
+                                      row.appliesToAll === false ? "Optional" : null,
+                                      row.variablePay ? "Variable pay" : null,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </span>
                                 ) : null}
                               </div>
                             </td>
@@ -1647,9 +1660,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     }
                   />
                   <p className="sal-field-note">
-                    Payroll-only components (e.g. PT, TDS) are deducted from everyone&apos;s payslip
-                    and are not shown in the template builder. PF is deducted only from salaries
-                    that have Employer PF.
+                    Payroll-only components (e.g. PT, TDS) are deducted on the payslip and are not
+                    shown in the template builder. PF is deducted only from salaries that have
+                    Employer PF.
                   </p>
                 </div>
               ) : null}
@@ -1675,30 +1688,52 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     </span>
                   </div>
                 </div>
-              ) : (
+              ) : null}
+
+              {componentForm.componentType === "earning" ? (
                 <div className="salary-toggle-field">
-                  <label className="salary-toggle-switch" htmlFor="comp-applies-to-all">
+                  <label className="salary-toggle-switch" htmlFor="comp-variable-pay">
                     <input
-                      id="comp-applies-to-all"
+                      id="comp-variable-pay"
                       type="checkbox"
-                      checked={componentForm.appliesToAll}
-                      disabled={isRemainingMethod(componentForm.calculationMethod)}
+                      checked={componentForm.variablePay}
                       onChange={(e) =>
-                        setComponentForm((f) => ({ ...f, appliesToAll: e.target.checked }))
+                        setComponentForm((f) => ({ ...f, variablePay: e.target.checked }))
                       }
                     />
                     <span className="salary-toggle-slider" />
                   </label>
                   <div className="salary-toggle-meta">
-                    <span className="salary-toggle-title">Applies to every employee</span>
+                    <span className="salary-toggle-title">Variable pay</span>
                     <span className="salary-toggle-desc">
-                      Turn off for allowances only some people get, like lunch allowance. You choose
-                      who gets it when assigning salary, and can switch it off for a month on the
-                      payslip.
+                      Loss of pay is not taken from it, only from the other earnings.
                     </span>
                   </div>
                 </div>
-              )}
+              ) : null}
+
+              <div className="salary-toggle-field">
+                <label className="salary-toggle-switch" htmlFor="comp-applies-to-all">
+                  <input
+                    id="comp-applies-to-all"
+                    type="checkbox"
+                    checked={componentForm.appliesToAll}
+                    disabled={isRemainingMethod(componentForm.calculationMethod)}
+                    onChange={(e) =>
+                      setComponentForm((f) => ({ ...f, appliesToAll: e.target.checked }))
+                    }
+                  />
+                  <span className="salary-toggle-slider" />
+                </label>
+                <div className="salary-toggle-meta">
+                  <span className="salary-toggle-title">Applies to every employee</span>
+                  <span className="salary-toggle-desc">
+                    {payrollOnlyForm
+                      ? "Turn off if only some people have it, like lunch. Nobody has it until you tick it for them in Assign CTC or Revise, and you can switch it off for a month on the payslip."
+                      : "Turn off if only some people have it, like lunch allowance. You choose who when assigning salary, and can switch it off for a month on the payslip."}
+                  </span>
+                </div>
+              </div>
 
               <div className="salary-toggle-field">
                 <label className="salary-toggle-switch" htmlFor="comp-taxable">

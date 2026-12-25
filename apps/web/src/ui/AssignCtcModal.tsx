@@ -137,8 +137,12 @@ export default function AssignCtcModal({
   const [missingMonths, setMissingMonths] = useState<MissingMonth[] | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
   // Optional components (e.g. lunch allowance) this person gets; starts from their current salary.
-  const optionalDefaultFor = (id: string) =>
-    (currentFor(id)?.lines ?? []).flatMap((line) => (line.componentId ? [line.componentId] : []));
+  const optionalDefaultFor = (id: string) => [
+    ...(currentFor(id)?.lines ?? []).flatMap((line) =>
+      line.componentId ? [line.componentId] : [],
+    ),
+    ...(currentFor(id)?.optionalPayrollIds ?? []),
+  ];
   const [optionalIds, setOptionalIds] = useState<string[]>(() =>
     optionalDefaultFor(initialMembershipId ?? ""),
   );
@@ -901,7 +905,8 @@ export default function AssignCtcModal({
                     <fieldset className="sal-breakup-group">
                       <h4>Optional components</h4>
                       <p className="sal-field-note">
-                        Tick the ones this employee gets. The balance line absorbs the difference.
+                        Tick the ones this employee has. Earnings change the balance line;
+                        deductions come off take-home pay.
                       </p>
                       {preview.optionalComponents.map((choice) => (
                         <label key={choice.componentId} className="check">

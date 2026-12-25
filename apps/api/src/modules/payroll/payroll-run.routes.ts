@@ -24,6 +24,7 @@ import {
   componentIdList,
   deleteRun,
   findMissingPayslips,
+  loadPayrollOnlyComponents,
   lockPayrollPeriod,
   lockPayrollRuns,
   periodLockActive,
@@ -1028,21 +1029,32 @@ const withOptionalComponents = async <
   });
   if (!run) return { ...slip, optionalComponents: [] };
   const period = payrollPeriod(run.periodYear, run.periodMonth);
-  const lines = await prisma.employeeCompensationLine.findMany({
+  const salaries = await prisma.employeeCompensation.findMany({
     where: {
-      component: { appliesToAll: false },
-      compensation: {
-        entityId: organizationId,
-        membershipId: slip.membershipId,
-        status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
-        effectiveFrom: { lte: toDate(period.end) },
-        OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(period.start) } }],
+      entityId: organizationId,
+      membershipId: slip.membershipId,
+      status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
+      effectiveFrom: { lte: toDate(period.end) },
+      OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(period.start) } }],
+    },
+    select: {
+      optionalPayrollIds: true,
+      lines: {
+        where: { component: { appliesToAll: false } },
+        select: { componentId: true, componentNameSnapshot: true },
       },
     },
-    select: { componentId: true, componentNameSnapshot: true },
   });
+  const payrollIds = new Set(salaries.flatMap((row) => componentIdList(row.optionalPayrollIds)));
+  const payrollOnly = payrollIds.size
+    ? (await loadPayrollOnlyComponents(prisma, organizationId)).filter(
+        (row) => !row.appliesToAll && payrollIds.has(row.id),
+      )
+    : [];
   const seen = new Map<string, string>();
-  for (const line of lines) seen.set(line.componentId, line.componentNameSnapshot);
+  for (const line of salaries.flatMap((row) => row.lines))
+    seen.set(line.componentId, line.componentNameSnapshot);
+  for (const row of payrollOnly) seen.set(row.id, row.name);
   return {
     ...slip,
     optionalComponents: [...seen].map(([componentId, label]) => ({
