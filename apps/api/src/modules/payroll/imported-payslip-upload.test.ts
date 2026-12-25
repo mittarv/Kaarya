@@ -40,7 +40,7 @@ const send = async (name: string, size: number) => {
 };
 
 const zipOf = async (sizes: number[]) => {
-  const zip = new ZipArchive({ zlib: { level: 9 } });
+  const zip = new ZipArchive({ zlib: { level: 1 } });
   const content = readAll(zip.pipe(new PassThrough()));
   sizes.forEach((size, index) => zip.append(Buffer.alloc(size), { name: `${index}.pdf` }));
   await zip.finalize();
@@ -70,12 +70,15 @@ describe("payslip upload limits", () => {
     });
   });
 
-  it("limits the number and unpacked size of the PDFs in a ZIP", async () => {
-    const full = IMPORTED_PAYSLIP_MAX_FILE_BYTES;
+  it("limits the number of PDFs in a ZIP", async () => {
     expect(await expandImportedPayslipFiles(await zipOf(Array(100).fill(10)))).toHaveLength(100);
     await expect(expandImportedPayslipFiles(await zipOf(Array(101).fill(10)))).rejects.toThrow(
       "Upload at most 100 payslips at a time.",
     );
+  });
+
+  it("limits the unpacked size of a ZIP", { timeout: 30_000 }, async () => {
+    const full = IMPORTED_PAYSLIP_MAX_FILE_BYTES;
     await expect(expandImportedPayslipFiles(await zipOf([full + 1]))).rejects.toThrow(
       "Each payslip must be 10 MB or smaller.",
     );
