@@ -54,7 +54,17 @@ import {
   safeLeaveByEmailSettings,
 } from "../leave/leave-by-email.service.js";
 
-async function requireSharedBillables(db: Prisma.TransactionClient | typeof prisma) {
+async function requireBillablesConnection(
+  db: Prisma.TransactionClient | typeof prisma,
+  entityId?: string,
+) {
+  if (
+    entityId &&
+    (await db.billablesConnection.count({
+      where: { organizationId: entityId, legacyEntityId: entityId },
+    }))
+  )
+    return;
   const instance = await db.instance.findUnique({ where: { singleton: 1 }, select: { id: true } });
   if (
     !instance ||
@@ -338,7 +348,7 @@ organizationRouter.post(
     const subdomain = slugify(parsed.data.subdomain || name);
     const modules = resolveEnabledModules(parsed.data.moduleIds);
     const reimbursementSource = parsed.data.reimbursementSource ?? "in_house";
-    if (reimbursementSource === "billables") await requireSharedBillables(prisma);
+    if (reimbursementSource === "billables") await requireBillablesConnection(prisma);
     if (
       modules.some((module) => module.id === "reimbursements") &&
       reimbursementSource === "external"
@@ -879,11 +889,13 @@ organizationRouter.patch(
                 );
               }
             }
+            const current = parsed.data.reimbursementSource
+              ? await tx.reimbursementSettings.findUnique({
+                  where: { entityId: existing.id },
+                  select: { source: true },
+                })
+              : null;
             if (source === "external") {
-              const current = await tx.reimbursementSettings.findUnique({
-                where: { entityId: existing.id },
-                select: { source: true },
-              });
               if (current?.source !== "external") {
                 const openClaims = await tx.reimbursementClaim.count({
                   where: {
@@ -910,25 +922,17 @@ organizationRouter.patch(
               externalApiTokenCipher?: string | null;
             } = {};
             if (parsed.data.reimbursementSource) {
-              if (source === "billables") await requireSharedBillables(tx);
+              if (source === "billables" && current?.source !== "billables")
+                await requireBillablesConnection(tx, existing.id);
               if (
                 source !== "billables" &&
                 (await tx.billablesConnection.count({
                   where: { organizationId: existing.id, legacyEntityId: existing.id },
                 }))
               ) {
-                const instance = await tx.instance.findUnique({
-                  where: { singleton: 1 },
-                  select: { id: true },
+                throw Object.assign(new Error("Disconnect Billables before changing providers."), {
+                  status: 409,
                 });
-                if (
-                  !instance ||
-                  !(await tx.billablesConnection.count({ where: { organizationId: instance.id } }))
-                )
-                  throw Object.assign(
-                    new Error("Disconnect Billables before changing providers."),
-                    { status: 409 },
-                  );
               }
               reimbursementUpdate.source = source;
               reimbursementUpdate.externalProvider = source === "external" ? provider : null;
