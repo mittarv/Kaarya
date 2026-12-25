@@ -235,6 +235,7 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
   >(null);
   const [componentLoadAttempt, setComponentLoadAttempt] = useState(0);
   const slipTicket = useRef(0);
+  const runIdRef = useRef(runId);
   const slipEditable = Boolean(slip && slip.status === "draft" && canEdit);
   const automaticEmployeePf = Boolean(slip?.automaticEmployeePf);
   const excludedPfAdjustments = slip?.automaticEmployeePf
@@ -326,6 +327,8 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
     setStatusFilter("all");
     setSearch("");
     setShowExcluded(false);
+    setPending(null);
+    runIdRef.current = runId;
     if (!runId) {
       setDetail(null);
       setDetailError(null);
@@ -450,6 +453,10 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
       );
       applyDetail(res.data);
       showSuccess("Draft payslips recalculated.");
+      if (slip) {
+        if (res.data.payslips.some((row) => row.id === slip.id)) void openSlip(slip.id, true);
+        else closeSlip();
+      }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not recalculate.");
     } finally {
@@ -1000,12 +1007,14 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
         const res = await api<{ success: true; data: StaleDraft[] }>(
           `/api/org/payroll/runs/${detail.id}/changes`,
         );
-        setStale(res.data);
+        if (runIdRef.current === detail.id) setStale(res.data);
       } catch {
         // Keep the last known result; finalizing recalculates in any case.
       } finally {
         setBusy(false);
       }
+      // They moved to another month while this was checking.
+      if (runIdRef.current !== detail.id) return;
     }
     setSkipReason("");
     setLockPeriod(true);

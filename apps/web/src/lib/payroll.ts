@@ -359,8 +359,6 @@ export const actionsForSelection = (statuses: PayslipStatus[]): PayslipAction[] 
   );
 };
 
-/** Months that can still get a payroll: up to the current month, newest first. */
-/** A month can be locked once its last day has passed; `today` is the entity's date. */
 /** The main button of a payroll month: finalize, then publish, then lock. */
 export const runNextStep = ({
   counts,
@@ -388,9 +386,11 @@ export const staleAmong = (stale: StaleDraft[], ids: string[]) =>
 export const staleTitle = (count: number) =>
   count === 1 ? "1 draft is out of date" : `${count} drafts are out of date`;
 
+/** A month can be locked once its last day has passed; `today` is the entity's date. */
 export const monthHasEnded = (year: number, month: number, today: string) =>
   Boolean(today) && `${year}-${String(month).padStart(2, "0")}` < today.slice(0, 7);
 
+/** Months that can still get a payroll: up to the current month, newest first. */
 export const openPayrollMonths = (
   today: string,
   taken: Array<{ year: number; month: number }>,

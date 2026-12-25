@@ -669,11 +669,27 @@ router.post("/:id/lock", ...edit, async (req: AuthedRequest, res) => {
     select: { timezone: true },
   });
   const today = todayInTimeZone(org.timezone?.trim() || "Asia/Kolkata");
-  const locked = await prisma.$transaction(async (tx) => {
-    await lockPayrollRuns(tx, run.entityId);
-    const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
-    return lockPayrollPeriod(tx, fresh, req.user!.id, today);
-  }, RUN_TX);
+  let locked: boolean;
+  try {
+    locked = await prisma.$transaction(async (tx) => {
+      await lockPayrollRuns(tx, run.entityId);
+      const other = periodLockFor(
+        await activePeriodLocks(tx, run.entityId),
+        payrollPeriod(run.periodYear, run.periodMonth),
+      );
+      if (other) {
+        throw new HttpError(
+          409,
+          `“${other.periodName}” already locks dates in this month. See Period locks.`,
+        );
+      }
+      const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
+      return lockPayrollPeriod(tx, fresh, req.user!.id, today);
+    }, RUN_TX);
+  } catch (error) {
+    if (fail(res, error)) return;
+    throw error;
+  }
   if (!locked) {
     res.status(409).json({
       success: false,

@@ -1379,6 +1379,7 @@ describe("locking a payroll month", () => {
   });
 
   it("locks it, records who did, and returns the lock", async () => {
+    vi.mocked(payrollService.activePeriodLocks).mockResolvedValueOnce([]);
     const res = await call(payrollRunRouter, "post", "/:id/lock", { params: { id: "r1" } });
     expect(payrollService.lockPayrollPeriod).toHaveBeenCalledWith(
       tx,
@@ -1397,7 +1398,24 @@ describe("locking a payroll month", () => {
     });
   });
 
+  it("refuses when another lock already covers part of the month", async () => {
+    vi.mocked(payrollService.activePeriodLocks).mockResolvedValue([
+      { ...juneLock, periodName: "May cycle", endDate: new Date("2026-06-25T00:00:00Z") },
+    ]);
+    const res = await call(payrollRunRouter, "post", "/:id/lock", { params: { id: "r1" } });
+    expect([res.statusCode, res.body]).toEqual([
+      409,
+      {
+        success: false,
+        message: "“May cycle” already locks dates in this month. See Period locks.",
+      },
+    ]);
+    expect(payrollService.lockPayrollPeriod).not.toHaveBeenCalled();
+    expect(db.auditLog.create).not.toHaveBeenCalled();
+  });
+
   it("refuses while payslips are open or the month is running", async () => {
+    vi.mocked(payrollService.activePeriodLocks).mockResolvedValue([]);
     vi.mocked(payrollService.lockPayrollPeriod).mockResolvedValue(false);
     const res = await call(payrollRunRouter, "post", "/:id/lock", { params: { id: "r1" } });
     expect([res.statusCode, res.body]).toEqual([
