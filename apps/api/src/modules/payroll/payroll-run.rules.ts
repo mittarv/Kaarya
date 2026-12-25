@@ -212,7 +212,11 @@ export const toCsv = (rows: Array<Array<string | number | null | undefined>>) =>
   rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
 
 /** Notes that stop a payslip from being finalized until payroll fixes the cause. */
-export const BLOCKING_NOTE_CODES = ["negative_net_pay", "payroll_deduction_failed"] as const;
+export const BLOCKING_NOTE_CODES = [
+  "negative_net_pay",
+  "payroll_deduction_failed",
+  "professional_tax_state_missing",
+] as const;
 
 export const blockingNotes = (notes: ReadonlyArray<{ code: string }>): string[] =>
   notes

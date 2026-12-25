@@ -743,11 +743,12 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
         taxable: false,
         sortOrder: 7890,
       });
-    if (pt.earlierStateUnknown)
+    // An amount Finance typed in is their decision, so nothing is left to settle.
+    if (pt.earlierStateUnknown && amount > 0 && !typedIn)
       notes.push({
         code: "professional_tax_state_missing",
         message:
-          "Professional Tax from an earlier entity is not counted toward the yearly limit. Choose the state in Professional Tax (India) in both entities, then recalculate.",
+          "Professional Tax from an earlier entity is not counted toward the yearly limit. Before finalizing, choose the state in Professional Tax (India) in both entities, or add a Professional Tax deduction with the amount you reviewed.",
       });
     if (skippedPt.length > 0) {
       notes.push({
