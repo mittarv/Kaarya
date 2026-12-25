@@ -27,6 +27,7 @@ import {
   findMissingPayslips,
   loadPayrollOnlyComponents,
   loadSalaryVersions,
+  componentIdList,
   payrollDeductionsFor,
 } from "./payroll-run.service.js";
 import {
@@ -97,6 +98,20 @@ const assignSchema = z.object({
   /** Optional components this person gets. Omitted keeps every template line. */
   optionalComponentIds: z.array(z.string().min(1).max(64)).max(50).optional(),
 });
+
+/**
+ * Optional payroll-only deductions for a salary from this date. A caller that does not send
+ * the choices keeps those of the salary in effect then. Versions are oldest first.
+ */
+const optionalPayrollChoices = (
+  sent: string[] | undefined,
+  versions: Array<{ effectiveFrom: Date; optionalPayrollIds: unknown }>,
+  effectiveFrom: Date,
+) =>
+  sent ??
+  componentIdList(
+    versions.findLast((row) => row.effectiveFrom <= effectiveFrom)?.optionalPayrollIds,
+  );
 
 /** TDS details are for the salary's tax year, or this one when the salary started earlier. */
 const tdsYearFor = (effectiveFrom: Date) =>
@@ -609,7 +624,7 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     return;
   }
 
-  const { picked, optionalComponents } = linesForAssignment(
+  const { picked, optionalComponents: onTemplate } = linesForAssignment(
     template,
     parsed.data.optionalComponentIds,
   );
@@ -628,6 +643,15 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     res.status(400).json({ success: false, message: "Invalid effectiveFrom date." });
     return;
   }
+  const timeline = await prisma.employeeCompensation.findMany({
+    where: {
+      entityId: req.organizationId!,
+      membershipId: member.id,
+      status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
+    },
+    select: { effectiveFrom: true, optionalPayrollIds: true },
+    orderBy: { effectiveFrom: "asc" },
+  });
   const taxYear = tdsYearFor(effectiveFrom);
   const savedTds = parsed.data.salaryTds
     ? null
@@ -638,9 +662,17 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     effectiveTo: null,
     annualCtc: parsed.data.annualCtc,
     currency: template.currency,
+    optionalPayrollIds: optionalPayrollChoices(
+      parsed.data.optionalComponentIds,
+      timeline,
+      effectiveFrom,
+    ),
     lines: calc.lines.map((line) => ({
       componentId: line.componentId,
       name: line.componentName,
+      variablePay: template.lines.some(
+        (row) => row.componentId === line.componentId && row.component.variablePay,
+      ),
       code: line.code ?? null,
       componentType: line.componentType,
       annualAmount: line.annualAmount,
@@ -669,6 +701,17 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
       select: { tdsSettings: true },
     }),
   ]);
+  const optionalComponents = [
+    ...onTemplate,
+    ...payrollOnly
+      .filter((row) => row.appliesToAll === false)
+      .map((row) => ({
+        componentId: row.id,
+        name: row.name,
+        chosen: salary.optionalPayrollIds.includes(row.id),
+        locked: false,
+      })),
+  ];
   const versions = savedVersions.filter(
     (row) =>
       !replaceLater || row.effectiveFrom <= salary.effectiveFrom || row.effectiveFrom > today,
@@ -808,6 +851,9 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
   }
 
   const today = parseDateOnly(new Date().toISOString().slice(0, 10))!;
+  const optionalPayroll = (await loadPayrollOnlyComponents(prisma, req.organizationId!)).filter(
+    (row) => row.appliesToAll === false,
+  );
 
   try {
     const created = await prisma.$transaction(async (tx) => {
@@ -960,8 +1006,16 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         })),
       };
 
+      const chosen = optionalPayrollChoices(
+        parsed.data.optionalComponentIds,
+        versions,
+        effectiveFrom,
+      );
       const version = await tx.employeeCompensation.create({
         data: {
+          optionalPayrollIds: optionalPayroll
+            .map((row) => row.id)
+            .filter((id) => chosen.includes(id)),
           entityId: req.organizationId!,
           membershipId: parsed.data.membershipId,
           templateId: template.id,

@@ -206,7 +206,13 @@ export const payrollDeductionsFor = (
       const alreadyInSalary = slice.lines.some(
         (line) => line.componentId === component.id && line.annualAmount > 0,
       );
-      if (alreadyInSalary || (isEmployeePf(component.name) && !needsPayrollPf(slice.lines))) {
+      const notChosen =
+        component.appliesToAll === false && !slice.optionalPayrollIds?.includes(component.id);
+      if (
+        alreadyInSalary ||
+        notChosen ||
+        (isEmployeePf(component.name) && !needsPayrollPf(slice.lines))
+      ) {
         byCompensationId.push({ compensationId: slice.compensationId, annualAmount: 0 });
         continue;
       }
@@ -404,6 +410,7 @@ const compensationSlice = (row: {
   effectiveTo: Date | null;
   annualCtc: { toString(): string } | number | null;
   currency: string;
+  optionalPayrollIds?: unknown;
   lines: Array<{
     componentId: string;
     componentNameSnapshot: string;
@@ -416,7 +423,7 @@ const compensationSlice = (row: {
     taxable: boolean;
     payFrequency: string;
     sortOrder: number;
-    component?: { code: string | null } | null;
+    component: { code: string | null; variablePay: boolean };
   }>;
 }): ArrearsVersion => ({
   compensationId: row.id,
@@ -425,6 +432,7 @@ const compensationSlice = (row: {
   effectiveTo: row.effectiveTo ? toDateOnly(row.effectiveTo) : null,
   annualCtc: decimalToNumber(row.annualCtc) ?? 0,
   currency: row.currency,
+  optionalPayrollIds: componentIdList(row.optionalPayrollIds),
   lines: row.lines.flatMap((line) => {
     const componentType = asStructureType(line.componentType);
     if (!componentType) return [];
@@ -434,6 +442,7 @@ const compensationSlice = (row: {
         name: line.componentNameSnapshot,
         componentType,
         code: line.componentCode ?? line.component?.code ?? null,
+        variablePay: line.component?.variablePay ?? false,
         annualAmount: decimalToNumber(line.annualAmount) ?? 0,
         taxable: line.taxable,
         payFrequency: line.payFrequency,
@@ -590,7 +599,7 @@ export const calculateRun = async (
         template: { select: { documentTitle: true } },
         lines: {
           orderBy: { sortOrder: "asc" },
-          include: { component: { select: { code: true } } },
+          include: { component: { select: { code: true, variablePay: true } } },
         },
       },
       orderBy: { effectiveFrom: "asc" },
@@ -1675,7 +1684,12 @@ export const loadSalaryVersions = async (
         status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
         OR: [{ effectiveTo: null }, { effectiveTo: { gte: toDate(since) } }],
       },
-      include: { lines: { orderBy: { sortOrder: "asc" } } },
+      include: {
+        lines: {
+          orderBy: { sortOrder: "asc" },
+          include: { component: { select: { code: true, variablePay: true } } },
+        },
+      },
       orderBy: { effectiveFrom: "asc" },
     })
   ).map(compensationSlice);
@@ -1744,7 +1758,7 @@ export const estimateArrears = async (
       include: {
         lines: {
           orderBy: { sortOrder: "asc" },
-          include: { component: { select: { code: true } } },
+          include: { component: { select: { code: true, variablePay: true } } },
         },
       },
       orderBy: { effectiveFrom: "asc" },

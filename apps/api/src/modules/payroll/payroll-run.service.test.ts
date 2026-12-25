@@ -361,6 +361,21 @@ describe("payroll-only deductions", () => {
     expect(amounts("ESI", slice("c1", [basic, ["pf", "ESI", "deduction"]]))).toEqual([]);
   });
 
+  it("deducts an optional one only from salaries that have it switched on", () => {
+    const lunch = component("Lunch", { id: "lunch", appliesToAll: false });
+    const [on, off] = [
+      { ...slice("c1", [basic]), optionalPayrollIds: ["lunch"] },
+      slice("c2", [basic]),
+    ];
+    const of = (...slices: unknown[]) =>
+      payrollDeductionsFor([lunch] as never, slices as never).deductions.map((item) =>
+        item.byCompensationId.map((part) => part.annualAmount),
+      );
+    expect(of(on)).toEqual([[21_600]]);
+    expect(of(off)).toEqual([]);
+    expect(of(on, off)).toEqual([[21_600, 0]]);
+  });
+
   it("does not block a salary without PF when the PF base is missing", () => {
     const pf = component("PF", { calculationMethod: "percent_of_component", defaultPercent: 12 });
     expect(payrollDeductionsFor([pf] as never, [slice("c1", [basic])] as never)).toEqual({

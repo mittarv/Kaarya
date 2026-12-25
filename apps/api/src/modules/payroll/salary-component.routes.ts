@@ -64,6 +64,7 @@ const componentSchema = z
     referenceComponentId: z.string().trim().min(1).max(64).optional().nullable(),
     appliesIn: z.enum(COMPONENT_APPLIES_IN).optional(),
     appliesToAll: z.boolean().optional(),
+    variablePay: z.boolean().optional(),
     prorate: z.boolean().optional(),
     taxable: z.boolean().optional(),
     payFrequency: z.enum(PAY_FREQUENCIES).optional(),
@@ -77,6 +78,13 @@ const componentSchema = z
         code: "custom",
         message: "Only earning components can be paid once.",
         path: ["payFrequency"],
+      });
+    }
+    if (value.variablePay && value.componentType !== "earning") {
+      ctx.addIssue({
+        code: "custom",
+        message: "Only an earning can be variable pay.",
+        path: ["variablePay"],
       });
     }
     if (value.appliesIn === "payroll" && value.componentType !== "deduction") {
@@ -455,6 +463,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
       codeKey,
       appliesIn: parsed.data.appliesIn ?? "structure",
       appliesToAll: parsed.data.appliesToAll ?? true,
+      variablePay: parsed.data.variablePay ?? false,
       prorate: parsed.data.prorate ?? true,
       taxable: parsed.data.taxable ?? parsed.data.componentType === "earning",
       payFrequency: parsed.data.payFrequency ?? "monthly",
@@ -564,6 +573,9 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
       codeKey: code ? normalizeNameKey(code) : null,
       appliesIn: parsed.data.appliesIn ?? existing.appliesIn ?? "structure",
       appliesToAll: parsed.data.appliesToAll ?? existing.appliesToAll,
+      variablePay:
+        parsed.data.componentType === "earning" &&
+        (parsed.data.variablePay ?? existing.variablePay),
       prorate: parsed.data.prorate ?? existing.prorate,
       taxable: parsed.data.taxable ?? existing.taxable,
       payFrequency: parsed.data.payFrequency ?? existing.payFrequency,
@@ -589,6 +601,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
         status: existing.status,
         defaultAmount: decimalToNumber(existing.defaultAmount),
         appliesToAll: existing.appliesToAll,
+        variablePay: existing.variablePay,
       },
       {
         name: row.name,
@@ -596,6 +609,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
         status: row.status,
         defaultAmount: decimalToNumber(row.defaultAmount),
         appliesToAll: row.appliesToAll,
+        variablePay: row.variablePay,
       },
     ),
   });
