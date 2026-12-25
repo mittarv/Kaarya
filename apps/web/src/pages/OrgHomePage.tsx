@@ -16,6 +16,7 @@ import {
   hasReimbursementOpsAccess,
   hasSalaryAccess,
   payrollModuleEnabled,
+  hasPayrollAccess,
   payrollTabs,
 } from "../lib/finance-access";
 import {
@@ -103,6 +104,7 @@ const OrgExternalReimbursementFormatPage = lazy(
 );
 const OrgMyReimbursementPage = lazy(() => import("./OrgMyReimbursementPage"));
 const OrgPayrollHomePage = lazy(() => import("./OrgPayrollHomePage"));
+const OrgUploadPayslipsPage = lazy(() => import("./OrgUploadPayslipsPage"));
 const OrgMyPayslipsPage = lazy(() => import("./OrgMyPayslipsPage"));
 const OrgForm16Page = lazy(() => import("./OrgForm16Page"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
@@ -122,6 +124,7 @@ const KNOWN_SECTIONS = new Set([
   "reimbursement-provider-format",
   "payslips",
   "payroll-runs",
+  "upload-payslips",
   "payroll-locks",
   "form16",
   "complete-profile",
@@ -388,6 +391,9 @@ function OrgWorkspacePage() {
     return <Navigate to={`${navTo("payroll-runs")}?tab=locks`} replace />;
   }
   if (section === "payroll-runs" && (!payrollOn || payrollTabs(permissions).length === 0)) {
+    return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "upload-payslips" && (!payrollOn || !hasPayrollAccess(permissions))) {
     return <Navigate to={navTo("")} replace />;
   }
   if (section === "form16" && (!payrollOn || !hasForm16Access(permissions))) {
@@ -707,6 +713,11 @@ function OrgWorkspacePage() {
       {section === "payroll-runs" ? (
         <Suspense fallback={<LoadingMark label="Loading payroll" />}>
           <OrgPayrollHomePage permissions={permissions} />
+        </Suspense>
+      ) : null}
+      {section === "upload-payslips" ? (
+        <Suspense fallback={<LoadingMark label="Loading payslips" />}>
+          <OrgUploadPayslipsPage permissions={permissions} />
         </Suspense>
       ) : null}
       {section === "form16" ? (
