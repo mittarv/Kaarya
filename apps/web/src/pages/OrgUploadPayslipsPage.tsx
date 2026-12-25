@@ -103,11 +103,17 @@ export default function OrgUploadPayslipsPage({ permissions }: { permissions: st
     try {
       const res = await api<{
         success: true;
-        data: { payslips: Array<{ period: { year: number; month: number } }> };
+        data: {
+          payslips: Array<{ fromEntity?: string | null; period: { year: number; month: number } }>;
+        };
       }>(`/api/org/payroll/employees/${id}/payslips`);
       if (request !== monthsRequest.current) return;
       setTakenMonths(
-        new Set(res.data.payslips.map((row) => monthKey(row.period.year, row.period.month))),
+        new Set(
+          res.data.payslips
+            .filter((row) => !row.fromEntity)
+            .map((row) => monthKey(row.period.year, row.period.month)),
+        ),
       );
     } catch {
       // The upload itself still refuses to overwrite a month without asking.

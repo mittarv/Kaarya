@@ -107,6 +107,8 @@ export type PayslipCalcInput = {
     slabs: ProfessionalTaxSlabs;
     /** Already deducted this tax year on settled payslips. */
     withheld: number;
+    /** Tax from an earlier entity is not in `withheld`, because a state is not saved. */
+    earlierStateUnknown?: boolean;
   } | null;
   year: number;
   month: number;
@@ -336,6 +338,8 @@ const SECTION_ORDER: Record<PayslipSection, number> = {
   reimbursement: 3,
 };
 
+export const NO_SALARY_THIS_MONTH = "No salary is assigned for this month.";
+
 export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => {
   const period = payrollPeriod(input.year, input.month);
   const stints: Array<{ from: string | null; to: string | null }> = [
@@ -367,7 +371,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     return {
       ok: false,
       code: "no_compensation",
-      message: "No salary is assigned for this month.",
+      message: NO_SALARY_THIS_MONTH,
     };
   }
   const currency = monthSlices[0]!.currency;
@@ -738,6 +742,13 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
         amount,
         taxable: false,
         sortOrder: 7890,
+      });
+    // An amount Finance typed in is their decision, so nothing is left to settle.
+    if (pt.earlierStateUnknown && amount > 0 && !typedIn)
+      notes.push({
+        code: "professional_tax_state_missing",
+        message:
+          "Professional Tax from an earlier entity is not counted toward the yearly limit. Before finalizing, choose the state in Professional Tax (India) in both entities, or add a Professional Tax deduction with the amount you reviewed.",
       });
     if (skippedPt.length > 0) {
       notes.push({

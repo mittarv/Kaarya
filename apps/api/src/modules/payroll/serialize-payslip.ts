@@ -3,7 +3,12 @@ import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
 import { filterPayslipNotes } from "./payslip-notes.js";
 import { decimalToNumber, toDateOnly } from "./payroll.helpers.js";
 import type { TdsWorking } from "./salary-tds.js";
-import { isFinalSettlement, maskAccountNumber, periodLabel } from "./payroll-run.rules.js";
+import {
+  isFinalSettlement,
+  maskAccountNumber,
+  periodKey,
+  periodLabel,
+} from "./payroll-run.rules.js";
 
 type Money = { toString(): string } | number | null;
 const money = (value: Money) => decimalToNumber(value) ?? 0;
@@ -42,6 +47,12 @@ export const runStage = (counts: RunStatusCounts) => {
   if (counts.finalized > 0) return "ready_to_publish";
   return counts.published > 0 ? "published" : "in_progress";
 };
+
+export const serializeMissingMonth = (row: { year: number; month: number; closed: boolean }) => ({
+  month: periodKey(row.year, row.month),
+  label: periodLabel(row.year, row.month),
+  closed: row.closed,
+});
 
 export const serializeRun = (
   run: {
@@ -112,6 +123,8 @@ export type PayslipEmployee = {
   workLocation: string | null;
   joinedOn: string | null;
   lastWorkingDay: string | null;
+  /** The last working day is a move to another entity, saved when the payslip was calculated. */
+  moved?: boolean;
 };
 
 const EMPLOYEE_FIELDS = [
@@ -131,7 +144,11 @@ export const payslipEmployee = (value: unknown): PayslipEmployee => {
   const source = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const text = (key: string) => (typeof source[key] === "string" ? (source[key] as string) : null);
   const employee = Object.fromEntries(EMPLOYEE_FIELDS.map((key) => [key, text(key)]));
-  return { ...employee, name: text("name") ?? "" } as PayslipEmployee;
+  return {
+    ...employee,
+    name: text("name") ?? "",
+    ...(source.moved === true ? { moved: true } : {}),
+  } as PayslipEmployee;
 };
 
 /**
@@ -333,7 +350,11 @@ export const serializePayslipDetail = (
   const end = toDateOnly(row.run.periodEnd);
   return {
     ...summary,
-    finalSettlement: isFinalSettlement(summary.employee.lastWorkingDay, { start, end }),
+    finalSettlement: isFinalSettlement(
+      summary.employee.lastWorkingDay,
+      { start, end },
+      summary.employee.moved,
+    ),
     notes: filterPayslipNotes(summary.notes, lines),
     tds: (row.tds ?? null) as TdsWorking | null,
     ...(row.status === "draft"

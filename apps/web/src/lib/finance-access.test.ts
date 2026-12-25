@@ -6,6 +6,7 @@ import {
   hasPayrollAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
+  payrollTabs,
 } from "./finance-access";
 
 describe("finance access", () => {
@@ -49,5 +50,12 @@ describe("finance access", () => {
     assert.equal(hasPayrollAccess(["payroll.export"]), true);
     assert.equal(hasFinanceAccess(["payroll.view"]), true);
     assert.equal(hasSalaryAccess(["payroll.view"]), false);
+  });
+
+  it("shows someone who only manages locks the locks, without payroll", () => {
+    assert.deepEqual(payrollTabs(["payroll.view"]), ["runs"]);
+    assert.deepEqual(payrollTabs(["policies.configure"]), ["locks"]);
+    assert.deepEqual(payrollTabs(["payroll.edit"]), ["runs", "locks"]);
+    assert.deepEqual(payrollTabs(["payslip.self.view"]), []);
   });
 });

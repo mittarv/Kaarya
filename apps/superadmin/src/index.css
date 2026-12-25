@@ -6982,6 +6982,7 @@ body.is-instance-admin {
 
   .admin-page-actions .btn {
     width: 100%;
+    justify-content: center;
   }
 
   .overview-metrics,
@@ -13592,13 +13593,28 @@ body.is-instance-admin .instance-admin-main.figma-main,
   opacity: 1 !important;
 }
 
-.figma-btn-add-entity:hover:not(:disabled) {
+.figma-btn-add-entity:hover:not(:disabled, [aria-disabled="true"]) {
   background: var(--admin-primary-hover, #3646ad) !important;
 }
 
-.figma-btn-add-entity:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
+.figma-btn-add-entity:is(:disabled, [aria-disabled="true"]) {
+  opacity: 0.6 !important;
+  cursor: not-allowed !important;
+}
+
+.orgs-page-container .overview-alert {
+  flex-wrap: wrap;
+}
+
+.orgs-empty-state .auth-info-tip {
+  display: inline-block;
+  margin-top: 12px;
+}
+
+/* Opens upwards: the card clips anything below its last button. */
+.orgs-empty-state .auth-info-popover {
+  top: auto;
+  bottom: calc(100% + 0.35rem);
 }
 
 /* ==========================================================================
@@ -18354,7 +18370,7 @@ body.is-instance-admin .entity-structure .admin-page-lede {
 
   .figma-modal-form .figma-btn-outline,
   .figma-modal-form .figma-btn-primary {
-    width: 100%;
+    width: 100% !important;
   }
 
   .figma-modal-header-copy p {

@@ -54,11 +54,17 @@ export const logout = () => {
   notifyAuthChange();
 };
 
-export const completeRelayAuth = (token: string) =>
-  api<AuthResponse>("/api/auth/complete", {
+/** Kept per tab, so two sign-ins open at once cannot answer for each other. */
+const RELAY_CONTEXT_KEY = "hrms_superadmin_relay_context";
+
+export const completeRelayAuth = (token: string) => {
+  const relayContext = sessionStorage.getItem(RELAY_CONTEXT_KEY) ?? undefined;
+  sessionStorage.removeItem(RELAY_CONTEXT_KEY);
+  return api<AuthResponse>("/api/auth/complete", {
     method: "POST",
-    body: JSON.stringify({ token }),
+    body: JSON.stringify({ token, relayContext }),
   });
+};
 
 export type AuthMethods = {
   role: "instance" | "member";
@@ -97,13 +103,15 @@ export const startInstanceGoogleLogin = async (input?: {
   organizationName?: string;
   fallbackRelay?: boolean;
 }) => {
-  const body = await api<{ success: true; data: { url: string } }>(
+  const body = await api<{ success: true; data: { url: string; relayContext?: string } }>(
     "/api/auth/google/instance/start",
     {
       method: "POST",
       body: JSON.stringify(input ?? {}),
     },
   );
+  if (body.data.relayContext) sessionStorage.setItem(RELAY_CONTEXT_KEY, body.data.relayContext);
+  else sessionStorage.removeItem(RELAY_CONTEXT_KEY);
   return body.data.url;
 };
 
@@ -177,8 +185,11 @@ export const loadMe = async () => {
 export const SUPERADMIN_UNAUTHORIZED_MESSAGE =
   "This Google account isn't authorized to access the Kaarya Superadmin portal. Please sign in using an authorized Superadmin account.";
 
+export const SUPERADMIN_SETUP_FAILED_MESSAGE =
+  "Google sign-in worked, but Kaarya couldn't finish creating the owner account. Go back and try again. If it keeps failing, check WEB_APP_URL and SUPERADMIN_APP_URL in your .env file.";
+
 /** Maps Superadmin Google callback failures to concise copy for the failure card. */
-export const superadminGoogleFailureMessage = (raw?: string | null) => {
+export const superadminGoogleFailureMessage = (raw?: string | null, setupDone = true) => {
   const message = raw?.trim() ?? "";
   const lower = message.toLowerCase();
   if (
@@ -191,6 +202,8 @@ export const superadminGoogleFailureMessage = (raw?: string | null) => {
     lower.includes("not authorized") ||
     lower.includes("isn't authorized")
   ) {
+    /* Before an owner exists no account is authorized yet, so don't blame the account. */
+    if (message && !setupDone) return SUPERADMIN_SETUP_FAILED_MESSAGE;
     return SUPERADMIN_UNAUTHORIZED_MESSAGE;
   }
   if (

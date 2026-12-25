@@ -10,6 +10,7 @@ import {
 } from "react-router-dom";
 import {
   getToken,
+  hasInstanceSession,
   homePath,
   isEntitySignInRequired,
   loadMe,
@@ -39,6 +40,7 @@ import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import OrgHomePage from "@/pages/OrgHomePage";
 import SelectEntityPage from "@/pages/SelectEntityPage";
+import ServerUnavailablePage from "@/pages/ServerUnavailablePage";
 import TypingLoader from "@/ui/TypingLoader";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -142,6 +144,7 @@ function RootRoute() {
 export default function App() {
   const [ready, setReady] = useState(false);
   const [setupDone, setSetupDone] = useState(true);
+  const [serverReady, setServerReady] = useState(true);
   const [, setAuthTick] = useState(0);
 
   useEffect(() => {
@@ -175,6 +178,7 @@ export default function App() {
         const token = isPlatformEnter ? null : getToken();
         const mePromise = token ? loadMe() : Promise.resolve(null);
         const status = await statusPromise;
+        setServerReady(Boolean(status?.data));
         if (status?.data) {
           setSetupDone(Boolean(status.data.completed));
           await applyPublicBranding(status.data.colorScheme ?? null);
@@ -209,10 +213,12 @@ export default function App() {
   if (
     shouldRedirectFirstVisitToSuperadmin({
       pathname: window.location.pathname,
-      setupCompleted: setupDone,
+      setupCompleted: setupDone && serverReady,
       hasSession: Boolean(sessionUser),
+      hasOwnerSession: hasInstanceSession(),
     })
   ) {
+    if (!serverReady) return <ServerUnavailablePage />;
     window.location.replace("/superadmin/");
     return (
       <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">

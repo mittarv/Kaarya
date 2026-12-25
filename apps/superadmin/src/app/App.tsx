@@ -20,6 +20,7 @@ import UamPage from "@/modules/uam/UamPage";
 import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import OrganizationNamePage from "@/pages/OrganizationNamePage";
+import ServerUnavailablePage from "@/pages/ServerUnavailablePage";
 import SetupPage from "@/pages/SetupPage";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
 import BillablesCallbackPage from "@/pages/BillablesCallbackPage";
@@ -35,6 +36,7 @@ const firstPanelPath = () => {
 export default function App() {
   const [ready, setReady] = useState(false);
   const [setupDone, setSetupDone] = useState(true);
+  const [serverReady, setServerReady] = useState(true);
   const [, setAuthTick] = useState(0);
 
   useEffect(() => {
@@ -45,19 +47,23 @@ export default function App() {
       try {
         const statusPromise = fetch("/api/setup/status", {
           signal: AbortSignal.timeout(8_000),
-        }).then((res) => res.json());
+        })
+          .then((res) => res.json())
+          .catch(() => null);
         const token = getToken();
         const mePromise = token ? loadMe() : Promise.resolve(null);
         const status = await statusPromise;
-        setSetupDone(Boolean(status.data?.completed));
-        await applyPublicBranding(status.data?.colorScheme ?? null);
+        setServerReady(Boolean(status?.data));
+        /* A failed status call is not first-run, so keep the last known setup state. */
+        if (status?.data) setSetupDone(Boolean(status.data.completed));
+        await applyPublicBranding(status?.data?.colorScheme ?? null);
         const me = await mePromise;
         if (token && me) {
           saveSession(token, me);
-          applyColorScheme(status.data?.colorScheme ?? me.colorScheme);
+          applyColorScheme(status?.data?.colorScheme ?? me.colorScheme);
         }
       } catch {
-        /* Keep the last known setup state. A failed status call is not first-run. */
+        /* A failed session check leaves the visitor signed out. */
       } finally {
         setReady(true);
       }
@@ -100,6 +106,8 @@ export default function App() {
   const sessionUser = readUser();
   const isSuperadmin = Boolean(sessionUser?.isPlatformSuperadmin);
 
+  if (!serverReady && !sessionUser) return <ServerUnavailablePage />;
+
   return (
     <BrowserRouter basename="/superadmin">
       <Routes>
@@ -141,7 +149,7 @@ export default function App() {
           }
         />
         <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
-        <Route path="/auth/complete" element={<AuthCompletePage />} />
+        <Route path="/auth/complete" element={<AuthCompletePage setupDone={setupDone} />} />
         <Route
           path="/organization"
           element={

@@ -1,6 +1,11 @@
 import { randomUUID } from "node:crypto";
 import type { Response } from "express";
-import { prisma } from "../../lib/prisma.js";
+import {
+  employmentScope,
+  fromEntityName,
+  type EmploymentPeriod,
+} from "../../lib/employment-history.js";
+import { prisma, type Prisma } from "../../lib/prisma.js";
 import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
 import { importedPayslipObjectKey } from "../../lib/storage/document-keys.js";
 import { fileSafe } from "./payslip-bulk-download.js";
@@ -33,31 +38,70 @@ export const serializeImportedPayslip = (row: ImportedPayslipRow) => ({
   },
 });
 
-type PayrollPeriodRow = { run: { periodYear: number; periodMonth: number } };
+type PayrollPeriodRow = {
+  membershipId: string;
+  run: { periodYear: number; periodMonth: number };
+};
 
-export const loadImportedPayslips = (organizationId: string, membershipId: string) =>
+/** One person's uploads here, and those an earlier entity added for months before they moved. */
+export const importedPayslipScope = (
+  organizationId: string,
+  membershipId: string,
+  earlier: EmploymentPeriod[],
+): Prisma.ImportedPayslipWhereInput =>
+  employmentScope({ organizationId, membershipId }, earlier, (ids, before) => {
+    if (!before) return ids;
+    const lastDay = new Date(before.getTime() - 86_400_000);
+    const periodYear = lastDay.getUTCFullYear();
+    return {
+      ...ids,
+      OR: [
+        { periodYear: { lt: periodYear } },
+        { periodYear, periodMonth: { lte: lastDay.getUTCMonth() + 1 } },
+      ],
+    };
+  });
+
+export const loadImportedPayslips = (
+  organizationId: string,
+  membershipId: string,
+  earlier: EmploymentPeriod[],
+) =>
   prisma.importedPayslip.findMany({
-    where: { organizationId, membershipId },
+    where: importedPayslipScope(organizationId, membershipId, earlier),
     orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
   });
 
-/** An uploaded payslip replaces the payroll one for the same month. Payroll figures stay as they are. */
+/**
+ * An uploaded payslip replaces the payroll one for the same month in the same entity.
+ * Payroll figures stay as they are.
+ */
 export const withoutReplacedPayslips = <T extends PayrollPeriodRow>(
   rows: T[],
-  imported: Array<{ periodYear: number; periodMonth: number }>,
+  imported: Array<{ membershipId: string; periodYear: number; periodMonth: number }>,
 ) => {
-  const replaced = new Set(imported.map((row) => `${row.periodYear}-${row.periodMonth}`));
-  return rows.filter((row) => !replaced.has(`${row.run.periodYear}-${row.run.periodMonth}`));
+  const replaced = new Set(
+    imported.map((row) => payslipPeriodKey(row.membershipId, row.periodYear, row.periodMonth)),
+  );
+  return rows.filter(
+    (row) =>
+      !replaced.has(payslipPeriodKey(row.membershipId, row.run.periodYear, row.run.periodMonth)),
+  );
 };
 
 /** One list, newest month first, for payroll payslips and uploaded ones. */
 export const mergePayslips = <T extends { period: { year: number; month: number } }>(
   payslips: T[],
   imported: ImportedPayslipRow[],
+  earlier: EmploymentPeriod[],
 ) =>
   [
     ...payslips.map((row) => ({ ...row, imported: false as const })),
-    ...imported.map((row) => ({ ...serializeImportedPayslip(row), imported: true as const })),
+    ...imported.map((row) => ({
+      ...serializeImportedPayslip(row),
+      fromEntity: fromEntityName(earlier, row.organizationId),
+      imported: true as const,
+    })),
   ].sort((a, b) => b.period.year - a.period.year || b.period.month - a.period.month);
 
 export const payslipPeriodKey = (membershipId: string, year: number, month: number) =>

@@ -13,6 +13,7 @@ import {
 } from "../lib/payroll";
 import Button from "./Button";
 import { isAbortError } from "./DocumentLoadError";
+import FromEntityTag from "./FromEntityTag";
 import LoadingMark from "./LoadingMark";
 import PagedTable from "./PagedTable";
 import PayslipPdfDrawer, { type PayslipPdf } from "./PayslipPdfDrawer";
@@ -25,6 +26,7 @@ type Props = {
 
 type PayrollPayslipRow = {
   imported: false;
+  fromEntity?: string | null;
   id: string;
   runId: string;
   status: PayslipStatus;
@@ -115,9 +117,7 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber, empl
   }, [defaultCurrentMonth, defaultStartOfYear, loadPayslips]);
 
   const pdfFor = (slip: EmployeePayslipRow): PayslipPdf => ({
-    path: slip.imported
-      ? `/api/org/payroll/employees/${membershipId}/imported-payslips/${slip.id}/pdf`
-      : `/api/org/payroll/runs/${slip.runId}/payslips/${slip.id}/pdf`,
+    path: `/api/org/payroll/employees/${membershipId}/${slip.imported ? "imported-payslips" : "payslips"}/${slip.id}/pdf`,
     title: employeeName,
     period: slip.period.label,
     fileName: `${employeeNumber || "EMP"}_${slip.period.year}-${String(slip.period.month).padStart(2, "0")}.pdf`,
@@ -289,7 +289,9 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber, empl
                     className="is-clickable"
                     onClick={() => setPreview(pdfFor(slip))}
                   >
-                    <td className="payrun-strong">{slip.period.label}</td>
+                    <td className="payrun-strong">
+                      {slip.period.label} <FromEntityTag name={slip.fromEntity} />
+                    </td>
                     <td>
                       {slip.imported ? (
                         <span className="payrun-status is-finalized">Uploaded</span>

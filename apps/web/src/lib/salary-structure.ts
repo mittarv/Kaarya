@@ -25,6 +25,7 @@ export type SalaryComponent = {
   tdsYears?: TdsYear[];
   /** Built-in Professional Tax row only. */
   professionalTaxSlabs?: ProfessionalTaxSlab[];
+  professionalTaxState?: string | null;
   id: string;
   name: string;
   code: string | null;
@@ -406,6 +407,15 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export const localIsoDate = (date: Date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+/** Revising starts on the current CTC's own date, so saving corrects it. */
+export const ctcStartDate = (
+  compensations: Array<Pick<Compensation, "membershipId" | "status" | "effectiveFrom">>,
+  membershipId: string,
+  today: string,
+) =>
+  compensations.find((row) => row.membershipId === membershipId && row.status === "current")
+    ?.effectiveFrom ?? today;
 
 export const firstOfNextMonthIso = (from: Date = new Date()) =>
   localIsoDate(new Date(from.getFullYear(), from.getMonth() + 1, 1));
