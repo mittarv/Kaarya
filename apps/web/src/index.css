@@ -1961,7 +1961,7 @@ input.color-hex {
   }
 
   .exit-cases-toolbar.people-directory-toolbar .people-search-field {
-    flex: 1 1 14rem;
+    flex: 1 1 100%;
     min-width: 14rem;
   }
 }
@@ -12174,7 +12174,7 @@ html[data-theme="dark"] .entity-profile-page label.company-registered-all-mirror
 }
 
 .struct-search {
-  flex: 1 1 14rem;
+  flex: 1 1 100%;
   margin: 0;
 }
 
@@ -12735,7 +12735,7 @@ html[data-theme="dark"] .entity-profile-page label.company-registered-all-mirror
   position: relative;
   display: flex;
   align-items: center;
-  flex: 1 1 14rem;
+  flex: 1 1 100%;
   min-width: min(100%, 12rem);
   height: 2.5rem;
   margin: 0;
@@ -37488,7 +37488,7 @@ html[data-theme="dark"] .la-day-card-num {
 .hol-search-wrap {
   position: relative;
   display: flex;
-  flex: 1 1 14rem;
+  flex: 1 1 100%;
   max-width: 22rem;
   min-width: 0;
 }
@@ -52817,7 +52817,7 @@ label.sal-type-option.is-selected {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
-  flex: 1 1 14rem;
+  flex: 1 1 100%;
   min-width: 0;
 }
 
@@ -81321,7 +81321,7 @@ body:has(.workspace) .payrun-table.data-table.employee-payslips-table thead th.n
 }
 
 .ep-table-toolbar .ep-search-wrap {
-  flex: 1 1 14rem;
+  flex: 1 1 100%;
   min-width: min(100%, 14rem);
 }
 
@@ -83315,7 +83315,7 @@ button.salary-stat-card {
   flex: none;
 }
 
-/* Adjust this payslip: folds shut, shows what is applied, one Save. */
+/* Days and one-off items: folds shut and shows what is applied. */
 .payrun-adjust {
   gap: 0;
   padding: 0;
@@ -83518,46 +83518,6 @@ button.salary-stat-card {
   appearance: none;
 }
 
-input.payrun-adjust-switch[type="checkbox"] {
-  position: relative;
-  flex: none;
-  width: 2.2rem;
-  height: 1.25rem;
-  margin: 0;
-  border-radius: 999px;
-  border: 0;
-  background: var(--primary-disabled);
-  display: inline-block;
-  appearance: none;
-  cursor: pointer;
-  transition: background 0.15s ease;
-}
-
-input.payrun-adjust-switch[type="checkbox"]::after {
-  content: "";
-  position: absolute;
-  top: 0.15rem;
-  left: 0.15rem;
-  width: 0.95rem;
-  height: 0.95rem;
-  border: 0;
-  border-radius: 50%;
-  background: var(--surface);
-  transform: none;
-  transition: transform 0.15s ease;
-}
-
-input.payrun-adjust-switch[type="checkbox"]:checked {
-  background: var(--primary);
-}
-
-input.payrun-adjust-switch[type="checkbox"]:checked::after {
-  width: 0.95rem;
-  height: 0.95rem;
-  border: 0;
-  transform: translateX(0.95rem);
-}
-
 .payrun-adjust-item {
   display: flex;
   align-items: center;
@@ -83576,6 +83536,99 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
 .payslip-sheet-table tr:has(.payslip-line-undo) td {
   color: var(--muted);
   text-decoration: line-through;
+}
+
+/* A salary or tax line changed, or left out, on this payslip only. */
+.payslip-sheet-table .is-left-out :is(.payslip-line-label, .payslip-line-amount) {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.payslip-sheet-table .num {
+  overflow-wrap: normal;
+  white-space: nowrap;
+}
+
+.payslip-line-was {
+  white-space: nowrap;
+}
+
+.payslip-line-reset,
+.payslip-line-state {
+  margin-left: 0.5rem;
+}
+
+.payslip-line-state {
+  display: inline-block;
+  white-space: normal;
+}
+
+/* No room for "Full month" on a phone. Collapsed, not removed, so the totals row still lines up. */
+@media (max-width: 480px) {
+  .payslip-sheet-block .payslip-sheet-table .payslip-rate {
+    padding: 0 !important;
+    font-size: 0 !important;
+  }
+}
+
+/* inline-block: the line-through on a removed row must not cross the warning. */
+.payslip-line-hint {
+  display: inline-block;
+  margin-top: 0.3rem;
+  color: var(--warning-text);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+
+.payslip-line-hint svg {
+  vertical-align: -0.15em;
+}
+
+.payslip-sheet-table input.payslip-amount-input {
+  width: 6.5rem;
+  min-height: 0;
+  height: 2.1rem;
+  padding: 0 0.55rem;
+  text-align: right;
+}
+
+.payslip-amount-was {
+  display: block;
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.7rem;
+}
+
+.payslip-add {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.25rem 0;
+  border: 0;
+  background: none;
+  color: var(--primary);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.payrun-drawer-foot.is-unsaved {
+  flex-wrap: wrap;
+  border-top-color: var(--warning-line);
+  background: var(--warning-surface);
+}
+
+.payrun-drawer-foot.is-unsaved p {
+  flex: 1 1 100%;
+  margin: 0;
+  color: var(--warning-text);
+  font-size: 0.8rem;
+}
+
+.payrun-drawer-foot.is-unsaved strong {
+  display: block;
+  font-size: 0.875rem;
 }
 
 .payslip-sheet-table .payslip-line-undo {
@@ -83669,14 +83722,6 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
   align-self: flex-start;
 }
 
-.payrun-adjust-foot {
-  display: flex;
-  justify-content: flex-end;
-  gap: 0.5rem;
-  padding-top: 0.75rem;
-  border-top: 1px solid var(--line);
-}
-
 .payrun-adjust-form .payrun-edit-adjustment-row {
   grid-template-columns: minmax(0, 1fr) minmax(0, 8rem);
 }
@@ -83710,7 +83755,7 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
 }
 
 .billables-filters .myr-search {
-  flex: 1 1 14rem;
+  flex: 1 1 100%;
 }
 
 .billables-category {
