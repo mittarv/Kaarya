@@ -1841,8 +1841,10 @@ model Payslip {
   manualLopDays         Decimal   @default(0) @db.Decimal(6, 2)
   /// Extra days worked, paid at the monthly earnings rate.
   extraDays             Decimal   @default(0) @db.Decimal(6, 2)
-  /// Optional components switched off for this month only.
+  /// Components switched off for this month only.
   excludedComponentIds  Json?
+  /// Lines changed or left out on this payslip only, with the amount payroll worked out.
+  lineChanges           Json?
   unassignedDays        Decimal   @default(0) @db.Decimal(6, 2)
   paidDays              Decimal   @db.Decimal(6, 2)
   monthlyCtc            Decimal   @db.Decimal(18, 2)
