@@ -76,6 +76,7 @@ type DatedPerson = {
   id: string;
   firstName: string;
   lastName: string;
+  avatarUrl: string | null;
   month: number;
   day: number;
 };
@@ -177,11 +178,13 @@ export const buildMeDashboard = async (
           startDate: true,
           endDate: true,
           membershipId: true,
-          membership: { select: { user: { select: { firstName: true, lastName: true } } } },
+          membership: {
+            select: { user: { select: { firstName: true, lastName: true, avatarUrl: true } } },
+          },
         },
       }),
       prisma.$queryRaw<DatedPerson[]>`
-      SELECT m.id AS id, u.firstName AS firstName, u.lastName AS lastName,
+      SELECT m.id AS id, u.firstName AS firstName, u.lastName AS lastName, u.avatarUrl AS avatarUrl,
              MONTH(p.dateOfBirth) AS month, DAY(p.dateOfBirth) AS day
       FROM hrms_ce_memberships m
       INNER JOIN hrms_ce_users u ON u.id = m.userId
@@ -193,7 +196,7 @@ export const buildMeDashboard = async (
         AND MONTH(p.dateOfBirth) = ${birthdayMonth}
     `,
       prisma.$queryRaw<DatedPerson[]>`
-      SELECT m.id AS id, u.firstName AS firstName, u.lastName AS lastName,
+      SELECT m.id AS id, u.firstName AS firstName, u.lastName AS lastName, u.avatarUrl AS avatarUrl,
              MONTH(m.joinedOn) AS month, DAY(m.joinedOn) AS day
       FROM hrms_ce_memberships m
       INNER JOIN hrms_ce_users u ON u.id = m.userId
@@ -214,7 +217,12 @@ export const buildMeDashboard = async (
     workLocation: viewer?.workLocation ?? null,
   };
 
-  const onLeave: Array<{ date: string; name: string; membershipId: string }> = [];
+  const onLeave: Array<{
+    date: string;
+    name: string;
+    avatarUrl: string | null;
+    membershipId: string;
+  }> = [];
   for (const row of leaveRows) {
     const start = row.startDate < todayUtc ? todayUtc : row.startDate;
     const end = row.endDate.getTime() > week.sunday.getTime() ? week.sunday : row.endDate;
@@ -222,6 +230,7 @@ export const buildMeDashboard = async (
       onLeave.push({
         date: isoDate(day),
         name: personName(row.membership.user),
+        avatarUrl: row.membership.user.avatarUrl,
         membershipId: row.membershipId,
       });
     }
@@ -259,12 +268,18 @@ export const buildMeDashboard = async (
         return {
           membershipId: person.id,
           name: personName(person),
+          avatarUrl: person.avatarUrl,
           label: dayLabel(Number(person.month), day),
           day,
         };
       })
       .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name))
-      .map(({ membershipId, name, label }) => ({ membershipId, name, label })),
+      .map(({ membershipId, name, avatarUrl, label }) => ({
+        membershipId,
+        name,
+        avatarUrl,
+        label,
+      })),
     anniversaries: anniversaryRows
       .map((person) => {
         const month = Number(person.month);
@@ -272,13 +287,20 @@ export const buildMeDashboard = async (
         return {
           membershipId: person.id,
           name: personName(person),
+          avatarUrl: person.avatarUrl,
           label: dayLabel(month, day),
           month,
           day,
         };
       })
       .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name))
-      .map(({ membershipId, name, label, month }) => ({ membershipId, name, label, month })),
+      .map(({ membershipId, name, avatarUrl, label, month }) => ({
+        membershipId,
+        name,
+        avatarUrl,
+        label,
+        month,
+      })),
     week: {
       title: week.title,
       range: week.range,
