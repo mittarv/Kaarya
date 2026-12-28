@@ -1,5 +1,6 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
+import { env } from "../../config/env.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import {
   directoryScopeFilter,
@@ -68,6 +69,7 @@ router.get(
       selected: settings?.source === "billables",
       lastSync: row?.lastSync ?? null,
       syncFailed: Boolean(row?.failures),
+      claimUrl: row ? (env.BILLABLES_WEB_URL ?? null) : null,
     });
   },
 );
