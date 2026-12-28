@@ -2,6 +2,7 @@ import { maskValue, type ResolvedFieldPolicy } from "../../lib/field-sensitivity
 import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
 import { filterPayslipNotes } from "./payslip-notes.js";
 import { decimalToNumber, toDateOnly } from "./payroll.helpers.js";
+import { storedLineChanges } from "./payslip-calc.js";
 import type { TdsWorking } from "./salary-tds.js";
 import {
   isFinalSettlement,
@@ -309,6 +310,7 @@ export const serializePayslipDetail = (
   row: PayslipRow & {
     entityId: string;
     documentTitle: string | null;
+    lineChanges?: unknown;
     tds?: unknown;
     run: { periodYear: number; periodMonth: number; periodStart: Date; periodEnd: Date };
     items: Array<{
@@ -383,6 +385,7 @@ export const serializePayslipDetail = (
         amount: money(item.amount),
         taxable: item.taxable,
       })),
+    lineChanges: storedLineChanges(row.lineChanges),
     // Removed arrears stay behind at zero so a recalculation does not add them back.
     adjustments: row.adjustments
       .filter((adjustment) => money(adjustment.amount) > 0)

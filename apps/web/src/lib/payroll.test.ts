@@ -16,6 +16,9 @@ import {
   anniversaryLine,
   editedRepeat,
   withStagedEdit,
+  lawfulDeductionHint,
+  parseLineAmount,
+  withLeftOutLines,
   monthlyAmount,
   parseAlertMonths,
   repeatLabel,
@@ -285,5 +288,41 @@ describe("earlierDraftMonths", () => {
     const runs = [run(2026, 6, 1), run(2026, 5, 0), run(2026, 4, 2), run(2025, 12, 1)];
     assert.deepEqual(earlierDraftMonths(runs, run(2026, 5, 1)), ["2025-12", "2026-04"]);
     assert.deepEqual(earlierDraftMonths(runs, run(2025, 12, 1)), []);
+  });
+});
+
+describe("changing one payslip line", () => {
+  it("reads only amounts the payslip can save", () => {
+    assert.equal(parseLineAmount(" 1200.50 "), 1200.5);
+    for (const text of ["", "0", "-5", "1.234", "1,200", "abc", "1e3", "200000000"])
+      assert.equal(parseLineAmount(text), null, text);
+  });
+
+  it("lists lines left out after the ones paid, in their own section", () => {
+    const basic = { id: "i1", section: "earning", label: "Basic" } as never;
+    const food = {
+      componentId: "food",
+      section: "earning" as const,
+      label: "Food Allowance",
+      calculated: 5000,
+      amount: null,
+    };
+    const changes = [food, { ...food, componentId: "pf", label: "PF", amount: 10 }];
+    const lines = withLeftOutLines([basic], "earning", changes);
+    assert.deepEqual(
+      lines.map((line) => [line.label, line.leftOut ?? false]),
+      [
+        ["Basic", false],
+        ["Food Allowance", true],
+      ],
+    );
+    assert.equal(withLeftOutLines([basic], "deduction", changes).length, 0);
+  });
+
+  it("warns only about deductions the law sets", () => {
+    assert.match(lawfulDeductionHint("TDS (India)")!, /whole year/);
+    for (const label of ["Professional Tax", "Employee PF", "ESI"])
+      assert.match(lawfulDeductionHint(label)!, /set by law/, label);
+    assert.equal(lawfulDeductionHint("Health Insurance"), null);
   });
 });

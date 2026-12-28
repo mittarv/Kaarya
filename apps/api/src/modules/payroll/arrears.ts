@@ -32,8 +32,10 @@ export type SettledMonth = {
   unpaidLeave: ReadonlyMap<string, number> | null;
   /** Monthly structure earnings less monthly structure deductions, as paid. */
   paidMonthlyNet: number;
-  /** Optional components switched off in that month, so arrears do not pay them. */
+  /** Components switched off in that month, so arrears do not pay them. */
   excludedComponentIds?: ReadonlySet<string> | null;
+  /** Amounts typed for that month, which a later raise does not change. */
+  lineAmounts?: ReadonlyMap<string, number>;
 };
 
 /** Reads a payslip's stored unpaid leave by day; anything unreadable counts as not stored. */
@@ -106,6 +108,7 @@ export const arrearsDue = (input: {
       unpaidLeave: month.unpaidLeave ?? input.unpaidLeave,
       manualLopDays: month.manualLopDays,
       excludedComponentIds: month.excludedComponentIds ?? undefined,
+      lineAmounts: month.lineAmounts,
       adjustments: [],
       reimbursements: [],
     });
