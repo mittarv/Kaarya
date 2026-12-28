@@ -83882,3 +83882,71 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.missed-checkout-modal .guide-modal-head {
+  margin-bottom: 1rem;
+}
+
+.missed-checkout-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem 1.25rem;
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--primary) 4%, var(--surface));
+}
+
+.missed-checkout-facts dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.missed-checkout-facts dd {
+  margin: 0.15rem 0 0;
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.missed-checkout-facts dd span {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.missed-checkout-punches {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
+
+.missed-checkout-when {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 0.85rem;
+}
+
+.missed-checkout-time {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.missed-checkout-when .field > span {
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.missed-checkout-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 560px) {
+  .missed-checkout-when {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

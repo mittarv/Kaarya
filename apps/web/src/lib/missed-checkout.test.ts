@@ -5,13 +5,14 @@ import {
   missedCheckoutDaysLeft,
   missedCheckoutFormError,
   missedCheckoutPunchLabel,
+  missedCheckoutTime,
 } from "./missed-checkout";
 
 describe("missedCheckoutFormError", () => {
   it("asks for the time first when nothing was entered", () => {
     assert.equal(
       missedCheckoutFormError({ checkOutTime: "", reason: "" }),
-      "Enter your actual check-out time.",
+      "Enter the hour, minutes and AM or PM.",
     );
   });
 
@@ -68,5 +69,20 @@ describe("missedCheckoutPunchLabel", () => {
     assert.equal(missedCheckoutPunchLabel("ignored"), "Not counted");
     assert.equal(missedCheckoutPunchLabel("locked"), "Not counted");
     assert.equal(missedCheckoutPunchLabel("pending"), "Waiting");
+  });
+});
+
+describe("missedCheckoutTime", () => {
+  it("turns a 12-hour time into the 24-hour time that is saved", () => {
+    assert.equal(missedCheckoutTime("06", "30", "PM"), "18:30");
+    assert.equal(missedCheckoutTime("09", "05", "AM"), "09:05");
+    assert.equal(missedCheckoutTime("12", "00", "AM"), "00:00");
+    assert.equal(missedCheckoutTime("12", "15", "PM"), "12:15");
+  });
+
+  it("stays empty until the hour, minutes and AM or PM are all chosen", () => {
+    assert.equal(missedCheckoutTime("", "30", "PM"), "");
+    assert.equal(missedCheckoutTime("06", "", "PM"), "");
+    assert.equal(missedCheckoutTime("06", "30", ""), "");
   });
 });
