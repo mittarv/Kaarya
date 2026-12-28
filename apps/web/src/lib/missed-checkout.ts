@@ -1,6 +1,6 @@
 /** First problem with the missed check-out form, or null when it can be saved. */
 export const missedCheckoutFormError = (form: { checkOutTime: string; reason: string }) => {
-  if (!form.checkOutTime) return "Enter your actual check-out time.";
+  if (!form.checkOutTime) return "Enter the hour, minutes and AM or PM.";
   return null;
 };
 
@@ -24,4 +24,11 @@ export const missedCheckoutPunchLabel = (status: string) => {
   if (status === "processed") return "Counted";
   if (status === "pending") return "Waiting";
   return "Not counted";
+};
+
+/** "06", "30", "PM" -> "18:30"; empty until all three are chosen. */
+export const missedCheckoutTime = (hour: string, minute: string, period: string) => {
+  if (!hour || !minute || !period) return "";
+  const hours24 = (Number(hour) % 12) + (period === "PM" ? 12 : 0);
+  return `${String(hours24).padStart(2, "0")}:${minute}`;
 };
