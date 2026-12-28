@@ -1,3 +1,4 @@
+import { formatDateTime12 } from "../lib/shift-time";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowUpDown, CalendarOff, Clock, FileText, Palmtree, Plus, X } from "lucide-react";
 import { api } from "../lib/api";
@@ -86,9 +87,7 @@ const formatDateTime = (iso: string | null | undefined) => {
   if (!iso) return "—";
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  const dateStr = formatDmy(d);
-  const timeStr = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-  return `${dateStr}, ${timeStr}`;
+  return formatDateTime12(d);
 };
 
 const getDaysBetween = (startIso: string, endIso: string) => {

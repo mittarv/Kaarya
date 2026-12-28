@@ -972,18 +972,6 @@ export default function OrgAccessPage({
     }).filter((group) => group.features.length > 0);
   }, [catalog]);
 
-  useEffect(() => {
-    if (!capabilityGroups.length) {
-      return;
-    }
-    setOpenModules((current) => {
-      if (current.size) {
-        return current;
-      }
-      return new Set(capabilityGroups.map((group) => group.module.id));
-    });
-  }, [capabilityGroups]);
-
   const flatJobRoles = useMemo(() => {
     const rows: Array<{ id: string; name: string; departmentName: string }> = [];
     const seen = new Set<string>();

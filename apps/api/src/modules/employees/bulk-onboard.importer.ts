@@ -626,10 +626,8 @@ export const sendWelcomeEmailsToMemberships = async (input: {
   organizationId: string;
   membershipIds: string[];
   batchId?: string;
-  actorUserId: string;
-  actorName: string;
 }): Promise<{ sentCount: number }> => {
-  const { organizationId, membershipIds, batchId, actorUserId, actorName } = input;
+  const { organizationId, membershipIds, batchId } = input;
   if (!membershipIds || membershipIds.length === 0) {
     return { sentCount: 0 };
   }
@@ -710,23 +708,6 @@ export const sendWelcomeEmailsToMemberships = async (input: {
       }
     }
   }
-
-  await writeAuditLog(prisma, {
-    organizationId,
-    actorUserId,
-    actorName,
-    action: "UPDATE",
-    entityType: "membership",
-    entityId: organizationId,
-    module: "people_structure",
-    feature: "people_directory",
-    source: "Bulk Import",
-    metadata: {
-      membershipIds,
-      sentCount,
-    },
-    description: `Sent welcome emails to ${sentCount} employee(s).`,
-  });
 
   return { sentCount };
 };
