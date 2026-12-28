@@ -36,6 +36,9 @@ import {
 import { COMPENSATION_TIMELINE_STATUSES, decimalToNumber, toDateOnly } from "./payroll.helpers.js";
 import {
   calculatePayslip,
+  payslipLineChanges,
+  storedLineChanges,
+  typedAmounts,
   earliestPayoutStart,
   payrollPeriod,
   type CompensationSlice,
@@ -459,14 +462,25 @@ const compensationSlice = (row: {
  * TDS (India) replaces any other TDS line in the salary, so arrears for a month it was
  * deducted in must leave those lines out too.
  */
-const replacedTdsIds = (tds: unknown, slices: ArrearsVersion[]) =>
-  tds
-    ? slices.flatMap((slice) =>
-        slice.lines
-          .filter((line) => line.componentType === "deduction" && isTdsLabel(line.name))
-          .map((line) => line.componentId),
-      )
-    : [];
+const replacedTdsIds = (slices: ArrearsVersion[]) =>
+  slices.flatMap((slice) =>
+    slice.lines
+      .filter((line) => line.componentType === "deduction" && isTdsLabel(line.name))
+      .map((line) => line.componentId),
+  );
+
+/** What a settled payslip left out or paid as typed, so arrears do not pay it back. */
+const settledLineChanges = (
+  row: { excludedComponentIds: unknown; lineChanges: unknown; tds: unknown; entityId: string },
+  slices: ArrearsVersion[],
+) => {
+  const excluded = componentIdList(row.excludedComponentIds);
+  const tdsReplaced = row.tds || excluded.includes(salaryTdsId(row.entityId));
+  return {
+    excludedComponentIds: new Set([...excluded, ...(tdsReplaced ? replacedTdsIds(slices) : [])]),
+    lineAmounts: typedAmounts(row.lineChanges),
+  };
+};
 
 /** What a draft would hold if it were recalculated now. */
 export type PreviewRow = {
@@ -521,6 +535,7 @@ export const calculateRun = async (
         manualLopDays: true,
         extraDays: true,
         excludedComponentIds: true,
+        lineChanges: true,
       },
     }),
     tx.membership.findMany({
@@ -655,7 +670,9 @@ export const calculateRun = async (
         finalizedAt: true,
         manualLopDays: true,
         unpaidLeaveDates: true,
+        entityId: true,
         excludedComponentIds: true,
+        lineChanges: true,
         tds: true,
         run: { select: { periodYear: true, periodMonth: true } },
         items: {
@@ -842,10 +859,7 @@ export const calculateRun = async (
         manualLopDays: decimalToNumber(row.manualLopDays) ?? 0,
         unpaidLeave: storedUnpaidLeave(row.unpaidLeaveDates),
         paidMonthlyNet: monthlyStructureNet(row.items),
-        excludedComponentIds: new Set([
-          ...componentIdList(row.excludedComponentIds),
-          ...replacedTdsIds(row.tds, slices),
-        ]),
+        ...settledLineChanges(row, slices),
       })),
       alreadyPaid: arrearsPaid.get(member.id) ?? new Map(),
     });
@@ -1008,6 +1022,7 @@ export const calculateRun = async (
       manualLopDays: slip ? (decimalToNumber(slip.manualLopDays) ?? 0) : 0,
       extraDays: slip ? (decimalToNumber(slip.extraDays) ?? 0) : 0,
       excludedComponentIds: new Set(componentIdList(slip?.excludedComponentIds)),
+      lineAmounts: typedAmounts(slip?.lineChanges),
       tds,
       professionalTax: professionalTax && {
         ...professionalTax,
@@ -1043,19 +1058,20 @@ export const calculateRun = async (
     const arrearsToAdd = salaryOnly.ok
       ? newArrears.filter((line) => line.currency === salaryOnly.currency)
       : [];
+    const fullInput: PayslipCalcInput = {
+      ...payslipInput,
+      adjustments: [...payslipInput.adjustments, ...arrearsToAdd],
+      reimbursements: memberClaims.map((claim) => ({
+        claimId: claim.id,
+        label: `${claim.category.name} (${toDateOnly(claim.expenseDate)})`,
+        amount: decimalToNumber(claim.amountApproved) ?? 0,
+        taxable: claim.category.taxable,
+      })),
+    };
     const result =
       memberClaims.length === 0 && arrearsToAdd.length === 0
         ? salaryOnly
-        : calculatePayslip({
-            ...payslipInput,
-            adjustments: [...payslipInput.adjustments, ...arrearsToAdd],
-            reimbursements: memberClaims.map((claim) => ({
-              claimId: claim.id,
-              label: `${claim.category.name} (${toDateOnly(claim.expenseDate)})`,
-              amount: decimalToNumber(claim.amountApproved) ?? 0,
-              taxable: claim.category.taxable,
-            })),
-          });
+        : calculatePayslip(fullInput);
 
     if (!result.ok) {
       // Not employed only happens between stints, which is not something to fix.
@@ -1109,7 +1125,15 @@ export const calculateRun = async (
       continue;
     }
     const payslipId = slip
-      ? (await tx.payslip.update({ where: { id: slip.id }, data: values })).id
+      ? (
+          await tx.payslip.update({
+            where: { id: slip.id },
+            data: {
+              ...values,
+              lineChanges: payslipLineChanges(fullInput, storedLineChanges(slip.lineChanges)),
+            },
+          })
+        ).id
       : (
           await tx.payslip.create({
             data: {
@@ -1739,6 +1763,9 @@ export const estimateArrears = async (
         finalizedAt: true,
         manualLopDays: true,
         unpaidLeaveDates: true,
+        entityId: true,
+        excludedComponentIds: true,
+        lineChanges: true,
         tds: true,
         run: { select: { periodYear: true, periodMonth: true } },
         items: {
@@ -1823,7 +1850,7 @@ export const estimateArrears = async (
       manualLopDays: decimalToNumber(row.manualLopDays) ?? 0,
       unpaidLeave: storedUnpaidLeave(row.unpaidLeaveDates),
       paidMonthlyNet: monthlyStructureNet(row.items),
-      excludedComponentIds: new Set(replacedTdsIds(row.tds, slices)),
+      ...settledLineChanges(row, slices),
     })),
     alreadyPaid,
   });
