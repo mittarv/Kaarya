@@ -1,3 +1,4 @@
+import TimeField from "@hrms/ui/time-field";
 import { useEffect, useState } from "react";
 import { Clock } from "lucide-react";
 import { api } from "../lib/api";
@@ -9,21 +10,10 @@ import {
   missedCheckoutDaysLeft,
   missedCheckoutFormError,
   missedCheckoutPunchLabel,
-  missedCheckoutTime,
 } from "../lib/missed-checkout";
 import { formatShiftTime } from "../lib/shift-time";
 import type { MissedCheckoutPrompt } from "../lib/types";
 import FormModal from "./FormModal";
-import Select from "./Select";
-
-const twoDigitOptions = (from: number, to: number) =>
-  Array.from({ length: to - from + 1 }, (_, index) => {
-    const value = String(from + index).padStart(2, "0");
-    return { value, label: value };
-  });
-const HOUR_OPTIONS = twoDigitOptions(1, 12);
-const MINUTE_OPTIONS = twoDigitOptions(0, 59);
-const PERIOD_OPTIONS = ["AM", "PM"].map((value) => ({ value, label: value }));
 
 type Props = {
   prompt: MissedCheckoutPrompt | null;
@@ -81,9 +71,7 @@ const formatClock = (iso: string, timeZone: string) => {
 export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
   const { showError, showSuccess } = useAppSnackbar();
   const [checkOutDate, setCheckOutDate] = useState("");
-  const [hour, setHour] = useState("");
-  const [minute, setMinute] = useState("");
-  const [period, setPeriod] = useState("");
+  const [checkOutTime, setCheckOutTime] = useState("");
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -99,9 +87,7 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
     if (!recordId) return;
     setCheckOutDate(expectedDate);
     // Left empty on purpose: a pre-filled shift end gets saved as if the employee entered it.
-    setHour("");
-    setMinute("");
-    setPeriod("");
+    setCheckOutTime("");
     setReason("");
     setError("");
   }, [recordId, expectedDate]);
@@ -124,7 +110,6 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
   const punches = prompt.punches ?? [];
 
   const onSubmit = async () => {
-    const checkOutTime = missedCheckoutTime(hour, minute, period);
     const trimmedReason = reason.trim();
     const formError = missedCheckoutFormError({ checkOutTime, reason });
     if (formError || !checkOutDate) {
@@ -230,39 +215,21 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
           <input type="text" value={formatDmy(checkOutDate)} readOnly aria-readonly="true" />
         </label>
 
-        <div className="field" role="group" aria-label="Check-out time">
-          <span>
-            Check-out time <span className="req">*</span>
-          </span>
-          <div className="missed-checkout-time">
-            <Select
-              aria-label="Hour"
-              placeholder="Hour"
-              value={hour}
-              onChange={setHour}
-              options={HOUR_OPTIONS}
-              searchPlaceholder="Type"
-              disabled={busy}
-            />
-            <Select
-              aria-label="Minutes"
-              placeholder="Min"
-              value={minute}
-              onChange={setMinute}
-              options={MINUTE_OPTIONS}
-              searchPlaceholder="Type"
-              disabled={busy}
-            />
-            <Select
-              aria-label="AM or PM"
-              placeholder="AM/PM"
-              value={period}
-              onChange={setPeriod}
-              options={PERIOD_OPTIONS}
-              disabled={busy}
-            />
-          </div>
-        </div>
+        <TimeField
+          key={recordId}
+          label={
+            <>
+              Check-out time{" "}
+              <span className="req" aria-hidden="true">
+                *
+              </span>
+            </>
+          }
+          value={checkOutTime}
+          onChange={setCheckOutTime}
+          disabled={busy}
+          required
+        />
       </div>
 
       <label className="policy-form-field">

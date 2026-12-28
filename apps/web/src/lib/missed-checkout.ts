@@ -25,10 +25,3 @@ export const missedCheckoutPunchLabel = (status: string) => {
   if (status === "pending") return "Waiting";
   return "Not counted";
 };
-
-/** "06", "30", "PM" -> "18:30"; empty until all three are chosen. */
-export const missedCheckoutTime = (hour: string, minute: string, period: string) => {
-  if (!hour || !minute || !period) return "";
-  const hours24 = (Number(hour) % 12) + (period === "PM" ? 12 : 0);
-  return `${String(hours24).padStart(2, "0")}:${minute}`;
-};

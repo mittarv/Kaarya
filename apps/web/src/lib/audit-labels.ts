@@ -1,4 +1,4 @@
-import { formatDmy } from "./dates";
+import { formatDateTime12 } from "./shift-time";
 
 const titleCase = (value: string) =>
   value
@@ -126,15 +126,6 @@ export const labelAuditField = (field: string) => {
 
 export const labelAuditStatus = (status: string) => titleCase(status.replace(/_/g, " "));
 
-/** Product timestamps are 30 Sep 2026, 16:50:51. */
-export const formatAuditTimestamp = (iso: string) => {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const time = date.toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  });
-  return `${formatDmy(date)}, ${time}`;
-};
+/** Product timestamps are 30 Sep 2026, 04:50:51 PM. */
+export const formatAuditTimestamp = (iso: string) =>
+  Number.isNaN(new Date(iso).getTime()) ? "" : formatDateTime12(iso, true);

@@ -1,3 +1,4 @@
+import { formatDateTime12 } from "../lib/shift-time";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
@@ -204,20 +205,7 @@ function formatRelativeTime(dateStr: string | null | undefined): string {
 }
 
 function formatLocalDate(isoStr: string | null | undefined): string {
-  if (!isoStr) return "—";
-  try {
-    const d = new Date(isoStr);
-    return d.toLocaleString(undefined, {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-    });
-  } catch {
-    return isoStr;
-  }
+  return isoStr ? formatDateTime12(isoStr, true) : "—";
 }
 
 const STAMP_MONTHS = [
@@ -1098,7 +1086,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     {
       label: "Last Heartbeat",
       render: (device) => (
-        <span title={device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : undefined}>
+        <span title={device.lastSeenAt ? formatDateTime12(device.lastSeenAt) : undefined}>
           {formatRelativeTime(device.lastSeenAt)}
         </span>
       ),
@@ -1106,9 +1094,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     {
       label: "Last Punch",
       render: (device) => (
-        <span
-          title={device.lastPunchAt ? new Date(device.lastPunchAt).toLocaleString() : undefined}
-        >
+        <span title={device.lastPunchAt ? formatDateTime12(device.lastPunchAt) : undefined}>
           {formatRelativeTime(device.lastPunchAt)}
         </span>
       ),
