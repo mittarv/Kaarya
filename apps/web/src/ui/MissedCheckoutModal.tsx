@@ -1,3 +1,4 @@
+import TimeField from "@hrms/ui/time-field";
 import { useEffect, useState } from "react";
 import { Clock } from "lucide-react";
 import { api } from "../lib/api";
@@ -10,6 +11,7 @@ import {
   missedCheckoutFormError,
   missedCheckoutPunchLabel,
 } from "../lib/missed-checkout";
+import { formatShiftTime } from "../lib/shift-time";
 import type { MissedCheckoutPrompt } from "../lib/types";
 import FormModal from "./FormModal";
 
@@ -94,13 +96,11 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
     return null;
   }
 
-  const shiftLabel = prompt.record.shiftType
-    ? `${prompt.record.shiftType.name}${
-        prompt.record.shiftType.startTime && prompt.record.shiftType.endTime
-          ? ` (${prompt.record.shiftType.startTime.slice(0, 5)} – ${prompt.record.shiftType.endTime.slice(0, 5)})`
-          : ""
-      }`
-    : "No shift assigned";
+  const shift = prompt.record.shiftType;
+  const shiftHours =
+    shift?.startTime && shift.endTime
+      ? `${formatShiftTime(shift.startTime.slice(0, 5))} – ${formatShiftTime(shift.endTime.slice(0, 5))}`
+      : "";
 
   const { dayCheckIn, openSessionStart } = missedCheckoutCheckIns(
     prompt.record,
@@ -148,6 +148,7 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
   return (
     <FormModal
       open
+      className="missed-checkout-modal"
       title="Complete missed check-out"
       description={
         prompt.remainingCount > 1
@@ -164,44 +165,40 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
       onClose={() => undefined}
       onSubmit={onSubmit}
     >
-      <div className="policy-form-field">
-        <div
-          style={{
-            display: "grid",
-            gap: "0.35rem",
-            padding: "0.75rem 0.9rem",
-            borderRadius: "10px",
-            background: "var(--surface-2, rgba(15, 23, 42, 0.04))",
-            fontSize: "0.9rem",
-          }}
-        >
-          <div>
-            <strong>Work date:</strong> {formatDmy(workDate)}
-          </div>
-          <div>
-            <strong>Check-in:</strong> {formatClock(dayCheckIn, prompt.timeZone)}
-          </div>
-          {openSessionStart ? (
-            <div>
-              <strong>Open since:</strong> {formatClock(openSessionStart, prompt.timeZone)}
-            </div>
-          ) : null}
-          <div>
-            <strong>Shift:</strong> {shiftLabel}
-          </div>
-          {daysLeft !== null ? (
-            <div>
-              <strong>Fix by:</strong> {formatDmy(prompt.fixBy ?? "")} (
-              {daysLeft === 1 ? "last day" : `${daysLeft} days left`})
-            </div>
-          ) : null}
+      <dl className="missed-checkout-facts">
+        <div>
+          <dt>Work date</dt>
+          <dd>{formatDmy(workDate)}</dd>
         </div>
-      </div>
+        <div>
+          <dt>Check-in</dt>
+          <dd>{formatClock(dayCheckIn, prompt.timeZone)}</dd>
+        </div>
+        {openSessionStart ? (
+          <div>
+            <dt>Open since</dt>
+            <dd>{formatClock(openSessionStart, prompt.timeZone)}</dd>
+          </div>
+        ) : null}
+        <div>
+          <dt>{shift?.name ?? "Shift"}</dt>
+          <dd>{shift ? shiftHours || "—" : "No shift assigned"}</dd>
+        </div>
+        {daysLeft !== null ? (
+          <div>
+            <dt>Fix by</dt>
+            <dd>
+              {formatDmy(prompt.fixBy ?? "")}{" "}
+              <span>({daysLeft === 1 ? "last day" : `${daysLeft} days left`})</span>
+            </dd>
+          </div>
+        ) : null}
+      </dl>
 
       {punches.length ? (
         <div className="policy-form-field">
           <span>Device punches that day</span>
-          <ul style={{ margin: 0, paddingLeft: "1.1rem", fontSize: "0.9rem" }}>
+          <ul className="missed-checkout-punches">
             {punches.map((punch, index) => (
               <li key={`${punch.punchedAt}-${index}`}>
                 {formatClock(punch.punchedAt, prompt.timeZone)} ·{" "}
@@ -212,21 +209,27 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
         </div>
       ) : null}
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0.75rem" }}>
+      <div className="missed-checkout-when">
         <label className="policy-form-field">
           <span>Check-out date</span>
           <input type="text" value={formatDmy(checkOutDate)} readOnly aria-readonly="true" />
         </label>
 
-        <label className="policy-form-field">
-          <span>Check-out time</span>
-          <input
-            type="time"
-            value={checkOutTime}
-            onChange={(event) => setCheckOutTime(event.target.value)}
-            required
-          />
-        </label>
+        <TimeField
+          key={recordId}
+          label={
+            <>
+              Check-out time{" "}
+              <span className="req" aria-hidden="true">
+                *
+              </span>
+            </>
+          }
+          value={checkOutTime}
+          onChange={setCheckOutTime}
+          disabled={busy}
+          required
+        />
       </div>
 
       <label className="policy-form-field">
@@ -241,10 +244,7 @@ export default function MissedCheckoutModal({ prompt, onSubmitted }: Props) {
       </label>
 
       {error ? (
-        <p
-          role="alert"
-          style={{ color: "var(--danger, #b91c1c)", fontSize: "0.875rem", margin: 0 }}
-        >
+        <p role="alert" className="missed-checkout-error">
           {error}
         </p>
       ) : null}

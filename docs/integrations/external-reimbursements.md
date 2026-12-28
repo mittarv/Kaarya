@@ -72,7 +72,8 @@ Reimbursements for that entity and starts the initial import.
 
 Employees see claims matching their work email in My Reimbursements. Finance
 uses the existing reimbursement permission scopes. Entity-wide viewers also
-see claims with missing or unmatched emails. Filing, review and payout for
+see claims with missing or unmatched emails. Set `BILLABLES_WEB_URL` on Kaarya to
+show employees a "Claim on Billables" button that opens that page. Filing, review and payout for
 Billables claims happen in Billables. The API worker imports updates and
 deletions while the module is enabled. Disconnect revokes the credential,
 removes the entity's synced copies and restores Default.

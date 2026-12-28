@@ -58069,7 +58069,8 @@ input[type="week"] {
   margin: 0;
 }
 
-.rr-date-part > span {
+.rr-date-part > span,
+.rr-time-label {
   color: var(--muted);
   font-size: 0.82rem;
   font-weight: 600;
@@ -79593,21 +79594,8 @@ body:has(.workspace) .payrun-table.data-table.employee-payslips-table thead th.n
   margin-top: 0.9rem;
 }
 
-.leave-email-time-row label {
-  display: grid;
-  gap: 0.3rem;
-  font-size: 0.82rem;
-  color: var(--muted, #667085);
-}
-
-.leave-email-time-row input[type="time"] {
-  min-height: 2.4rem;
-  padding: 0.35rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 0.6rem;
-  background: var(--surface);
-  color: inherit;
-  font: inherit;
+.leave-email-time-row .time-field {
+  width: min(100%, 17rem);
 }
 
 .leave-email-time-actions {
@@ -83712,6 +83700,11 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
   gap: 0.75rem;
 }
 
+.billables-claim-link {
+  width: fit-content;
+  text-decoration: none;
+}
+
 .billables-filters {
   width: 100%;
 }
@@ -83875,5 +83868,62 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
 @media (max-width: 760px) {
   .offboarded-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.missed-checkout-modal .guide-modal-head {
+  margin-bottom: 1rem;
+}
+
+.missed-checkout-facts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.85rem 1.25rem;
+  margin: 0;
+  padding: 0.9rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--primary) 4%, var(--surface));
+}
+
+.missed-checkout-facts dt {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.missed-checkout-facts dd {
+  margin: 0.15rem 0 0;
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.missed-checkout-facts dd span {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.missed-checkout-punches {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
+
+.missed-checkout-when {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  gap: 0.85rem;
+}
+
+.missed-checkout-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.875rem;
+}
+
+@media (max-width: 560px) {
+  .missed-checkout-when {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

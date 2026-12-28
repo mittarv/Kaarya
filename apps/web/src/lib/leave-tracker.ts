@@ -1,5 +1,6 @@
 import type { LeaveRequest } from "./types";
 import { formatDmy } from "./dates";
+import { formatDateTime12 } from "./shift-time";
 
 export type DateRange = { from: string; to: string };
 
@@ -80,9 +81,7 @@ export const formatWeekday = (iso: string, _withYear = false) => formatDmy(iso);
 
 export const formatDateTime = (value: string) => {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return `${formatDmy(date)}, ${time}`;
+  return Number.isNaN(date.getTime()) ? value : formatDateTime12(date);
 };
 
 export const formatRange = (start: string, end: string) => {

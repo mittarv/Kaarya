@@ -1,3 +1,5 @@
+import TimeField, { DateTimeField } from "@hrms/ui/time-field";
+import { formatDateTime12 } from "../lib/shift-time";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatDmy } from "../lib/dates";
 import { createPortal } from "react-dom";
@@ -3769,14 +3771,7 @@ export default function OrgKnowledgePage({
                                       <>
                                         <span className="ep-dot">•</span>
                                         <span className="ep-ack-timestamp">
-                                          Acknowledged on{" "}
-                                          {new Date(item.acknowledgedAt).toLocaleString(undefined, {
-                                            year: "numeric",
-                                            month: "short",
-                                            day: "numeric",
-                                            hour: "2-digit",
-                                            minute: "2-digit",
-                                          })}
+                                          Acknowledged on {formatDateTime12(item.acknowledgedAt)}
                                         </span>
                                       </>
                                     ) : null}
@@ -4320,17 +4315,15 @@ export default function OrgKnowledgePage({
             </>
           ) : null}
           {canScheduleAnnouncement ? (
-            <label className="ep-form-field">
-              <span className="ep-label">Schedule publish (optional)</span>
-              <input
-                className="ep-input"
-                type="datetime-local"
-                value={announcementForm.scheduledFor}
-                onChange={(event) =>
-                  setAnnouncementForm({ ...announcementForm, scheduledFor: event.target.value })
-                }
-              />
-            </label>
+            <DateTimeField
+              dateLabel="Schedule publish (optional)"
+              timeLabel="Publish time"
+              labelClassName="ep-label"
+              value={announcementForm.scheduledFor}
+              onChange={(scheduledFor) =>
+                setAnnouncementForm({ ...announcementForm, scheduledFor })
+              }
+            />
           ) : null}
           <div className="ep-form-field">
             <label className="ep-label" htmlFor="announcement-expiry-select">
@@ -4379,26 +4372,22 @@ export default function OrgKnowledgePage({
                     required
                   />
                 </label>
-                <label className="ep-form-field">
-                  <span className="ep-label">
-                    Expiry time{" "}
-                    <span className="req" aria-hidden="true">
-                      *
-                    </span>
-                  </span>
-                  <input
-                    className="ep-input"
-                    type="time"
-                    value={announcementForm.expiryTime}
-                    onChange={(event) =>
-                      setAnnouncementForm({
-                        ...announcementForm,
-                        expiryTime: event.target.value,
-                      })
-                    }
-                    required
-                  />
-                </label>
+                <TimeField
+                  label={
+                    <>
+                      Expiry time{" "}
+                      <span className="req" aria-hidden="true">
+                        *
+                      </span>
+                    </>
+                  }
+                  labelClassName="ep-label"
+                  value={announcementForm.expiryTime}
+                  onChange={(expiryTime) =>
+                    setAnnouncementForm({ ...announcementForm, expiryTime })
+                  }
+                  required
+                />
               </div>
             ) : null}
             <p className="announcement-expiry-helper">

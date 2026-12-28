@@ -391,20 +391,6 @@ bulkOnboardRouter.get(
     const ws = XLSX.utils.aoa_to_sheet(aoaRows);
     XLSX.utils.book_append_sheet(wb, ws, "Errors");
 
-    // Write audit log
-    await writeAuditLog(prisma, {
-      organizationId,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user),
-      action: "EXPORT",
-      entityType: "employee_import_batch",
-      entityId: batch.id,
-      module: "people_structure",
-      feature: "people_directory",
-      source: "Bulk Import",
-      description: `Downloaded error report for batch ${batch.id} (${batch.rows.length} rows).`,
-    });
-
     if (format === "xlsx") {
       const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" });
       res.setHeader(
@@ -454,8 +440,6 @@ bulkOnboardRouter.post(
       organizationId: req.organizationId!,
       membershipIds,
       batchId,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user) ?? "Unknown",
     });
 
     res.json({

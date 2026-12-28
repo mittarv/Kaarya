@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { importantAuditWhere } from "../../lib/audit.js";
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import {
   monthStartInTimeZone,
@@ -227,12 +228,12 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       : Promise.resolve(0),
     canActivity
       ? prisma.auditLog.count({
-          where: { organizationId, createdAt: { gte: todayStart } },
+          where: { ...importantAuditWhere, organizationId, createdAt: { gte: todayStart } },
         })
       : Promise.resolve(0),
     canActivity
       ? prisma.auditLog.findFirst({
-          where: { organizationId },
+          where: { ...importantAuditWhere, organizationId },
           orderBy: { createdAt: "desc" },
           select: {
             action: true,
@@ -423,7 +424,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
             createdAt: true,
             movesIn: { select: { effectiveOn: true }, orderBy: { effectiveOn: "desc" }, take: 1 },
             roleSlug: true,
-            user: { select: { id: true, firstName: true, lastName: true } },
+            user: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } },
             designation: { select: { name: true } },
           },
         })
@@ -731,6 +732,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
               items: joinerRows.map((membership) => ({
                 id: membership.id,
                 name: personName(membership.user.firstName, membership.user.lastName),
+                avatarUrl: membership.user.avatarUrl,
                 title: membership.designation?.name || roleLabel(membership.roleSlug),
                 joinedOn: (
                   membership.movesIn?.[0]?.effectiveOn ??
