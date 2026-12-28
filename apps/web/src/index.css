@@ -83712,6 +83712,12 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
   gap: 0.75rem;
 }
 
+.billables-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
 .billables-filters {
   width: 100%;
 }
