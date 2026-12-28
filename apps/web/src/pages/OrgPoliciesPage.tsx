@@ -1,3 +1,4 @@
+import TimeField from "@hrms/ui/time-field";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import {
@@ -1909,28 +1910,32 @@ export default function OrgPoliciesPage({
           </label>
         </div>
         <div className="grid-2">
-          <label>
-            Start time
-            <input
-              type="time"
-              value={shiftForm.startTime}
-              onChange={(event) =>
-                setShiftForm((current) => ({ ...current, startTime: event.target.value }))
-              }
-              required
-            />
-          </label>
-          <label>
-            End time
-            <input
-              type="time"
-              value={shiftForm.endTime}
-              onChange={(event) =>
-                setShiftForm((current) => ({ ...current, endTime: event.target.value }))
-              }
-              required
-            />
-          </label>
+          <TimeField
+            label={
+              <>
+                Start time{" "}
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              </>
+            }
+            value={shiftForm.startTime}
+            onChange={(startTime) => setShiftForm((current) => ({ ...current, startTime }))}
+            required
+          />
+          <TimeField
+            label={
+              <>
+                End time{" "}
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              </>
+            }
+            value={shiftForm.endTime}
+            onChange={(endTime) => setShiftForm((current) => ({ ...current, endTime }))}
+            required
+          />
         </div>
         {shiftForm.endTime && shiftForm.startTime && shiftForm.endTime < shiftForm.startTime ? (
           <p className="muted">Overnight shift — end time is on the next calendar day.</p>

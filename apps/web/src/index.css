@@ -58069,7 +58069,8 @@ input[type="week"] {
   margin: 0;
 }
 
-.rr-date-part > span {
+.rr-date-part > span,
+.rr-time-label {
   color: var(--muted);
   font-size: 0.82rem;
   font-weight: 600;
@@ -79593,21 +79594,8 @@ body:has(.workspace) .payrun-table.data-table.employee-payslips-table thead th.n
   margin-top: 0.9rem;
 }
 
-.leave-email-time-row label {
-  display: grid;
-  gap: 0.3rem;
-  font-size: 0.82rem;
-  color: var(--muted, #667085);
-}
-
-.leave-email-time-row input[type="time"] {
-  min-height: 2.4rem;
-  padding: 0.35rem 0.6rem;
-  border: 1px solid var(--line);
-  border-radius: 0.6rem;
-  background: var(--surface);
-  color: inherit;
-  font: inherit;
+.leave-email-time-row .time-field {
+  width: min(100%, 17rem);
 }
 
 .leave-email-time-actions {
@@ -83926,17 +83914,6 @@ input.payrun-adjust-switch[type="checkbox"]:checked::after {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   gap: 0.85rem;
-}
-
-.missed-checkout-time {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 0.5rem;
-}
-
-.missed-checkout-when .field > span {
-  font-size: 0.92rem;
-  font-weight: 600;
 }
 
 .missed-checkout-error {

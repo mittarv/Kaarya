@@ -1496,7 +1496,7 @@ export default function UploadAttendanceModal({
                                   month: "short",
                                   year: "numeric",
                                 })}{" "}
-                                {new Date(batch.createdAt).toLocaleTimeString([], {
+                                {new Date(batch.createdAt).toLocaleTimeString("en-US", {
                                   hour: "2-digit",
                                   minute: "2-digit",
                                 })}
