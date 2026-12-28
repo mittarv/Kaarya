@@ -60,3 +60,24 @@ export function PersonAvatar({
     </span>
   );
 }
+
+/** For lists that carry one full name instead of its parts. */
+export function NamedAvatar({
+  name,
+  avatarUrl,
+  className,
+}: {
+  name: string;
+  avatarUrl?: string | null;
+  className?: string;
+}) {
+  const [firstName, lastName] = name.trim().split(/\s+/);
+  return (
+    <PersonAvatar
+      firstName={firstName}
+      lastName={lastName}
+      avatarUrl={avatarUrl}
+      className={className}
+    />
+  );
+}

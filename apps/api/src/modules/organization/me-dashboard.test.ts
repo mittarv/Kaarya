@@ -65,3 +65,27 @@ describe("On Leave This Week", () => {
     ]);
   });
 });
+
+describe("photos", () => {
+  it("sends the photo of everyone on leave or celebrating", async () => {
+    const today = new Date();
+    vi.mocked(prisma.leaveRequest.findMany).mockResolvedValue([
+      {
+        startDate: toDate(today.toISOString().slice(0, 10)),
+        endDate: toDate("2999-01-01"),
+        membershipId: "m1",
+        membership: { user: { firstName: "On", lastName: "Leave", avatarUrl: "leave.png" } },
+      },
+    ] as never);
+    const person = { firstName: "A", lastName: "B", month: 1, day: 2 };
+    vi.mocked(prisma.$queryRaw)
+      .mockResolvedValueOnce([{ ...person, id: "m2", avatarUrl: "birthday.png" }])
+      .mockResolvedValueOnce([{ ...person, id: "m3", avatarUrl: null }]);
+
+    const result = await buildMeDashboard("org-1", "user-1");
+
+    expect(result.onLeave[0]?.avatarUrl).toBe("leave.png");
+    expect(result.birthdays[0]?.avatarUrl).toBe("birthday.png");
+    expect(result.anniversaries[0]?.avatarUrl).toBeNull();
+  });
+});

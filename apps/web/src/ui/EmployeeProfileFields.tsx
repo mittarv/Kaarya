@@ -1,3 +1,4 @@
+import { formatShiftTime } from "../lib/shift-time";
 import type { Dispatch, ReactNode, SetStateAction } from "react";
 import { Lock } from "lucide-react";
 import { formatDmy } from "../lib/dates";
@@ -270,7 +271,9 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
     ...shiftRows.map((row) => ({
       value: row.id,
       label:
-        row.startTime && row.endTime ? `${row.name} (${row.startTime} - ${row.endTime})` : row.name,
+        row.startTime && row.endTime
+          ? `${row.name} (${formatShiftTime(row.startTime)} – ${formatShiftTime(row.endTime)})`
+          : row.name,
     })),
   ];
   if (
@@ -283,7 +286,7 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
       value: shift.id,
       label:
         shift.startTime && shift.endTime
-          ? `${shift.name} (${shift.startTime} - ${shift.endTime})`
+          ? `${shift.name} (${formatShiftTime(shift.startTime)} – ${formatShiftTime(shift.endTime)})`
           : shift.name,
     });
   }

@@ -1,3 +1,5 @@
+import TimeField from "@hrms/ui/time-field";
+import { formatShiftTime } from "../lib/shift-time";
 import Select from "../ui/Select";
 import { formatWorkedMinutes, useAverageHours } from "../ui/AverageWorkingHoursCard";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -1102,7 +1104,7 @@ export default function OrgMyAttendancePage({
                       <div className="att-roster-content">
                         <span className="att-roster-sub">ACTIVE SHIFT PATTERN</span>
                         <strong className="att-roster-val">
-                          {`${rosterShift.name} (${rosterShift.startTime} – ${rosterShift.endTime})`}
+                          {`${rosterShift.name} (${formatShiftTime(rosterShift.startTime)} – ${formatShiftTime(rosterShift.endTime)})`}
                         </strong>
                       </div>
                     </div>
@@ -1392,22 +1394,16 @@ export default function OrgMyAttendancePage({
           </span>
         </label>
         <div className="grid-2">
-          <label>
-            Corrected check-in
-            <input
-              type="time"
-              value={regForm.checkInTime}
-              onChange={(e) => setRegForm((c) => ({ ...c, checkInTime: e.target.value }))}
-            />
-          </label>
-          <label>
-            Corrected check-out
-            <input
-              type="time"
-              value={regForm.checkOutTime}
-              onChange={(e) => setRegForm((c) => ({ ...c, checkOutTime: e.target.value }))}
-            />
-          </label>
+          <TimeField
+            label="Corrected check-in"
+            value={regForm.checkInTime}
+            onChange={(checkInTime) => setRegForm((c) => ({ ...c, checkInTime }))}
+          />
+          <TimeField
+            label="Corrected check-out"
+            value={regForm.checkOutTime}
+            onChange={(checkOutTime) => setRegForm((c) => ({ ...c, checkOutTime }))}
+          />
         </div>
         <label>
           Proposed status

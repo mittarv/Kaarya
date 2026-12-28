@@ -28,6 +28,7 @@ import type { AdminOverview, OrgSetupProgress, Workspace } from "../lib/types";
 import GuideModal from "../ui/GuideModal";
 import LoadingMark from "../ui/LoadingMark";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
+import { NamedAvatar } from "../ui/PersonAvatar";
 
 const DEPT_COLORS = [
   "#3d4fbf",
@@ -68,14 +69,6 @@ const writeDismissedReminders = (orgId: string, ids: Set<string>) => {
   } catch {
     /* ignore quota / private mode */
   }
-};
-
-const initialsFromName = (name: string) => {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length >= 2) {
-    return `${parts[0]![0] ?? ""}${parts[1]![0] ?? ""}`.toUpperCase();
-  }
-  return (parts[0] || name).slice(0, 2).toUpperCase() || "•";
 };
 
 const avatarTone = (name: string) => {
@@ -576,16 +569,24 @@ function JoinerRow({
   href,
   className,
 }: {
-  person: { name: string; title: string; joinedOn: string; href: string };
+  person: {
+    name: string;
+    avatarUrl?: string | null;
+    title: string;
+    joinedOn: string;
+    href: string;
+  };
   href?: string;
   className?: string;
 }) {
   return (
     <li className={className}>
       <Link className="overview-onboard-row" to={href || person.href}>
-        <span className={`overview-person-avatar tone-${avatarTone(person.name)}`} aria-hidden>
-          {initialsFromName(person.name)}
-        </span>
+        <NamedAvatar
+          name={person.name}
+          avatarUrl={person.avatarUrl}
+          className={`overview-person-avatar tone-${avatarTone(person.name)}`}
+        />
         <div className="overview-onboard-copy">
           <div className="overview-onboard-line">
             <p className="overview-person-name">{person.name}</p>

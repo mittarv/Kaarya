@@ -1,3 +1,4 @@
+import TimeField from "@hrms/ui/time-field";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
@@ -1991,20 +1992,20 @@ function DateDialogModal({
               required
             />
           </label>
-          <label className="field rr-date-part">
-            <span>
-              Time{" "}
-              <span className="req" aria-hidden="true">
-                *
-              </span>
-            </span>
-            <input
-              type="time"
-              value={value.slice(11, 16)}
-              onChange={(event) => setValue(`${value.slice(0, 10)}T${event.target.value}`)}
-              required
-            />
-          </label>
+          <TimeField
+            label={
+              <>
+                Time{" "}
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              </>
+            }
+            labelClassName="rr-time-label"
+            value={value.slice(11, 16)}
+            onChange={(time) => setValue(`${value.slice(0, 10)}T${time}`)}
+            required
+          />
         </div>
         {dialog.kind === "start" || dialog.kind === "open-voting" ? null : (
           <small className="rr-muted">Times are shown in your local time.</small>

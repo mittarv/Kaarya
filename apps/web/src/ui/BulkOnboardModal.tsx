@@ -1,3 +1,4 @@
+import { formatDateTime12 } from "../lib/shift-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -471,7 +472,7 @@ export default function BulkOnboardModal({
                                   fontWeight: 400,
                                 }}
                               >
-                                {new Date(b.createdAt).toLocaleString()}
+                                {formatDateTime12(b.createdAt)}
                               </td>
                               <td
                                 style={{

@@ -180,3 +180,72 @@ input.calendar-dropdown-search-input::placeholder {
     display: none;
   }
 }
+
+/* 12-hour time entry: hour, minutes and AM/PM. */
+.time-field {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-width: 0;
+  /* The boxes inside take their text style from here. */
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.time-field-label {
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.time-field-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 0.4rem;
+}
+
+.time-field-parts .custom-select {
+  min-width: 0;
+}
+
+/* Keeps the hidden validation input from adding height, and a scrollbar, in dialogs. */
+.time-field-parts .custom-select > .sr-only {
+  top: 0;
+}
+
+/* One message covers the three boxes; each box's own is kept for screen readers only. */
+.time-field-parts .custom-select-error {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.time-field-error {
+  display: none;
+  color: #b42318;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.time-field:has(.is-invalid) .time-field-error {
+  display: block;
+}
+
+.date-time-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 0.85rem;
+}
+
+@media (max-width: 560px) {
+  /* Two times side by side are too narrow to read on a phone. */
+  .time-field {
+    grid-column: 1 / -1;
+  }
+
+  .date-time-field {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

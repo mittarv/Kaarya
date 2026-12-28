@@ -129,6 +129,7 @@ vi.mock("../../lib/employee-access.js", () => ({
   ensureMemberAccessible: vi.fn().mockResolvedValue({ viewer: {}, scope: "organization" }),
 }));
 
+import { writeAuditLog } from "../../lib/audit.js";
 import { badRequest } from "../../lib/errors.js";
 import identityDocumentsRouter from "./identity-documents.routes.js";
 
@@ -539,6 +540,7 @@ describe("POST /identity-documents error classification", () => {
       };
     };
 
+    vi.mocked(writeAuditLog).mockClear();
     const ownerRes = makeDownloadRes();
     await downloadHandler(
       {
@@ -556,6 +558,8 @@ describe("POST /identity-documents error classification", () => {
     expect(ownerRes.headers.get("cache-control")).toBe("private, no-store");
     expect(ownerRes.headers.get("content-disposition")).toBe('inline; filename="Aadhaar.png"');
 
+    expect(writeAuditLog).not.toHaveBeenCalled();
+
     const adminRes = makeDownloadRes();
     await downloadHandler(
       {
@@ -570,6 +574,8 @@ describe("POST /identity-documents error classification", () => {
     );
     expect(adminRes.statusCode).toBe(200);
     expect(adminRes.headers.get("content-disposition")).toBe('inline; filename="Aadhaar.png"');
+
+    expect(writeAuditLog).toHaveBeenCalledOnce();
 
     const forbiddenRes = makeDownloadRes();
     await downloadHandler(

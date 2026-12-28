@@ -1,6 +1,6 @@
 /** First problem with the missed check-out form, or null when it can be saved. */
 export const missedCheckoutFormError = (form: { checkOutTime: string; reason: string }) => {
-  if (!form.checkOutTime) return "Enter your actual check-out time.";
+  if (!form.checkOutTime) return "Enter the hour, minutes and AM or PM.";
   return null;
 };
 

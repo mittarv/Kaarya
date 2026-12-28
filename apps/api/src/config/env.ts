@@ -26,6 +26,9 @@ const envSchema = z.object({
   GOOGLE_AUTH_RELAY_URL: z.url().optional(),
   GOOGLE_AUTH_RELAY_ISSUER_URL: z.url().optional(),
 
+  /** The Billables page where employees file claims. Without it the button stays hidden. */
+  BILLABLES_WEB_URL: z.url({ protocol: /^https?$/ }).optional(),
+
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().optional(),
   SMTP_USERNAME: z.string().optional(),

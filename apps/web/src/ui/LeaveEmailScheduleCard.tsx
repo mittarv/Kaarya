@@ -1,3 +1,4 @@
+import TimeField from "@hrms/ui/time-field";
 import { useEffect, useState } from "react";
 import { Clock3 } from "lucide-react";
 import { api } from "../lib/api";
@@ -94,29 +95,21 @@ export default function LeaveEmailScheduleCard({ canEdit }: { canEdit: boolean }
       {!loading ? (
         <>
           <div className="leave-email-time-row">
-            <label>
-              <span>Check at</span>
-              <input
-                type="time"
-                value={times[0] ?? "11:00"}
-                disabled={!canEdit || saving}
-                onChange={(event) =>
-                  setTimes((current) => [event.target.value, ...current.slice(1)].slice(0, 2))
-                }
-              />
-            </label>
+            <TimeField
+              label="Check at"
+              value={times[0] ?? "11:00"}
+              onChange={(time) => setTimes((current) => [time, ...current.slice(1)].slice(0, 2))}
+              disabled={!canEdit || saving}
+              required
+            />
             {times.length > 1 ? (
-              <label>
-                <span>Also check at</span>
-                <input
-                  type="time"
-                  value={times[1] ?? "23:00"}
-                  disabled={!canEdit || saving}
-                  onChange={(event) =>
-                    setTimes((current) => [current[0] || "11:00", event.target.value])
-                  }
-                />
-              </label>
+              <TimeField
+                label="Also check at"
+                value={times[1] ?? "23:00"}
+                onChange={(time) => setTimes((current) => [current[0] || "11:00", time])}
+                disabled={!canEdit || saving}
+                required
+              />
             ) : null}
             {canEdit ? (
               <div className="leave-email-time-actions">

@@ -1458,20 +1458,6 @@ router.post(
       pendingMembershipIds: pendingIds,
       actorMembershipId: req.membershipId ?? null,
     });
-    if (reminded > 0) {
-      await writeAuditLog(prisma, {
-        organizationId: req.organizationId!,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user),
-        action: "UPDATE",
-        entityType: "company_policy_version",
-        entityId: result.version.id,
-        module: "operations",
-        feature: "knowledge_base",
-        description: `Sent acknowledgement reminders to ${reminded} member${reminded === 1 ? "" : "s"}.`,
-        metadata: { reminded },
-      });
-    }
     res.json({
       success: true,
       message: reminded

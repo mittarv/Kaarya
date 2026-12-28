@@ -1,3 +1,4 @@
+import TimeField from "@hrms/ui/time-field";
 import { useEffect, useState } from "react";
 import { useAppSnackbar } from "@hrms/snackbar";
 import { api } from "../../lib/api";
@@ -245,29 +246,21 @@ export default function LeaveByEmailSetupModal({
           <div className="admin-field is-required">
             <span>When to check the mailbox</span>
             <div className="leave-email-time-row">
-              <label>
-                <span>First check</span>
-                <input
-                  type="time"
-                  value={checkTimes[0] ?? "11:00"}
-                  onChange={(event) =>
-                    setCheckTimes((current) =>
-                      [event.target.value, ...current.slice(1)].slice(0, 2),
-                    )
-                  }
-                />
-              </label>
+              <TimeField
+                label="First check"
+                value={checkTimes[0] ?? "11:00"}
+                onChange={(time) =>
+                  setCheckTimes((current) => [time, ...current.slice(1)].slice(0, 2))
+                }
+                required
+              />
               {checkTimes.length > 1 ? (
-                <label>
-                  <span>Second check</span>
-                  <input
-                    type="time"
-                    value={checkTimes[1] ?? "23:00"}
-                    onChange={(event) =>
-                      setCheckTimes((current) => [current[0] || "11:00", event.target.value])
-                    }
-                  />
-                </label>
+                <TimeField
+                  label="Second check"
+                  value={checkTimes[1] ?? "23:00"}
+                  onChange={(time) => setCheckTimes((current) => [current[0] || "11:00", time])}
+                  required
+                />
               ) : null}
             </div>
             <div className="leave-email-time-actions">
@@ -290,7 +283,7 @@ export default function LeaveByEmailSetupModal({
               )}
             </div>
             <small>
-              One or two times in the entity timezone. 11:00 and 23:00 are the usual pair.
+              One or two times in the entity timezone. 11:00 AM and 11:00 PM are the usual pair.
             </small>
           </div>
           <label className={`admin-field${setup?.isPasswordConfigured ? "" : " is-required"}`}>

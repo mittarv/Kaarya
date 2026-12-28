@@ -1,5 +1,4 @@
 import { Router, type Response } from "express";
-import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { fromEntityName, loadEarlierEmployment } from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -144,22 +143,6 @@ const handleBulkDownload = async (req: AuthedRequest, res: Response) => {
       },
     )
   ).map(sanitizeSelfSlip);
-
-  await writeAuditLog(prisma, {
-    organizationId: req.organizationId!,
-    actorUserId: req.user?.id ?? null,
-    actorName: actorDisplayName(req.user),
-    action: "EXPORT",
-    module: "payroll",
-    feature: "my_payslips",
-    entityType: "payslip",
-    entityId: req.membershipId!,
-    description: `Bulk downloaded ${count} own payslips for ${filter.label}.`,
-    metadata: {
-      count,
-      period: filter.label,
-    },
-  });
 
   await streamPayslipsZip({
     res,

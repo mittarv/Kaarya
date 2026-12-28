@@ -11,7 +11,7 @@ describe("missedCheckoutFormError", () => {
   it("asks for the time first when nothing was entered", () => {
     assert.equal(
       missedCheckoutFormError({ checkOutTime: "", reason: "" }),
-      "Enter your actual check-out time.",
+      "Enter the hour, minutes and AM or PM.",
     );
   });
 
