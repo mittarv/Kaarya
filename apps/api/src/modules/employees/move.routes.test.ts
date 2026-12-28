@@ -96,11 +96,19 @@ const body = {
   designationId: "t",
 };
 
+/** The mover's own active membership of another entity. */
+const seat = (id: string, name: string) => ({
+  roleSlug: `role-${id}`,
+  designationId: null,
+  organization: { id, name },
+});
+
 beforeEach(() => {
   vi.resetAllMocks();
   db.membership.findFirst.mockResolvedValue({ id: "m-bargo", userId: "u-bargo" });
   ensureMemberAccessible.mockResolvedValue({ viewer: { membershipId: "hr" } });
-  permissionsForRole.mockResolvedValue([]);
+  permissionsForRole.mockResolvedValue(["people.move"]);
+  db.membership.findMany.mockResolvedValue([seat("b", "B")]);
 });
 
 describe("move routes", () => {
@@ -170,20 +178,51 @@ describe("move routes", () => {
     ]);
   });
 
-  it("offers choices only for another active entity", async () => {
-    db.organization.findMany.mockResolvedValue([{ id: "b", name: "B" }]);
-    const res = await call("get", "/move-options", {
-      ...signedIn,
-      query: { toOrganizationId: "suspended" },
+  it("offers only entities where the mover also holds the permission", async () => {
+    db.membership.findMany.mockResolvedValue([seat("b", "B"), seat("c", "C")]);
+    permissionsForRole.mockImplementation(async (organizationId: string) =>
+      organizationId === "c" ? ["people.move"] : ["people.read"],
+    );
+    const res = await call("get", "/move-options", signedIn);
+    expect(res.body).toMatchObject({ data: { entities: [{ id: "c", name: "C" }] } });
+    expect(db.organization.findMany).not.toHaveBeenCalled();
+    expect(db.membership.findMany.mock.calls[0]![0].where).toMatchObject({
+      userId: "u-hr",
+      organizationId: { not: "a" },
+      organization: { status: "ACTIVE" },
     });
-    expect(res.statusCode).toBe(400);
-    expect(db.department.findMany).not.toHaveBeenCalled();
   });
 
-  it("lists nobody to move while there is no other entity", async () => {
-    db.organization.findMany.mockResolvedValue([]);
+  it("offers a superadmin who may enter any entity all of them", async () => {
+    db.organization.findMany.mockResolvedValue([{ id: "z", name: "Z" }]);
+    const superadmin = { ...signedIn.user, isPlatformSuperadmin: true, instancePanels: ["uam"] };
+    const all = await call("get", "/move-options", { ...signedIn, user: superadmin });
+    expect(all.body).toMatchObject({ data: { entities: [{ id: "z", name: "Z" }] } });
+
+    const staff = { ...superadmin, instancePanels: ["entities"] };
+    const own = await call("get", "/move-options", { ...signedIn, user: staff });
+    expect(own.body).toMatchObject({ data: { entities: [{ id: "b", name: "B" }] } });
+  });
+
+  it("refuses an entity the mover cannot access on every endpoint", async () => {
+    const other = { ...body, toOrganizationId: "secret" };
+    for (const [method, path, input] of [
+      ["get", "/move-options", { query: other }],
+      ["get", "/:id/move-check", { query: other }],
+      ["post", "/:id/move", { body: other }],
+    ] as const) {
+      const res = await call(method, path, { ...signedIn, ...input });
+      expect([path, res.statusCode]).toEqual([path, 403]);
+    }
+    expect(db.department.findMany).not.toHaveBeenCalled();
+    expect(loadMoveCheck).not.toHaveBeenCalled();
+    expect(moveEmployee).not.toHaveBeenCalled();
+  });
+
+  it("lists nobody to move while there is no entity to move to", async () => {
+    db.membership.findMany.mockResolvedValue([]);
     const res = await call("get", "/move-options", signedIn);
     expect(res.body).toMatchObject({ data: { entities: [], people: [], choices: null } });
-    expect(db.membership.findMany).not.toHaveBeenCalled();
+    expect(db.membership.findMany).toHaveBeenCalledTimes(1);
   });
 });

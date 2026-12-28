@@ -3,8 +3,8 @@ import { api } from "./api";
 import type { MoveOptions } from "./employee-move";
 
 /**
- * Other entities to move someone to. Null until loaded, without the permission, and when this is
- * the only active entity, so the tab and the button stay hidden.
+ * Entities the signed-in person may move someone to. Null until loaded, without the permission, and
+ * when there are none, so the tab and the button stay hidden.
  */
 export const useMoveOptions = (canMove: boolean) => {
   const [options, setOptions] = useState<MoveOptions | null>(null);

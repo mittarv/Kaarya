@@ -5,6 +5,7 @@ import { isValidIsoDate } from "../../lib/date-only.js";
 import { activeEmploymentFilter } from "../../lib/employee-offboard.js";
 import { ensureMemberAccessible, loadDirectoryViewer } from "../../lib/employee-access.js";
 import { HttpError } from "../../lib/http.js";
+import { canEnterEntityAsSuperadmin } from "../../lib/instance-panels.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { type Prisma, prisma } from "../../lib/prisma.js";
 import { eligibleReportingManagerIds } from "../../lib/reporting-managers.js";
@@ -68,6 +69,48 @@ const accessibleMember = async (req: AuthedRequest, res: Response) => {
   }
   const access = await ensureMemberAccessible(req, res, member, "people.move");
   return access ? { ...member, viewerId: access.viewer.membershipId } : null;
+};
+
+/**
+ * Entities this person may move someone into: every other active one for a superadmin who can open
+ * any entity, otherwise those where they also hold the move permission.
+ */
+const destinationsFor = async (req: AuthedRequest) => {
+  const user = req.user!;
+  if (user.isPlatformSuperadmin && canEnterEntityAsSuperadmin(user)) {
+    return prisma.organization.findMany({
+      where: { status: "ACTIVE", NOT: { id: req.organizationId! } },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
+    });
+  }
+  const seats = await prisma.membership.findMany({
+    where: {
+      userId: user.id,
+      organizationId: { not: req.organizationId! },
+      organization: { status: "ACTIVE" },
+      ...activeEmploymentFilter(),
+    },
+    select: {
+      roleSlug: true,
+      designationId: true,
+      organization: { select: { id: true, name: true } },
+    },
+    orderBy: { organization: { name: "asc" } },
+  });
+  const allowed = await Promise.all(
+    seats.map(async (seat) =>
+      (await permissionsForRole(seat.organization.id, seat)).includes("people.move"),
+    ),
+  );
+  return seats.filter((_, index) => allowed[index]).map((seat) => seat.organization);
+};
+
+/** Stops a move into an entity the mover cannot access, whatever the form sent. */
+const destinationAllowed = async (req: AuthedRequest, res: Response, toOrganizationId: string) => {
+  if ((await destinationsFor(req)).some((entity) => entity.id === toOrganizationId)) return true;
+  res.status(403).json({ success: false, message: "You cannot move people to that entity." });
+  return false;
 };
 
 const moveInclude = {
@@ -141,15 +184,11 @@ const movablePeople = async (req: AuthedRequest) => {
 };
 
 /**
- * Choices for the move form: the other active entities, and what can be picked inside the chosen
+ * Choices for the move form: the entities open to the mover, and what can be picked inside the chosen
  * one. Names only; nothing else of the other entity is shown.
  */
 router.get("/move-options", canMove, async (req: AuthedRequest, res) => {
-  const entities = await prisma.organization.findMany({
-    where: { status: "ACTIVE", NOT: { id: req.organizationId! } },
-    select: { id: true, name: true },
-    orderBy: { name: "asc" },
-  });
+  const entities = await destinationsFor(req);
   const wanted = typeof req.query.toOrganizationId === "string" ? req.query.toOrganizationId : null;
   if (!wanted) {
     // Nobody can be moved without another entity, so the names are not loaded either.
@@ -159,7 +198,7 @@ router.get("/move-options", canMove, async (req: AuthedRequest, res) => {
   }
   const organizationId = entities.find((entity) => entity.id === wanted)?.id;
   if (!organizationId) {
-    res.status(400).json({ success: false, message: "Choose another active entity." });
+    res.status(403).json({ success: false, message: "You cannot move people to that entity." });
     return;
   }
   const [departments, designations, shifts, leaveTypes, managers, eligible] = await Promise.all([
@@ -214,6 +253,7 @@ router.get("/:id/move-check", canMove, async (req: AuthedRequest, res) => {
     invalid(res, parsed.error);
     return;
   }
+  if (!(await destinationAllowed(req, res, parsed.data.toOrganizationId))) return;
   const member = await accessibleMember(req, res);
   if (!member) return;
   try {
@@ -244,6 +284,7 @@ router.post("/:id/move", canMove, async (req: AuthedRequest, res) => {
     invalid(res, parsed.error);
     return;
   }
+  if (!(await destinationAllowed(req, res, parsed.data.toOrganizationId))) return;
   const member = await accessibleMember(req, res);
   if (!member) return;
   try {
