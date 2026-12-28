@@ -1,6 +1,11 @@
 import { Router } from "express";
 import { z } from "zod";
-import { actorDisplayName, humanAuditDescription, writeAuditLog } from "../../lib/audit.js";
+import {
+  actorDisplayName,
+  humanAuditDescription,
+  importantAuditWhere,
+  writeAuditLog,
+} from "../../lib/audit.js";
 import { loadFieldPolicies } from "../../lib/field-sensitivity.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
@@ -41,6 +46,7 @@ const retentionYearsFor = async (organizationId: string) => {
 };
 
 const retentionWhere = async (organizationId: string) => ({
+  ...importantAuditWhere,
   organizationId,
   createdAt: { gte: retentionCutoff(await retentionYearsFor(organizationId)) },
 });
@@ -58,6 +64,7 @@ const buildWhere = async (organizationId: string, query: z.infer<typeof listQuer
   }
   const search = query.search?.trim();
   return {
+    ...importantAuditWhere,
     organizationId,
     createdAt,
     ...(query.module ? { module: query.module } : {}),
@@ -310,7 +317,7 @@ auditRouter.get("/:id", ...viewer, async (req: AuthedRequest, res) => {
   const id = BigInt(rawId);
   const where = await retentionWhere(req.organizationId!);
   const row = await prisma.auditLog.findFirst({
-    where: { id, organizationId: where.organizationId, createdAt: where.createdAt },
+    where: { ...where, id },
   });
   if (!row) {
     res.status(404).json({ success: false, message: "Audit event not found." });
