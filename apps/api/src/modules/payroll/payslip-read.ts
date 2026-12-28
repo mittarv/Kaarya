@@ -141,6 +141,8 @@ const serializeDetails = async (rows: DetailRow[], viewer: Viewer) => {
     });
     return {
       ...detail,
+      // What payroll changed by hand is for Finance, not the employee.
+      lineChanges: viewer.self ? [] : detail.lineChanges,
       netPayInWords: amountInWords(roundPayrollAmount(detail.netPay), detail.currency),
     };
   });

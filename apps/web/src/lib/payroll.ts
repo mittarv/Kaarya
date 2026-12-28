@@ -83,6 +83,59 @@ export type PayslipItem = {
   taxable: boolean;
 };
 
+export type PayslipLineChange = {
+  componentId: string;
+  section: "earning" | "deduction";
+  label: string;
+  /** What payroll works out without the change. */
+  calculated: number;
+  /** Null when the line is left out this month. */
+  amount: number | null;
+};
+
+/** An unsaved change to one payslip line. */
+export type LineDraft = { excluded: boolean } | { amount: string };
+
+/** A line's own amount, or why it cannot be saved. */
+export const parseLineAmount = (text: string): number | null => {
+  const value = text.trim();
+  return /^\d{1,9}(\.\d{1,2})?$/.test(value) && Number(value) > 0 && Number(value) <= 100_000_000
+    ? Number(value)
+    : null;
+};
+
+/** A payslip section's lines, with the ones left out this month listed after them. */
+export const withLeftOutLines = (
+  items: PayslipItem[],
+  section: PayslipItem["section"],
+  changes: PayslipLineChange[] = [],
+): Array<PayslipItem & { leftOut?: boolean }> => [
+  ...items.filter((item) => item.section === section),
+  ...changes
+    .filter((change) => change.section === section && change.amount === null)
+    .map((change) => ({
+      id: `left-out-${change.componentId}`,
+      section: change.section,
+      source: "structure" as const,
+      label: change.label,
+      componentId: change.componentId,
+      sourceId: null,
+      payFrequency: null,
+      monthlyRate: null,
+      amount: change.calculated,
+      taxable: false,
+      leftOut: true,
+    })),
+];
+
+/** What to know before changing a deduction the law sets. */
+export const lawfulDeductionHint = (label: string) =>
+  /\btds\b|tax deducted at source/i.test(label)
+    ? "TDS is worked out for the whole year. Later months, up to March, make up the difference."
+    : /profession(al)?\s*tax|\bpt\b|provident|\bpf\b|\besic?\b/i.test(label)
+      ? "This deduction is set by law. Check with your accountant before changing it."
+      : null;
+
 export type PayslipAdjustment = {
   id: string;
   kind: "earning" | "deduction" | "reimbursement";
@@ -166,8 +219,8 @@ export type PayslipDetail = PayslipSummary & {
   items: PayslipItem[];
   adjustments: PayslipAdjustment[];
   automaticEmployeePf?: boolean;
-  /** Optional components on this person's salary; switch them off for one month. */
-  optionalComponents?: Array<{ componentId: string; label: string; excluded: boolean }>;
+  /** Lines changed or left out on this payslip only. Empty in the employee's own view. */
+  lineChanges?: PayslipLineChange[];
   identity: {
     taxIdentifier: string | null;
     uan: string | null;
