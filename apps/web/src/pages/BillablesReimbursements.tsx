@@ -254,22 +254,10 @@ export default function BillablesReimbursements({
           <p>{finance ? syncText : "Track and manage your expense claims"}</p>
           {finance ? null : <p>{syncText}</p>}
         </div>
-        <div className="billables-actions">
-          <Button
-            variant="ghost"
-            disabled={loading}
-            onClick={() => setRefreshKey((key) => key + 1)}
-          >
-            <RefreshCw size={16} aria-hidden />
-            {loading ? "Refreshing…" : "Refresh"}
-          </Button>
-          {!finance && status?.claimUrl ? (
-            <a className="btn" href={status.claimUrl} target="_blank" rel="noopener noreferrer">
-              Claim on Billables
-              <ExternalLink size={16} aria-label="(opens in a new tab)" />
-            </a>
-          ) : null}
-        </div>
+        <Button variant="ghost" disabled={loading} onClick={() => setRefreshKey((key) => key + 1)}>
+          <RefreshCw size={16} aria-hidden />
+          {loading ? "Refreshing…" : "Refresh"}
+        </Button>
       </header>
       {status?.syncFailed ? (
         <p role="status">Updates from Billables are delayed. Kaarya will retry automatically.</p>
@@ -486,6 +474,17 @@ export default function BillablesReimbursements({
             <h2>Claim a Reimbursement</h2>
             <p>Submit your claim in Billables. Its status appears here.</p>
           </div>
+          {status?.claimUrl ? (
+            <a
+              className="btn billables-claim-link"
+              href={status.claimUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Claim on Billables
+              <ExternalLink size={16} aria-label="(opens in a new tab)" />
+            </a>
+          ) : null}
         </section>
       )}
 
