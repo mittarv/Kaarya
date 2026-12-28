@@ -444,21 +444,23 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
     throw err;
   }
   const inline = String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
-  await writeAuditLog(prisma, {
-    organizationId: req.organizationId!,
-    actorUserId: req.user!.id,
-    actorName: actorDisplayName(req.user!),
-    action: "EXPORT",
-    entityType: "employee_identity_document",
-    entityId: row.id,
-    feature: "employee_records",
-    description: `${inline ? "Previewed" : "Downloaded"} identity document ${row.document.title}.`,
-    metadata: {
-      membershipId: membership.id,
-      documentType: row.documentType,
-      fileName: row.document.fileName,
-    },
-  });
+  if (membership.id !== req.membershipId) {
+    await writeAuditLog(prisma, {
+      organizationId: req.organizationId!,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!),
+      action: "EXPORT",
+      entityType: "employee_identity_document",
+      entityId: row.id,
+      feature: "employee_records",
+      description: `${inline ? "Previewed" : "Downloaded"} identity document ${row.document.title}.`,
+      metadata: {
+        membershipId: membership.id,
+        documentType: row.documentType,
+        fileName: row.document.fileName,
+      },
+    });
+  }
   const safeTitle = row.document.title.replace(/[^\w\s.-]/g, "").trim() || "document";
   const ext = path.extname(row.document.fileName) || "";
   res.setHeader("Cache-Control", "private, no-store");

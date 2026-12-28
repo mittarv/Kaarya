@@ -23,6 +23,7 @@ import {
   saveEmployeeDocument,
   serializeEmployeeDocument,
   supersedeEmployeeDocument,
+  profileTabSectionForDocumentType,
 } from "../../lib/employee-documents.js";
 import { prisma } from "../../lib/prisma.js";
 import {
@@ -319,22 +320,24 @@ router.get(
       }
       throw err;
     }
-    await writeAuditLog(prisma, {
-      organizationId: req.organizationId!,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user!),
-      action: "EXPORT",
-      entityType: "employee_document",
-      entityId: row.id,
-      feature: "employee_records",
-      description: `Downloaded document ${row.title}.`,
-      metadata: {
-        membershipId: membership.id,
-        title: row.title,
-        documentType: row.documentType,
-        fileName: row.fileName,
-      },
-    });
+    if (membership.id !== req.membershipId) {
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "EXPORT",
+        entityType: "employee_document",
+        entityId: row.id,
+        feature: "employee_records",
+        description: `Downloaded document ${row.title}.`,
+        metadata: {
+          membershipId: membership.id,
+          title: row.title,
+          documentType: row.documentType,
+          fileName: row.fileName,
+        },
+      });
+    }
     const inline =
       String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
     const safeTitle = row.title.replace(/[^\w\s.-]/g, "").trim() || "document";
@@ -443,23 +446,6 @@ router.post(
           });
         }
       }
-      await writeAuditLog(prisma, {
-        organizationId: req.organizationId!,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "UPDATE",
-        entityType: "employee_document",
-        entityId: row.id,
-        feature: "employee_records",
-        description: `Rejected document ${row.title}.${reason ? ` Reason: ${reason}` : ""}`,
-        metadata: {
-          membershipId: membership.id,
-          title: row.title,
-          documentType: row.documentType,
-          decision,
-          reason,
-        },
-      });
       await recordProfileDocumentDecision({
         organizationId: req.organizationId!,
         membershipId: membership.id,
@@ -554,23 +540,26 @@ router.post(
         });
       }
     }
-    await writeAuditLog(prisma, {
-      organizationId: req.organizationId!,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user!),
-      action: "UPDATE",
-      entityType: "employee_document",
-      entityId: row.id,
-      feature: "employee_records",
-      description: `Approved document ${row.title}.`,
-      metadata: {
-        membershipId: membership.id,
-        title: row.title,
-        documentType: row.documentType,
-        decision,
-        reason,
-      },
-    });
+    // Other types are logged by recordProfileDocumentDecision below.
+    if (!profileTabSectionForDocumentType(row.documentType)) {
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "UPDATE",
+        entityType: "employee_document",
+        entityId: row.id,
+        feature: "employee_records",
+        description: `Approved document ${row.title}.`,
+        metadata: {
+          membershipId: membership.id,
+          title: row.title,
+          documentType: row.documentType,
+          decision,
+          reason,
+        },
+      });
+    }
     await notifyDocumentDecision(
       updated,
       decision,

@@ -1732,23 +1732,6 @@ workspaceRouter.get(
     }
     const inline =
       String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
-    await writeAuditLog(prisma, {
-      organizationId: req.organizationId!,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user),
-      action: "EXPORT",
-      entityType: "employee_document",
-      entityId: row.id,
-      module: "my_space",
-      feature: "my_profile",
-      source: "profile",
-      description: `${inline ? "Previewed" : "Downloaded"} document ${row.title} from Profile.`,
-      metadata: {
-        membershipId: row.membershipId,
-        title: row.title,
-        documentType: row.documentType,
-      },
-    });
     const safeTitle = row.title.replace(/[^\w\s.-]/g, "").trim() || "document";
     const ext = path.extname(row.fileName) || "";
     res.setHeader("Cache-Control", "private, no-store");

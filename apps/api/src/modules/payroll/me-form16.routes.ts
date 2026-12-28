@@ -149,17 +149,6 @@ router.get("/:id/file", ...self, async (req: AuthedRequest, res) => {
     throw new HttpError(404, "form16_file_missing", "The file is not available right now.");
   }
   const member = await loadSelf(req);
-  await writeAuditLog(prisma, {
-    organizationId,
-    actorUserId: req.user?.id ?? null,
-    actorName: actorDisplayName(req.user),
-    action: "EXPORT",
-    module: "payroll",
-    feature: "form16",
-    entityType: "tax_document",
-    entityId: doc.id,
-    description: `Downloaded own ${form16TypeLabel(doc.documentType, doc.financialYear)} for ${financialYearLabel(doc.financialYear)}.`,
-  });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader(
     "Content-Disposition",

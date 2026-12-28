@@ -50,4 +50,21 @@ describe("writeAuditLog", () => {
     expect(create).toHaveBeenCalledOnce();
     expect(create.mock.calls[0]?.[0].data.action).toBe("EXPORT");
   });
+
+  it.each([
+    ["an update that only has a description", undefined, 1],
+    ["an update that changed a field", ["name"], 1],
+    ["an update whose comparison found no change", [], 0],
+  ])("handles %s", async (_name, changedFields, writes) => {
+    const create = vi.fn().mockResolvedValue({ id: "log" });
+    await writeAuditLog({ auditLog: { create } } as never, {
+      organizationId: "org",
+      entityType: "leave_request",
+      entityId: "l1",
+      action: "UPDATE",
+      description: "Approved leave request (2 days).",
+      changedFields,
+    });
+    expect(create).toHaveBeenCalledTimes(writes);
+  });
 });
