@@ -1098,6 +1098,7 @@ export type AdminOverview = {
           items: Array<{
             id: string;
             name: string;
+            avatarUrl?: string | null;
             title: string;
             joinedOn: string;
             href: string;
