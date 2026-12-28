@@ -1,3 +1,4 @@
+import { DateTimeField } from "@hrms/ui/time-field";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { CalendarDays, Download, Info, LogIn, Upload, UserCheck, UserX } from "lucide-react";
 import { api } from "../lib/api";
@@ -1227,24 +1228,18 @@ export default function OrgAttendancePage({
             ]}
           />
         </label>
-        <div className="grid-2">
-          <label>
-            Proposed check-in
-            <input
-              type="datetime-local"
-              value={regForm.proposedCheckIn}
-              onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckIn: e.target.value }))}
-            />
-          </label>
-          <label>
-            Proposed check-out
-            <input
-              type="datetime-local"
-              value={regForm.proposedCheckOut}
-              onChange={(e) => setRegForm((c) => ({ ...c, proposedCheckOut: e.target.value }))}
-            />
-          </label>
-        </div>
+        <DateTimeField
+          dateLabel="Check-in date"
+          timeLabel="Check-in time"
+          value={regForm.proposedCheckIn}
+          onChange={(proposedCheckIn) => setRegForm((c) => ({ ...c, proposedCheckIn }))}
+        />
+        <DateTimeField
+          dateLabel="Check-out date"
+          timeLabel="Check-out time"
+          value={regForm.proposedCheckOut}
+          onChange={(proposedCheckOut) => setRegForm((c) => ({ ...c, proposedCheckOut }))}
+        />
         <label>
           Reason
           <input

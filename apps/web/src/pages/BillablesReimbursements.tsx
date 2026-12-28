@@ -1,3 +1,4 @@
+import { formatDateTime12 } from "../lib/shift-time";
 import { ChevronRight, ExternalLink, History, RefreshCw, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -243,7 +244,7 @@ export default function BillablesReimbursements({
     .filter(Boolean)
     .toSorted((a, b) => a.localeCompare(b));
   const syncText = status?.lastSync
-    ? `Last updated from Billables: ${new Date(status.lastSync).toLocaleString()}`
+    ? `Last updated from Billables: ${formatDateTime12(status.lastSync)}`
     : "Waiting for the first update from Billables.";
 
   return (

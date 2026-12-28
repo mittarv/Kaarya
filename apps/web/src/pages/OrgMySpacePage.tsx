@@ -972,7 +972,7 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
     };
   }, [busy, loadToday]);
   const statusText = open
-    ? `In since ${new Date(open.checkIn).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+    ? `In since ${new Date(open.checkIn).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`
     : todayRecord?.checkOut
       ? "Checked out"
       : "Not checked in yet";

@@ -5549,10 +5549,8 @@ body.is-instance-admin {
   margin-top: 0.45rem;
 }
 
-.leave-email-time-row label {
-  display: grid;
-  gap: 0.25rem;
-  font-size: 0.75rem;
+.leave-email-time-row .time-field {
+  width: min(100%, 17rem);
 }
 
 .leave-email-time-actions {

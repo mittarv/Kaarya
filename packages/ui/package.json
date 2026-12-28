@@ -5,7 +5,9 @@
   "license": "AGPL-3.0-only",
   "type": "module",
   "exports": {
-    "./select": "./src/Select.tsx"
+    "./select": "./src/Select.tsx",
+    "./time": "./src/time.ts",
+    "./time-field": "./src/TimeField.tsx"
   },
   "dependencies": {
     "lucide-react": "^1.34.0"
