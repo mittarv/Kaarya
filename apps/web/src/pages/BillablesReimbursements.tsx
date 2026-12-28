@@ -1,4 +1,4 @@
-import { ChevronRight, History, RefreshCw, X } from "lucide-react";
+import { ChevronRight, ExternalLink, History, RefreshCw, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../lib/api";
@@ -23,6 +23,7 @@ type Status = {
   selected?: boolean;
   lastSync: string | null;
   syncFailed: boolean;
+  claimUrl?: string | null;
 };
 type Dates = { from: string; to: string };
 
@@ -253,10 +254,22 @@ export default function BillablesReimbursements({
           <p>{finance ? syncText : "Track and manage your expense claims"}</p>
           {finance ? null : <p>{syncText}</p>}
         </div>
-        <Button variant="ghost" disabled={loading} onClick={() => setRefreshKey((key) => key + 1)}>
-          <RefreshCw size={16} aria-hidden />
-          {loading ? "Refreshing…" : "Refresh"}
-        </Button>
+        <div className="billables-actions">
+          <Button
+            variant="ghost"
+            disabled={loading}
+            onClick={() => setRefreshKey((key) => key + 1)}
+          >
+            <RefreshCw size={16} aria-hidden />
+            {loading ? "Refreshing…" : "Refresh"}
+          </Button>
+          {!finance && status?.claimUrl ? (
+            <a className="btn" href={status.claimUrl} target="_blank" rel="noopener noreferrer">
+              Claim on Billables
+              <ExternalLink size={16} aria-label="(opens in a new tab)" />
+            </a>
+          ) : null}
+        </div>
       </header>
       {status?.syncFailed ? (
         <p role="status">Updates from Billables are delayed. Kaarya will retry automatically.</p>
