@@ -425,6 +425,90 @@ describe("arrears for a finalized payslip that is not published", () => {
     ]);
   });
 
+  it("does not pay back a line left out of, or typed on, the finalized month", async () => {
+    const change = { section: "earning", label: "Basic", calculated: 25_000 };
+    for (const slip of [
+      { excludedComponentIds: ["basic"], items: [] },
+      {
+        lineChanges: [{ ...change, componentId: "basic", amount: 1_000 }],
+        items: [{ componentId: "basic", section: "earning", label: "Basic", amount: 1_000 }],
+      },
+    ]) {
+      const handlers = {
+        ...februaryHandlers({ plans: [] }),
+        "employeeCompensation.findMany": () => [revised],
+        "payslip.findMany": ((args) =>
+          (settledOnly(args) as unknown[]).length ? [{ ...january, ...slip }] : []) as Handler,
+        "membership.findFirst": () => member(),
+      };
+      const { tx, calls } = fakeTx(handlers);
+      // oxlint-disable-next-line no-await-in-loop -- one case at a time
+      await calculateRun(tx, february, { actorUserId: "u1" });
+      expect(calls["payslipAdjustment.createMany"]).toBeUndefined();
+      // oxlint-disable-next-line no-await-in-loop -- one case at a time
+      expect(await estimateArrears(fakeTx(handlers).tx, "o1", "m1")).toEqual([]);
+    }
+  });
+
+  it.each([
+    ["earning", 1_000],
+    ["deduction", 700],
+  ])(
+    "corrects only the rest of the month when a revision drops a typed %s",
+    async (section, amount) => {
+      const typed = { componentId: "extra", section, label: "Extra", amount };
+      const handlers = {
+        ...februaryHandlers({ plans: [] }),
+        "employeeCompensation.findMany": () => [revised],
+        "payslip.findMany": ((args) =>
+          (settledOnly(args) as unknown[]).length
+            ? [
+                {
+                  ...january,
+                  lineChanges: [{ ...typed, calculated: 2_000 }],
+                  items: [
+                    { componentId: "basic", section: "earning", label: "Basic", amount: 25_000 },
+                    typed,
+                  ],
+                },
+              ]
+            : []) as Handler,
+        "membership.findFirst": () => member(),
+      };
+      const { tx, calls } = fakeTx(handlers);
+      await calculateRun(tx, february, { actorUserId: "u1" });
+      const added = calls["payslipAdjustment.createMany"]?.flatMap(
+        (args) => args.data as unknown as Array<{ kind: string; amount: number }>,
+      );
+      expect(added).toEqual([expect.objectContaining({ kind: "earning", amount: 5_000 })]);
+      expect(await estimateArrears(fakeTx(handlers).tx, "o1", "m1")).toEqual([
+        expect.objectContaining({ amount: 5_000 }),
+      ]);
+    },
+  );
+
+  it("keeps a typed amount when the draft is recalculated", async () => {
+    const saved = {
+      componentId: "basic",
+      section: "earning",
+      label: "Basic",
+      calculated: 1,
+      amount: 12_000,
+    };
+    const { tx, calls } = fakeTx({
+      ...februaryHandlers({ plans: [] }),
+      "payslip.findMany": (args) =>
+        args.where?.runId
+          ? [{ id: "p1", membershipId: "m1", status: "draft", lineChanges: [saved] }]
+          : [],
+    });
+    await calculateRun(tx, february, { actorUserId: "u1" });
+    expect(calls["payslip.update"]?.at(-1)?.data).toMatchObject({
+      netPay: 12_000,
+      lineChanges: [{ ...saved, calculated: 30_000 }],
+    });
+  });
+
   describe("when the salary changes again after they are on the draft", () => {
     /** January is now owed 5,000. February already has a line for it, worked out as 3,000. */
     const line = (overrides: Record<string, unknown> = {}) =>

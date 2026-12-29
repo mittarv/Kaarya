@@ -159,4 +159,14 @@ describe("arrears and optional components switched off", () => {
       { key: "2026-08", label: "August 2026", currency: "INR", amount: 10_000 },
     ]);
   });
+
+  it("does not pay back the difference on an amount typed for that month", () => {
+    // Basic was typed as 1,000 for August, so a later raise does not touch it.
+    const lines = arrearsDue(
+      input({
+        settled: [{ ...august, paidMonthlyNet: 0, lineAmounts: new Map([["basic", 1_000]]) }],
+      }),
+    );
+    expect(lines).toEqual([]);
+  });
 });
