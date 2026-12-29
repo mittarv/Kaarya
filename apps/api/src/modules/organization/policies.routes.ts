@@ -566,6 +566,66 @@ router.get("/shift-types", ...readPolicies, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: rows.map(serializeShiftType) });
 });
 
+/** The shift each employee type starts on when someone's type is changed. */
+router.get("/employee-type-shifts", ...readPolicies, async (req: AuthedRequest, res) => {
+  const rows = await prisma.employeeType.findMany({
+    where: {
+      organizationId: req.organizationId!,
+      NOT: { name: { in: ["User", "user", "Employee", "employee"] } },
+    },
+    select: { id: true, name: true, defaultShiftTypeId: true },
+    orderBy: { name: "asc" },
+  });
+  res.json({ success: true, data: rows });
+});
+
+router.put("/employee-type-shifts/:id", ...shiftAdmin, async (req: AuthedRequest, res) => {
+  const organizationId = req.organizationId!;
+  const parsed = z
+    .object({ shiftTypeId: z.string().min(1).max(64).nullable() })
+    .safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Select a shift." });
+    return;
+  }
+  const type = await prisma.employeeType.findFirst({
+    where: { id: paramId(req.params.id), organizationId },
+    select: { id: true, name: true },
+  });
+  if (!type) {
+    res.status(404).json({ success: false, message: "Employee type not found." });
+    return;
+  }
+  const { shiftTypeId } = parsed.data;
+  const shift = shiftTypeId
+    ? await prisma.shiftType.findFirst({
+        where: { id: shiftTypeId, organizationId, status: "active" },
+        select: { name: true },
+      })
+    : null;
+  if (shiftTypeId && !shift) {
+    res.status(400).json({ success: false, message: "Select an active shift." });
+    return;
+  }
+  await prisma.employeeType.update({
+    where: { id: type.id },
+    data: { defaultShiftTypeId: shiftTypeId },
+  });
+  await writeAuditLog(prisma, {
+    organizationId,
+    actorUserId: req.user!.id,
+    actorName: actorDisplayName(req.user!),
+    action: "UPDATE",
+    entityType: "employee_type",
+    entityId: type.id,
+    feature: "policies",
+    description: shift
+      ? `Set ${shift.name} as the shift for ${type.name}.`
+      : `Removed the shift for ${type.name}.`,
+  });
+  res.json({ success: true, message: `Shift for ${type.name} saved.` });
+});
+
 router.post("/shift-types", ...shiftAdmin, async (req: AuthedRequest, res) => {
   const parsed = shiftSchema.safeParse(req.body);
   if (!parsed.success) {
