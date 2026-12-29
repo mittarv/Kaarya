@@ -97,6 +97,7 @@ import {
 } from "../employees/serialize-member.js";
 import { reindexRequestSource, reindexRequestSources } from "../employees/request-index.js";
 import { attachProfileEventsStream, emitProfileUpdated } from "../../lib/profile-events.js";
+import { replacesType, TYPE_LOCKED_MESSAGE } from "../employees/type-change.rules.js";
 
 const workspaceRouter = Router();
 const member = [requireAuth, requireOrgMember] as const;
@@ -865,6 +866,10 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
         message:
           "In an entity with multiple administrators, ask another administrator to update your job details.",
       });
+      return;
+    }
+    if (replacesType(membership.employmentType, values.employmentType)) {
+      res.status(409).json({ success: false, message: TYPE_LOCKED_MESSAGE });
       return;
     }
     const before = {

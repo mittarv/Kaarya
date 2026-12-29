@@ -107,6 +107,8 @@ import assignmentRouter from "../centers/assignment.routes.js";
 import legalEntityAssignmentRouter from "../statutory/legal-entity-assignment.routes.js";
 import { bulkOnboardRouter } from "./bulk-onboard.routes.js";
 import moveRouter from "./move.routes.js";
+import typeChangeRouter from "./type-change.routes.js";
+import { replacesType, TYPE_LOCKED_MESSAGE } from "./type-change.rules.js";
 import { loadCurrentMemberCenters } from "../centers/member-centers.js";
 import { loadCurrentLegalEntity } from "../statutory/statutory.shared.js";
 import {
@@ -209,6 +211,7 @@ employeesRouter.use(assignmentRouter);
 employeesRouter.use(legalEntityAssignmentRouter);
 employeesRouter.use("/bulk-onboard", bulkOnboardRouter);
 employeesRouter.use(moveRouter);
+employeesRouter.use(typeChangeRouter);
 const optionalText = z.string().trim().max(191).optional().nullable();
 
 /** Empty stays unset. A provided type must be one configured for this entity. */
@@ -2415,6 +2418,11 @@ employeesRouter.patch(
         message: "This record changed since you loaded it. Refresh and try again.",
         code: "stale_record",
       });
+      return;
+    }
+
+    if (replacesType(membership.employmentType, parsed.data.employmentType)) {
+      res.status(409).json({ success: false, message: TYPE_LOCKED_MESSAGE });
       return;
     }
 

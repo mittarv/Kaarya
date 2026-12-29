@@ -108,7 +108,12 @@ const upcomingLeaves = async (db: Tx, member: MovingMember, effectiveOn: string)
     })
   ).map((row) => ({ ...row, startDate: dateKey(row.startDate), endDate: dateKey(row.endDate) }));
 
-const daysOf = async (db: Tx, organizationId: string, membershipId: string, range: LeaveRange) => {
+export const daysOf = async (
+  db: Tx,
+  organizationId: string,
+  membershipId: string,
+  range: LeaveRange,
+) => {
   const [holidays, workingDays] = await Promise.all([
     holidayDatesInRange(db, organizationId, range.startDate, range.endDate),
     workingDaysForMember(db, organizationId, membershipId),
@@ -338,6 +343,18 @@ const loadMove = async (db: Tx, input: MoveTarget) => {
       id: "move_scheduled",
       label: "A move is already scheduled",
       detail: `They move to ${waiting.toOrganization.name} on ${dateKey(waiting.effectiveOn)}. Cancel that move first.`,
+    });
+  }
+
+  const typeChange = await db.employmentChange.findFirst({
+    where: { membershipId: member.id, status: "scheduled" },
+    select: { employmentType: true, effectiveOn: true },
+  });
+  if (typeChange) {
+    blockers.push({
+      id: "type_change_scheduled",
+      label: "An employee type change is scheduled",
+      detail: `They become ${typeChange.employmentType} on ${dateKey(typeChange.effectiveOn)}. Cancel that change first.`,
     });
   }
 

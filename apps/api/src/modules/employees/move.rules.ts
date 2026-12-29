@@ -48,6 +48,7 @@ const STOPS_SCHEDULING = new Set([
   "no_last_day",
   "move_date",
   "move_scheduled",
+  "type_change_scheduled",
   "exit_case",
 ]);
 
