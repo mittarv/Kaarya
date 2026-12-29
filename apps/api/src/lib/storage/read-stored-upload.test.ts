@@ -1,14 +1,21 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { Readable, Writable } from "node:stream";
+import { buffer } from "node:stream/consumers";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { employeeDocumentObjectKey } from "./document-keys.js";
 import { createLocalBlobStorage } from "./local-blob-storage.js";
-import { readStoredUpload, resetBlobStorageForTests } from "./create-blob-storage.js";
+import {
+  openStoredUpload,
+  readStoredUpload,
+  resetBlobStorageForTests,
+  sendStoredFile,
+} from "./create-blob-storage.js";
 
-const getObject = vi.hoisted(() => vi.fn());
+const { getObject, openObject } = vi.hoisted(() => ({ getObject: vi.fn(), openObject: vi.fn() }));
 vi.mock("./s3-blob-storage.js", () => ({
-  createS3BlobStorage: () => ({ getObject }),
+  createS3BlobStorage: () => ({ getObject, openObject }),
 }));
 
 describe("stored upload reads", () => {
@@ -60,5 +67,32 @@ describe("stored upload reads", () => {
     const denied = Object.assign(new Error("Access denied"), { name: "AccessDenied" });
     getObject.mockRejectedValue(denied);
     await expect(readStoredUpload(key)).rejects.toBe(denied);
+  });
+
+  it("opens a pre-migration file from the volume when the bucket has no copy", async () => {
+    openObject.mockRejectedValue(Object.assign(new Error("Missing"), { name: "NoSuchKey" }));
+    const file = await openStoredUpload(key);
+    expect(file.size).toBe(legacyPdf.length);
+    await expect(buffer(file.stream)).resolves.toEqual(legacyPdf);
+    await expect(
+      openStoredUpload(employeeDocumentObjectKey("org-1", "employee-2", "legacy.pdf")),
+    ).rejects.toMatchObject({ code: "ENOENT" });
+  });
+
+  it("closes the connection, without throwing, when a file breaks off half way", async () => {
+    const broken = Readable.from(
+      (async function* () {
+        yield Buffer.from("half");
+        throw new Error("Bucket went away");
+      })(),
+    );
+    const res = Object.assign(new Writable({ write: (_chunk, _encoding, done) => done() }), {
+      setHeader: vi.fn(),
+    });
+    await expect(sendStoredFile(res as never, { stream: broken, size: 8 })).resolves.toBe(
+      undefined,
+    );
+    expect(res.destroyed).toBe(true);
+    expect(res.writableFinished).toBe(false);
   });
 });

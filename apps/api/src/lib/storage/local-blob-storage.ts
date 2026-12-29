@@ -14,6 +14,11 @@ export const createLocalBlobStorage = (config: LocalStorageConfig): BlobStorage 
       await fs.writeFile(filePath, buffer);
     },
     getObject: async (objectKey) => fs.readFile(filePathForKey(objectKey)),
+    openObject: async (objectKey) => {
+      const file = await fs.open(filePathForKey(objectKey));
+      const { size } = await file.stat();
+      return { stream: file.createReadStream(), size };
+    },
     deleteObject: async (objectKey) => {
       await fs.unlink(filePathForKey(objectKey)).catch(() => undefined);
     },
