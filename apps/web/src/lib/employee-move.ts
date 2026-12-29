@@ -120,9 +120,9 @@ export const moveRequest = (form: MoveForm, check: MoveCheck) => ({
   designationId: form.designationId,
   reportsToMembershipId: form.reportsToMembershipId || null,
   shiftTypeId: form.shiftTypeId || null,
-  // The next free number may be taken by then, so a future move picks one again that day.
+  // A suggested number may be taken by then, so a future move picks one again that day.
   employeeNumber:
-    form.employeeNumber === null && check.future && check.employeeNumberFrom === "next"
+    form.employeeNumber === null && check.future
       ? null
       : (form.employeeNumber ?? check.suggestedEmployeeNumber).trim() || null,
   leave: check.leave.map((row) => ({
