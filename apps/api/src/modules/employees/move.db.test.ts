@@ -1005,6 +1005,86 @@ suite("moving an employee between entities", { timeout: 60_000 }, () => {
     expect(await balance(a, person.id, a.casual, dayBefore(first))).toBe(0);
   });
 
+  it("starts B at its own yearly days on a reset, and still takes booked leave off", async () => {
+    const person = await makePerson(a);
+    const used = addDays(first, -5);
+    await approvedLeave(a, person.id, a.casual, used, addDays(used, 1), "2.00");
+    const booked = addDays(first, 2);
+    await approvedLeave(a, person.id, a.casual, booked, booked, "1.00");
+    const reset = { leaveMode: "reset" as const };
+    await expect(
+      moveEmployee(inputFor(a, b, person.id, first, { ...reset, leave: [] })),
+    ).rejects.toMatchObject({ message: expect.stringMatching(/Casual leave/) });
+    const moved = await moveEmployee(inputFor(a, b, person.id, first, reset));
+    expect(await balance(b, moved.toMembershipId, b.casual, first)).toBe(11);
+  });
+
+  it("needs no match for an old balance on a reset, and keeps earned comp off", async () => {
+    const person = await makePerson(a);
+    await prisma.compOffCredit.create({
+      data: {
+        organizationId: a.id,
+        membershipId: person.id,
+        leaveTypeId: a.compOff.id,
+        sourceWorkDate: toDate(addDays(first, -10)),
+        amount: "1.00",
+        expiresOn: toDate(addDays(today, 60)),
+        creditedById: a.adminUserId,
+      },
+    });
+    await prisma.leaveBalanceLedger.create({
+      data: {
+        organizationId: a.id,
+        membershipId: person.id,
+        leaveTypeId: a.compOff.id,
+        amount: "1.00",
+        entryType: "comp_off",
+        sourceType: "comp_off",
+        sourceId: randomUUID(),
+        effectiveFrom: toDate(addDays(first, -10)),
+      },
+    });
+    const moved = await moveEmployee(
+      inputFor(a, b, person.id, first, {
+        leaveMode: "reset",
+        leave: [{ leaveTypeId: a.compOff.id, toLeaveTypeId: b.compOff.id }],
+      }),
+    );
+    expect(await balance(b, moved.toMembershipId, b.casual, first)).toBe(12);
+    expect(await balance(b, moved.toMembershipId, b.compOff, first)).toBe(1);
+  });
+
+  it("gives the yearly days again when someone comes back on a reset", async () => {
+    const start = addDays(first, -20);
+    const person = await makePerson(a);
+    await approvedLeave(a, person.id, a.casual, addDays(start, -3), addDays(start, -3), "1.00");
+    const out = await moveEmployee(inputFor(a, b, person.id, start));
+    expect(await balance(a, person.id, a.casual, dayBefore(start))).toBe(0);
+    const back = await moveEmployee(
+      inputFor(b, a, out.toMembershipId, first, { leaveMode: "reset" }),
+    );
+    expect(back.toMembershipId).toBe(person.id);
+    expect(await balance(a, person.id, a.casual, first)).toBe(12);
+  });
+
+  it("keeps the reset choice while a move is scheduled", async () => {
+    const person = await makePerson(a);
+    const used = addDays(first, -5);
+    await approvedLeave(a, person.id, a.casual, used, addDays(used, 1), "2.00");
+    const { scheduledMoveId } = await scheduleMove(
+      inputFor(a, b, person.id, addDays(today, 3), { leaveMode: "reset" }),
+    );
+    await prisma.scheduledMove.update({
+      where: { id: scheduledMoveId },
+      data: { effectiveOn: toDate(first) },
+    });
+    await runDueMoves();
+    const move = await prisma.employeeMove.findFirstOrThrow({
+      where: { fromMembershipId: person.id },
+    });
+    expect(await balance(b, move.toMembershipId, b.casual, first)).toBe(12);
+  });
+
   it("carries the balance when the two entities use different leave years", async () => {
     const quarterly = await makeLeaveType(b, "Quarterly leave", 20, { resetIntervalDays: 90 });
     const person = await makePerson(a);
