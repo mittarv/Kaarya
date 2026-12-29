@@ -407,6 +407,11 @@ function ClaimDetails({
                   : "Waiting for the approval stage from Billables."}
             </p>
           )}
+        {error && (
+          <p className="myr-inline-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="myr-dialog-actions">
           {canReview && live.actions.includes("approve") && !rejecting && (
             <Button
