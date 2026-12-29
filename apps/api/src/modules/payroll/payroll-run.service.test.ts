@@ -431,7 +431,7 @@ describe("arrears for a finalized payslip that is not published", () => {
       { excludedComponentIds: ["basic"], items: [] },
       {
         lineChanges: [{ ...change, componentId: "basic", amount: 1_000 }],
-        items: [{ section: "earning", label: "Basic", amount: 1_000 }],
+        items: [{ componentId: "basic", section: "earning", label: "Basic", amount: 1_000 }],
       },
     ]) {
       const handlers = {
@@ -449,6 +449,43 @@ describe("arrears for a finalized payslip that is not published", () => {
       expect(await estimateArrears(fakeTx(handlers).tx, "o1", "m1")).toEqual([]);
     }
   });
+
+  it.each([
+    ["earning", 1_000],
+    ["deduction", 700],
+  ])(
+    "corrects only the rest of the month when a revision drops a typed %s",
+    async (section, amount) => {
+      const typed = { componentId: "extra", section, label: "Extra", amount };
+      const handlers = {
+        ...februaryHandlers({ plans: [] }),
+        "employeeCompensation.findMany": () => [revised],
+        "payslip.findMany": ((args) =>
+          (settledOnly(args) as unknown[]).length
+            ? [
+                {
+                  ...january,
+                  lineChanges: [{ ...typed, calculated: 2_000 }],
+                  items: [
+                    { componentId: "basic", section: "earning", label: "Basic", amount: 25_000 },
+                    typed,
+                  ],
+                },
+              ]
+            : []) as Handler,
+        "membership.findFirst": () => member(),
+      };
+      const { tx, calls } = fakeTx(handlers);
+      await calculateRun(tx, february, { actorUserId: "u1" });
+      const added = calls["payslipAdjustment.createMany"]?.flatMap(
+        (args) => args.data as unknown as Array<{ kind: string; amount: number }>,
+      );
+      expect(added).toEqual([expect.objectContaining({ kind: "earning", amount: 5_000 })]);
+      expect(await estimateArrears(fakeTx(handlers).tx, "o1", "m1")).toEqual([
+        expect.objectContaining({ amount: 5_000 }),
+      ]);
+    },
+  );
 
   it("keeps a typed amount when the draft is recalculated", async () => {
     const saved = {
