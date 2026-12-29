@@ -164,9 +164,7 @@ async function list(req: AuthedRequest, res: Response, emails: string[], finance
     employeeEmail: { in: emails },
     ...(from || to ? { expenseDate: { gte: from, lte: to } } : {}),
     AND: [
-      ...(status
-        ? [{ details: { path: "$.status", equals: status, mode: "insensitive" as const } }]
-        : []),
+      ...(status ? [{ details: { path: "$.status", equals: status } }] : []),
       ...(q
         ? [
             {
@@ -176,7 +174,6 @@ async function list(req: AuthedRequest, res: Response, emails: string[], finance
                   details: {
                     path: "$." + field,
                     string_contains: q,
-                    mode: "insensitive" as const,
                   },
                 })),
                 {
