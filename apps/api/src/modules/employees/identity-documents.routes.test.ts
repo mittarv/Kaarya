@@ -537,6 +537,9 @@ describe("POST /identity-documents error classification", () => {
         setHeader(key: string, value: string) {
           headers.set(key.toLowerCase(), value);
         },
+        removeHeader(key: string) {
+          headers.delete(key.toLowerCase());
+        },
         status(code: number) {
           this.statusCode = code;
           return this;
@@ -590,6 +593,27 @@ describe("POST /identity-documents error classification", () => {
     expect(adminRes.headers.get("content-disposition")).toBe('inline; filename="Aadhaar.png"');
 
     expect(writeAuditLog).toHaveBeenCalledOnce();
+
+    const stream = Readable.from([Buffer.from("png-bytes")]);
+    mocks.mockReadDocumentFile.mockResolvedValueOnce({ stream, size: 9 });
+    vi.mocked(writeAuditLog).mockRejectedValueOnce(new Error("Audit log is down"));
+    const unloggedRes = makeDownloadRes();
+    await expect(
+      downloadHandler(
+        {
+          organizationId: "org-1",
+          membershipId: "mem-admin",
+          params: { userId: "user-1", identityId: "ident-1" },
+          query: {},
+          permissions: ["people.read"],
+          user: { id: "admin-1", firstName: "Admin", lastName: "User" },
+        } as never,
+        unloggedRes as never,
+      ),
+    ).rejects.toThrow("Audit log is down");
+    expect(stream.destroyed).toBe(true);
+    expect(unloggedRes.sent()).toBe("");
+    expect(unloggedRes.headers.has("content-type")).toBe(false);
 
     const forbiddenRes = makeDownloadRes();
     await downloadHandler(

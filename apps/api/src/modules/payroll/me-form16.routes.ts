@@ -141,6 +141,7 @@ router.get("/:id/file", ...self, async (req: AuthedRequest, res) => {
     },
   });
   if (!doc) throw new HttpError(404, "NOT_FOUND", "Form 130 not found.");
+  const member = await loadSelf(req);
   let file: StoredFile;
   try {
     file = await getBlobStorage().openObject(
@@ -149,7 +150,6 @@ router.get("/:id/file", ...self, async (req: AuthedRequest, res) => {
   } catch {
     throw new HttpError(404, "form16_file_missing", "The file is not available right now.");
   }
-  const member = await loadSelf(req);
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader(
     "Content-Disposition",

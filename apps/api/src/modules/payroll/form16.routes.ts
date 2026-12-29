@@ -328,13 +328,6 @@ router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
   } catch {
     throw new HttpError(404, "form16_file_missing", "The file could not be found in storage.");
   }
-  await audit(req, {
-    action: "EXPORT",
-    entityType: "tax_document",
-    entityId: doc.id,
-    description: `Downloaded ${describeDoc(doc)} of ${personName(doc.membership.user, "an employee")}.`,
-    metadata: { status: doc.status },
-  });
   const name = form16DownloadName({
     documentType: doc.documentType as Form16DocumentType,
     financialYear: doc.financialYear,
@@ -345,7 +338,15 @@ router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
   res.setHeader("Cache-Control", "private, no-store");
-  await sendStoredFile(res, file);
+  await sendStoredFile(res, file, () =>
+    audit(req, {
+      action: "EXPORT",
+      entityType: "tax_document",
+      entityId: doc.id,
+      description: `Downloaded ${describeDoc(doc)} of ${personName(doc.membership.user, "an employee")}.`,
+      metadata: { status: doc.status },
+    }),
+  );
 });
 
 /** Single upload: one PDF for one employee, saved as a draft (optionally published now). */

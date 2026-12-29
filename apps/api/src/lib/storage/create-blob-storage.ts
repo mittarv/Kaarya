@@ -72,9 +72,29 @@ export const readStoredUpload = (objectKey: string) =>
 export const openStoredUpload = (objectKey: string) =>
   fromBucketOrVolume((storage) => storage.openObject(objectKey));
 
-/** Passes the file on as it arrives, so the browser starts at once and memory stays flat. */
-export const sendStoredFile = async (res: Response, file: StoredFile) => {
-  if (file.size !== undefined) res.setHeader("Content-Length", String(file.size));
+/**
+ * Passes the file on as it arrives, so the browser starts at once and memory stays flat.
+ * Work to await once the file is known to exist goes in `beforeSending`: until the response
+ * starts, a failure there or in the file closes the file and is thrown.
+ */
+export const sendStoredFile = async (
+  res: Response,
+  file: StoredFile,
+  beforeSending?: () => Promise<unknown>,
+) => {
+  // Without a listener, a storage error during that wait would crash the process.
+  file.stream.on("error", () => undefined);
+  try {
+    await beforeSending?.();
+    if (file.stream.errored) throw file.stream.errored;
+    if (file.size !== undefined) res.setHeader("Content-Length", String(file.size));
+  } catch (error) {
+    file.stream.destroy();
+    // The error reply is JSON, not this file.
+    res.removeHeader("Content-Type");
+    res.removeHeader("Content-Disposition");
+    throw error;
+  }
   try {
     await pipeline(file.stream, res);
   } catch (error) {
