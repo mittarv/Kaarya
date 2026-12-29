@@ -2,91 +2,110 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** HR changes a person's employee type, role, band, shift, salary and ID in one dated step, applied completely or not at all, with history.
+**Goal:** An Admin changes a person's employee type and job role in one dated step. Leave and shift follow the new type, and history is kept.
 
-**Architecture:** A new table holds each change as `scheduled`, `applied`, `cancelled` or `failed`. One function applies a change in one transaction; confirming for today and the daily scheduler both call it. The salary write is moved out of its route into a shared function, so there is still one way to assign a salary.
+**Architecture:** A new table holds each change as `scheduled`, `applied` or `cancelled`. One function applies a change in one transaction; confirming for today and the scheduler both call it. It follows `move.service.ts` and `move.scheduler.ts`.
 
 **Tech Stack:** Express 5, Prisma 7 (MySQL 8.4), zod 4, vitest 4, React 19.
 
 **Spec:** `docs/superpowers/specs/2026-12-29-employment-type-change-design.md`
+
+**Order:** Tasks 1 to 4 are the first version. Tasks 5 and 6 wait for the PM and must not be started before an answer.
 
 ## Global Constraints
 
 - Branch from `origin/dev`. Relative imports in `apps/api` end in `.js`.
 - Every query filters on `organizationId` from the signed-in context. Every id in a request is checked to belong to it.
 - Guard with `requirePermission("people.change_type")` and `ensureMemberAccessible`. Never branch on a role name.
-- Salary fields need `compensation.assign` and the payroll module as well. Without `compensation.view`, responses leave out template and amount.
-- Audit entries and notifications never carry a salary amount.
+- The employee ID, salary and band are never written by this feature.
 - Changes are never deleted, only given a new status.
-- The migration is hand-written and tested only on a new, separate database. Never reset, `migrate dev` or `db push` the shared one.
+- The migration is hand-written and tested only on a new, separate database (`utf8mb4_unicode_ci`). Never reset, `migrate dev` or `db push` the shared one.
 - UI follows `docs/design-system.md`. Dates use the existing date helpers.
 
 ## Review Focus
 
-- Two changes in one leave year: the person ends with the share of all three periods, not two (task 2).
-- The server was off on the start date: the change applies later but leave is still split on the start date (task 3).
+- The server was off on the start date: the change applies later, but leave is worked out for the start date (task 3).
 - Two servers, or a double click, apply the same change: it happens once (task 3).
-- The new employee ID was taken while the change waited: nothing changes, status `failed`, reason shown (task 3).
-- An attendance file still using the old employee ID: the row is reported as not found, never matched to someone else (task 3).
+- A leave request is made after scheduling: the change waits with a reason, then goes through once the request is decided (task 3).
+- The new type's shift or leave days are removed after scheduling: nothing is half applied (task 3).
+- Intern to Full-Time and back in one leave year: days used are never counted twice (task 3).
 
-### Task 1: Table, permission and shared salary function
+### Task 1: Table, permission and shift per employee type
 
 **Files:**
 
-- Create: `apps/api/prisma/migrations/20261229120000_employment_changes/migration.sql`, `apps/api/src/modules/payroll/compensation-assign.service.ts`
-- Modify: `apps/api/prisma/schema.prisma`, `apps/api/src/lib/permissions.ts`, `apps/api/src/lib/access-catalog.ts`, `apps/web/src/pages/OrgAccessPage.tsx`, `apps/api/src/modules/payroll/employee-compensation.routes.ts`
-- Test: `apps/api/src/lib/permissions.test.ts`
+- Create: `apps/api/prisma/migrations/20261229120000_employment_changes/migration.sql`
+- Modify: `apps/api/prisma/schema.prisma`, `apps/api/src/lib/permissions.ts`, `apps/api/src/lib/access-catalog.ts`, `apps/api/src/modules/organization/employee-type.routes.ts`, `apps/web/src/pages/OrgAccessPage.tsx`, `apps/web/src/pages/OrgEntityStructurePage.tsx`
+- Test: `apps/api/src/lib/permissions.test.ts`, the employee type route test
 
 **Produces:**
 
-- Model `EmploymentChange` on `hrms_ce_employment_changes`: `id`, `organizationId`, `membershipId`, `effectiveOn` (date), `status` (varchar 16), `pendingKey` (nullable, unique), `employmentType`, nullable `departmentId`, `designationId`, `salaryGradeId`, `shiftTypeId`, `employeeNumber`, `templateId`, `annualCtc` (same decimal type as `EmployeeCompensation.annualCtc`), `reason` (varchar 500), `before` and `after` (JSON), `failure` (nullable varchar 500), `createdByUserId`, `createdAt`, `appliedAt`. A null choice means "leave as it is".
+- Model `EmploymentChange` on `hrms_ce_employment_changes`: `id`, `organizationId`, `membershipId`, `effectiveOn` (date), `status` (varchar 16), `pendingKey` (nullable, unique), `employmentType`, `designationId` (nullable, null means "keep"), `leaveTreatment` (varchar 16, `carry` or `reset`), `leaveTargets` (JSON), `reason` (varchar 500), `before` and `after` (nullable JSON), `failure` (nullable varchar 500), `createdByUserId`, `createdAt`, `appliedAt`.
 - `pendingKey` is the membership id while `scheduled`, otherwise null. This allows one scheduled change per person, because MySQL treats nulls in a unique index as distinct.
-- `assignCompensation(tx, input: { organizationId: string; membershipId: string; templateId: string; annualCtc: number; effectiveFrom: Date; changeReason: string | null; actor: { id: string; name: string | null }; replaceVersionId?: string; reassignVersionId?: string; replaceLater?: boolean; optionalComponentIds?: string[]; salaryTds?: TdsDetails }): Promise<CompensationWithLines>`. It throws `HttpError`, keeping today's status, code and message.
+- `EmployeeType.defaultShiftTypeId`: nullable, relation to `ShiftType` with `onDelete: SetNull`.
 
-- [ ] Test: `people.change_type` is held by exactly `org_admin` and `hr`, beside the `people.move` test. Run `npx vitest run src/lib/permissions.test.ts`: fails.
-- [ ] Add the permission, catalog entry and access page label. Run again: passes.
-- [ ] Write the table SQL and the permission insert, copying the form of `20261224120000_employee_moves`. Apply all migrations to a new database, then `npx prisma migrate diff` against the schema reports no difference for this table.
-- [ ] Move the body of the `POST /` transaction and its template checks into `assignCompensation`; the route calls it. No behaviour change: the existing payroll tests pass untouched (`npx vitest run src/modules/payroll`).
-- [ ] Commit: `feat(people): add employment change table and permission`
+- [ ] Test: `people.change_type` is held by `org_admin` and by no other role template. Run `npx vitest run src/lib/permissions.test.ts`: fails.
+- [ ] Add the permission, catalog entry and access page label. Do not add it to `hrPermissions`. Run again: passes.
+- [ ] Write the table, the column and the permission insert (Admin only), in the form of `20261224120000_employee_moves`. Apply all migrations to a new database, then `npx prisma migrate diff` against the schema reports no difference for these.
+- [ ] Route tests: `PATCH /:id` on employee types saves an active shift of the same entity; another entity's shift or an inactive one gives 400; leaving the field out keeps the saved shift. Implement in the schema, `POST`, `PATCH` and `serializeEmployeeType`.
+- [ ] Add "Default shift" to the employee type form on the entity structure page.
+- [ ] Commit: `feat(people): add employment changes and a shift for each employee type`
 
 ### Task 2: Rules and review
 
 **Files:**
 
 - Create: `apps/api/src/modules/employees/type-change.rules.ts`, `type-change.rules.test.ts`, `type-change.service.ts`
-- Modify: `apps/api/src/modules/leave/leave.service.ts` (export `effectiveAllowances`, taking only `designationId` and `employmentType`), `apps/api/src/modules/leave/leave.constants.ts` (`LEAVE_SOURCE_TYPE_CHANGE = "employment_change"`)
+- Modify: `apps/api/src/modules/leave/leave.service.ts` (export `effectiveAllowances`, taking only `designationId`, `employmentType` and `membershipId`), `apps/api/src/modules/leave/leave.constants.ts` (`LEAVE_SOURCE_TYPE_CHANGE = "employment_change"`)
 
 **Produces:**
 
-- `leaveShareAdjustment(input: { oldDays: number; newDays: number; cycle: { start: string; end: string }; effectiveOn: string }): number`
-- `changeDateProblem(input: { effectiveOn: string; firstDayHere: string | null; lastSettledDay: string | null; lastChangeOn: string | null }): string | null`
-- `ChangeInput = { organizationId; membershipId; effectiveOn: string; employmentType: string; departmentId; designationId; salaryGradeId; shiftTypeId; employeeNumber: string | null; salary: { templateId: string; annualCtc: number } | null; reason: string }`, where the unnamed ids are `string | null`
-- `loadChangeReview(db, input: ChangeInput, applying?: string): Promise<{ blockers: OffboardBlocker[]; before: Snapshot; after: Snapshot; leave: Array<{ leaveTypeId; name; oldDays; newDays; thisYear: number; ends: boolean }>; noticeDays: { before: number | null; after: number | null } }>`. `Snapshot` holds display names for type, department, role, band, shift and employee ID, and never salary. `applying` is the id of the scheduled change being applied: the review then ignores that row as "already scheduled" and skips the payroll date checks, which were made when it was saved.
+- `leaveAfterChange(input: { treatment: "carry" | "reset"; balance: number; oldDays: number | null; newDays: number; bookedFrom: number; carryForward: boolean; maxCarryForward: number | null }): number`, the balance the person should have once the change applies
+- `changeDateProblem(input: { effectiveOn: string; today: string; firstDayHere: string | null; leaveYearStart: string | null; lastSettledDay: string | null; lastChangeOn: string | null }): string | null`
+- `ChangeInput = { organizationId; membershipId; effectiveOn: string; employmentType: string; designationId: string | null; leaveTreatment: "carry" | "reset"; leaveTargets: Array<{ leaveTypeId: string; toLeaveTypeId: string | null }>; reason: string }`
+- `loadChangeReview(db, input: ChangeInput, applying?: string): Promise<{ blockers: OffboardBlocker[]; before: Snapshot; after: Snapshot; leave: Array<{ leaveTypeId; name; balance: number; after: number; ends: boolean; needsTarget: boolean }>; noticeDays: { before: number; after: number } }>`. `Snapshot` holds display names for type, department, role and shift. `applying` is the id of the change being applied: the review then ignores that row as "already scheduled" and skips the payroll date checks, which were made when it was saved.
 
-The adjustment is `(oldDays - newDays) * daysBefore / daysInCycle`, rounded to 0.5, and `0` rather than `-0`. The cycle is the leave year that holds today when the change applies. `daysBefore` counts cycle days before `effectiveOn`, limited to 0 and the cycle length. The opening balance already moves to `newDays` by itself, so this one row brings the year to the correct share, and later changes add up.
+`balance` is the figure from `balanceSummary` in the leave year that holds `effectiveOn`. It already has every approved day of that year taken off. `bookedFrom` is the part of those days on or after `effectiveOn`. Balances use `parseUnits` and `formatUnits`.
 
-- [ ] Rules tests, with a cycle of 2026-01-01 to 2026-12-31:
+- Fresh start: `newDays - bookedFrom`. Used for `reset`, for `oldDays === null`, and when `carryForward` is false.
+- Carry: `balance`. With a limit, `min(balance + bookedFrom, maxCarryForward) - bookedFrom`.
+
+- [ ] Rules tests:
 
 ```ts
-const cycle = { start: "2026-01-01", end: "2026-12-31" };
-expect(leaveShareAdjustment({ oldDays: 12, newDays: 24, cycle, effectiveOn: "2026-07-02" })).toBe(
-  -6,
-);
-expect(leaveShareAdjustment({ oldDays: 12, newDays: 24, cycle, effectiveOn: "2026-01-01" })).toBe(
-  0,
-);
-expect(leaveShareAdjustment({ oldDays: 12, newDays: 24, cycle, effectiveOn: "2025-11-01" })).toBe(
-  0,
-);
-// Two changes: 12 to 24 at mid-year, back to 12 on 1 October. Opening 12, share 15.
-const first = leaveShareAdjustment({ oldDays: 12, newDays: 24, cycle, effectiveOn: "2026-07-02" });
-const second = leaveShareAdjustment({ oldDays: 24, newDays: 12, cycle, effectiveOn: "2026-10-01" });
-expect(12 + first + second).toBe(15);
+const base = {
+  treatment: "carry" as const,
+  balance: 7,
+  oldDays: 12,
+  newDays: 24,
+  bookedFrom: 0,
+  carryForward: true,
+  maxCarryForward: null,
+};
+expect(leaveAfterChange(base)).toBe(7);
+expect(leaveAfterChange({ ...base, treatment: "reset" })).toBe(24);
+expect(leaveAfterChange({ ...base, carryForward: false })).toBe(24);
+expect(leaveAfterChange({ ...base, maxCarryForward: 4 })).toBe(4);
+expect(leaveAfterChange({ ...base, oldDays: null, balance: 0 })).toBe(24);
+expect(leaveAfterChange({ ...base, balance: -2 })).toBe(-2);
+// Two of the five days off are booked after the date.
+expect(leaveAfterChange({ ...base, treatment: "reset", bookedFrom: 2 })).toBe(22);
+expect(leaveAfterChange({ ...base, maxCarryForward: 4, bookedFrom: 2 })).toBe(2);
 ```
 
-- [ ] Date tests: before the first day here, on or before the last settled day, and on or before the last applied change each return a message naming the earliest allowed date. The first day itself and a future date return null.
+- [ ] Date tests: before the first day here, a past date before `leaveYearStart`, on or before the last settled day, and on or before the last applied change each return a message naming the earliest allowed date. The first day itself and a future date return null.
 - [ ] Run `npx vitest run src/modules/employees/type-change.rules.test.ts`: fails. Implement. Passes.
-- [ ] Implement `loadChangeReview`. Blockers, each with a clear label: nothing changes; type not set up in this entity; role, department, band or shift invalid (reuse `resolveOrgStructureIds`); date problem or `assertPayrollUnlockedForDates`; employee ID in use; person not actively employed or serving notice with a last working day before the date; a change already scheduled; booked or pending leave from the date on in a leave type that ends.
+- [ ] Implement `loadChangeReview`. The department follows the chosen role (`resolveOrgStructureIds`). Blockers, each with a clear label:
+  - the type is the same as now, or not set up in this entity
+  - the role is no longer available
+  - no leave days for the new type or role (leave module on)
+  - no active default shift on the new type (attendance module on)
+  - a leave type that ends with a balance and no choice in `leaveTargets` (carry only)
+  - a target that is not in the new setup, or comp off matched with anything but comp off
+  - pending leave with a day on or after the date; approved leave from the date on in a leave type that ends
+  - a date problem or `assertPayrollUnlockedForDates`
+  - the person is not actively employed, or has a last working day before the date
+  - a type change or an entity move is already scheduled
 - [ ] Commit: `feat(people): work out what an employment type change does`
 
 ### Task 3: Apply, schedule, cancel
@@ -94,30 +113,32 @@ expect(12 + first + second).toBe(15);
 **Files:**
 
 - Create: `apps/api/src/modules/employees/type-change.routes.ts`, `type-change.scheduler.ts`, `type-change.db.test.ts`, `apps/api/src/modules/notifications/events/employment-change.ts`
-- Modify: `type-change.service.ts`, `employees.routes.ts`, `apps/api/src/main.ts`
+- Modify: `type-change.service.ts`, `move.service.ts` (a scheduled type change blocks a move), `employees.routes.ts`, `apps/api/src/main.ts`
 
 **Produces:**
 
-- `applyChange(changeId: string): Promise<void>`: locks the membership with `FOR UPDATE`, re-reads the change, returns if it is not `scheduled`, re-runs the review, then writes the membership, leave adjustments, salary (`assignCompensation`, dated `effectiveOn`), `before`/`after`, status and audit entry in one transaction
-- `runDueChanges(now?: Date): Promise<void>`, due when `effectiveOn` is today or earlier in the entity's time zone
-- `startEmploymentChangeScheduler(intervalMs = 60_000)` and `stopEmploymentChangeScheduler()`, in the form of the announcement scheduler
-- `POST /:id/type-change/review` returns the review. `POST /:id/type-change` saves, and applies at once when due. `GET /:id/type-changes` lists history, newest first. `POST /:id/type-changes/:changeId/cancel` works only while `scheduled`.
+- `applyChange(changeId: string): Promise<void>`: locks the membership with `FOR UPDATE`, re-reads the change, returns if it is not `scheduled`, re-runs the review, then in one transaction writes the membership (type, role, department, shift), the leave entries, `before` and `after`, the status and an audit entry
+- `runDueChanges(now?: Date): Promise<void>`, `startTypeChangeScheduler(intervalMs?)`, `stopTypeChangeScheduler()`, in the form of `move.scheduler.ts`, including how it stores `failure` and notifies once for each new reason
+- `POST /:id/type-change/review` returns the review. `POST /:id/type-change` saves, and applies at once when due. `GET /:id/type-changes` lists history, newest first. `POST /:id/type-changes/:changeId/cancel` works only while `scheduled`. Request bodies are strict, so an `employeeNumber` gives 400.
+
+Leave entries: read `balance` for every leave type, update the membership, read `balanceSummary` again, and write the difference to `leaveAfterChange` as one `adjustment` row (`sourceType` `employment_change`, `sourceId` `<changeId>:<leaveTypeId>`, `effectiveFrom` the date). For a leave type that ends, write its balance off, and add it to the chosen target if there is one.
 
 - [ ] Database tests, set up as `move.db.test.ts` (`TYPE_CHANGE_DB_TEST=1`, throwaway database):
-  - today: type, role, band, shift, ID and salary all change; leave is split; one audit entry without an amount
+  - today, carry: type, role, department and shift change; 7 of 12 days left stays 7; one audit entry; same membership id and employee ID; no new membership
+  - today, reset: the same person gets 24
+  - a balance in a leave type that ends moves to the chosen one; comp off is unchanged
+  - Intern to Full-Time and back in one leave year with carry: the balance is the same as before
   - future: nothing changes until `runDueChanges` runs on that day
-  - run three days late: leave is split on `effectiveOn`
-  - `applyChange` twice at once: one set of leave rows, one salary version
-  - ID taken meanwhile: membership, leave and salary unchanged, status `failed`, reason saved
-  - template archived meanwhile: same result
-  - an attendance upload with the old ID after the change: row reported as not found
-  - payroll for the month finalized before the scheduled day: the change still applies, and the existing arrears logic covers the pay difference
-  - a department edited after scheduling a change without a department: the edit stays
-  - own membership: 403. Another entity's person, role or template: 404 or 400. Salary without `compensation.assign`: 403
+  - run three days late, with leave taken in between: that leave counts against the new balance
+  - `applyChange` twice at once: one set of leave rows
+  - a leave request made after scheduling: status stays `scheduled` with a `failure`, membership and leave unchanged; once it is rejected, the next run applies it
+  - no leave days, or no shift, on the new type: review shows the blocker, and saving gives 409
+  - a phone number edited after scheduling: the edit stays
+  - old leave, attendance, payslips and claims: same rows before and after, and the employee can still open their payslips and claims
+  - own membership: 403. Another entity's person, role or leave type: 404 or 400. HR Admin: 403
   - cancel, then schedule again: works. Cancel an applied change: 409
 - [ ] Run them: fail. Implement. Pass.
-- [ ] A failed apply rolls back, then saves `failed` and `failure` and clears `pendingKey` in a second transaction. Only an `HttpError` or a duplicate ID marks it failed; any other error is logged and tried again on the next run.
-- [ ] Notify the employee when it applies, the person who scheduled it when it fails, and holders of `compensation.assign` when no salary was included.
+- [ ] Notify the employee when it applies, the person who scheduled it when it is stopped, and holders of `compensation.assign` that the type changed and the salary did not.
 - [ ] In `PATCH /:id`, reject a different `employmentType` when one is already set: 409, "Use Change employee type, so the date and history are kept." Add a route test, and one that an empty type can still be set.
 - [ ] Commit: `feat(people): apply and schedule employment type changes`
 
@@ -128,11 +149,54 @@ expect(12 + first + second).toBe(15);
 - Create: `apps/web/src/ui/ChangeEmployeeTypeDialog.tsx`, `apps/web/src/ui/EmployeeTypeHistory.tsx`, `apps/web/src/lib/employee-type-change.ts`, `employee-type-change.test.ts`
 - Modify: `apps/web/src/pages/OrgEmployeePage.tsx`, `apps/web/src/ui/EmployeeProfileFields.tsx`, `apps/web/package.json` (add the test file to `test`)
 
-**Produces:** `changeFormProblem(form, step): string | null`, `changeRequest(form, person): ChangeRequest` (unchanged fields sent as null), `templatesForBand(templates, salaryGradeId): SalaryTemplate[]`
+**Produces:** `changeFormProblem(form, review): string | null`, `changeRequest(form, person): ChangeRequest` (an unchanged role is sent as null)
 
-- [ ] Tests: unchanged fields become null; a missing type, date or reason gives a message; a chosen template needs an amount above 0; a band with one template selects it, with several selects none, with none lists all active templates. Run `pnpm --filter @hrms/web test`: fails. Implement. Passes.
-- [ ] Build the dialog from `FormModal`, `Select`, `DetailList` and `Callout`, as `MoveEmployeeDialog` does. Steps: Type and date; Role, band and shift; Leave and notice (read only); Salary (hidden without `compensation.assign`); Employee ID; Review. Blockers show on Review with Confirm disabled.
+- [ ] Tests: a missing type, date, leave choice or reason gives a message; a leave type that needs a target gives a message until one, or "Do not carry", is chosen; an unchanged role becomes null. Run `pnpm --filter @hrms/web test`: fails. Implement. Passes.
+- [ ] Build the dialog from `FormModal`, `Select`, `DetailList` and `Callout`, as `MoveEmployeeDialog` does. Steps: Type and date; Job role; Leave; Review. Neither leave choice is selected at first. Review shows the shift, leave days, notice period and "Employee ID: stays the same". Blockers show there with Confirm disabled.
 - [ ] The confirm button reads "Change now", or "Schedule for 1 Feb 2027" for a later date.
-- [ ] On the Job section: make Employee Type read only once set, with a "Change employee type" button; show a scheduled change with Cancel; list past changes (date, from, to, by whom, reason), 10 rows a page.
-- [ ] Check in the running app on a throwaway database, desktop and phone width: today, future, cancel, a blocker, and HR Admin without salary access. Save screenshots.
+- [ ] In Job details: Employee type is read only once set, with a "Change" button for people who hold the permission. Show a scheduled change with its reason if it is stopped, and Cancel. List past changes (date, from, to, by whom, reason), 10 rows a page.
+- [ ] Check in the running app on a throwaway database, desktop and phone width: today, future, cancel, carry, reset, and each missing setup. Save screenshots.
 - [ ] Run `pnpm check` and `pnpm build`. Commit: `feat(web): change employee type in one guided window`
+
+### Task 5: Hide old payroll and reimbursements from Admins (waits for the PM)
+
+**Do not start** until question 1 of the spec is answered. If the answer is "keep them visible", delete this task.
+
+What the page asks for, made exact:
+
+- "Old" means a payslip, payroll line or claim for a month that ended before the month of the last applied change. The month of the change counts as new.
+- Admin lists, details, exports and downloads leave old records out. The employee's own pages do not change.
+- Kaarya's own calculations (arrears, year-to-date tax, Form 16) still read them.
+- Run totals still include them. Otherwise totals would stop matching what was paid.
+
+**Files to change:** in `apps/api/src/modules/payroll`: `payroll-run.routes.ts`, `payroll-employee.routes.ts`, `imported-payslip-admin.routes.ts`, `reimbursement-claim.routes.ts`, `billables-read.routes.ts`, `form16.routes.ts`. One shared filter in `apps/api/src/lib`, not a copy in each route.
+
+- [ ] Write the tests after the answer. At least: an Admin gets 404 for an old payslip and claim by direct link, the employee can download both, and arrears and Form 16 give the same figures as before.
+
+### Task 6: Salary, band and level (waits for the PM)
+
+**Do not start** until FR-06 on the page is final. What is already known:
+
+- A band can have none, one or many salary templates, and a template has no amount. The yearly amount must always be entered.
+- Changing a salary needs `compensation.assign`, which Admin and Finance hold.
+- Move the body of the `POST /` transaction in `employee-compensation.routes.ts` into a shared function first, so there is one way to assign a salary.
+- Audit entries and notifications never carry an amount.
+- Missing salary setup becomes one more blocker on Review.
+
+## Page requirements and where they are built
+
+| Page                                 | Task                                        |
+| ------------------------------------ | ------------------------------------------- |
+| FR-01 new type, FR-02 effective date | 2, 3, 4                                     |
+| FR-03 automatic policies             | 1 (shift), 2 (leave, notice, missing setup) |
+| FR-04 job role                       | 2, 4                                        |
+| FR-05 leave treatment                | 2, 3, 4                                     |
+| FR-06 compensation                   | 6, waits for the PM                         |
+| FR-07 employee ID                    | 3 (refused and tested), 4 (shown)           |
+| FR-08 review and confirm             | 2, 4                                        |
+| Section 4 permissions                | 1                                           |
+| Section 7 history and audit          | 3, 4                                        |
+| Section 8 old records kept           | 3                                           |
+| Section 8 hidden from Admins         | 5, waits for the PM                         |
+| Section 10 edge cases                | 2, 3; missing compensation in 6             |
+| Company policies by employee type    | Not planned. Question 4 of the spec         |
