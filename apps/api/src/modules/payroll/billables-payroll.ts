@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { Prisma } from "../../lib/prisma.js";
+import { activeEmploymentFilter } from "../../lib/employee-offboard.js";
 import { HttpError } from "../../lib/http.js";
 
 const payable = "approved for payment";
@@ -49,8 +50,9 @@ export async function loadBillablesPayouts(
   targets: { id: string; user: { email: string } }[],
   draftIds: string[],
   periodEnd: string,
-): Promise<Payout[]> {
-  if (!targets.length) return [];
+): Promise<{ payouts: Payout[]; ambiguousMemberIds: Set<string> }> {
+  const ambiguousMemberIds = new Set<string>();
+  if (!targets.length) return { payouts: [], ambiguousMemberIds };
   const select = { organizationId: true, providerOrgId: true };
   let connection = await tx.billablesConnection.findUnique({
     where: { organizationId: entityId, legacyEntityId: entityId },
@@ -61,13 +63,13 @@ export async function loadBillablesPayouts(
       where: { singleton: 1 },
       select: { id: true },
     });
-    if (!instance) return [];
+    if (!instance) return { payouts: [], ambiguousMemberIds };
     connection = await tx.billablesConnection.findUnique({
       where: { organizationId: instance.id, legacyEntityId: null },
       select,
     });
   }
-  if (!connection) return [];
+  if (!connection) return { payouts: [], ambiguousMemberIds };
 
   const members = new Map(targets.map(({ id, user }) => [user.email.trim().toLowerCase(), id]));
   const rows = await tx.billablesClaim.findMany({
@@ -75,7 +77,7 @@ export async function loadBillablesPayouts(
       organizationId: connection.organizationId,
       employeeEmail: { in: [...members.keys()] },
       expenseDate: { lte: periodEnd },
-      details: { path: "$.status", equals: "Approved for Payment", mode: "insensitive" },
+      details: { path: "$.status", equals: "Approved for Payment" },
     },
     orderBy: [{ expenseDate: "asc" }, { externalId: "asc" }],
   });
@@ -93,9 +95,9 @@ export async function loadBillablesPayouts(
       },
     ];
   });
-  if (!candidates.length) return [];
+  if (!candidates.length) return { payouts: [], ambiguousMemberIds };
 
-  const [existing, otherMembers] = await Promise.all([
+  const [existing, otherMembers, category] = await Promise.all([
     tx.reimbursementClaim.findMany({
       where: { billablesPayoutKey: { in: candidates.map(({ key }) => key) } },
       select: {
@@ -112,6 +114,7 @@ export async function loadBillablesPayouts(
       where: {
         organizationId: { not: entityId },
         isEmployed: true,
+        ...activeEmploymentFilter(),
         user: { email: { in: candidates.map(({ email }) => email) } },
         organization: {
           status: "ACTIVE",
@@ -121,21 +124,28 @@ export async function loadBillablesPayouts(
       },
       select: { user: { select: { email: true } } },
     }),
+    tx.reimbursementCategory.findUnique({
+      where: { entityId_nameKey: { entityId, nameKey: "billables:payroll" } },
+      select: { name: true, taxable: true },
+    }),
   ]);
   const byKey = new Map(existing.map((claim) => [claim.billablesPayoutKey, claim]));
   const ambiguous = new Set(otherMembers.map(({ user }) => user.email.trim().toLowerCase()));
   const drafts = new Set(draftIds);
-  return candidates.flatMap((claim) => {
+  const payouts = candidates.flatMap((claim) => {
     const prior = byKey.get(claim.key);
     if (
-      ambiguous.has(claim.email) ||
-      (prior &&
-        (prior.entityId !== entityId ||
-          !["ready_for_payout", "queued_for_payroll"].includes(prior.status) ||
-          (prior.payrollRecordId &&
-            (prior.membershipId !== claim.membershipId || !drafts.has(prior.payrollRecordId)))))
+      prior &&
+      (prior.entityId !== entityId ||
+        !["ready_for_payout", "queued_for_payroll"].includes(prior.status) ||
+        (prior.payrollRecordId &&
+          (prior.membershipId !== claim.membershipId || !drafts.has(prior.payrollRecordId))))
     )
       return [];
+    if (ambiguous.has(claim.email)) {
+      ambiguousMemberIds.add(claim.membershipId);
+      return [];
+    }
     return [
       {
         id: prior?.id ?? randomUUID(),
@@ -148,10 +158,11 @@ export async function loadBillablesPayouts(
         currency: claim.currency.toUpperCase(),
         expenseDate: claim.expenseDate,
         amountApproved: claim.amount,
-        category: prior?.category ?? { name: "Billables Reimbursement", taxable: true },
+        category: prior?.category ?? category ?? { name: "Billables Reimbursement", taxable: true },
       },
     ];
   });
+  return { payouts, ambiguousMemberIds };
 }
 
 export async function saveBillablesPayout(

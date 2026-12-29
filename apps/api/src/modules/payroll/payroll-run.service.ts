@@ -294,19 +294,27 @@ const releaseClaims = async (
       status: QUEUED,
       ...(keepClaimIds.length ? { id: { notIn: keepClaimIds } } : {}),
     },
-    select: { id: true, amountApproved: true },
+    select: { id: true, amountApproved: true, billablesPayoutKey: true },
   });
   for (const claim of claims) {
+    // Billables eligibility is checked again on the next calculation. A released
+    // reservation must not leave an approved payout or keep the claim tied to this entity.
+    const nextStatus = claim.billablesPayoutKey ? "withdrawn" : "ready_for_payout";
     await tx.reimbursementClaim.update({
       where: { id: claim.id },
-      data: { status: "ready_for_payout", payrollCycleId: null, payrollRecordId: null },
+      data: {
+        status: nextStatus,
+        payrollCycleId: null,
+        payrollRecordId: null,
+        ...(claim.billablesPayoutKey ? { billablesPayoutKey: null } : {}),
+      },
     });
     await appendEvent(tx, {
       claimId: claim.id,
       actorUserId,
       action: "payroll_release",
       fromStatus: QUEUED,
-      toStatus: "ready_for_payout",
+      toStatus: nextStatus,
       amountApproved: decimalToNumber(claim.amountApproved),
       comment: "Removed from payroll.",
     });
@@ -802,9 +810,9 @@ export const calculateRun = async (
   const billablesPayouts =
     org.reimbursementSettings?.source === "billables" && org.modules.length
       ? await loadBillablesPayouts(tx, run.entityId, targets, draftIds, period.end)
-      : [];
+      : null;
   const claimsByMember = groupBy(claims);
-  const billablesByMember = groupBy(billablesPayouts);
+  const billablesByMember = groupBy(billablesPayouts?.payouts ?? []);
   const settledByMember = groupBy(settledEarlier);
   const paidOnceByMember = new Map<string, Set<string>>();
   for (const item of paidOnceItems) {
@@ -1137,7 +1145,29 @@ export const calculateRun = async (
       netPay: result.netPay,
       tds: result.tds ?? Prisma.DbNull,
       employee: employeeSnapshot(member, period, moves),
-      notes: [...result.notes, ...filterPayslipNotes(payrollNotes, result.items), ...arrearsNotes],
+      notes: [
+        ...result.notes,
+        ...filterPayslipNotes(payrollNotes, result.items),
+        ...arrearsNotes,
+        ...(billablesPayouts?.ambiguousMemberIds.has(member.id)
+          ? [
+              {
+                code: "billables_ambiguous_employee",
+                message:
+                  "Billables reimbursements were left out because this employee has active memberships in multiple entities that use Billables.",
+              },
+            ]
+          : []),
+        ...((billablesByMember.get(member.id)?.length ?? 0) > billablesClaims.length
+          ? [
+              {
+                code: "billables_currency_mismatch",
+                message:
+                  "Billables reimbursements in another currency were left out of this payslip.",
+              },
+            ]
+          : []),
+      ],
       calculatedAt: now,
     };
     if (options.preview) {
@@ -1456,7 +1486,7 @@ export const applyPayslipAction = async (
             ids,
             payrollPeriod(run.periodYear, run.periodMonth).end,
           )
-        ).map((claim) => [claim.id, claim]),
+        ).payouts.map((claim) => [claim.id, claim]),
       );
       const changed = billablesClaims.some((claim) => {
         const latest = current.get(claim.id);

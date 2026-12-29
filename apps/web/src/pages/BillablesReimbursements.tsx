@@ -1,6 +1,6 @@
 import { formatDateTime12 } from "../lib/shift-time";
 import { Check, ChevronRight, Eye, History, Plus, RefreshCw, X } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import BillablesClaimForm from "./BillablesClaimForm";
 import { api } from "../lib/api";
@@ -11,7 +11,7 @@ import {
 } from "../lib/billables-claims";
 import { formatFinanceMoneyExact } from "../lib/finance-money";
 import type { ReimbursementBucket } from "../lib/my-reimbursement";
-import { useResponsivePageSize } from "../lib/useResponsivePageSize";
+import { MAX_TABLE_PAGE_SIZE as pageSize } from "../lib/table-page";
 import Button from "../ui/Button";
 import LoadingMark from "../ui/LoadingMark";
 import { useModalLayer } from "../ui/modal-layer";
@@ -462,9 +462,6 @@ export default function BillablesReimbursements({
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [page, setPage] = useState(1);
-  const [tableContainer, setTableContainer] = useState<HTMLDivElement | null>(null);
-  const containerRef = useMemo(() => ({ current: tableContainer }), [tableContainer]);
-  const pageSize = useResponsivePageSize({ containerRef });
   const [detail, setDetail] = useState<Claim | null>(null);
   const [claimFormOpen, setClaimFormOpen] = useState(false);
   const [claimSubmitted, setClaimSubmitted] = useState(false);
@@ -727,7 +724,7 @@ export default function BillablesReimbursements({
           </div>
         ) : (
           <>
-            <div ref={setTableContainer} className="myr-table-wrap" data-paginated-table>
+            <div className="myr-table-wrap" data-paginated-table>
               <table className="myr-table billables-claim-table">
                 <thead>
                   <tr>
