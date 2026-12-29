@@ -66,18 +66,15 @@ describe("moving an employee", () => {
     assert.equal(changed.leave[0]?.toLeaveTypeId, null);
   });
 
-  it("keeps their number for a future move, and leaves only a next free one open", () => {
-    const later: MoveCheck = { ...check, future: true, employeeNumberFrom: "next" };
-    assert.equal(
-      moveRequest(form, { ...later, employeeNumberFrom: "same" }).employeeNumber,
-      "EMP-0042",
-    );
-    assert.equal(
-      moveRequest(form, { ...later, employeeNumberFrom: "earlier" }).employeeNumber,
-      "EMP-0042",
-    );
-    assert.equal(moveRequest(form, later).employeeNumber, null);
-    assert.equal(moveRequest({ ...form, employeeNumber: "X1" }, later).employeeNumber, "X1");
+  it("leaves an untouched number open for a future move, and sends one that was typed", () => {
+    for (const employeeNumberFrom of ["same", "earlier", "next"] as const) {
+      const later: MoveCheck = { ...check, future: true, employeeNumberFrom };
+      assert.equal(moveRequest(form, later).employeeNumber, null);
+      assert.equal(
+        moveRequest({ ...form, employeeNumber: "EMP-0042" }, later).employeeNumber,
+        "EMP-0042",
+      );
+    }
   });
 
   it("matches comp off only with comp off", () => {

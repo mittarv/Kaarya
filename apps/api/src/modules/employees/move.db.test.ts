@@ -1451,6 +1451,43 @@ suite("moving an employee between entities", { timeout: 60_000 }, () => {
     expect(moves.map((row) => row.effectiveOn)).toEqual([toDate(first)]);
   });
 
+  it("picks another number when a suggested one is taken after scheduling, but not a typed one", async () => {
+    const schedule = async (typed: boolean) => {
+      const person = await makePerson(a);
+      const { scheduledMoveId } = await scheduleMove(
+        inputFor(a, b, person.id, addDays(today, 3), {
+          employeeNumber: typed ? person.employeeNumber : null,
+        }),
+      );
+      await prisma.membership.update({
+        where: { id: (await makePerson(b)).id },
+        data: { employeeNumber: person.employeeNumber },
+      });
+      const where = { id: scheduledMoveId };
+      await prisma.scheduledMove.update({ where, data: { effectiveOn: toDate(first) } });
+      return { person, where };
+    };
+    const open = await schedule(false);
+    const strict = await schedule(true);
+    await runDueMoves();
+
+    expect(await prisma.scheduledMove.findUniqueOrThrow({ where: open.where })).toMatchObject({
+      status: "done",
+      failure: null,
+    });
+    const moved = await prisma.employeeMove.findFirstOrThrow({
+      where: { fromMembershipId: open.person.id },
+      include: { toMembership: true },
+    });
+    expect(moved.toMembership.employeeNumber).toBeTruthy();
+    expect(moved.toMembership.employeeNumber).not.toBe(open.person.employeeNumber);
+
+    expect(await prisma.scheduledMove.findUniqueOrThrow({ where: strict.where })).toMatchObject({
+      status: "scheduled",
+      failure: "That employee ID is already in use in the new entity.",
+    });
+  });
+
   it("lets only one of two simultaneous moves through", async () => {
     const person = await makePerson(a);
     const results = await Promise.allSettled([

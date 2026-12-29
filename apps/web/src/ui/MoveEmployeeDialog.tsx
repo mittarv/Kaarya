@@ -42,7 +42,11 @@ type ScheduledResult = { scheduled: true };
 
 const numberHelp = (check: MoveCheck, untouched: boolean) => {
   const there = check.toEntity.name;
-  if (check.employeeNumberFrom === "same") return "Same as now. You can change it.";
+  if (check.employeeNumberFrom === "same") {
+    return check.future && untouched
+      ? "Same as now. If it is taken by their first day, they get another free one."
+      : "Same as now. You can change it.";
+  }
   const taken = `Someone in ${there} already has their current number.`;
   if (check.employeeNumberFrom === "earlier") {
     return `${taken} This is their earlier number there. You can change it.`;
@@ -455,9 +459,11 @@ export default function MoveEmployeeDialog({
                 label: "Employee number",
                 value:
                   form.employeeNumber?.trim() ||
-                  (check.future && check.employeeNumberFrom === "next"
-                    ? "Next free number that day"
-                    : check.suggestedEmployeeNumber),
+                  (!check.future
+                    ? check.suggestedEmployeeNumber
+                    : check.employeeNumberFrom === "next"
+                      ? "Next free number that day"
+                      : `${check.suggestedEmployeeNumber} (checked again that day)`),
               },
             ]}
           />
