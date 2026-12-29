@@ -322,24 +322,6 @@ router.get(
       }
       throw err;
     }
-    if (membership.id !== req.membershipId) {
-      await writeAuditLog(prisma, {
-        organizationId: req.organizationId!,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "EXPORT",
-        entityType: "employee_document",
-        entityId: row.id,
-        feature: "employee_records",
-        description: `Downloaded document ${row.title}.`,
-        metadata: {
-          membershipId: membership.id,
-          title: row.title,
-          documentType: row.documentType,
-          fileName: row.fileName,
-        },
-      });
-    }
     const inline =
       String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
     const safeTitle = row.title.replace(/[^\w\s.-]/g, "").trim() || "document";
@@ -350,7 +332,26 @@ router.get(
       "Content-Disposition",
       `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
     );
-    await sendStoredFile(res, file);
+    await sendStoredFile(res, file, async () => {
+      if (membership.id !== req.membershipId) {
+        await writeAuditLog(prisma, {
+          organizationId: req.organizationId!,
+          actorUserId: req.user!.id,
+          actorName: actorDisplayName(req.user!),
+          action: "EXPORT",
+          entityType: "employee_document",
+          entityId: row.id,
+          feature: "employee_records",
+          description: `Downloaded document ${row.title}.`,
+          metadata: {
+            membershipId: membership.id,
+            title: row.title,
+            documentType: row.documentType,
+            fileName: row.fileName,
+          },
+        });
+      }
+    });
   },
 );
 

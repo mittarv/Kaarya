@@ -95,4 +95,46 @@ describe("stored upload reads", () => {
     expect(res.destroyed).toBe(true);
     expect(res.writableFinished).toBe(false);
   });
+
+  describe("when something fails before the response starts", () => {
+    const makeRes = () => {
+      const write = vi.fn((_chunk, _encoding, done) => done());
+      const res = Object.assign(new Writable({ write }), {
+        setHeader: vi.fn(),
+        removeHeader: vi.fn(),
+      });
+      return { res, write };
+    };
+
+    it("closes the open file and leaves the response free for an error reply", async () => {
+      const { stream } = await createLocalBlobStorage({ driver: "local", uploadRoot }).openObject(
+        key,
+      );
+      const { res, write } = makeRes();
+      const failed = new Error("Audit log is down");
+      await expect(
+        sendStoredFile(res as never, { stream, size: 20 }, () => Promise.reject(failed)),
+      ).rejects.toBe(failed);
+      await vi.waitFor(() => expect(stream.closed).toBe(true));
+      expect(write).not.toHaveBeenCalled();
+      expect(res.destroyed).toBe(false);
+      expect(res.setHeader).not.toHaveBeenCalled();
+      expect(res.removeHeader).toHaveBeenCalledWith("Content-Type");
+      expect(res.removeHeader).toHaveBeenCalledWith("Content-Disposition");
+    });
+
+    it("throws a storage error that arrives during the wait", async () => {
+      const stream = new Readable({ read: () => undefined });
+      const { res, write } = makeRes();
+      const failed = new Error("Bucket went away");
+      await expect(
+        sendStoredFile(res as never, { stream, size: 8 }, async () => {
+          stream.destroy(failed);
+          await new Promise((resolve) => setImmediate(resolve));
+        }),
+      ).rejects.toBe(failed);
+      expect(write).not.toHaveBeenCalled();
+      expect(res.destroyed).toBe(false);
+    });
+  });
 });
