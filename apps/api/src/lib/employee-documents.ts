@@ -6,7 +6,7 @@ import {
   fromEntityName,
   loadEarlierEmployment,
 } from "./employment-history.js";
-import { getBlobStorage, readStoredUpload } from "./storage/create-blob-storage.js";
+import { getBlobStorage, openStoredUpload } from "./storage/create-blob-storage.js";
 import { employeeDocumentObjectKey } from "./storage/document-keys.js";
 import { prisma } from "./prisma.js";
 import { reindexRequestSource, withRequestIndex } from "../modules/employees/request-index.js";
@@ -274,15 +274,12 @@ export const replaceEmployeeDocumentFile = withRequestIndex(
     }
 
     if (!input.preserveOldFile) {
-      try {
-        await deleteEmployeeDocumentFile({
-          organizationId: input.organizationId,
-          membershipId: input.membershipId,
-          storageKey: oldStorageKey,
-        });
-      } catch {
-        // Silently ignore if old file removal fails; new file and DB record are intact
-      }
+      // Not awaited: the new file and row are saved, so the person need not wait for this.
+      void deleteEmployeeDocumentFile({
+        organizationId: input.organizationId,
+        membershipId: input.membershipId,
+        storageKey: oldStorageKey,
+      }).catch(() => undefined);
     }
 
     return updated;
@@ -348,26 +345,23 @@ export const supersedeEmployeeDocument = withRequestIndex(
       }
     })();
     if (!input.preserveOldFile) {
-      try {
-        await deleteEmployeeDocumentFile({
-          organizationId: input.organizationId,
-          membershipId: input.membershipId,
-          storageKey: input.oldStorageKey,
-        });
-      } catch {
-        // Best-effort cleanup of replaced storage file
-      }
+      // Not awaited: the new file and row are saved, so the person need not wait for this.
+      void deleteEmployeeDocumentFile({
+        organizationId: input.organizationId,
+        membershipId: input.membershipId,
+        storageKey: input.oldStorageKey,
+      }).catch(() => undefined);
     }
     return updated;
   },
 );
 
-export const readEmployeeDocumentFile = async (input: {
+export const openEmployeeDocumentFile = async (input: {
   organizationId: string;
   membershipId: string;
   storageKey: string;
 }) =>
-  readStoredUpload(
+  openStoredUpload(
     employeeDocumentObjectKey(input.organizationId, input.membershipId, input.storageKey),
   );
 

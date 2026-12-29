@@ -336,6 +336,19 @@ const announcementDetailRow = (
     <td valign="middle" style="padding:7px 0;font-family:${FONT};line-height:22px;${emphasis === "label" ? DETAIL_PLAIN : DETAIL_STRONG}word-break:break-word;">${value}</td>
   </tr>`;
 
+/** Caller-worded emails on the card layout; each name picks the illustration. */
+export const CARD_TEMPLATES = [
+  "requestPending",
+  "requestApproved",
+  "requestRejected",
+  "attendanceNotice",
+] as const;
+
+export type CardTemplate = (typeof CARD_TEMPLATES)[number];
+
+export const isCardTemplate = (name: string | undefined): name is CardTemplate =>
+  (CARD_TEMPLATES as readonly string[]).includes(name ?? "");
+
 export const announcementMailContent = (vars: MailVars) => {
   const hasHoliday = Boolean(vars.holidayName || vars.holidayDate);
   const detailsRows = [
@@ -352,6 +365,17 @@ export const announcementMailContent = (vars: MailVars) => {
     vars.requestType ? announcementDetailRow("Request Type", vars.requestType) : "",
     vars.requestNumber ? announcementDetailRow("Request Number", vars.requestNumber) : "",
     vars.requestedOn ? announcementDetailRow("Requested On", vars.requestedOn) : "",
+    vars.expenseCategory ? announcementDetailRow("Category", vars.expenseCategory) : "",
+    vars.expenseDate ? announcementDetailRow("Expense Date", vars.expenseDate) : "",
+    vars.amountClaimed ? announcementDetailRow("Amount Claimed", vars.amountClaimed) : "",
+    vars.amountApproved ? announcementDetailRow("Amount Approved", vars.amountApproved) : "",
+    vars.formName ? announcementDetailRow("Form", vars.formName) : "",
+    vars.financialYear ? announcementDetailRow("Financial Year", vars.financialYear) : "",
+    vars.documentName ? announcementDetailRow("Document", vars.documentName) : "",
+    vars.documentType ? announcementDetailRow("Document Type", vars.documentType) : "",
+    vars.workDate ? announcementDetailRow("Attendance Date", vars.workDate) : "",
+    vars.checkOutTime ? announcementDetailRow("Check-out Time", vars.checkOutTime) : "",
+    vars.lastWorkingDay ? announcementDetailRow("Last Working Day", vars.lastWorkingDay) : "",
     vars.requestStatus ? announcementDetailRow("Status", vars.requestStatus) : "",
     vars.leaveType ? announcementDetailRow("Leave Type", vars.leaveType) : "",
     vars.requestDate ? announcementDetailRow("Request date", vars.requestDate) : "",
@@ -691,13 +715,6 @@ export const mailTemplates = {
       ui.p(
         `${vars.inviterName} added you as an entity administrator for ${ui.strong(vars.orgName)} on Kaarya. You can now access and manage this entity using your Kaarya account.`,
       ) + ui.button(vars.appUrl, "Open Kaarya"),
-  }),
-  profileChangePending: (vars: MailVars, ui: MailUi): MailContent => ({
-    subject: `Profile change waiting for approval · ${vars.orgName}`,
-    title: "Profile change to review",
-    body: ui.p(
-      `${vars.employeeName} submitted a ${vars.section} update. It stays pending until an administrator approves it.`,
-    ),
   }),
   profileChangeDecision: (vars: MailVars, ui: MailUi): MailContent => ({
     subject: `Profile change ${vars.status} · ${vars.orgName}`,

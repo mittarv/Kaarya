@@ -24,6 +24,13 @@ const manager = {
   reason: "manager",
   permissions: [],
 };
+const admin = {
+  membershipId: "admin-1",
+  email: "a@example.test",
+  firstName: "Asha",
+  reason: "admin",
+  permissions: ["attendance.approve"],
+};
 const approver = {
   membershipId: "hr-1",
   email: "h@example.test",
@@ -48,8 +55,8 @@ describe("notifyMissedCheckoutSubmitted", () => {
     vi.clearAllMocks();
   });
 
-  it("tells only the reporting manager, with the day, the entered time, and the reason", async () => {
-    mockAudience.mockResolvedValue([approver, manager]);
+  it("tells the reporting manager and the admins, with the day, the entered time, and the reason", async () => {
+    mockAudience.mockResolvedValue([approver, manager, admin]);
 
     await notifyMissedCheckoutSubmitted(notice);
 
@@ -61,7 +68,10 @@ describe("notifyMissedCheckoutSubmitted", () => {
     });
     expect(mockNotifySafely).toHaveBeenCalledTimes(1);
     const sent = mockNotifySafely.mock.calls[0]![0];
-    expect(sent.recipients).toEqual([manager]);
+    expect(sent.recipients).toEqual([manager, admin]);
+    expect(sent.emailVars).toMatchObject({ workDate: "5 Oct 2026", checkOutTime: "11:59 PM" });
+    // What the employee typed stays in the app, not in email.
+    expect(JSON.stringify(sent.emailVars)).not.toContain("Device was down");
     expect(sent.eventKey).toBe("attendance.missed_checkout:rec-1");
     expect(sent.linkPath).toBeNull();
     expect(sent.content()).toEqual({
@@ -80,7 +90,7 @@ describe("notifyMissedCheckoutSubmitted", () => {
     );
   });
 
-  it("falls back to attendance approvers when the employee has no manager", async () => {
+  it("falls back to attendance approvers when there is no manager or admin", async () => {
     mockAudience.mockResolvedValue([approver]);
 
     await notifyMissedCheckoutSubmitted(notice);
