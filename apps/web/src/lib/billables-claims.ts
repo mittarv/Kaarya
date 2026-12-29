@@ -14,12 +14,11 @@ export type BillablesClaim = {
 
 /** Billables sends free-text statuses. One we do not know is shown under Pending, so no claim is hidden. */
 export const billablesBucket = (status: string) => {
-  const bucket = bucketFor(
-    status
-      .trim()
-      .toLowerCase()
-      .replace(/[\s-]+/g, "_"),
-  );
+  const normalized = status
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+  const bucket = bucketFor(normalized === "approved_for_payment" ? "ready_for_payout" : normalized);
   return bucket === "held" ? "pending" : bucket;
 };
 
