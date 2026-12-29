@@ -392,6 +392,8 @@ model Organization {
   biometricDeviceCommands            BiometricDeviceCommand[]
   employeeMovesOut EmployeeMove[] @relation("MoveFromOrganization")
   employeeMovesIn EmployeeMove[] @relation("MoveToOrganization")
+  scheduledMovesOut ScheduledMove[] @relation("ScheduledFromOrganization")
+  scheduledMovesIn ScheduledMove[] @relation("ScheduledToOrganization")
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -529,6 +531,7 @@ model Membership {
   biometricPunches              BiometricPunch[]
   movesOut                      EmployeeMove[]                      @relation("MoveFromMembership")
   movesIn                       EmployeeMove[]                      @relation("MoveToMembership")
+  scheduledMoves                ScheduledMove[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -585,6 +588,36 @@ model EmployeeMove {
   @@index([fromOrganizationId, effectiveOn], map: "hrms_ce_employee_moves_from_org_idx")
   @@index([toOrganizationId, effectiveOn], map: "hrms_ce_employee_moves_to_org_idx")
   @@map("hrms_ce_employee_moves")
+}
+
+/// A move whose first day is still ahead. History only ever reads EmployeeMove.
+model ScheduledMove {
+  id               String   @id @default(uuid(7)) @db.Char(36)
+  organizationId   String
+  membershipId     String
+  toOrganizationId String
+  /// First day in the new entity.
+  effectiveOn      DateTime @db.Date
+  /// What was chosen in the form. Checked again on the day.
+  request          Json
+  /// scheduled | done | cancelled
+  status           String   @default("scheduled") @db.VarChar(16)
+  /// The membership id while scheduled, null afterwards: one waiting move per person.
+  pendingKey       String?  @unique(map: "hrms_ce_scheduled_moves_pendingKey_key")
+  /// What stopped it on the day. It is tried again until it goes through or is cancelled.
+  failure          String?  @db.VarChar(500)
+  createdByUserId  String
+  createdAt        DateTime @default(now())
+
+  organization   Organization @relation("ScheduledFromOrganization", fields: [organizationId], references: [id], onDelete: Cascade)
+  membership     Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  toOrganization Organization @relation("ScheduledToOrganization", fields: [toOrganizationId], references: [id], onDelete: Cascade)
+
+  @@index([status, effectiveOn], map: "hrms_ce_scheduled_moves_due_idx")
+  @@index([organizationId])
+  @@index([membershipId])
+  @@index([toOrganizationId])
+  @@map("hrms_ce_scheduled_moves")
 }
 
 model EmployeeProfile {

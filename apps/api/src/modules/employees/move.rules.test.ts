@@ -3,6 +3,7 @@ import {
   copyableCustomFields,
   dayBefore,
   instalmentsAfterMove,
+  blocksNow,
   moveDateProblem,
   splitLeave,
 } from "./move.rules.js";
@@ -44,20 +45,26 @@ describe("splitLeave", () => {
 describe("moveDateProblem", () => {
   const base = {
     effectiveOn: "2026-06-01",
-    today: "2026-06-10",
     stintStart: "2024-01-01",
     lastDayInDestination: null,
   };
-  it("accepts a day after the first day, up to today", () => {
+  it("accepts a day after the first day, future ones included", () => {
     expect(moveDateProblem(base)).toBeNull();
-    expect(moveDateProblem({ ...base, effectiveOn: "2026-06-10" })).toBeNull();
+    expect(moveDateProblem({ ...base, effectiveOn: "2099-01-01" })).toBeNull();
     expect(moveDateProblem({ ...base, effectiveOn: "2024-01-02" })).toBeNull();
   });
-  it("refuses the future, the first day here, and days before leaving the new entity", () => {
-    expect(moveDateProblem({ ...base, effectiveOn: "2026-06-11" })).toMatch(/future/);
+  it("refuses the first day here and days before leaving the new entity", () => {
     expect(moveDateProblem({ ...base, effectiveOn: "2024-01-01" })).toMatch(/after/);
     expect(moveDateProblem({ ...base, lastDayInDestination: "2026-06-01" })).toMatch(/after/);
     expect(moveDateProblem({ ...base, lastDayInDestination: "2026-05-31" })).toBeNull();
+  });
+});
+
+describe("blocksNow", () => {
+  it("lets work be finished before a future move, but not what waiting cannot fix", () => {
+    expect(blocksNow({ id: "pending_leave" }, false)).toBe(true);
+    expect(blocksNow({ id: "pending_leave" }, true)).toBe(false);
+    expect(blocksNow({ id: "already_in_entity" }, true)).toBe(true);
   });
 });
 
