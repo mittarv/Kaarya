@@ -17,6 +17,7 @@ const claim = (id: string, over: Partial<BillablesClaim> = {}): BillablesClaim =
 describe("billablesBucket", () => {
   it("reads provider wording whatever its case or spacing", () => {
     assert.equal(billablesBucket("Approved"), "approved");
+    assert.equal(billablesBucket("Approved for Payment"), "approved");
     assert.equal(billablesBucket(" partially approved "), "approved");
     assert.equal(billablesBucket("PAID"), "paid");
     assert.equal(billablesBucket("Rejected"), "rejected");
