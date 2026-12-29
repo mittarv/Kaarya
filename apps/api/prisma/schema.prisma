@@ -2634,6 +2634,7 @@ model ReimbursementClaim {
   receiptFileSize   Int?
   reviewerComment   String?   @db.VarChar(1000)
   resubmittedFromId String?
+  billablesPayoutKey String?  @unique(map: "hrms_ce_reimb_claim_billables_payout_key") @db.VarChar(73)
   payrollCycleId    String?
   payrollRecordId   String?
   paidAt            DateTime?

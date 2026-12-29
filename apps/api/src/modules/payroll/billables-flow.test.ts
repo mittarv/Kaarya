@@ -10,6 +10,8 @@ import { ensureInstance } from "../../lib/instance-identity.js";
 import { prisma } from "../../lib/prisma.js";
 import { signAuthToken } from "../../lib/jwt.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
+import { loadBillablesPayouts, saveBillablesPayout } from "./billables-payroll.js";
+import { deleteRun } from "./payroll-run.service.js";
 import { pollBillables } from "./billables-sync.js";
 
 // Opt-in integration fixture. Use a migrated, disposable local MySQL database.
@@ -225,6 +227,111 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
         total: 1,
         claims: [{ id: claim.id }],
       });
+      const membership = await prisma.membership.findFirstOrThrow({
+        where: { organizationId: org.id, user: { email: employee.email } },
+      });
+      await seedOrgRoles(prisma, other.id);
+      await prisma.organizationModule.create({
+        data: { organizationId: other.id, moduleId: "reimbursements" },
+      });
+      await prisma.reimbursementSettings.create({
+        data: { entityId: other.id, source: "billables" },
+      });
+      const formerMembership = await prisma.membership.create({
+        data: {
+          organizationId: other.id,
+          userId: membership.userId,
+          roleSlug: "user",
+          isEmployed: true,
+          employmentStatus: "exited",
+        },
+      });
+      await prisma.reimbursementCategory.create({
+        data: {
+          entityId: org.id,
+          name: "Billables Reimbursement",
+          nameKey: "billables:payroll",
+          taxable: false,
+        },
+      });
+      const syncedClaim = { organizationId: instance.id, externalId: claim.id };
+      const approve = async (status: string) => {
+        await prisma.billablesClaim.update({
+          where: { organizationId_externalId: syncedClaim },
+          data: { details: { ...claim, status } },
+        });
+      };
+      await approve("Approved for Payment");
+      const filtered = mine + "&status=Approved%20for%20Payment&q=Taxi";
+      expect(await (await request(filtered, employee.token)).json()).toMatchObject({ total: 1 });
+      const loadPayouts = () =>
+        loadBillablesPayouts(
+          prisma,
+          org.id,
+          [{ id: membership.id, user: { email: employee.email } }],
+          [],
+          "2026-12-31",
+        );
+      const [payout] = (await loadPayouts()).payouts;
+      expect(payout).toMatchObject({ amountApproved: claim.amount, category: { taxable: false } });
+      await prisma.membership.update({
+        where: { id: formerMembership.id },
+        data: { employmentStatus: "active" },
+      });
+      expect(await loadPayouts()).toEqual({
+        payouts: [],
+        ambiguousMemberIds: new Set([membership.id]),
+      });
+      await prisma.membership.delete({ where: { id: formerMembership.id } });
+
+      const run = await prisma.payrollRun.create({
+        data: {
+          entityId: org.id,
+          periodYear: 2026,
+          periodMonth: 12,
+          periodStart: new Date("2026-12-01"),
+          periodEnd: new Date("2026-12-31"),
+          currency: "INR",
+          excluded: [],
+          calculatedAt: new Date(),
+          createdByUserId: users[0],
+        },
+      });
+      const slip = await prisma.payslip.create({
+        data: {
+          runId: run.id,
+          entityId: org.id,
+          membershipId: membership.id,
+          status: "draft",
+          currency: "INR",
+          daysInPeriod: 31,
+          employedDays: 31,
+          unpaidLeaveDays: 0,
+          paidDays: 31,
+          monthlyCtc: 0,
+          grossEarnings: 0,
+          totalDeductions: 0,
+          reimbursementTotal: claim.amount,
+          employerContributions: 0,
+          lopAmount: 0,
+          netPay: claim.amount,
+          employee: {},
+          notes: [],
+          calculatedAt: new Date(),
+        },
+      });
+      await saveBillablesPayout(prisma, org.id, payout);
+      await prisma.reimbursementClaim.update({
+        where: { id: payout.id },
+        data: { status: "queued_for_payroll", payrollRecordId: slip.id, payrollCycleId: run.id },
+      });
+      await approve("Rejected");
+      expect((await loadPayouts()).payouts).toEqual([]);
+      await prisma.$transaction((tx) => deleteRun(tx, run, users[0]));
+      expect(
+        await prisma.reimbursementClaim.findUnique({ where: { id: payout.id } }),
+      ).toMatchObject({ status: "withdrawn", billablesPayoutKey: null, payrollRecordId: null });
+
       const legacyClaim = { ...claim, id: randomUUID(), title: "Legacy claim" };
       await prisma.billablesConnection.create({
         data: {
@@ -299,6 +406,8 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
       await new Promise<void>((resolve) => server.close(() => resolve()));
       await prisma.billablesConnection.deleteMany({ where: { organizationId: instance.id } });
       await prisma.billablesGrant.deleteMany({ where: { organizationId: instance.id } });
+      await prisma.reimbursementClaim.deleteMany({ where: { entityId: org.id } });
+
       await prisma.organization.deleteMany({ where: { id: { in: [org.id, other.id] } } });
       await prisma.user.deleteMany({ where: { id: { in: users } } });
     }

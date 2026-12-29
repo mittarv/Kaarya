@@ -1,7 +1,8 @@
 import { formatDateTime12 } from "../lib/shift-time";
-import { ChevronRight, ExternalLink, History, RefreshCw, X } from "lucide-react";
+import { Check, ChevronRight, Eye, History, Plus, RefreshCw, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import BillablesClaimForm from "./BillablesClaimForm";
 import { api } from "../lib/api";
 import {
   billablesBucket,
@@ -64,15 +65,231 @@ function StatusBadge({ status, outline = false }: { status: string; outline?: bo
   );
 }
 
+type ReviewAction = "approve" | "reject";
+type Receipt = { id: string; filename: string; mimetype: string; downloadable: boolean };
+type ReviewAccess = { status: string; stage: string | null; canReview: boolean; actions: string[] };
+type LiveClaim = ReviewAccess & { attachments: Receipt[] };
+const claimPath = (id: string) => "/api/org/payroll/billables/claims/" + id;
+
+function allowedActions(access?: ReviewAccess) {
+  return access?.canReview &&
+    access.stage === "Finance" &&
+    access.status.toLowerCase() === "pending"
+    ? access.actions
+    : [];
+}
+
+function ClaimRowActions({
+  claim,
+  onOpen,
+  refreshKey,
+}: {
+  claim: Claim;
+  onOpen: (action?: ReviewAction) => void;
+  refreshKey: number;
+}) {
+  const [access, setAccess] = useState<ReviewAccess>();
+  const { id, title, status } = claim;
+
+  useEffect(() => {
+    setAccess(undefined);
+    if (status.toLowerCase() !== "pending") return;
+    const controller = new AbortController();
+    void api<ReviewAccess>(claimPath(id) + "?finance=true", { signal: controller.signal }).then(
+      (result) => {
+        if (!controller.signal.aborted) setAccess(result);
+      },
+      () => {
+        /* Details can still be opened if Billables is unavailable. */
+      },
+    );
+    return () => controller.abort();
+  }, [id, status, refreshKey]);
+
+  const actions = allowedActions(access);
+  const name = title || "claim";
+  return (
+    <div className="billables-row-actions">
+      <button
+        type="button"
+        className="reim-link-action is-primary"
+        aria-label={`View ${name}`}
+        onClick={() => onOpen()}
+      >
+        <Eye size={16} aria-hidden />
+        View
+      </button>
+      {(actions.includes("approve") || actions.includes("reject")) && (
+        <div className="reim-actions-row billables-review-actions">
+          {actions.includes("approve") && (
+            <button
+              type="button"
+              className="reim-icon-btn is-check"
+              aria-label={`Approve ${name}`}
+              title="Review and approve"
+              onClick={() => onOpen("approve")}
+            >
+              <Check size={16} aria-hidden />
+            </button>
+          )}
+          {actions.includes("reject") && (
+            <button
+              type="button"
+              className="reim-icon-btn is-cross"
+              aria-label={`Reject ${name}`}
+              title="Review and reject"
+              onClick={() => onOpen("reject")}
+            >
+              <X size={16} aria-hidden />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ClaimReceipt({ receipt, path, query }: { receipt: Receipt; path: string; query: string }) {
+  const [url, setUrl] = useState<string>();
+  const [failed, setFailed] = useState(false);
+  const [imageFailed, setImageFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
+  const { id, downloadable, mimetype, filename } = receipt;
+
+  useEffect(() => {
+    if (!downloadable) return;
+    const controller = new AbortController();
+    const endpoint = path + "/attachments/" + encodeURIComponent(id) + "/download" + query;
+    void api<{ url: string }>(endpoint, { signal: controller.signal }).then(
+      (result) => {
+        if (!controller.signal.aborted) setUrl(result.url);
+      },
+      () => {
+        if (!controller.signal.aborted) setFailed(true);
+      },
+    );
+    return () => controller.abort();
+  }, [id, downloadable, path, query, retry]);
+
+  const isImage = ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(mimetype);
+  return (
+    <li>
+      <div className="myr-file-meta">
+        <strong>{filename}</strong>
+        {url ? (
+          <>
+            {isImage && !imageFailed && (
+              <img
+                src={url}
+                alt={filename}
+                referrerPolicy="no-referrer"
+                loading="lazy"
+                className="block max-h-80 max-w-full object-contain"
+                onError={() => setImageFailed(true)}
+              />
+            )}
+            <a
+              href={url}
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={`Open original receipt: ${filename}`}
+            >
+              Open original receipt
+            </a>
+          </>
+        ) : failed ? (
+          <button
+            type="button"
+            className="text-btn"
+            onClick={() => {
+              setFailed(false);
+              setRetry((value) => value + 1);
+            }}
+          >
+            Retry loading receipt
+          </button>
+        ) : downloadable ? (
+          <small role="status">Loading receipt…</small>
+        ) : (
+          <small>Receipt access unavailable</small>
+        )}
+      </div>
+    </li>
+  );
+}
+
 function ClaimDetails({
   claim,
   finance,
+  claimUrl,
+  initialAction,
+  onChanged,
   onClose,
 }: {
   claim: Claim;
   finance: boolean;
+  claimUrl?: string | null;
+  initialAction?: ReviewAction;
+  onChanged: (status: string) => void;
   onClose: () => void;
 }) {
+  const path = claimPath(claim.id);
+  const query = finance ? "?finance=true" : "";
+  const [live, setLive] = useState<LiveClaim>();
+  const [unavailable, setUnavailable] = useState(false);
+  const [pending, setPending] = useState<string>();
+  const [rejecting, setRejecting] = useState(initialAction === "reject");
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void api<NonNullable<typeof live>>(path + query, { signal: controller.signal }).then(
+      (result) => {
+        if (!controller.signal.aborted) {
+          setLive(result);
+          setUnavailable(false);
+        }
+      },
+      () => {
+        if (!controller.signal.aborted) setUnavailable(true);
+      },
+    );
+    return () => controller.abort();
+  }, [path, query, refresh]);
+
+  const canReview =
+    finance &&
+    live?.canReview &&
+    live.stage === "Finance" &&
+    live.status.toLowerCase() === "pending";
+
+  async function review(action: "approve" | "reject") {
+    if (pending || !canReview || !live?.actions.includes(action)) return;
+    setPending(action);
+    setError("");
+    try {
+      const result = await api<{ status: string; stage?: string | null }>(path + "/actions", {
+        method: "POST",
+        body: JSON.stringify({
+          action,
+          expectedStage: live.stage,
+          ...(action === "reject" ? { comment: reason.trim() } : {}),
+        }),
+      });
+      setLive({ ...live, status: result.status, stage: result.stage ?? null, actions: [] });
+      setRejecting(false);
+      setRefresh((value) => value + 1);
+      onChanged(result.status);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Couldn’t update the claim.");
+      setRefresh((value) => value + 1);
+    } finally {
+      setPending(undefined);
+    }
+  }
+
   const isTopLayer = useModalLayer(true);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -121,7 +338,7 @@ function ClaimDetails({
             </div>
           </div>
           <div className="myr-detail-side">
-            <StatusBadge status={claim.status} outline />
+            <StatusBadge status={live?.status ?? claim.status} outline />
             {finance ? (
               <div className="myr-fact">
                 <span>Employee</span>
@@ -143,7 +360,82 @@ function ClaimDetails({
           <span>Description</span>
           <p>{claim.description || "—"}</p>
         </div>
+        <div className="myr-detail-block">
+          <span>Receipts</span>
+          {live ? (
+            live.attachments.length ? (
+              <ul className="myr-picked billables-receipts">
+                {live.attachments.map((receipt) => (
+                  <ClaimReceipt key={receipt.id} receipt={receipt} path={path} query={query} />
+                ))}
+              </ul>
+            ) : (
+              <p>No receipts available for this claim.</p>
+            )
+          ) : unavailable ? (
+            <>
+              <p>Receipts couldn’t be loaded for your Billables account.</p>
+              {claimUrl && (
+                <a href={claimUrl} target="_blank" rel="noopener noreferrer">
+                  Open Billables
+                </a>
+              )}
+            </>
+          ) : (
+            <p role="status">Loading receipts…</p>
+          )}
+        </div>
+        {canReview && live.actions.includes("reject") && rejecting && (
+          <label className="myr-field">
+            <span className="myr-label">Rejection reason</span>
+            <textarea
+              value={reason}
+              maxLength={1000}
+              onChange={(event) => setReason(event.target.value)}
+            />
+          </label>
+        )}
+        {finance &&
+          live?.canReview &&
+          live.status.toLowerCase() === "pending" &&
+          (!canReview || live.actions.length === 0) && (
+            <p className="muted">
+              {canReview
+                ? "Billables hasn’t granted approval or rejection for this claim."
+                : live.stage
+                  ? `Current approval stage in Billables: ${live.stage}.`
+                  : "Waiting for the approval stage from Billables."}
+            </p>
+          )}
+        {error && (
+          <p className="myr-inline-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="myr-dialog-actions">
+          {canReview && live.actions.includes("approve") && !rejecting && (
+            <Button
+              type="button"
+              disabled={Boolean(pending)}
+              onClick={() => void review("approve")}
+            >
+              {pending === "approve"
+                ? "Approving…"
+                : initialAction === "approve"
+                  ? "Confirm approval"
+                  : "Approve"}
+            </Button>
+          )}
+          {canReview && live.actions.includes("reject") && (
+            <button
+              type="button"
+              className="myr-btn myr-btn-ghost"
+              disabled={Boolean(pending) || (rejecting && !reason.trim())}
+              onClick={() => (rejecting ? void review("reject") : setRejecting(true))}
+            >
+              {pending === "reject" ? "Rejecting…" : rejecting ? "Confirm rejection" : "Reject"}
+            </button>
+          )}
           <button type="button" className="myr-btn myr-btn-ghost" onClick={onClose}>
             Close
           </button>
@@ -171,6 +463,13 @@ export default function BillablesReimbursements({
   const [category, setCategory] = useState("");
   const [page, setPage] = useState(1);
   const [detail, setDetail] = useState<Claim | null>(null);
+  const [claimFormOpen, setClaimFormOpen] = useState(false);
+  const [claimSubmitted, setClaimSubmitted] = useState(false);
+  const [initialAction, setInitialAction] = useState<ReviewAction>();
+  const openDetail = (claim: Claim, action?: ReviewAction) => {
+    setInitialAction(action);
+    setDetail(claim);
+  };
   const [refreshKey, setRefreshKey] = useState(0);
   const [loading, setLoading] = useState(false);
   const datesInvalid = Boolean(draftDates.from && draftDates.to && draftDates.from > draftDates.to);
@@ -248,22 +547,58 @@ export default function BillablesReimbursements({
     : "Waiting for the first update from Billables.";
 
   return (
-    <div className="myr-page billables-page">
-      <header className="myr-header billables-header">
+    <div className={finance ? "reim-page billables-page" : "myr-page billables-page"}>
+      <header className={finance ? "reim-header billables-header" : "myr-header billables-header"}>
         <div>
-          <h1>{finance ? "Reimbursement" : "My Reimbursements"}</h1>
-          <p>{finance ? syncText : "Track and manage your expense claims"}</p>
-          {finance ? null : <p>{syncText}</p>}
+          <h1 className={finance ? "reim-title" : undefined}>
+            {finance ? "Reimbursements" : "My Reimbursements"}
+          </h1>
+          <p className={finance ? "reim-subtitle" : undefined}>{syncText}</p>
         </div>
-        <Button variant="ghost" disabled={loading} onClick={() => setRefreshKey((key) => key + 1)}>
-          <RefreshCw size={16} aria-hidden />
-          {loading ? "Refreshing…" : "Refresh"}
-        </Button>
+        {finance && (
+          <Button
+            className="billables-toolbar-button"
+            variant="ghost"
+            disabled={loading}
+            onClick={() => setRefreshKey((key) => key + 1)}
+          >
+            <RefreshCw size={16} aria-hidden />
+            {loading ? "Refreshing…" : "Refresh"}
+          </Button>
+        )}
       </header>
       {status?.syncFailed ? (
         <p role="status">Updates from Billables are delayed. Kaarya will retry automatically.</p>
       ) : null}
       {error ? <p role="alert">{error}</p> : null}
+
+      {!finance && (
+        <div className="billables-employee-toolbar">
+          <Button
+            type="button"
+            className="billables-toolbar-button"
+            onClick={() => {
+              setClaimSubmitted(false);
+              setClaimFormOpen(true);
+            }}
+          >
+            <Plus size={16} aria-hidden />
+            <span>Claim Reimbursement</span>
+          </Button>
+          <Button
+            className="billables-toolbar-button"
+            variant="ghost"
+            disabled={loading}
+            onClick={() => setRefreshKey((key) => key + 1)}
+          >
+            <RefreshCw size={16} aria-hidden />
+            {loading ? "Refreshing…" : "Refresh"}
+          </Button>
+        </div>
+      )}
+      {claimSubmitted && (
+        <p role="status">Claim submitted to Billables. It will appear after the next sync.</p>
+      )}
 
       <div className="myr-stats">
         {REIMBURSEMENT_BUCKETS.map(({ id, label, icon: Icon }) => (
@@ -295,73 +630,76 @@ export default function BillablesReimbursements({
         ))}
       </div>
 
-      <section className="myr-card myr-list-card" aria-busy={loading}>
+      <section
+        className={finance ? "reim-card billables-list" : "myr-card myr-list-card billables-list"}
+        aria-busy={loading}
+      >
         <div className="myr-list-head">
           <div className="myr-list-copy">
             <h2>{active.title}</h2>
             <p>{active.subtitle}</p>
           </div>
-          <div className="myr-filters billables-filters">
-            <SearchField
-              containerClassName="myr-search"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-              placeholder={finance ? "Search by name or type..." : "Search by title or type..."}
-              aria-label={finance ? "Search by name or type" : "Search by title or type"}
+        </div>
+        <div className="myr-filters billables-filters">
+          <SearchField
+            containerClassName="myr-search"
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
+            placeholder={finance ? "Search by employee or claim…" : "Search by title or type…"}
+            aria-label={finance ? "Search by employee or claim" : "Search by title or type"}
+          />
+          {finance && categories.length > 0 ? (
+            <div className="billables-category">
+              <Select
+                value={category}
+                onChange={(value) => {
+                  setCategory(value);
+                  setPage(1);
+                }}
+                options={[
+                  { value: "", label: "All categories" },
+                  ...categories.map((name) => ({ value: name, label: name })),
+                ]}
+                aria-label="Category"
+              />
+            </div>
+          ) : null}
+          <label className="myr-filter-date billables-date-filter">
+            <span>From</span>
+            <input
+              type="date"
+              aria-label="Expense date from"
+              value={draftDates.from}
+              max={draftDates.to || undefined}
+              onChange={(event) => setDraftDates({ ...draftDates, from: event.target.value })}
             />
-            {finance ? (
-              <div className="billables-category">
-                <Select
-                  value={category}
-                  onChange={(value) => {
-                    setCategory(value);
-                    setPage(1);
-                  }}
-                  options={[
-                    { value: "", label: "All categories" },
-                    ...categories.map((name) => ({ value: name, label: name })),
-                  ]}
-                  aria-label="Category"
-                />
-              </div>
-            ) : null}
-            <label className="myr-range">
-              <span>From</span>
-              <input
-                type="date"
-                aria-label="Expense date from"
-                value={draftDates.from}
-                max={draftDates.to || undefined}
-                onChange={(event) => setDraftDates({ ...draftDates, from: event.target.value })}
-              />
-            </label>
-            <label className="myr-range">
-              <span>To</span>
-              <input
-                type="date"
-                aria-label="Expense date to"
-                value={draftDates.to}
-                min={draftDates.from || undefined}
-                onChange={(event) => setDraftDates({ ...draftDates, to: event.target.value })}
-              />
-            </label>
-            <button
-              type="button"
-              className="myr-clear"
-              onClick={() => {
-                setSearch("");
-                setCategory("");
-                setDraftDates({ from: "", to: "" });
-                setPage(1);
-              }}
-            >
-              <History size={15} aria-hidden="true" />
-              Clear all
-            </button>
-          </div>
+          </label>
+          <label className="myr-filter-date billables-date-filter">
+            <span>To</span>
+            <input
+              type="date"
+              aria-label="Expense date to"
+              value={draftDates.to}
+              min={draftDates.from || undefined}
+              onChange={(event) => setDraftDates({ ...draftDates, to: event.target.value })}
+            />
+          </label>
+          <button
+            type="button"
+            className="myr-clear"
+            onClick={() => {
+              setSearch("");
+              setCategory("");
+              setDraftDates({ from: "", to: "" });
+              setPage(1);
+            }}
+          >
+            <History size={15} aria-hidden="true" />
+            Clear all
+          </button>
         </div>
         {datesInvalid ? (
           <p className="myr-inline-error" role="alert">
@@ -392,7 +730,7 @@ export default function BillablesReimbursements({
                   <tr>
                     <th className="myr-title-cell">{finance ? "Employee" : "Title"}</th>
                     <th className={finance ? "billables-claim-date" : undefined}>Expense Date</th>
-                    <th className="billables-claim-category">{finance ? "Category" : "Type"}</th>
+                    <th className="billables-claim-category">{finance ? "Claim" : "Type"}</th>
                     <th>Amount</th>
                     <th>Status</th>
                     {finance ? <th>Actions</th> : null}
@@ -403,14 +741,14 @@ export default function BillablesReimbursements({
                     <tr
                       key={claim.id}
                       tabIndex={finance ? undefined : 0}
-                      onClick={() => setDetail(claim)}
+                      onClick={finance ? undefined : () => openDetail(claim)}
                       onKeyDown={
                         finance
                           ? undefined
                           : (event) => {
                               if (event.key === "Enter" || event.key === " ") {
                                 event.preventDefault();
-                                setDetail(claim);
+                                openDetail(claim);
                               }
                             }
                       }
@@ -423,6 +761,9 @@ export default function BillablesReimbursements({
                               <small className="muted">{claim.employee.employeeNumber}</small>
                             ) : null}
                             <small className="muted billables-claim-inline-date">
+                              {claim.title || "Untitled reimbursement"}
+                            </small>
+                            <small className="muted billables-claim-inline-date">
                               {formatDate(claim.expenseDate)}
                             </small>
                           </>
@@ -434,7 +775,10 @@ export default function BillablesReimbursements({
                         {formatDate(claim.expenseDate)}
                       </td>
                       <td className="billables-claim-category billables-claim-text">
-                        {claim.category || "—"}
+                        {finance ? claim.title || "Untitled reimbursement" : claim.category || "—"}
+                        {finance && claim.category && (
+                          <small className="muted">{claim.category}</small>
+                        )}
                       </td>
                       <td className="myr-amount-cell">
                         {formatFinanceMoneyExact(claim.amount, claim.currency)}
@@ -444,13 +788,11 @@ export default function BillablesReimbursements({
                       </td>
                       {finance ? (
                         <td>
-                          <button
-                            type="button"
-                            className="text-btn"
-                            aria-label={`View ${claim.title || "claim"}`}
-                          >
-                            View
-                          </button>
+                          <ClaimRowActions
+                            claim={claim}
+                            refreshKey={refreshKey}
+                            onOpen={(action) => openDetail(claim, action)}
+                          />
                         </td>
                       ) : null}
                     </tr>
@@ -469,28 +811,35 @@ export default function BillablesReimbursements({
         )}
       </section>
 
-      {finance ? null : (
-        <section className="myr-card myr-form-card">
-          <div className="myr-form-head">
-            <h2>Claim a Reimbursement</h2>
-            <p>Submit your claim in Billables. Its status appears here.</p>
-          </div>
-          {status?.claimUrl ? (
-            <a
-              className="btn billables-claim-link"
-              href={status.claimUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              Claim on Billables
-              <ExternalLink size={16} aria-label="(opens in a new tab)" />
-            </a>
-          ) : null}
-        </section>
+      {claimFormOpen && (
+        <BillablesClaimForm
+          onClose={() => setClaimFormOpen(false)}
+          onSaved={() => {
+            setClaimFormOpen(false);
+            setClaimSubmitted(true);
+            setRefreshKey((value) => value + 1);
+          }}
+        />
       )}
 
       {detail ? (
-        <ClaimDetails claim={detail} finance={finance} onClose={() => setDetail(null)} />
+        <ClaimDetails
+          key={detail.id}
+          claim={detail}
+          initialAction={initialAction}
+          finance={finance}
+          claimUrl={status?.claimUrl}
+          onChanged={(updatedStatus) => {
+            setClaims(
+              (rows) =>
+                rows?.map((row) =>
+                  row.id === detail.id ? { ...row, status: updatedStatus } : row,
+                ) ?? null,
+            );
+            setDetail({ ...detail, status: updatedStatus });
+          }}
+          onClose={() => setDetail(null)}
+        />
       ) : null}
     </div>
   );
