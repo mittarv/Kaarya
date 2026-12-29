@@ -3,7 +3,9 @@ import { describe, it } from "node:test";
 import {
   blockerLink,
   emptyMoveForm,
+  leaveCarries,
   leaveTargets,
+  leaveToMatch,
   moveFormProblem,
   moveRequest,
   type MoveCheck,
@@ -75,6 +77,26 @@ describe("moving an employee", () => {
         "EMP-0042",
       );
     }
+  });
+
+  it("asks only about comp off and booked leave on a reset", () => {
+    const leave = [
+      row("casual"),
+      row("booked", { booked: true }),
+      row("comp", { compOff: true }),
+      row("no-comp", { compOff: true, given: false }),
+    ];
+    const ids = (leaveMode: "carry" | "reset") =>
+      leaveToMatch({ ...form, leaveMode }, { ...check, leave }).map((item) => item.leaveTypeId);
+    assert.deepEqual(ids("carry"), ["casual", "booked", "comp", "no-comp"]);
+    assert.deepEqual(ids("reset"), ["booked", "comp"]);
+    const reset = { ...form, leaveMode: "reset" as const };
+    assert.deepEqual(
+      leave.map((item) => leaveCarries(reset, item)),
+      [false, false, true, true],
+    );
+    assert.equal(moveRequest(reset, check).leaveMode, "reset");
+    assert.equal(moveRequest(form, check).leaveMode, "carry");
   });
 
   it("matches comp off only with comp off", () => {

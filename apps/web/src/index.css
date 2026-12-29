@@ -83896,6 +83896,17 @@ button.salary-stat-card {
   margin-top: 0;
 }
 
+/* Carry forward or Reset: the same cards as the salary template choice, side by side. */
+.leave-treatment {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.5rem;
+}
+.leave-treatment > label:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
 /* Leave rows in the move dialog: name, balance and choice line up down the list. */
 .move-leave {
   display: grid;

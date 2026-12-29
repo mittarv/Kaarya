@@ -73,6 +73,7 @@ export type MoveForm = {
   employeeNumber: string | null;
   /** The new entity's leave type for each type here. Empty text means do not carry. */
   leave: Record<string, string>;
+  leaveMode: "carry" | "reset";
 };
 
 export const emptyMoveForm = (userId: string, effectiveOn: string): MoveForm => ({
@@ -85,6 +86,7 @@ export const emptyMoveForm = (userId: string, effectiveOn: string): MoveForm => 
   shiftTypeId: "",
   employeeNumber: null,
   leave: {},
+  leaveMode: "carry",
 });
 
 /** Leave types a balance may become there: comp off only as comp off, and the other way round. */
@@ -95,6 +97,16 @@ export const leaveTargets = (
 
 export const leaveChoice = (form: MoveForm, row: MoveCheck["leave"][number]) =>
   form.leave[row.leaveTypeId] ?? row.suggestedLeaveTypeId ?? "";
+
+/** Whether the balance goes along. A reset leaves it behind, except comp off, which was earned. */
+export const leaveCarries = (form: MoveForm, row: Pick<MoveCheck["leave"][number], "compOff">) =>
+  form.leaveMode === "carry" || row.compOff;
+
+/** The leave types that need a choice: after a reset, only comp off and leave already booked. */
+export const leaveToMatch = (form: MoveForm, check: MoveCheck) =>
+  check.leave.filter(
+    (row) => form.leaveMode === "carry" || row.booked || (row.compOff && row.given),
+  );
 
 export const leaveDays = (row: Pick<MoveCheck["leave"][number], "days">) =>
   `${Number(row.days)} ${Math.abs(Number(row.days)) === 1 ? "day" : "days"}`;
@@ -125,6 +137,7 @@ export const moveRequest = (form: MoveForm, check: MoveCheck) => ({
     form.employeeNumber === null && check.future
       ? null
       : (form.employeeNumber ?? check.suggestedEmployeeNumber).trim() || null,
+  leaveMode: form.leaveMode,
   leave: check.leave.map((row) => ({
     leaveTypeId: row.leaveTypeId,
     toLeaveTypeId: leaveChoice(form, row) || null,

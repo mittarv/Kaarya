@@ -26,6 +26,7 @@ import {
 import { LEAVE_SOURCE_LEAVE_REQUEST, LEAVE_SOURCE_MOVE } from "../leave/leave.constants.js";
 import {
   balanceSummary,
+  effectiveAllowances,
   holidayDatesInRange,
   isFemaleGender,
   isMaternityLeaveType,
@@ -524,6 +525,11 @@ export type MoveInput = MoveTarget & {
   shiftTypeId: string | null;
   employeeNumber: string | null;
   leave: LeaveMatch[];
+  /**
+   * `reset` leaves the balances behind and starts at the new entity's yearly days. Comp off was
+   * earned, so it is still matched. Moves scheduled before this choice existed carry.
+   */
+  leaveMode?: "carry" | "reset";
   actor: { userId: string; membershipId: string | null; name: string | null };
 };
 
@@ -535,6 +541,9 @@ const assertEligibleManager = async (input: MoveInput) => {
     throw new HttpError(400, REPORTING_MANAGER_INELIGIBLE_MESSAGE);
   }
 };
+
+/** Whether what is left of a leave type goes along. */
+const carries = (input: MoveInput, row: CarriedLeave) => input.leaveMode !== "reset" || row.compOff;
 
 /** Every choice must belong to the new entity; the ids come from the request. */
 const checkedPlacement = async (
@@ -599,12 +608,13 @@ const checkedLeaveMatches = async (
   const matches = new Map(input.leave.map((row) => [row.leaveTypeId, row.toLeaveTypeId]));
   for (const row of balances) {
     const toId = matches.get(row.leaveTypeId);
+    const booked = leaves.some((leave) => leave.leaveTypeId === row.leaveTypeId);
     if (toId === undefined) {
-      if (!row.given) continue;
+      if (!row.given || !(booked || carries(input, row))) continue;
       throw new HttpError(409, `Choose what happens to their ${row.name} balance.`);
     }
     if (toId === null) {
-      if (leaves.some((leave) => leave.leaveTypeId === row.leaveTypeId)) {
+      if (booked) {
         throw new HttpError(
           400,
           `They have approved ${row.name} after the move. Match it to a leave type in the new entity, or cancel that leave first.`,
@@ -1011,7 +1021,7 @@ const carryBalances = async (
   const context = await loadCycleContext(tx, input.organizationId, input.membershipId);
   for (const row of balances) {
     const toLeaveTypeId = matches.get(row.leaveTypeId);
-    if (!toLeaveTypeId || !row.given) continue;
+    if (!toLeaveTypeId || !row.given || !carries(input, row)) continue;
     carried.set(toLeaveTypeId, (carried.get(toLeaveTypeId) ?? 0) + parseUnits(row.days));
     const leaveType = await tx.leaveType.findUniqueOrThrow({ where: { id: row.leaveTypeId } });
     const left = await balanceSummary(tx, {
@@ -1057,6 +1067,52 @@ const carryBalances = async (
         sourceType: LEAVE_SOURCE_MOVE,
         sourceId: `${moveId}:${leaveTypeId}`,
         note: `Balance carried from ${names.from}: ${Number(formatUnits(days))} days`,
+        effectiveFrom: toDate(input.effectiveOn),
+        createdByUserId: input.actor.userId,
+      },
+    });
+  }
+};
+
+/**
+ * After a reset every leave type starts at the yearly days given here. A first move already does;
+ * someone coming back still has entries from their earlier time.
+ */
+const resetBalances = async (
+  tx: Tx,
+  input: MoveInput,
+  toId: string,
+  moveId: string,
+  fromName: string,
+  targets: Awaited<ReturnType<typeof checkedLeaveMatches>>["targets"],
+) => {
+  const owner = { organizationId: input.toOrganizationId, membershipId: toId };
+  const types = [...targets.values()].filter((type) => !type.compOff);
+  const context = await loadCycleContext(tx, owner.organizationId, toId);
+  const yearly = await effectiveAllowances(
+    tx,
+    owner.organizationId,
+    context,
+    types.map((type) => type.id),
+  );
+  for (const leaveType of types) {
+    const own = await balanceSummary(tx, {
+      ...owner,
+      leaveType,
+      date: input.effectiveOn,
+      context,
+    });
+    const difference = parseUnits(yearly.get(leaveType.id) ?? 0) - parseUnits(own.balance);
+    if (difference === 0) continue;
+    await tx.leaveBalanceLedger.create({
+      data: {
+        ...owner,
+        leaveTypeId: leaveType.id,
+        amount: formatUnits(difference),
+        entryType: "adjustment",
+        sourceType: LEAVE_SOURCE_MOVE,
+        sourceId: `${moveId}:${leaveType.id}`,
+        note: `Leave started again after the move from ${fromName}`,
         effectiveFrom: toDate(input.effectiveOn),
         createdByUserId: input.actor.userId,
       },
@@ -1316,6 +1372,9 @@ export const moveEmployee = async (input: MoveInput) => {
       const leave = await moveLeave(tx, input, names, leaves);
       await moveCompOff(tx, input, toId, moveId, names, matches);
       await carryBalances(tx, input, toId, moveId, names, balances, matches, targets);
+      if (input.leaveMode === "reset") {
+        await resetBalances(tx, input, toId, moveId, names.from, targets);
+      }
       const newLeaves = await leave.createIn(toId, matches);
 
       const lastRecord = await moveAttendance(tx, input, toId, newLeaves);
