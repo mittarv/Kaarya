@@ -14,15 +14,20 @@ export type EmployeeDocumentNotice = {
   membershipId: string;
   title: string;
   documentType: string;
+  verificationStatus: string;
 };
 
 type Actor = { membershipId: string | null; name: string | null };
 
 /**
- * Notifies administrators and reviewers who have permission to manage employee
- * documents that an employee uploaded a document awaiting review.
+ * Tells administrators and document reviewers that an employee uploaded or updated a
+ * document, whether or not it still needs their approval.
  */
-export const notifyDocumentUploaded = (doc: EmployeeDocumentNotice, actor: Actor) =>
+export const notifyDocumentUploaded = (
+  doc: EmployeeDocumentNotice,
+  actor: Actor,
+  action: "added" | "updated" = "added",
+) =>
   notifyAfter("document.uploaded", async () => {
     const subject = await prisma.membership.findFirst({
       where: { id: doc.membershipId, organizationId: doc.organizationId },
@@ -48,21 +53,40 @@ export const notifyDocumentUploaded = (doc: EmployeeDocumentNotice, actor: Actor
 
     const employeeName = personName(subject.user);
     const docLabel = documentTypeLabel(doc.documentType);
-    const linkPath = "approvals?pane=documents";
+    const needsReview = doc.verificationStatus === "pending";
+    const linkPath = needsReview ? "approvals?pane=documents" : `people/${subject.userId}`;
+    const title = `${employeeName} ${action} a document`;
+    const body = `${employeeName} ${action} "${doc.title}" (${docLabel}). ${needsReview ? "Awaiting review." : "No approval needed."}`;
 
     await notifySafely({
       organizationId: doc.organizationId,
       type: "document.uploaded",
-      eventKey: `document.uploaded:${doc.id}:${doc.createdAt.getTime()}`,
+      eventKey: `document.uploaded:${doc.id}:${Date.now()}`,
       actorMembershipId: actor.membershipId,
       entityType: "employee_document",
       entityId: doc.id,
       linkPath,
       recipients: reviewers,
+      emailTemplate: needsReview ? "requestPending" : "requestApproved",
+      emailVars: {
+        badge: "PROFILE DOCUMENT",
+        heading: needsReview
+          ? "Profile Document Upload Request"
+          : `Profile Document ${action === "added" ? "Added" : "Updated"}`,
+        description: needsReview
+          ? `${employeeName} ${action} a document in their profile. Please review it.`
+          : `${employeeName} ${action} a document in their profile. It does not need your approval.`,
+        employeeName,
+        documentName: doc.title,
+        documentType: docLabel,
+        ...(needsReview
+          ? { footnote: "This notification has been sent to you for review and necessary action." }
+          : {}),
+      },
       content: () => ({
-        title: `${employeeName} added a document`,
-        body: `${employeeName} uploaded "${doc.title}" (${docLabel}). Awaiting review.`,
-        ctaLabel: "Review document",
+        title,
+        body,
+        ctaLabel: needsReview ? "Review document" : "View employee",
       }),
     });
 
@@ -75,8 +99,8 @@ export const notifyDocumentUploaded = (doc: EmployeeDocumentNotice, actor: Actor
         data: reviewerUserIds.map((r) => ({
           organizationId: doc.organizationId,
           userId: r.userId,
-          title: `${employeeName} added a document`,
-          body: `${employeeName} uploaded "${doc.title}" (${docLabel}). Awaiting review.`,
+          title,
+          body,
         })),
         skipDuplicates: true,
       });
@@ -113,6 +137,19 @@ export const notifyDocumentDecision = (
       linkPath: "profile",
       recipients: [employee],
       email: () => true,
+      emailTemplate: approved ? "requestApproved" : "requestRejected",
+      emailVars: {
+        badge: "PROFILE DOCUMENT",
+        heading: title,
+        description: approved
+          ? "Your document was approved."
+          : "Your document was rejected. Please upload a valid document.",
+        documentName: doc.title,
+        documentType: documentTypeLabel(doc.documentType),
+        ...(approved
+          ? { approvedBy: actor.name ?? "" }
+          : { rejectedBy: actor.name ?? "", reasonForRejection: reason?.trim() ?? "" }),
+      },
       content: () => ({
         title,
         body,

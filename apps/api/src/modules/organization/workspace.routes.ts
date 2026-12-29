@@ -9,13 +9,13 @@ import {
 import { countActiveOrgAdmins } from "../../lib/employee-offboard.js";
 import { isValidIsoDate, JOINING_DATE_REQUIRED_MESSAGE } from "../../lib/date-only.js";
 import { hasValidPhoneDigits } from "../../lib/phone.js";
-import { notifyOrgAdmins } from "../notifications/in-app.js";
 import { notifyDocumentUploaded } from "../notifications/events/documents.js";
 import { notifyProfileChangeSubmitted } from "../notifications/events/profile-changes.js";
 import identityDocumentsRouter from "../employees/identity-documents.routes.js";
 import { buildMeDashboard } from "./me-dashboard.js";
 import { browserBrandLogoUrl } from "../../lib/storage/logo-keys.js";
-import { isMissingStorageObject } from "../../lib/storage/create-blob-storage.js";
+import { isMissingStorageObject, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
+import type { StoredFile } from "../../lib/storage/types.js";
 import {
   isEmployeeProfileComplete,
   isEmployeeSelfProfileComplete,
@@ -59,7 +59,7 @@ import {
   handleDocumentWriteError,
   isRequiredDocumentType,
   normalizeDocumentMeta,
-  readEmployeeDocumentFile,
+  openEmployeeDocumentFile,
   employeeDocumentContentType,
   replaceEmployeeDocumentFile,
   resolveDocumentBackupOnApprove,
@@ -1677,12 +1677,11 @@ workspaceRouter.post(
           superseded: Boolean(existingTarget),
         },
       });
-      if (!autoVerify) {
-        await notifyDocumentUploaded(row, {
-          membershipId: req.membershipId!,
-          name: actorDisplayName(req.user),
-        });
-      }
+      void notifyDocumentUploaded(
+        row,
+        { membershipId: req.membershipId!, name: actorDisplayName(req.user) },
+        existingTarget ? "updated" : "added",
+      );
       emitProfileUpdated({
         organizationId: req.organizationId!,
         membershipId: req.membershipId!,
@@ -1716,9 +1715,9 @@ workspaceRouter.get(
       res.status(404).json({ success: false, message: "Document not found." });
       return;
     }
-    let buffer: Buffer;
+    let file: StoredFile;
     try {
-      buffer = await readEmployeeDocumentFile({
+      file = await openEmployeeDocumentFile({
         organizationId: row.organizationId,
         membershipId: row.membershipId,
         storageKey: row.storageKey,
@@ -1740,7 +1739,7 @@ workspaceRouter.get(
       "Content-Disposition",
       `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
     );
-    res.send(buffer);
+    await sendStoredFile(res, file);
   },
 );
 
@@ -1890,29 +1889,11 @@ workspaceRouter.patch(
       },
     });
 
-    if (reentersReview) {
-      const employeeName =
-        `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
-        req.user?.email ||
-        "An employee";
-      const org = await prisma.organization.findUnique({
-        where: { id: req.organizationId },
-        select: { name: true },
-      });
-      await notifyOrgAdmins({
-        organizationId: req.organizationId!,
-        title: "Document waiting for approval",
-        body: `${employeeName} updated ${updated.title}. It stays pending until an administrator reviews it.`,
-        mail: {
-          name: "profileChangePending",
-          vars: {
-            orgName: org?.name ?? "your entity",
-            employeeName,
-            section: "document",
-          },
-        },
-      });
-    }
+    void notifyDocumentUploaded(
+      updated,
+      { membershipId: req.membershipId!, name: actorDisplayName(req.user) },
+      "updated",
+    );
 
     res.json({
       success: true,
@@ -1970,7 +1951,6 @@ workspaceRouter.post(
     const expiresOn =
       needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
     const autoVerify = await shouldAutoApproveSelfRequest(prisma, req, req.membershipId);
-    const selfUpload = !autoVerify;
     const verificationStatus = autoVerify ? "verified" : "pending";
 
     try {
@@ -2016,29 +1996,11 @@ workspaceRouter.post(
         },
       });
 
-      if (selfUpload) {
-        const employeeName =
-          `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
-          req.user?.email ||
-          "An employee";
-        const org = await prisma.organization.findUnique({
-          where: { id: req.organizationId },
-          select: { name: true },
-        });
-        await notifyOrgAdmins({
-          organizationId: req.organizationId!,
-          title: "Document waiting for approval",
-          body: `${employeeName} replaced ${meta.title}. It stays pending until an administrator reviews it.`,
-          mail: {
-            name: "profileChangePending",
-            vars: {
-              orgName: org?.name ?? "your entity",
-              employeeName,
-              section: "document",
-            },
-          },
-        });
-      }
+      void notifyDocumentUploaded(
+        updated,
+        { membershipId: req.membershipId!, name: actorDisplayName(req.user) },
+        "updated",
+      );
 
       res.json({
         success: true,

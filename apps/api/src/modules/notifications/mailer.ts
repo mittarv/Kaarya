@@ -58,13 +58,15 @@ import { smtpFromEnvironment } from "./smtp-from-env.js";
 import {
   announcementMailContent,
   announcementMailLayout,
+  isCardTemplate,
   mailLayout,
   mailTemplates,
   mailUi,
   renderOtpCodeBoxes,
+  type CardTemplate,
 } from "./templates.js";
 
-type MailName = keyof typeof mailTemplates;
+type MailName = keyof typeof mailTemplates | CardTemplate;
 
 const fromEnv = () =>
   smtpFromEnvironment({
@@ -190,6 +192,19 @@ export const renderMail = (
   );
   const ui = mailUi(brand);
   const logo = brand.logoUrl ? escapeHtml(brand.logoUrl) : null;
+  if (isCardTemplate(name)) {
+    const assets = CARD_ART[name].sources(options.assetBaseUrl);
+    return {
+      subject: vars.subject || vars.heading || "",
+      html: announcementMailLayout(escapeHtml(brand.name), logo, {
+        ...announcementMailContent(escaped),
+        compactMobileHero: true,
+        illustrationSrc: escapeHtml(assets.illustrationSrc),
+        kaaryaLogoSrc: escapeHtml(assets.kaaryaLogoSrc),
+      }),
+      useHostedImages: assets.useHosted,
+    };
+  }
   if (
     name === "announcement" ||
     name === "leaveRecorded" ||
@@ -613,6 +628,25 @@ const serviceRequestSubmittedIllustrationAttachment = {
   contentDisposition: "inline" as const,
 };
 
+const CARD_ART = {
+  requestPending: {
+    sources: resolveProfileChangeRequestAssetSources,
+    attachment: profileChangeRequestIllustrationAttachment,
+  },
+  requestApproved: {
+    sources: resolveLeaveRecordedAssetSources,
+    attachment: leaveRecordedIllustrationAttachment,
+  },
+  requestRejected: {
+    sources: resolveLeaveRejectedAssetSources,
+    attachment: leaveRejectedIllustrationAttachment,
+  },
+  attendanceNotice: {
+    sources: resolveLeaveRequestSubmittedAssetSources,
+    attachment: leaveRequestSubmittedIllustrationAttachment,
+  },
+};
+
 export type MailAttachment = {
   filename: string;
   content: Buffer;
@@ -623,6 +657,7 @@ export type MailAttachment = {
 
 export const mailAttachmentsFor = (name: MailName, useHostedImages = false): MailAttachment[] => {
   if (useHostedImages) return [];
+  if (isCardTemplate(name)) return [CARD_ART[name].attachment];
   if (name === "announcement") return [announcementIllustrationAttachment];
   if (name === "leaveRecorded" || name === "compOffApproved" || name === "serviceRequestApproved") {
     return [leaveRecordedIllustrationAttachment];

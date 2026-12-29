@@ -94,32 +94,3 @@ export const notifyPolicyPublished = async (input: {
     }),
   );
 };
-
-export const notifyOrgAdmins = async (input: {
-  organizationId: string;
-  title: string;
-  body: string;
-  mail?: { name: MailName; vars: Record<string, string> };
-}) => {
-  const admins = await prisma.membership.findMany({
-    where: { organizationId: input.organizationId, roleSlug: "org_admin" },
-    select: { userId: true, user: { select: { email: true, firstName: true } } },
-  });
-  await Promise.all(
-    admins.map((admin) =>
-      notifyUser({
-        organizationId: input.organizationId,
-        userId: admin.userId,
-        title: input.title,
-        body: input.body,
-        email: admin.user.email,
-        mail: input.mail
-          ? {
-              name: input.mail.name,
-              vars: { ...input.mail.vars, firstName: admin.user.firstName || "there" },
-            }
-          : undefined,
-      }),
-    ),
-  );
-};

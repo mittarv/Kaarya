@@ -1465,3 +1465,33 @@ describe("leaveRejected and leaveWithdrawn email templates", () => {
     }
   });
 });
+
+describe("request card emails", () => {
+  it.each(["requestPending", "requestApproved", "requestRejected", "attendanceNotice"] as const)(
+    "renders %s with escaped details and its illustration",
+    (name) => {
+      const vars = {
+        subject: "Reimbursement Request",
+        heading: "Reimbursement Request",
+        employeeName: "Ravi <b>Kumar</b>",
+        amountClaimed: "₹4,250.50",
+        ctaUrl: "https://kaarya.example.test/alpha/reimbursement",
+        ctaLabel: "Review",
+      };
+      const mail = renderMail(name, vars);
+      expect(mail.subject).toBe("Reimbursement Request");
+      expect(mail.html).toContain("₹4,250.50");
+      expect(mail.html).toContain("Ravi &lt;b&gt;Kumar&lt;/b&gt;");
+      expect(mail.html).not.toContain("<b>Kumar</b>");
+      expect(mail.html).toContain("https://kaarya.example.test/alpha/reimbursement");
+      const [art] = mailAttachmentsFor(name);
+      expect(mail.html).toContain(`cid:${art!.cid}`);
+      expect(mailAttachmentsFor(name, true)).toEqual([]);
+    },
+  );
+
+  it("leaves the button out when there is nowhere to go", () => {
+    const vars = { heading: "Missed Check-out Entered", ctaLabel: "Open Kaarya", ctaUrl: "" };
+    expect(renderMail("attendanceNotice", vars).html).not.toContain("Open Kaarya");
+  });
+});

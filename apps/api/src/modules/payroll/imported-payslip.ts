@@ -6,7 +6,8 @@ import {
   type EmploymentPeriod,
 } from "../../lib/employment-history.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
-import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
+import { getBlobStorage, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
+import type { StoredFile } from "../../lib/storage/types.js";
 import { importedPayslipObjectKey } from "../../lib/storage/document-keys.js";
 import { fileSafe } from "./payslip-bulk-download.js";
 import { periodLabel } from "./payroll-run.rules.js";
@@ -148,9 +149,11 @@ export const sendImportedPayslipPdf = async (
   row: ImportedPayslipRow,
   inline = false,
 ) => {
-  let body: Buffer;
+  let file: StoredFile;
   try {
-    body = await readImportedPayslipFile(row);
+    file = await getBlobStorage().openObject(
+      importedPayslipObjectKey(row.organizationId, row.membershipId, row.storageKey),
+    );
   } catch {
     res.status(404).json({ success: false, message: "The payslip file could not be found." });
     return;
@@ -161,7 +164,7 @@ export const sendImportedPayslipPdf = async (
     `${inline ? "inline" : "attachment"}; filename="${importedPayslipDownloadName(row)}"`,
   );
   res.setHeader("Cache-Control", "private, no-store");
-  res.send(body);
+  await sendStoredFile(res, file);
 };
 
 export const importedPayslipZipFiles = (rows: ImportedPayslipRow[]) =>

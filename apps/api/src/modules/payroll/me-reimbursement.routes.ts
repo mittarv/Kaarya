@@ -9,7 +9,7 @@ import {
   loadEarlierEmployment,
 } from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
-import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
+import { getBlobStorage, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
 import { reimbursementReceiptObjectKey } from "../../lib/storage/document-keys.js";
 import {
   requireAuth,
@@ -196,10 +196,10 @@ router.get("/:id/receipt", ...view, async (req: AuthedRequest, res) => {
   }
   const objectKey = reimbursementReceiptObjectKey(row.entityId, row.id, row.receiptStorageKey);
   try {
-    const blob = await getBlobStorage().getObject(objectKey);
+    const file = await getBlobStorage().openObject(objectKey);
     res.setHeader("Content-Type", row.receiptMimeType || "application/octet-stream");
     res.setHeader("Content-Disposition", inlineFileDisposition(row.receiptFileName || "receipt"));
-    res.send(blob);
+    await sendStoredFile(res, file);
   } catch {
     res.status(404).json({ success: false, message: "Receipt file missing." });
   }
@@ -222,7 +222,7 @@ router.get("/:id/receipts/:attachmentId", ...view, async (req: AuthedRequest, re
     return;
   }
   try {
-    const blob = await getBlobStorage().getObject(
+    const file = await getBlobStorage().openObject(
       reimbursementReceiptObjectKey(
         attachment.claim.entityId,
         paramId(req.params.id),
@@ -231,7 +231,7 @@ router.get("/:id/receipts/:attachmentId", ...view, async (req: AuthedRequest, re
     );
     res.setHeader("Content-Type", attachment.mimeType);
     res.setHeader("Content-Disposition", inlineFileDisposition(attachment.fileName));
-    res.send(blob);
+    await sendStoredFile(res, file);
   } catch {
     res.status(404).json({ success: false, message: "Receipt file missing." });
   }
