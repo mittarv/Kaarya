@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { refreshEntityMemberships } from "../lib/auth";
@@ -186,6 +187,20 @@ export default function MoveEmployeeDialog({
 
   const label = (rows: Array<{ id: string; name: string }> | undefined, id: string) =>
     rows?.find((row) => row.id === id)?.name ?? "None";
+  const blockers = check?.blockers.map((row, index) => {
+    const link = blockerLink(row.id);
+    return (
+      <Callout
+        key={`${row.id}-${index}`}
+        title={row.label}
+        dismissible={false}
+        action={link ? { label: link.label, to: orgPath(orgSlug, link.section) } : undefined}
+      >
+        {row.detail}
+      </Callout>
+    );
+  });
+  const givenLeave = check?.leave.filter((row) => row.given) ?? [];
   const ready = Boolean(userId && toOrganizationId && effectiveOn);
 
   return (
@@ -194,12 +209,18 @@ export default function MoveEmployeeDialog({
       portal
       className="record-leave-modal"
       title={
-        person || userId ? `Move ${name} to another entity` : "Move an employee to another entity"
+        step === "confirm"
+          ? `Move ${name} to ${entityName}`
+          : person || userId
+            ? `Move ${name} to another entity`
+            : "Move an employee to another entity"
       }
       busy={busy}
       submitLabel={
         step === "confirm"
-          ? `${check?.future ? "Schedule move of" : "Move"} ${name}`
+          ? check?.future
+            ? "Schedule move"
+            : "Move employee"
           : step === "blocked"
             ? "Check again"
             : "Next"
@@ -385,75 +406,86 @@ export default function MoveEmployeeDialog({
       ) : step === "blocked" ? (
         <>
           <p className="hint">Fix these first, then check again.</p>
-          {check.blockers.map((row, index) => {
-            const link = blockerLink(row.id);
-            return (
-              <Callout
-                key={`${row.id}-${index}`}
-                title={row.label}
-                dismissible={false}
-                action={
-                  link ? { label: link.label, to: orgPath(orgSlug, link.section) } : undefined
-                }
-              >
-                {row.detail}
-              </Callout>
-            );
-          })}
+          {blockers}
         </>
       ) : (
         <>
           {check.blockers.length ? (
-            <Callout title={`Finish before ${formatDmy(effectiveOn)}`} dismissible={false}>
-              The move goes through on that day only when these are done:
-              <ul>
-                {check.blockers.map((row, index) => (
-                  <li key={`${row.id}-${index}`}>
-                    {row.label}. {row.detail}
-                  </li>
-                ))}
-              </ul>
-            </Callout>
+            <>
+              <p className="hint">
+                Finish these before {formatDmy(effectiveOn)}. The move waits until they are done.
+              </p>
+              {blockers}
+            </>
           ) : null}
+          <div className="move-route">
+            <div>
+              <span>From</span>
+              <strong>{check.fromEntity.name}</strong>
+              <span>Last day {formatDmy(check.lastDay)}</span>
+            </div>
+            <ArrowRight size={18} aria-hidden />
+            <div>
+              <span>To</span>
+              <strong>{check.toEntity.name}</strong>
+              <span>First day {formatDmy(effectiveOn)}</span>
+            </div>
+          </div>
           <DetailList
+            className="move-summary"
             items={[
-              {
-                label: "From",
-                value: `${check.fromEntity.name}, until ${formatDmy(check.lastDay)}`,
-              },
-              { label: "To", value: `${check.toEntity.name}, from ${formatDmy(effectiveOn)}` },
               { label: "Department", value: label(choices?.departments, form.departmentId) },
               { label: "Job title", value: label(choices?.designations, form.designationId) },
               { label: "Manager", value: label(choices?.managers, form.reportsToMembershipId) },
+              {
+                label: "Shift",
+                value: form.shiftTypeId
+                  ? label(choices?.shifts, form.shiftTypeId)
+                  : "Default shift",
+              },
               {
                 label: "Employee number",
                 value:
                   form.employeeNumber?.trim() ||
                   (check.future && !check.returning
-                    ? "Next free number on their first day"
+                    ? "Next free number that day"
                     : check.suggestedEmployeeNumber),
               },
-              ...check.leave
-                .filter((row) => row.given)
-                .map((row) => {
-                  const to = leaveChoice(form, row);
-                  return {
-                    label: `${row.name} balance`,
-                    value: to
-                      ? `${leaveDays(row)} to ${label(choices?.leaveTypes, to)}`
-                      : `${leaveDays(row)} not carried`,
-                  };
-                }),
             ]}
           />
-          <Callout tone="info" title="What happens next" dismissible={false}>
+          {givenLeave.length ? (
+            <section className="move-leave is-summary" role="table" aria-label="Leave to carry">
+              <div className="move-leave-row move-leave-head" role="row">
+                <span role="columnheader">Leave type</span>
+                <span role="columnheader">Balance</span>
+                <span role="columnheader">Carry to</span>
+              </div>
+              {givenLeave.map((row) => {
+                const to = leaveChoice(form, row);
+                return (
+                  <div key={row.leaveTypeId} className="move-leave-row" role="row">
+                    <span className="move-leave-name" role="cell">
+                      {row.name}
+                    </span>
+                    <span className="move-leave-days" role="cell">
+                      {leaveDays(row)}
+                    </span>
+                    <span className={to ? "move-leave-name" : "move-leave-none"} role="cell">
+                      {to ? label(choices?.leaveTypes, to) : "Not carried"}
+                    </span>
+                  </div>
+                );
+              })}
+            </section>
+          ) : null}
+          <p className="move-next">
+            <strong>What happens next</strong>
             {check.future
-              ? `Nothing changes until ${formatDmy(effectiveOn)}. The move then happens by itself, with the balances of that day, and you can cancel it until then. `
+              ? `The move happens by itself on ${formatDmy(effectiveOn)}, with that day's leave balances. You can cancel before then. `
               : null}
-            {check.fromEntity.name} pays them until {formatDmy(check.lastDay)}, and its records do
-            not change. {check.toEntity.name} pays from {formatDmy(effectiveOn)}, once their salary
-            is assigned there.
-          </Callout>
+            {check.fromEntity.name} pays up to the last day. {check.toEntity.name} pays from the
+            first day, once a salary is assigned there.
+          </p>
         </>
       )}
     </FormModal>
