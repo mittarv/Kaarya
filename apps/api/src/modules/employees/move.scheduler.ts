@@ -39,6 +39,7 @@ export const runDueMoves = async (now = new Date()) => {
           | "shiftTypeId"
           | "employeeNumber"
           | "leave"
+          | "leaveMode"
           | "actor"
         >),
         organizationId: row.organizationId,

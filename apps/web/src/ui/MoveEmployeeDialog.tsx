@@ -8,9 +8,11 @@ import { formatDmy } from "../lib/dates";
 import {
   blockerLink,
   emptyMoveForm,
+  leaveCarries,
   leaveChoice,
   leaveDays,
   leaveTargets,
+  leaveToMatch,
   moveFormProblem,
   moveRequest,
   type MoveCheck,
@@ -24,6 +26,7 @@ import Button from "./Button";
 import Callout from "./Callout";
 import DetailList from "./DetailList";
 import FormModal from "./FormModal";
+import LeaveTreatmentChoice from "./LeaveTreatmentChoice";
 import LoadingMark from "./LoadingMark";
 import Select from "./Select";
 
@@ -217,6 +220,8 @@ export default function MoveEmployeeDialog({
     );
   });
   const givenLeave = check?.leave.filter((row) => row.given) ?? [];
+  const leaveRows = check ? leaveToMatch(form, check) : [];
+  const resetting = form.leaveMode === "reset";
   const ready = Boolean(userId && toOrganizationId && effectiveOn);
 
   return (
@@ -370,24 +375,36 @@ export default function MoveEmployeeDialog({
             </p>
           ) : null}
           {choices && check ? (
-            <section className="move-leave" aria-label="Leave to carry">
-              <h3 className="offboarded-subhead">Leave to carry to {entityName}</h3>
-              <p className="field-help">
-                {check.leave.length
-                  ? `Balances on ${formatDmy(check.lastDay)}, their last day here.${check.leave.some((row) => Number(row.days) === 0) ? " Types with 0 days have nothing to carry." : ""}`
-                  : `${check.fromEntity.name} has no leave types.`}
-              </p>
+            <section className="move-leave" aria-label="Leave">
+              <h3 className="offboarded-subhead">Leave</h3>
               {check.leave.length ? (
+                <LeaveTreatmentChoice
+                  value={form.leaveMode}
+                  carry={`Their balances move to ${entityName}.`}
+                  reset={`They start again with the yearly days ${entityName} gives.`}
+                  onChange={(leaveMode) => update({ leaveMode })}
+                />
+              ) : null}
+              <p className="field-help">
+                {resetting && check.leave.length
+                  ? `Balances from ${check.fromEntity.name} are not carried.${leaveRows.length ? " Earned comp off and leave already booked still move." : ""}`
+                  : check.leave.length
+                    ? `Balances on ${formatDmy(check.lastDay)}, their last day here.${check.leave.some((row) => Number(row.days) === 0) ? " Types with 0 days have nothing to carry." : ""}`
+                    : `${check.fromEntity.name} has no leave types.`}
+              </p>
+              {leaveRows.length ? (
                 <div className="move-leave-row move-leave-head" aria-hidden="true">
                   <span>Leave type</span>
-                  <span>Balance</span>
-                  <span>Carry to</span>
+                  <span>{resetting ? "Moves" : "Balance"}</span>
+                  <span>{resetting ? "Move to" : "Carry to"}</span>
                 </div>
               ) : null}
-              {check.leave.map((row) => (
+              {leaveRows.map((row) => (
                 <div key={row.leaveTypeId} className="move-leave-row">
                   <span className="move-leave-name">{row.name}</span>
-                  <span className="move-leave-days">{leaveDays(row)}</span>
+                  <span className="move-leave-days">
+                    {leaveCarries(form, row) ? leaveDays(row) : "Booked"}
+                  </span>
                   <Select
                     aria-label={`Carry ${row.name} to`}
                     value={leaveChoice(form, row)}
@@ -468,11 +485,11 @@ export default function MoveEmployeeDialog({
             ]}
           />
           {givenLeave.length ? (
-            <section className="move-leave is-summary" role="table" aria-label="Leave to carry">
+            <section className="move-leave is-summary" role="table" aria-label="Leave">
               <div className="move-leave-row move-leave-head" role="row">
                 <span role="columnheader">Leave type</span>
                 <span role="columnheader">Balance</span>
-                <span role="columnheader">Carry to</span>
+                <span role="columnheader">{resetting ? "After the move" : "Carry to"}</span>
               </div>
               {givenLeave.map((row) => {
                 const to = leaveChoice(form, row);
@@ -484,9 +501,16 @@ export default function MoveEmployeeDialog({
                     <span className="move-leave-days" role="cell">
                       {leaveDays(row)}
                     </span>
-                    <span className={to ? "move-leave-name" : "move-leave-none"} role="cell">
-                      {to ? label(choices?.leaveTypes, to) : "Not carried"}
-                    </span>
+                    {leaveCarries(form, row) ? (
+                      <span className={to ? "move-leave-name" : "move-leave-none"} role="cell">
+                        {to ? label(choices?.leaveTypes, to) : "Not carried"}
+                      </span>
+                    ) : (
+                      <span className="move-leave-none" role="cell">
+                        Reset
+                        {row.booked ? `, booked leave to ${label(choices?.leaveTypes, to)}` : ""}
+                      </span>
+                    )}
                   </div>
                 );
               })}
@@ -495,8 +519,9 @@ export default function MoveEmployeeDialog({
           <p className="move-next">
             <strong>What happens next</strong>
             {check.future
-              ? `The move happens by itself on ${formatDmy(effectiveOn)}, with that day's leave balances. You can cancel before then. `
+              ? `The move happens by itself on ${formatDmy(effectiveOn)}${resetting ? "" : ", with that day's leave balances"}. You can cancel before then. `
               : null}
+            {resetting ? `Leave starts again at ${check.toEntity.name}'s yearly days. ` : null}
             {check.fromEntity.name} pays up to the last day. {check.toEntity.name} pays from the
             first day, once a salary is assigned there.
           </p>

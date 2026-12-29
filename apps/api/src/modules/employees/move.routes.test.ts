@@ -153,6 +153,16 @@ describe("move routes", () => {
     });
   });
 
+  it("carries leave unless a reset is asked for, and refuses anything else", async () => {
+    moveEmployee.mockResolvedValue({ personName: "Bargo", toEntity: { id: "b", name: "B" } });
+    const move = (extra: object) =>
+      call("post", "/:id/move", { ...signedIn, body: { ...body, ...extra } });
+    await move({});
+    await move({ leaveMode: "reset" });
+    expect(moveEmployee.mock.calls.map(([input]) => input.leaveMode)).toEqual(["carry", "reset"]);
+    expect((await move({ leaveMode: "wipe" })).statusCode).toBe(400);
+  });
+
   it("schedules a future first day instead of moving now", async () => {
     scheduleMove.mockResolvedValue({ personName: "Bargo", toEntity: { id: "b", name: "B" } });
     const res = await call("post", "/:id/move", {

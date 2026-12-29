@@ -38,6 +38,7 @@ const moveSchema = checkSchema.extend({
     .array(z.object({ leaveTypeId: id, toLeaveTypeId: id.nullable() }))
     .max(100)
     .default([]),
+  leaveMode: z.enum(["carry", "reset"], "Choose what happens to their leave.").default("carry"),
 });
 
 const router = Router();

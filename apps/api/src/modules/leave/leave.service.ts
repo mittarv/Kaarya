@@ -319,10 +319,10 @@ export const loadCycleContext = async (
  * Only explicitly assigned types are available; job title wins over employee type. Days carried
  * from another entity stay usable even when the type is not assigned here, with no yearly days.
  */
-const effectiveAllowances = async (
+export const effectiveAllowances = async (
   db: Db,
   organizationId: string,
-  context: CycleContext,
+  context: Pick<CycleContext, "membershipId" | "designationId" | "employmentType">,
   leaveTypeIds: string[],
 ) => {
   const employeeType = context.employmentType
