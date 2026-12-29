@@ -136,8 +136,21 @@ export type PayslipCalcInput = {
   paidOnceComponentIds?: ReadonlySet<string>;
   /** Extra days worked, paid at the newest version's monthly earnings rate. */
   extraDays?: number;
-  /** Optional components switched off for this month only. */
+  /** Components switched off for this month only. */
   excludedComponentIds?: ReadonlySet<string>;
+  /** Component id → final amount typed for this month only. */
+  lineAmounts?: ReadonlyMap<string, number>;
+};
+
+/** A line changed on one payslip. The salary, its template and other months keep theirs. */
+export type PayslipLineChange = {
+  componentId: string;
+  section: "earning" | "deduction";
+  label: string;
+  /** What payroll works out without the change. */
+  calculated: number;
+  /** Null when the line is left out this month. */
+  amount: number | null;
 };
 
 export const PAYSLIP_SECTIONS = [
@@ -319,6 +332,7 @@ const expectedTaxable = (input: PayslipCalcInput, taxYear: number) => {
       payrollDeductions: [],
       paidOnceComponentIds: new Set(once),
       excludedComponentIds: undefined,
+      lineAmounts: undefined,
       tds: null,
       professionalTax: null,
     });
@@ -480,10 +494,13 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
   };
 
   const excluded = input.excludedComponentIds ?? new Set<string>();
+  const typed = input.lineAmounts ?? new Map<string, number>();
   const tds = input.tds;
-  const tdsApplies = Boolean(tds && !excluded.has(tds.id) && currency === "INR");
+  const tdsReplaces = Boolean(tds && currency === "INR");
+  const tdsApplies = tdsReplaces && !excluded.has(tds!.id);
   const pt = input.professionalTax;
-  const ptApplies = Boolean(pt && !excluded.has(pt.id) && currency === "INR");
+  const ptReplaces = Boolean(pt && currency === "INR");
+  const ptApplies = ptReplaces && !excluded.has(pt!.id);
   const skippedTds: string[] = [];
   const skippedPt: string[] = [];
   /** TDS (India) and Professional Tax (India) are worked out separately, and replace any other. */
@@ -491,15 +508,17 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     if (line.componentId === tds?.id || line.componentId === pt?.id) return true;
     if (line.componentType !== "deduction") return false;
     const skipped =
-      tdsApplies && isTdsLabel(line.name)
+      tdsReplaces && isTdsLabel(line.name)
         ? skippedTds
-        : ptApplies && isProfessionalTaxLabel(line.name)
+        : ptReplaces && isProfessionalTaxLabel(line.name)
           ? skippedPt
           : null;
     if (skipped && !skipped.includes(line.name)) skipped.push(line.name);
     return skipped !== null;
   };
   const excludedNames: string[] = [];
+  if (tdsReplaces && !tdsApplies) excludedNames.push("TDS (India)");
+  if (ptReplaces && !ptApplies) excludedNames.push("Professional Tax");
   for (const slice of input.slices) {
     for (const line of slice.lines) {
       if (excluded.has(line.componentId) && !excludedNames.includes(line.name)) {
@@ -518,7 +537,8 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       const rate = line.annualAmount / 12;
       const lost = line.variablePay ? 0 : lopDays;
       accumulate(slice, line, "monthly", rate, (rate * (days.covered - lost)) / period.days);
-      if (line.componentType === "earning") lopAmount += (rate * lost) / period.days;
+      if (line.componentType === "earning" && !typed.has(line.componentId))
+        lopAmount += (rate * lost) / period.days;
     }
   }
 
@@ -686,6 +706,17 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     });
   });
 
+  // A typed amount is final. A deduction can have two lines, so it goes on the first.
+  const typedLeft = new Map(typed);
+  for (const item of items.slice()) {
+    if (!item.componentId || item.section === "employer_contribution") continue;
+    if (!typed.has(item.componentId)) continue;
+    const amount = typedLeft.get(item.componentId);
+    if (amount === undefined) items.splice(items.indexOf(item), 1);
+    else item.amount = amount;
+    typedLeft.delete(item.componentId);
+  }
+
   const notes: PayslipNote[] = [];
   const excludedEmployeePfAdjustmentIds: string[] = [];
   const automaticEmployeePf = hasAutomaticEmployeePf(items);
@@ -730,7 +761,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     const gross = sumMoney(
       items.filter((item) => item.section === "earning").map((item) => item.amount),
     );
-    const amount = professionalTaxOn(pt.slabs, gross, pt.withheld);
+    const amount = typed.get(pt.id) ?? professionalTaxOn(pt.slabs, gross, pt.withheld);
     // One typed in for this month wins, so the person does not pay twice.
     const typedIn = items.some(
       (item) =>
@@ -752,7 +783,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
         sortOrder: 7890,
       });
     // An amount Finance typed in is their decision, so nothing is left to settle.
-    if (pt.earlierStateUnknown && amount > 0 && !typedIn)
+    if (pt.earlierStateUnknown && amount > 0 && !typedIn && !typed.has(pt.id))
       notes.push({
         code: "professional_tax_state_missing",
         message:
@@ -789,7 +820,8 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       months: later.months,
       room: sum("earning") - sum("deduction"),
     });
-    if (instalment.amount > 0)
+    const amount = typed.get(tds.id) ?? instalment.amount;
+    if (amount > 0)
       items.push({
         section: "deduction",
         source: "payroll",
@@ -798,7 +830,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
         sourceId: null,
         payFrequency: "monthly",
         monthlyRate: null,
-        amount: instalment.amount,
+        amount,
         taxable: false,
         sortOrder: 7900,
       });
@@ -817,9 +849,9 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       previousTax,
       due: instalment.due,
       months: later.months,
-      amount: instalment.amount,
+      amount,
     };
-    if (instalment.heldBack > 0) {
+    if (instalment.heldBack > 0 && !typed.has(tds.id)) {
       notes.push({
         code: "tds_held_back",
         message:
@@ -961,3 +993,48 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     tds: tdsWorking,
   };
 };
+
+/** The payslip's changed lines, each with what payroll works out when that one is undone. */
+export const payslipLineChanges = (
+  input: PayslipCalcInput,
+  saved: PayslipLineChange[],
+): PayslipLineChange[] => {
+  const excluded = input.excludedComponentIds ?? new Set<string>();
+  const typed = input.lineAmounts ?? new Map<string, number>();
+  return [...new Set([...excluded, ...typed.keys()])].flatMap((componentId) => {
+    const result = calculatePayslip({
+      ...input,
+      excludedComponentIds: new Set([...excluded].filter((id) => id !== componentId)),
+      lineAmounts: new Map([...typed].filter(([id]) => id !== componentId)),
+    });
+    const lines = result.ok
+      ? result.items.filter(
+          (item) => item.componentId === componentId && item.section !== "employer_contribution",
+        )
+      : [];
+    const amount = excluded.has(componentId) ? null : typed.get(componentId)!;
+    const before = saved.find((change) => change.componentId === componentId);
+    if (!lines[0]) return before ? [{ ...before, calculated: 0, amount }] : [];
+    return [
+      {
+        componentId,
+        section: lines[0].section as PayslipLineChange["section"],
+        label: lines[0].label,
+        calculated: sumMoney(lines.map((item) => item.amount)),
+        amount,
+      },
+    ];
+  });
+};
+
+/** Reads a payslip's stored line changes; payslips from before they were kept have none. */
+export const storedLineChanges = (value: unknown): PayslipLineChange[] =>
+  Array.isArray(value) ? (value as PayslipLineChange[]) : [];
+
+/** Component id → amount typed on a payslip, for the calculation. */
+export const typedAmounts = (value: unknown): Map<string, number> =>
+  new Map(
+    storedLineChanges(value).flatMap((change) =>
+      change.amount === null ? [] : [[change.componentId, change.amount] as const],
+    ),
+  );

@@ -6,7 +6,13 @@ const { tx, db } = vi.hoisted(() => {
     $queryRawUnsafe: vi.fn(),
     payrollRun: { findUniqueOrThrow: vi.fn() },
     payrollPeriodLock: { findFirst: vi.fn() },
-    payslip: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn(), update: vi.fn() },
+    payslip: {
+      findMany: vi.fn(),
+      findFirst: vi.fn(),
+      findUniqueOrThrow: vi.fn(),
+      updateMany: vi.fn(),
+      update: vi.fn(),
+    },
     payslipItem: { findMany: vi.fn() },
     payslipAdjustment: {
       create: vi.fn(),
@@ -1885,18 +1891,96 @@ describe("draft payslip edits for extra days, reimbursements and optional compon
     expect(tx.payrollRecurringAdjustment.update).not.toHaveBeenCalled();
   });
 
-  it("only switches off components marked as not for everyone", async () => {
-    tx.salaryComponent.findFirst.mockResolvedValue({ id: "basic", appliesToAll: true });
-    const res = await call(
-      payrollRunRouter,
-      "patch",
-      "/:id/payslips/:payslipId/components/:componentId",
-      {
-        params: { id: "r1", payslipId: "p1", componentId: "basic" },
-        body: { excluded: true },
+  describe("changing lines of a payslip", () => {
+    const food = {
+      componentId: "food",
+      section: "earning",
+      label: "Food Allowance",
+      calculated: 5000,
+      amount: null as number | null,
+    };
+    const tax = {
+      componentId: "pt",
+      section: "deduction",
+      label: "Professional Tax",
+      calculated: 200,
+      amount: null as number | null,
+    };
+    const item = ({ calculated, ...line }: typeof food) => ({ ...line, amount: calculated });
+    const save = (
+      body: Record<string, unknown>,
+      saved: { excludedComponentIds?: string[]; lineChanges?: unknown[] } = {},
+      items: unknown[] = [item(food), item(tax)],
+    ) => {
+      tx.payslip.findUniqueOrThrow.mockResolvedValue(saved);
+      tx.payslipItem.findMany.mockResolvedValue(items);
+      return call(payrollRunRouter, "patch", "/:id/payslips/:payslipId", {
+        params: { id: "r1", payslipId: "p1" },
+        body,
+      });
+    };
+    const savedAs = (data: unknown) =>
+      expect(tx.payslip.update).toHaveBeenCalledWith({ where: { id: "p1" }, data });
+
+    it("leaves out a line everyone gets", async () => {
+      await save({ lines: [{ componentId: "food", excluded: true }] });
+      savedAs({ excludedComponentIds: ["food"], lineChanges: [food] });
+    });
+
+    it("saves an earning, the tax line it can remove and the days in one step", async () => {
+      await save({
+        manualLopDays: 2,
+        lines: [
+          { componentId: "food", excluded: true },
+          { componentId: "pt", amount: 150 },
+        ],
+      });
+      savedAs({
+        manualLopDays: 2,
+        excludedComponentIds: ["food"],
+        lineChanges: [food, { ...tax, amount: 150 }],
+      });
+      expect(tx.payslip.update).toHaveBeenCalledTimes(1);
+      expect(payrollService.calculateRun).toHaveBeenCalledTimes(1);
+    });
+
+    it("saves nothing when one of the lines is not on the payslip", async () => {
+      const res = await save({
+        lines: [
+          { componentId: "food", excluded: true },
+          { componentId: "gone", amount: 150 },
+        ],
+      });
+      expect(res.statusCode).toBe(409);
+      expect(tx.payslip.update).not.toHaveBeenCalled();
+      expect(payrollService.calculateRun).not.toHaveBeenCalled();
+    });
+
+    it("saves a typed amount, also over a line that was left out", async () => {
+      await save(
+        { lines: [{ componentId: "food", amount: 1200.5 }] },
+        { excludedComponentIds: ["food"], lineChanges: [food] },
+        [],
+      );
+      savedAs({ excludedComponentIds: [], lineChanges: [{ ...food, amount: 1200.5 }] });
+    });
+
+    it("puts a line back as calculated", async () => {
+      await save(
+        { lines: [{ componentId: "food", excluded: false }] },
+        { excludedComponentIds: ["food", "lunch"], lineChanges: [food] },
+        [],
+      );
+      savedAs({ excludedComponentIds: ["lunch"], lineChanges: [] });
+    });
+
+    it.each([{ amount: 0 }, { amount: -5 }, { amount: 1.234 }, { amount: 5, excluded: true }, {}])(
+      "refuses %o",
+      async (change) => {
+        const res = await save({ lines: [{ componentId: "food", ...change }] });
+        expect(res.statusCode).toBe(400);
+        expect(tx.payslip.update).not.toHaveBeenCalled();
       },
     );
-    expect(res.statusCode).toBe(409);
-    expect(tx.payslip.update).not.toHaveBeenCalled();
   });
 });
