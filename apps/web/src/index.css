@@ -83896,6 +83896,13 @@ button.salary-stat-card {
   margin-top: 0;
 }
 
+/* A shift choice for each employee type, on the shifts page. */
+.type-shift-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 0.75rem 1rem;
+}
+
 /* Carry forward or Reset: the same cards as the salary template choice, side by side. */
 .leave-treatment {
   display: grid;

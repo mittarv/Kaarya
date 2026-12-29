@@ -544,6 +544,13 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   {
+    id: "people.change_type",
+    featureId: "people_directory",
+    name: "Change employee type",
+    action: "edit",
+    locked: false,
+  },
+  {
     id: "people.bulk_onboard",
     featureId: "people_directory",
     name: "Bulk Onboard Employees",

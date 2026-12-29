@@ -42,6 +42,13 @@ describe("HR Admin template", () => {
     expect(holders.map((role) => role.slug)).toEqual(["org_admin", "hr"]);
   });
 
+  it("lets only Entity Admin change an employee's type by default", () => {
+    const holders = ROLE_TEMPLATES.filter((role) =>
+      role.permissions.includes("people.change_type"),
+    );
+    expect(holders.map((role) => role.slug)).toEqual(["org_admin"]);
+  });
+
   it("lets HR verify profile documents and leaves that off Finance", () => {
     expect(hr?.permissions).toContain("documents.verify");
     const finance = ROLE_TEMPLATES.find((role) => role.slug === "finance");
