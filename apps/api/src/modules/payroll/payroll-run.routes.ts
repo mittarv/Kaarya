@@ -1126,15 +1126,92 @@ const respondWithPayslip = async (req: AuthedRequest, res: Response) => {
 };
 
 const dayCount = z.number().min(0).max(31).refine(isHalfDayStep, "Use whole or half days.");
-const lopSchema = z
-  .object({ manualLopDays: dayCount.optional(), extraDays: dayCount.optional() })
+const amountSchema = z
+  .number("Enter an amount.")
+  .positive("Amount must be more than zero.")
+  .max(100_000_000)
   .refine(
-    (value) => value.manualLopDays !== undefined || value.extraDays !== undefined,
-    "Enter loss-of-pay days or extra days worked.",
+    (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
+    "Use at most two decimals.",
+  );
+/** Leave a line out, put it back as calculated, or type its amount, on this payslip only. */
+const lineChangeSchema = z.union(
+  [
+    z.object({ componentId: z.string().min(1), excluded: z.boolean() }).strict(),
+    z.object({ componentId: z.string().min(1), amount: amountSchema }).strict(),
+  ],
+  "Enter an amount above zero with at most two decimals, or remove the line.",
+);
+const payslipEditSchema = z
+  .object({
+    manualLopDays: dayCount.optional(),
+    extraDays: dayCount.optional(),
+    lines: z.array(lineChangeSchema).min(1).max(200).optional(),
+  })
+  .refine(
+    (value) =>
+      value.manualLopDays !== undefined ||
+      value.extraDays !== undefined ||
+      value.lines !== undefined,
+    "Enter loss-of-pay days, extra days worked or a changed line.",
   );
 
+/** Checks every change against the payslip as it stands, before any of them is saved. */
+const applyLineChanges = async (
+  tx: Prisma.TransactionClient,
+  payslipId: string,
+  lines: Array<z.infer<typeof lineChangeSchema>>,
+) => {
+  const [saved, items] = await Promise.all([
+    tx.payslip.findUniqueOrThrow({
+      where: { id: payslipId },
+      select: { excludedComponentIds: true, lineChanges: true },
+    }),
+    tx.payslipItem.findMany({
+      where: {
+        payslipId,
+        componentId: { in: lines.map((line) => line.componentId) },
+        section: { in: ["earning", "deduction"] },
+      },
+      select: { componentId: true, section: true, label: true, amount: true },
+    }),
+  ]);
+  const ids = new Set(componentIdList(saved.excludedComponentIds));
+  const changes = new Map(
+    storedLineChanges(saved.lineChanges).map((row) => [row.componentId, row]),
+  );
+  for (const line of lines) {
+    const { componentId } = line;
+    const item = items.find((row) => row.componentId === componentId);
+    const current: PayslipLineChange | undefined =
+      changes.get(componentId) ??
+      (item && {
+        componentId,
+        section: item.section === "deduction" ? "deduction" : "earning",
+        label: item.label,
+        calculated: decimalToNumber(item.amount) ?? 0,
+        amount: null,
+      });
+    if (!current && !ids.has(componentId)) {
+      throw new HttpError(409, "A line is not on the payslip any more. Reload the page.");
+    }
+    if ("amount" in line) {
+      if (!current) throw new HttpError(409, "Put the line back before changing its amount.");
+      ids.delete(componentId);
+      changes.set(componentId, { ...current, amount: line.amount });
+    } else if (line.excluded) {
+      ids.add(componentId);
+      if (current) changes.set(componentId, { ...current, amount: null });
+    } else {
+      ids.delete(componentId);
+      changes.delete(componentId);
+    }
+  }
+  return { excludedComponentIds: [...ids], lineChanges: [...changes.values()] };
+};
+
 router.patch("/:id/payslips/:payslipId", ...edit, async (req: AuthedRequest, res) => {
-  const parsed = lopSchema.safeParse(req.body);
+  const parsed = payslipEditSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
       success: false,
@@ -1150,6 +1227,7 @@ router.patch("/:id/payslips/:payslipId", ...edit, async (req: AuthedRequest, res
           ? { manualLopDays: parsed.data.manualLopDays }
           : {}),
         ...(parsed.data.extraDays !== undefined ? { extraDays: parsed.data.extraDays } : {}),
+        ...(parsed.data.lines ? await applyLineChanges(tx, payslip.id, parsed.data.lines) : {}),
       },
     });
   });
@@ -1160,14 +1238,6 @@ router.patch("/:id/payslips/:payslipId", ...edit, async (req: AuthedRequest, res
 const adjustmentTaxable = (kind: (typeof ADJUSTMENT_KINDS)[number], taxable?: boolean) =>
   kind === "deduction" ? false : (taxable ?? kind === "earning");
 
-const amountSchema = z
-  .number("Enter an amount.")
-  .positive("Amount must be more than zero.")
-  .max(100_000_000)
-  .refine(
-    (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
-    "Use at most two decimals.",
-  );
 const adjustmentSchema = z.object({
   kind: z.enum(ADJUSTMENT_KINDS),
   label: z.string().trim().min(1, "Give the adjustment a name.").max(120),
@@ -1336,77 +1406,6 @@ router.patch(
       });
       if (updated.count === 0) throw new HttpError(404, "Adjustment not found.");
       return paramId(req.params.adjustmentId);
-    });
-    if (done) await respondWithPayslip(req, res);
-  },
-);
-
-/** Leave a line out, put it back as calculated, or type its amount, on this payslip only. */
-const lineChangeSchema = z.union([
-  z.object({ excluded: z.boolean() }).strict(),
-  z.object({ amount: amountSchema }).strict(),
-]);
-
-router.patch(
-  "/:id/payslips/:payslipId/components/:componentId",
-  ...edit,
-  async (req: AuthedRequest, res) => {
-    const parsed = lineChangeSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({
-        success: false,
-        message: "Enter an amount above zero with at most two decimals, or remove the line.",
-      });
-      return;
-    }
-    const componentId = paramId(req.params.componentId);
-    const change = parsed.data;
-    const done = await editDraft(req, res, async (tx, payslip) => {
-      const [saved, line] = await Promise.all([
-        tx.payslip.findUniqueOrThrow({
-          where: { id: payslip.id },
-          select: { excludedComponentIds: true, lineChanges: true },
-        }),
-        tx.payslipItem.findFirst({
-          where: {
-            payslipId: payslip.id,
-            componentId,
-            section: { in: ["earning", "deduction"] },
-          },
-          select: { section: true, label: true, amount: true },
-        }),
-      ]);
-      const ids = new Set(componentIdList(saved.excludedComponentIds));
-      const changes = storedLineChanges(saved.lineChanges);
-      const current: PayslipLineChange | undefined =
-        changes.find((row) => row.componentId === componentId) ??
-        (line
-          ? {
-              componentId,
-              section: line.section === "deduction" ? "deduction" : "earning",
-              label: line.label,
-              calculated: decimalToNumber(line.amount) ?? 0,
-              amount: null,
-            }
-          : undefined);
-      if (!current && !ids.has(componentId)) {
-        throw new HttpError(409, "This line is not on the payslip any more. Reload the page.");
-      }
-      const others = changes.filter((row) => row.componentId !== componentId);
-      if ("amount" in change) {
-        if (!current) throw new HttpError(409, "Put the line back before changing its amount.");
-        ids.delete(componentId);
-        others.push({ ...current, amount: change.amount });
-      } else if (change.excluded) {
-        ids.add(componentId);
-        if (current) others.push({ ...current, amount: null });
-      } else {
-        ids.delete(componentId);
-      }
-      await tx.payslip.update({
-        where: { id: payslip.id },
-        data: { excludedComponentIds: [...ids], lineChanges: others },
-      });
     });
     if (done) await respondWithPayslip(req, res);
   },
