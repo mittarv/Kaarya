@@ -34,6 +34,8 @@ type Props = {
   pinned?: boolean;
   /** Render outside a scrolling page so a tall dialog can use the viewport. */
   portal?: boolean;
+  /** Name of the current step. Each new step opens scrolled to its top. */
+  step?: string;
   onClose: () => void;
   onSubmit: () => void | Promise<void>;
   children: React.ReactNode;
@@ -59,6 +61,7 @@ export default function FormModal({
   hideSubmitButton = false,
   pinned = false,
   portal = false,
+  step,
   onClose,
   onSubmit,
   children,
@@ -66,6 +69,11 @@ export default function FormModal({
   const titleId = useId();
   const isTopLayer = useModalLayer(open);
   const submitLock = useRef(false);
+  const scroller = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [step]);
 
   useEffect(() => {
     if (!open) {
@@ -167,7 +175,7 @@ export default function FormModal({
             </button>
           )}
         </div>
-        <div className="policy-form-scroll">
+        <div className="policy-form-scroll" ref={scroller}>
           <fieldset className="policy-form-fields" disabled={busy}>
             {children}
           </fieldset>

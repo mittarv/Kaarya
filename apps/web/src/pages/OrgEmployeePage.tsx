@@ -20,6 +20,7 @@ import type {
 import Button from "../ui/Button";
 import { isAbortError } from "../ui/DocumentLoadError";
 import LoadingMark from "../ui/LoadingMark";
+import EmployeeTypeCard from "../ui/EmployeeTypeCard";
 import MoveEmployeeDialog from "../ui/MoveEmployeeDialog";
 import OrgIdentityDocuments, { type IdentityDocument } from "../ui/OrgIdentityDocuments";
 import OrgNamedDocuments, { type OrgNamedDocumentsHandle } from "../ui/OrgNamedDocuments";
@@ -1084,6 +1085,25 @@ export default function OrgEmployeePage({
               ) : null}
             </form>
           )}
+          {activeSection === "job" &&
+          !pending &&
+          personId &&
+          person.employmentType &&
+          permissions.includes("people.change_type") ? (
+            <EmployeeTypeCard
+              orgSlug={slug ?? ""}
+              person={{
+                userId: person.id,
+                name: displayName,
+                employmentType: person.employmentType,
+                designationId: person.designation?.id ?? "",
+                employeeNumber: person.employeeNumber ?? null,
+              }}
+              options={options}
+              canChange={!readOnly && !exited && person.isEmployed !== false}
+              onChanged={() => void refreshLatestPerson({ force: true })}
+            />
+          ) : null}
           {activeSection === "job" && !pending && person.membershipId ? (
             <OrgEmployeeCenterCard
               membershipId={person.membershipId}

@@ -36,6 +36,7 @@ import {
 } from "../leave/leave.service.js";
 import { computeDayCount, formatUnits, parseUnits } from "../leave/leave-units.js";
 import { notifyEmployeeMoved } from "../notifications/events/employee-move.js";
+import { formatDay } from "../notifications/events/format.js";
 import { TDS_NEWEST_FIRST } from "../payroll/employee-tds.service.js";
 import { payStartDate, periodKey, periodLabel } from "../payroll/payroll-run.rules.js";
 import { estimateArrears, lockPayrollRuns } from "../payroll/payroll-run.service.js";
@@ -342,7 +343,7 @@ const loadMove = async (db: Tx, input: MoveTarget) => {
     blockers.push({
       id: "move_scheduled",
       label: "A move is already scheduled",
-      detail: `They move to ${waiting.toOrganization.name} on ${dateKey(waiting.effectiveOn)}. Cancel that move first.`,
+      detail: `They move to ${waiting.toOrganization.name} on ${formatDay(waiting.effectiveOn)}. Cancel that move first.`,
     });
   }
 
@@ -354,7 +355,7 @@ const loadMove = async (db: Tx, input: MoveTarget) => {
     blockers.push({
       id: "type_change_scheduled",
       label: "An employee type change is scheduled",
-      detail: `They become ${typeChange.employmentType} on ${dateKey(typeChange.effectiveOn)}. Cancel that change first.`,
+      detail: `They become ${typeChange.employmentType} on ${formatDay(typeChange.effectiveOn)}. Cancel that change under Employee type first.`,
     });
   }
 
