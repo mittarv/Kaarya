@@ -437,12 +437,13 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
     res.status(404).json({ success: false, message: "Identity document not found." });
     return;
   }
+  const { document } = row;
   let file: StoredFile;
   try {
     file = await openEmployeeDocumentFile({
       organizationId: row.organizationId,
       membershipId: row.membershipId,
-      storageKey: row.document.storageKey,
+      storageKey: document.storageKey,
     });
   } catch (err: unknown) {
     if (isMissingStorageObject(err)) {
@@ -452,10 +453,10 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
     throw err;
   }
   const inline = String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
-  const safeTitle = row.document.title.replace(/[^\w\s.-]/g, "").trim() || "document";
-  const ext = path.extname(row.document.fileName) || "";
+  const safeTitle = document.title.replace(/[^\w\s.-]/g, "").trim() || "document";
+  const ext = path.extname(document.fileName) || "";
   res.setHeader("Cache-Control", "private, no-store");
-  res.setHeader("Content-Type", employeeDocumentContentType(row.document));
+  res.setHeader("Content-Type", employeeDocumentContentType(document));
   res.setHeader(
     "Content-Disposition",
     `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
@@ -470,11 +471,11 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
         entityType: "employee_identity_document",
         entityId: row.id,
         feature: "employee_records",
-        description: `${inline ? "Previewed" : "Downloaded"} identity document ${row.document.title}.`,
+        description: `${inline ? "Previewed" : "Downloaded"} identity document ${document.title}.`,
         metadata: {
           membershipId: membership.id,
           documentType: row.documentType,
-          fileName: row.document.fileName,
+          fileName: document.fileName,
         },
       });
     }
