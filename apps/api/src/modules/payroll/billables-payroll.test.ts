@@ -47,6 +47,9 @@ describe("Billables payroll eligibility", () => {
       },
       billablesClaim: { findMany: findClaims },
       reimbursementClaim: { findMany: findExisting },
+      reimbursementCategory: {
+        findUnique: vi.fn().mockResolvedValue({ name: "Billables Reimbursement", taxable: false }),
+      },
       membership: { findMany: findOtherMembers },
     } as unknown as Prisma.TransactionClient;
     const load = () =>
@@ -57,7 +60,7 @@ describe("Billables payroll eligibility", () => {
         ["draft"],
         "2026-12-31",
       );
-    expect(await load()).toMatchObject([
+    expect((await load()).payouts).toMatchObject([
       { id: "payout", membershipId: "member", amountApproved: 1250 },
     ]);
     expect(findClaims).toHaveBeenCalledWith(
@@ -70,10 +73,12 @@ describe("Billables payroll eligibility", () => {
       }),
     );
     findExisting.mockResolvedValueOnce([{ ...existing, status: "paid" }]);
-    expect(await load()).toEqual([]);
+    expect((await load()).payouts).toEqual([]);
     findOtherMembers.mockResolvedValueOnce([{ user: { email: "employee@example.test" } }]);
-    expect(await load()).toEqual([]);
+    expect(await load()).toEqual({ payouts: [], ambiguousMemberIds: new Set(["member"]) });
     findExisting.mockResolvedValueOnce([{ ...existing, entityId: "other" }]);
-    expect(await load()).toEqual([]);
+    expect((await load()).payouts).toEqual([]);
+    findExisting.mockResolvedValueOnce([]);
+    expect((await load()).payouts).toMatchObject([{ category: { taxable: false } }]);
   });
 });

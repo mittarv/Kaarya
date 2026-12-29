@@ -38,11 +38,12 @@ export function useResponsivePageSize({
 
       const rect = node.getBoundingClientRect();
       const viewportAvailable = Math.max(240, window.innerHeight - rect.top - bottomMargin);
-      // Computed height includes the rows on the current page, even when CSS sets
-      // height: auto. Measuring it would keep a short page from ever growing.
-      const maxHeight = window.getComputedStyle(node).maxHeight;
-      const availableHeight = maxHeight.endsWith("px")
-        ? Math.min(Number.parseFloat(maxHeight), viewportAvailable)
+      const containerHeight = node.clientHeight > 0 ? node.clientHeight : viewportAvailable;
+      // Use the smaller of viewport-remaining height and an explicitly bounded container height
+      const style = window.getComputedStyle(node);
+      const hasBoundedHeight = style.maxHeight !== "none" || style.height !== "auto";
+      const availableHeight = hasBoundedHeight
+        ? Math.min(containerHeight, viewportAvailable)
         : viewportAvailable;
 
       const thead = node.querySelector("thead");
