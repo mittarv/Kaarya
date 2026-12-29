@@ -16,7 +16,7 @@ import { loadPayslipDetail, personPayslips } from "../payroll/payslip-read.js";
 import { applyPayslipAction, calculateRun } from "../payroll/payroll-run.service.js";
 import { professionalTaxId } from "../payroll/professional-tax.js";
 import { salaryTdsId } from "../payroll/salary-tds.js";
-import { balanceSummary } from "../leave/leave.service.js";
+import { balanceSummary, listBalances } from "../leave/leave.service.js";
 import attendanceRouter from "../attendance/attendance.routes.js";
 import compOffRouter from "../leave/comp-off.routes.js";
 import leaveRouter from "../leave/leave.routes.js";
@@ -32,13 +32,17 @@ import employeesRouter from "./employees.routes.js";
 import documentRouter from "./employee-documents.routes.js";
 import identityRouter from "./identity-documents.routes.js";
 import { dayBefore } from "./move.rules.js";
-import { loadMoveCheck, moveEmployee, type MoveInput } from "./move.service.js";
+import { runDueMoves } from "./move.scheduler.js";
+import { loadMoveCheck, moveEmployee, scheduleMove, type MoveInput } from "./move.service.js";
 
 vi.mock("../attendance/attendance-day-engine.js", async (original) => {
   const actual = await original<typeof dayEngine>();
   return { ...actual, recomputeAttendanceRange: vi.fn(actual.recomputeAttendanceRange) };
 });
-vi.mock("../notifications/events/employee-move.js", () => ({ notifyEmployeeMoved: vi.fn() }));
+vi.mock("../notifications/events/employee-move.js", () => ({
+  notifyEmployeeMoved: vi.fn(),
+  notifyScheduledMoveStopped: vi.fn(),
+}));
 
 vi.mock("../../lib/storage/create-blob-storage.js", async (original) => ({
   ...(await original<object>()),
@@ -1149,7 +1153,8 @@ suite("moving an employee between entities", { timeout: 60_000 }, () => {
 
   it("blocks each unsafe case", async () => {
     const person = await makePerson(a);
-    expect(await blockersOf(person.id, addDays(today, 1))).toContain("move_date");
+    // A future day is allowed: the move waits for it.
+    expect(await blockersOf(person.id, addDays(today, 1))).toEqual([]);
     expect(await blockersOf(person.id, `${thisYear - 2}-01-10`)).toContain("move_date");
 
     const report = await makePerson(a);
@@ -1321,6 +1326,86 @@ suite("moving an employee between entities", { timeout: 60_000 }, () => {
     expect(await prisma.employeeMove.count({ where: { userId: person.userId } })).toBe(0);
     expect(await prisma.attendanceRecord.count({ where: { organizationId: b.id } })).toBe(0);
     expect(await prisma.leaveBalanceLedger.count({ where: { organizationId: b.id } })).toBe(0);
+  });
+
+  it("lists every leave type, and keeps B's own days for one with nothing to carry", async () => {
+    const festival = await makeLeaveType(a, "Festival leave", 0);
+    const person = await makePerson(a);
+    const check = await loadMoveCheck(inputFor(a, b, person.id, first));
+    expect(check.leave.find((row) => row.leaveTypeId === festival.id)).toMatchObject({
+      days: "0.00",
+      given: false,
+    });
+    const optional = await makeLeaveType(b, "Optional leave", 3);
+    const moved = await moveEmployee(
+      inputFor(a, b, person.id, first, {
+        leave: [
+          ...inputFor(a, b, person.id, first).leave,
+          { leaveTypeId: festival.id, toLeaveTypeId: optional.id },
+        ],
+      }),
+    );
+    expect(await balance(b, moved.toMembershipId, optional, first)).toBe(3);
+  });
+
+  it("shows days carried to a leave type the new job title is not given", async () => {
+    const unpaid = await makeLeaveType(b, "Unpaid leave", 0);
+    const person = await makePerson(a);
+    const left = await balance(a, person.id, a.casual, dayBefore(first));
+    const moved = await moveEmployee(
+      inputFor(a, b, person.id, first, {
+        leave: [
+          { leaveTypeId: a.casual.id, toLeaveTypeId: unpaid.id },
+          { leaveTypeId: a.compOff.id, toLeaveTypeId: null },
+        ],
+      }),
+    );
+    const shown = await listBalances(b.id, moved.toMembershipId);
+    expect(Number(shown.find((row) => row.leaveTypeId === unpaid.id)?.balance)).toBe(left);
+  });
+
+  it("waits for a future first day, then moves them on it", async () => {
+    const person = await makePerson(a);
+    const input = inputFor(a, b, person.id, addDays(today, 3));
+    await expect(moveEmployee(input)).rejects.toMatchObject({ status: 409 });
+    const { scheduledMoveId } = await scheduleMove(input);
+    await runDueMoves();
+    const stays = await prisma.membership.findUniqueOrThrow({ where: { id: person.id } });
+    expect(stays.employmentStatus).toBe("active");
+    await expect(scheduleMove({ ...input, toOrganizationId: c.id })).rejects.toMatchObject({
+      blockers: expect.arrayContaining([expect.objectContaining({ id: "move_scheduled" })]),
+    });
+
+    // Its day comes, but a leave request is still open.
+    const where = { id: scheduledMoveId };
+    await prisma.scheduledMove.update({ where, data: { effectiveOn: toDate(first) } });
+    const pending = await prisma.leaveRequest.create({
+      data: {
+        organizationId: a.id,
+        membershipId: person.id,
+        leaveTypeId: a.casual.id,
+        startDate: toDate(today),
+        endDate: toDate(today),
+        dayCount: "1.00",
+        status: "pending",
+        balanceAtSubmit: "12.00",
+      },
+    });
+    await runDueMoves();
+    expect(await prisma.scheduledMove.findUniqueOrThrow({ where })).toMatchObject({
+      status: "scheduled",
+      failure: expect.stringMatching(/Approve or reject/),
+    });
+    await prisma.leaveRequest.delete({ where: { id: pending.id } });
+
+    await Promise.all([runDueMoves(), runDueMoves()]);
+    expect(await prisma.scheduledMove.findUniqueOrThrow({ where })).toMatchObject({
+      status: "done",
+      pendingKey: null,
+      failure: null,
+    });
+    const moves = await prisma.employeeMove.findMany({ where: { fromMembershipId: person.id } });
+    expect(moves.map((row) => row.effectiveOn)).toEqual([toDate(first)]);
   });
 
   it("lets only one of two simultaneous moves through", async () => {
