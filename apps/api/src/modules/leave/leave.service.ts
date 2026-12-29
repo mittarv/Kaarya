@@ -29,6 +29,7 @@ import {
   LEAVE_MESSAGES,
   LEAVE_SOURCE_ADJUSTMENT,
   LEAVE_SOURCE_LEAVE_REQUEST,
+  LEAVE_SOURCE_MOVE,
   LEAVE_SOURCE_OPENING,
   adjustFloorMessage,
 } from "./leave.constants.js";
@@ -272,6 +273,7 @@ export type BalanceLeaveType = {
 
 /** What a member's leave years hang on: joining date, exit date and today in the org's timezone. */
 export type CycleContext = {
+  membershipId: string;
   joinedOn: string | null;
   /** Later than joinedOn when they moved here from another entity. */
   firstDayHere: string | null;
@@ -303,6 +305,7 @@ export const loadCycleContext = async (
   }
   const firstDay = firstDayHere(membership);
   return {
+    membershipId,
     joinedOn: membership.joinedOn ? dateKey(membership.joinedOn) : null,
     firstDayHere: firstDay ? dateKey(firstDay) : null,
     lastWorkingDay: membership.lastWorkingDay ? dateKey(membership.lastWorkingDay) : null,
@@ -312,7 +315,10 @@ export const loadCycleContext = async (
   };
 };
 
-/** Only explicitly assigned types are available; job title wins over employee type. */
+/**
+ * Only explicitly assigned types are available; job title wins over employee type. Days carried
+ * from another entity stay usable even when the type is not assigned here, with no yearly days.
+ */
 const effectiveAllowances = async (
   db: Db,
   organizationId: string,
@@ -329,12 +335,30 @@ const effectiveAllowances = async (
     ...(context.designationId ? [{ scopeKind: "job-title", scopeId: context.designationId }] : []),
     ...(employeeType ? [{ scopeKind: "employee-type", scopeId: employeeType.id }] : []),
   ];
-  if (!scopes.length || !leaveTypeIds.length) return new Map<string, number>();
-  const rows = await db.leaveAllowanceOverride.findMany({
-    where: { organizationId, leaveTypeId: { in: leaveTypeIds }, OR: scopes },
-    select: { leaveTypeId: true, scopeKind: true, days: true },
-  });
-  return resolveAllowanceOverrides(rows);
+  if (!leaveTypeIds.length) return new Map<string, number>();
+  const [rows, carried] = await Promise.all([
+    scopes.length
+      ? db.leaveAllowanceOverride.findMany({
+          where: { organizationId, leaveTypeId: { in: leaveTypeIds }, OR: scopes },
+          select: { leaveTypeId: true, scopeKind: true, days: true },
+        })
+      : [],
+    db.leaveBalanceLedger.findMany({
+      where: {
+        organizationId,
+        membershipId: context.membershipId,
+        leaveTypeId: { in: leaveTypeIds },
+        sourceType: LEAVE_SOURCE_MOVE,
+        NOT: { amount: { startsWith: "-" } },
+      },
+      select: { leaveTypeId: true },
+    }),
+  ]);
+  const allowances = resolveAllowanceOverrides(rows);
+  for (const { leaveTypeId } of carried) {
+    if (!allowances.has(leaveTypeId)) allowances.set(leaveTypeId, 0);
+  }
+  return allowances;
 };
 
 /** Leavers keep the leave year they left in, so final settlement reads what they actually had. */
@@ -1447,11 +1471,11 @@ export const adjustBalance = async (args: {
   return { entry, balance };
 };
 
-const isMaternityLeaveType = (leaveType: { name?: string | null; code?: string | null }) =>
+export const isMaternityLeaveType = (leaveType: { name?: string | null; code?: string | null }) =>
   /\bmaternity\b/i.test(leaveType.name ?? "") ||
   (leaveType.code ?? "").trim().toLowerCase() === "maternity";
 
-const isFemaleGender = (gender: string | null | undefined) =>
+export const isFemaleGender = (gender: string | null | undefined) =>
   (gender ?? "").trim().toLowerCase() === "female";
 
 /** Assigned leave types' balances for the current leave year, plus earned comp off. */

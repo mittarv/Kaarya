@@ -83800,6 +83800,115 @@ button.salary-stat-card {
   margin-top: 0;
 }
 
+/* Leave rows in the move dialog: name, balance and choice line up down the list. */
+.move-leave {
+  display: grid;
+  gap: 0.5rem;
+  min-inline-size: 0;
+}
+.move-leave > :is(h3, p) {
+  margin: 0;
+}
+.move-leave-row {
+  display: grid;
+  font-size: 0.875rem;
+  grid-template-columns: minmax(0, 1fr) 4.5rem minmax(0, 1.2fr);
+  align-items: center;
+  gap: 0.75rem;
+}
+.move-leave-head {
+  color: var(--muted);
+}
+.move-leave-name {
+  overflow-wrap: anywhere;
+}
+.move-leave-days {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 560px) {
+  .move-leave-head {
+    display: none;
+  }
+  .move-leave-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.35rem 0.75rem;
+    margin-block-end: 0.5rem;
+  }
+  .move-leave-row > :last-child {
+    grid-column: 1 / -1;
+  }
+}
+
+/* The confirm step: read-only, so rows are plain lines and stay lines on a phone. */
+.move-route {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+  gap: 0.75rem;
+  padding: 0.65rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 0.75rem;
+  background: var(--bg);
+}
+.move-route > div {
+  display: grid;
+  gap: 0.125rem;
+  overflow-wrap: anywhere;
+}
+.move-route span {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+.move-route > svg {
+  align-self: center;
+  color: var(--muted);
+}
+.detail-list.move-summary {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
+.detail-list.move-summary > div,
+.move-leave.is-summary .move-leave-row {
+  padding-block: 0.35rem;
+  border-block-end: 1px solid var(--line);
+  font-size: 0.875rem;
+}
+.detail-list.move-summary > div {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 0.75rem;
+}
+.move-leave.is-summary {
+  gap: 0;
+}
+.move-leave.is-summary .move-leave-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) 4rem minmax(0, 1.2fr);
+  gap: 0.75rem;
+  margin: 0;
+}
+.move-leave.is-summary .move-leave-row > :last-child {
+  grid-column: auto;
+}
+.move-leave-none {
+  color: var(--muted);
+}
+.move-leave.is-summary .move-leave-row:last-child {
+  border-block-end: 0;
+}
+.move-next {
+  margin: 0;
+  padding: 0.7rem 1rem;
+  border-radius: 0.75rem;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.5;
+}
+.move-next strong {
+  display: block;
+  color: var(--text);
+}
+
 .offboarded-subhead {
   margin: 0.75rem 0 0;
   font-family: var(--heading);
