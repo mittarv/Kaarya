@@ -1,3 +1,4 @@
+import { Readable } from "node:stream";
 /**
  * Runs against a real, throwaway MySQL database with every migration deployed:
  *   MOVE_DB_TEST=1 DATABASE_URL=mysql://... npx vitest run move.db.test
@@ -40,11 +41,14 @@ vi.mock("../attendance/attendance-day-engine.js", async (original) => {
 });
 vi.mock("../notifications/events/employee-move.js", () => ({ notifyEmployeeMoved: vi.fn() }));
 
+const { storedKey } = vi.hoisted(() => ({
+  storedKey: (key: string) => ({ stream: Readable.from([Buffer.from(key)]) }),
+}));
 vi.mock("../../lib/storage/create-blob-storage.js", async (original) => ({
   ...(await original<object>()),
   // The key names the entity the file is read from, so a test can check it.
-  getBlobStorage: () => ({ getObject: async (key: string) => Buffer.from(key) }),
-  readStoredUpload: async (key: string) => Buffer.from(key),
+  getBlobStorage: () => ({ openObject: async (key: string) => storedKey(key) }),
+  openStoredUpload: async (key: string) => storedKey(key),
 }));
 /** Signs a request in as the user of a membership. The rest of the real access check runs. */
 vi.mock("../../middleware/auth.js", async (original) => ({

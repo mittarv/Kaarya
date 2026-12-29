@@ -1,6 +1,7 @@
 import path from "node:path";
 import { Router } from "express";
-import { isMissingStorageObject } from "../../lib/storage/create-blob-storage.js";
+import { isMissingStorageObject, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
+import type { StoredFile } from "../../lib/storage/types.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import { isEmployeeSelfProfileComplete } from "../../lib/profile-completion.js";
@@ -8,7 +9,7 @@ import {
   deleteEmployeeDocumentFile,
   handleDocumentWriteError,
   IDENTITY_FILE_TYPE,
-  readEmployeeDocumentFile,
+  openEmployeeDocumentFile,
   employeeDocumentContentType,
   saveEmployeeDocument,
   serializeEmployeeDocument,
@@ -34,6 +35,7 @@ import {
 } from "../../middleware/auth.js";
 import { reindexRequestSource } from "./request-index.js";
 import { emitProfileUpdated } from "../../lib/profile-events.js";
+import { notifyDocumentUploaded } from "../notifications/events/documents.js";
 
 const identityExpiryRule = (documentType: string): "none" | "required" | "optional" => {
   switch (documentType) {
@@ -389,6 +391,12 @@ router.post(
         membershipId: membership.id,
         kind: "document",
       });
+      if (membership.userId === req.user!.id) {
+        void notifyDocumentUploaded(file, {
+          membershipId: membership.id,
+          name: actorDisplayName(req.user!),
+        });
+      }
       res.status(201).json({ success: true, data: serializeIdentity(created, true) });
     } catch (error) {
       if (file) {
@@ -429,12 +437,13 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
     res.status(404).json({ success: false, message: "Identity document not found." });
     return;
   }
-  let buffer: Buffer;
+  const { document } = row;
+  let file: StoredFile;
   try {
-    buffer = await readEmployeeDocumentFile({
+    file = await openEmployeeDocumentFile({
       organizationId: row.organizationId,
       membershipId: row.membershipId,
-      storageKey: row.document.storageKey,
+      storageKey: document.storageKey,
     });
   } catch (err: unknown) {
     if (isMissingStorageObject(err)) {
@@ -444,32 +453,33 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
     throw err;
   }
   const inline = String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
-  if (membership.id !== req.membershipId) {
-    await writeAuditLog(prisma, {
-      organizationId: req.organizationId!,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user!),
-      action: "EXPORT",
-      entityType: "employee_identity_document",
-      entityId: row.id,
-      feature: "employee_records",
-      description: `${inline ? "Previewed" : "Downloaded"} identity document ${row.document.title}.`,
-      metadata: {
-        membershipId: membership.id,
-        documentType: row.documentType,
-        fileName: row.document.fileName,
-      },
-    });
-  }
-  const safeTitle = row.document.title.replace(/[^\w\s.-]/g, "").trim() || "document";
-  const ext = path.extname(row.document.fileName) || "";
+  const safeTitle = document.title.replace(/[^\w\s.-]/g, "").trim() || "document";
+  const ext = path.extname(document.fileName) || "";
   res.setHeader("Cache-Control", "private, no-store");
-  res.setHeader("Content-Type", employeeDocumentContentType(row.document));
+  res.setHeader("Content-Type", employeeDocumentContentType(document));
   res.setHeader(
     "Content-Disposition",
     `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
   );
-  res.send(buffer);
+  await sendStoredFile(res, file, async () => {
+    if (membership.id !== req.membershipId) {
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "EXPORT",
+        entityType: "employee_identity_document",
+        entityId: row.id,
+        feature: "employee_records",
+        description: `${inline ? "Previewed" : "Downloaded"} identity document ${document.title}.`,
+        metadata: {
+          membershipId: membership.id,
+          documentType: row.documentType,
+          fileName: document.fileName,
+        },
+      });
+    }
+  });
 });
 
 router.delete(

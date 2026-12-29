@@ -38,6 +38,7 @@ import Button from "../ui/Button";
 import CompactTableDetails from "../ui/CompactTableDetails";
 import DetailList from "../ui/DetailList";
 import LoadingMark from "../ui/LoadingMark";
+import RowActions from "../ui/RowActions";
 import Select from "../ui/Select";
 import TablePagination from "../ui/TablePagination";
 import SearchField from "../ui/SearchField";
@@ -1281,7 +1282,7 @@ export default function OrgReimbursementPage({
 
                 type="search"
                 className="reim-search-input"
-                placeholder="Search by employee, category, or description..."
+                placeholder="Search employee, category, or reason"
                 value={reviewSearch}
                 onChange={(e) => {
                   setReviewSearch(e.target.value);
@@ -1419,7 +1420,7 @@ export default function OrgReimbursementPage({
                           <div className="reim-review-type-text">{row.category?.name || "—"}</div>
                         </td>
                         <td className="reim-review-col-reason" title={row.description || undefined}>
-                          <div className="reim-review-reason-text">{row.description}</div>
+                          <div className="reim-review-reason-text">{row.description || "—"}</div>
                         </td>
                         <td className="reim-cell-bold reim-review-col-amount">{amount}</td>
                         <td className="reim-review-col-attach">{receipt}</td>
@@ -1432,24 +1433,13 @@ export default function OrgReimbursementPage({
                         </td>
                         <td className="reim-review-col-actions">
                           {canReview ? (
-                            <div className="reim-actions-row">
-                              <button
-                                type="button"
-                                className="reim-icon-btn is-check"
-                                title="Review and approve"
-                                onClick={() => void openReview(row)}
-                              >
-                                <Check size={16} />
-                              </button>
-                              <button
-                                type="button"
-                                className="reim-icon-btn is-cross"
-                                title="Review and reject"
-                                onClick={() => void openReview(row, "reject")}
-                              >
-                                <X size={16} />
-                              </button>
-                            </div>
+                            <RowActions
+                              subject={row.title || row.membership?.name || "reimbursement"}
+                              items={[
+                                { kind: "approve", onSelect: () => void openReview(row) },
+                                { kind: "reject", onSelect: () => void openReview(row, "reject") },
+                              ]}
+                            />
                           ) : (
                             <span className="muted">—</span>
                           )}

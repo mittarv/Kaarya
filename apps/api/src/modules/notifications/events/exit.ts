@@ -48,10 +48,22 @@ export const notifyResignationSubmitted = (exitCase: ExitCaseNotice) =>
     const body = exitCase.lastWorkingDay
       ? `Proposed last working day: ${formatDay(exitCase.lastWorkingDay)}. Awaiting acknowledgement.`
       : "Awaiting acknowledgement.";
+    const emailVars = {
+      badge: "VOLUNTARY EXIT",
+      heading: "Voluntary Exit Request",
+      employeeName,
+      lastWorkingDay: exitCase.lastWorkingDay ? formatDay(exitCase.lastWorkingDay) : "",
+    };
     await notifySafely({
       ...base,
       linkPath: OPS_LINK,
       recipients: canAct,
+      emailTemplate: "requestPending",
+      emailVars: {
+        ...emailVars,
+        description: `${employeeName} has submitted a voluntary exit request. Please review and acknowledge it.`,
+        footnote: "This notification has been sent to you for review and necessary action.",
+      },
       content: () => ({
         title: `${employeeName} submitted a Voluntary Exit request`,
         body,
@@ -62,6 +74,12 @@ export const notifyResignationSubmitted = (exitCase: ExitCaseNotice) =>
       ...base,
       linkPath: null,
       recipients: fyi,
+      emailTemplate: "requestPending",
+      emailVars: {
+        ...emailVars,
+        description: `${employeeName} has submitted a voluntary exit request. This is for your information.`,
+        ctaUrl: "",
+      },
       content: () => ({ title: `${employeeName} submitted a Voluntary Exit request`, body }),
     });
   });
@@ -95,6 +113,14 @@ export const notifyExitStage = (exitCase: ExitCaseNotice, actor: Actor, note?: s
       linkPath: EMPLOYEE_LINK,
       recipients: [employee],
       email: () => exitCase.status === "acknowledged" || exitCase.status === "closed",
+      emailTemplate: "requestApproved",
+      emailVars: {
+        badge: "VOLUNTARY EXIT",
+        heading:
+          exitCase.status === "closed" ? "Your Exit Is Complete" : "Exit Request Acknowledged",
+        description: `${title}. View the details below.`,
+        lastWorkingDay: exitCase.lastWorkingDay ? formatDay(exitCase.lastWorkingDay) : "",
+      },
       content: () => ({
         title,
         body: withNote(
