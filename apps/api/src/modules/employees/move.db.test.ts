@@ -1279,6 +1279,49 @@ suite("moving an employee between entities", { timeout: 60_000 }, () => {
     expect(await blockersOf(person.id)).toContain("already_in_entity");
   });
 
+  it("keeps their employee number, unless someone in B already has it", async () => {
+    const numberOf = async (id: string) =>
+      (await prisma.membership.findUniqueOrThrow({ where: { id } })).employeeNumber;
+    const keeps = await makePerson(a);
+    expect(await loadMoveCheck(inputFor(a, b, keeps.id, first))).toMatchObject({
+      suggestedEmployeeNumber: keeps.employeeNumber,
+      employeeNumberFrom: "same",
+    });
+    const kept = await moveEmployee(inputFor(a, b, keeps.id, first));
+    expect(await numberOf(kept.toMembershipId)).toBe(keeps.employeeNumber);
+    expect(await numberOf(keeps.id)).toBe(keeps.employeeNumber);
+
+    const clashes = await makePerson(a);
+    const holder = await makePerson(b);
+    await prisma.membership.update({
+      where: { id: holder.id },
+      data: { employeeNumber: clashes.employeeNumber },
+    });
+    expect(await loadMoveCheck(inputFor(a, b, clashes.id, first))).toMatchObject({
+      suggestedEmployeeNumber: "EMP-0001",
+      employeeNumberFrom: "next",
+    });
+    await expect(
+      moveEmployee(inputFor(a, b, clashes.id, first, { employeeNumber: clashes.employeeNumber })),
+    ).rejects.toMatchObject({ status: 409 });
+    const next = await moveEmployee(inputFor(a, b, clashes.id, first));
+    expect(await numberOf(next.toMembershipId)).toBe("EMP-0001");
+
+    // Someone new in A took the number, so coming back gives them the one they had there.
+    await prisma.membership.update({
+      where: { id: next.toMembershipId },
+      data: { employeeNumber: "B-7" },
+    });
+    await prisma.membership.update({
+      where: { id: (await makePerson(a)).id },
+      data: { employeeNumber: "B-7" },
+    });
+    expect(await loadMoveCheck(inputFor(b, a, next.toMembershipId, today))).toMatchObject({
+      suggestedEmployeeNumber: clashes.employeeNumber,
+      employeeNumberFrom: "earlier",
+    });
+  });
+
   it("refuses choices from a third entity, a suspended entity, and the same entity", async () => {
     const person = await makePerson(a);
     const refuse = (extra: Partial<MoveInput>) =>

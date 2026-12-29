@@ -29,6 +29,7 @@ const check: MoveCheck = {
   lastDay: "2026-05-31",
   returning: false,
   suggestedEmployeeNumber: "EMP-0042",
+  employeeNumberFrom: "same",
   leave: [row("casual", { suggestedLeaveTypeId: "b-casual" }), row("study")],
 };
 const form = {
@@ -65,10 +66,17 @@ describe("moving an employee", () => {
     assert.equal(changed.leave[0]?.toLeaveTypeId, null);
   });
 
-  it("leaves the number open for a future move unless it was typed", () => {
-    const later = { ...check, future: true };
+  it("keeps their number for a future move, and leaves only a next free one open", () => {
+    const later: MoveCheck = { ...check, future: true, employeeNumberFrom: "next" };
+    assert.equal(
+      moveRequest(form, { ...later, employeeNumberFrom: "same" }).employeeNumber,
+      "EMP-0042",
+    );
+    assert.equal(
+      moveRequest(form, { ...later, employeeNumberFrom: "earlier" }).employeeNumber,
+      "EMP-0042",
+    );
     assert.equal(moveRequest(form, later).employeeNumber, null);
-    assert.equal(moveRequest(form, { ...later, returning: true }).employeeNumber, "EMP-0042");
     assert.equal(moveRequest({ ...form, employeeNumber: "X1" }, later).employeeNumber, "X1");
   });
 

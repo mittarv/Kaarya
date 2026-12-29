@@ -40,6 +40,18 @@ type MoveResult = {
 
 type ScheduledResult = { scheduled: true };
 
+const numberHelp = (check: MoveCheck, untouched: boolean) => {
+  const there = check.toEntity.name;
+  if (check.employeeNumberFrom === "same") return "Same as now. You can change it.";
+  const taken = `Someone in ${there} already has their current number.`;
+  if (check.employeeNumberFrom === "earlier") {
+    return `${taken} This is their earlier number there. You can change it.`;
+  }
+  return check.future && untouched
+    ? `${taken} This is the next free one today. If it is taken by their first day, they get the next one.`
+    : `${taken} This is the next free one. You can change it.`;
+};
+
 const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
 const options = (rows: Array<{ id: string; name: string }>) =>
   rows.map((row) => ({ value: row.id, label: row.name }));
@@ -343,11 +355,7 @@ export default function MoveEmployeeDialog({
                   onChange={(event) => update({ employeeNumber: event.target.value })}
                 />
                 <span className="field-help">
-                  {check?.returning
-                    ? `Their earlier number in ${entityName}. You can change it.`
-                    : check?.future && form.employeeNumber === null
-                      ? `The next free number in ${entityName} today. If it is taken by their first day, they get the next one.`
-                      : `The next free number in ${entityName}. You can change it.`}
+                  {check ? numberHelp(check, form.employeeNumber === null) : null}
                 </span>
               </label>
             </>
@@ -447,7 +455,7 @@ export default function MoveEmployeeDialog({
                 label: "Employee number",
                 value:
                   form.employeeNumber?.trim() ||
-                  (check.future && !check.returning
+                  (check.future && check.employeeNumberFrom === "next"
                     ? "Next free number that day"
                     : check.suggestedEmployeeNumber),
               },
