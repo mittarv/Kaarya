@@ -3,6 +3,7 @@ import { logger } from "../../lib/logger.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { resolveMailBrand, type MailBrand } from "./mail-brand.js";
 import { deliverMail, getMailer, mailAttachmentsFor, renderMail } from "./mailer.js";
+import { isCardTemplate } from "./templates.js";
 
 const BATCH_SIZE = 25;
 const CLAIM_SECONDS = 120;
@@ -94,7 +95,8 @@ export const dispatchDueEmails = async () => {
         vars.template === "serviceRequestSubmitted" ||
         vars.template === "serviceRequestApproved" ||
         vars.template === "serviceRequestRejected" ||
-        vars.template === "serviceRequestWithdrawn"
+        vars.template === "serviceRequestWithdrawn" ||
+        isCardTemplate(vars.template)
           ? vars.template
           : "notification";
       const brand = await brandFor(row.organizationId);

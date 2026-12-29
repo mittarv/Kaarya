@@ -10,7 +10,8 @@ import {
 } from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
-import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
+import { getBlobStorage, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
+import type { StoredFile } from "../../lib/storage/types.js";
 import { taxDocumentObjectKey } from "../../lib/storage/document-keys.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
@@ -140,9 +141,9 @@ router.get("/:id/file", ...self, async (req: AuthedRequest, res) => {
     },
   });
   if (!doc) throw new HttpError(404, "NOT_FOUND", "Form 130 not found.");
-  let body: Buffer;
+  let file: StoredFile;
   try {
-    body = await getBlobStorage().getObject(
+    file = await getBlobStorage().openObject(
       taxDocumentObjectKey(doc.organizationId, doc.storageKey),
     );
   } catch {
@@ -161,7 +162,7 @@ router.get("/:id/file", ...self, async (req: AuthedRequest, res) => {
     })}"`,
   );
   res.setHeader("Cache-Control", "private, no-store");
-  res.send(body);
+  await sendStoredFile(res, file);
 });
 
 const requestSchema = z.object({

@@ -48305,9 +48305,8 @@ html[data-theme="dark"] .people-btn-submit:hover {
 
 .reim-search-box {
   position: relative;
-  min-width: 280px;
+  min-width: 0;
   flex: 1 1 280px;
-  max-width: 440px;
 }
 
 .reim-search-icon {
@@ -48501,8 +48500,9 @@ html[data-theme="dark"] .people-btn-submit:hover {
 /* Filter Controls */
 .reim-filters-wrap {
   display: flex;
+  flex: 1 1 30rem;
   align-items: flex-end;
-  gap: 0.85rem;
+  gap: 1rem;
   flex-wrap: wrap;
 }
 
@@ -48510,9 +48510,8 @@ html[data-theme="dark"] .people-btn-submit:hover {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
-  width: 11.5rem;
-  min-width: 11.5rem;
-  flex: 0 0 11.5rem;
+  min-width: 9rem;
+  flex: 1 1 9rem;
 }
 
 .reim-filter-label {
@@ -48765,41 +48764,6 @@ html[data-theme="dark"] .people-btn-submit:hover {
 
 .reim-link-action.is-primary:hover {
   color: color-mix(in srgb, var(--primary) 80%, #000000);
-}
-
-/* Icon Buttons for Review (Check / Cross) */
-.reim-icon-btn {
-  width: 1.85rem;
-  height: 1.85rem;
-  border-radius: 0.45rem;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  background: transparent;
-}
-
-.reim-icon-btn.is-check {
-  border: 1px solid var(--success-line, #a7f3d0);
-  background: var(--success-surface, #ecfdf5);
-  color: var(--success, #059669);
-}
-
-.reim-icon-btn.is-check:hover {
-  background: color-mix(in srgb, var(--success) 20%, var(--surface));
-  border-color: var(--success);
-}
-
-.reim-icon-btn.is-cross {
-  border: 1px solid var(--danger-line, #fca5a5);
-  background: var(--danger-surface, #fef2f2);
-  color: var(--danger, #b42318);
-}
-
-.reim-icon-btn.is-cross:hover {
-  background: color-mix(in srgb, var(--danger) 20%, var(--surface));
-  border-color: var(--danger);
 }
 
 /* Dots dropdown */
@@ -55783,6 +55747,11 @@ span.payrun-row-actions {
   background: var(--surface, #ffffff);
 }
 
+/* An uploaded payslip keeps its own page layout, so it gets room for a full A4 page. */
+.payrun-drawer.is-payslip-sheet.is-payslip-file {
+  width: min(960px, 100vw);
+}
+
 .payrun-drawer.is-payslip-sheet .payrun-drawer-head h2 {
   margin: 0;
   font-family: var(--heading, Poppins, sans-serif);
@@ -55801,6 +55770,7 @@ span.payrun-row-actions {
 }
 
 .payrun-drawer.is-payslip-sheet .payslip-pdf-body {
+  flex: 1;
   padding: 0;
   min-height: 0;
 }
@@ -55808,7 +55778,7 @@ span.payrun-row-actions {
 .payslip-pdf-body iframe {
   display: block;
   width: 100%;
-  height: calc(100vh - 5.5rem);
+  height: 100%;
   border: 0;
   background: var(--surface);
 }
@@ -60623,7 +60593,7 @@ body:has(.workspace) .att-pending-card .att-custom-table tbody td {
 }
 
 .reim-review-col-title {
-  width: 13%;
+  width: 18%;
 }
 
 .reim-review-col-emp {
@@ -60663,14 +60633,6 @@ body:has(.workspace) .att-pending-card .att-custom-table tbody td {
 .reim-review-col-actions {
   width: 9%;
   text-align: center;
-  white-space: nowrap;
-}
-
-.reim-review-title-text,
-.reim-review-type-text {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
@@ -76750,6 +76712,11 @@ body:has(.workspace)
   margin-inline-start: 0.3rem;
 }
 
+/* Clip, not hidden: the rounded corners show and the header still sticks to the page. */
+.workspace-content .reim-review-table-wrap[data-paginated-table] {
+  overflow: clip !important;
+}
+
 .reim-review-table th.reim-review-col-status {
   width: 9rem;
 }
@@ -76799,10 +76766,16 @@ body:has(.workspace)
 
   .reim-review-table .compact-table-details {
     display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr));
+    gap: 0.5rem 1rem;
   }
 
   .reim-review-table th.reim-review-col-title {
-    width: auto;
+    width: 100%;
+  }
+
+  .workspace-content [data-paginated-table] > .reim-review-table .reim-review-col-title {
+    padding-inline-start: 0.875rem !important;
   }
 
   .lt-table tbody td {
@@ -77877,80 +77850,30 @@ body:has(.workspace) .payrun-table thead th.num,
   }
 }
 
-/* Box 2: Navigation Tabs Section (Smooth touch-scrollable on mobile/tablet) */
+/* Box 2: Navigation Tabs Section. Tabs wrap so none is ever hidden off the edge. */
 .profile-page .profile-tabs-card {
   width: 100%;
-  max-width: 100%;
   min-width: 0;
-  height: 46px;
-  min-height: 46px;
-  max-height: 46px;
   box-sizing: border-box;
-  padding: 5px 8px;
-  border-radius: 8px;
+  padding: 6px;
+  border-radius: 12px;
   border: 1px solid var(--line, #e2e8f0);
   background: var(--surface, #ffffff);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-  display: flex;
-  align-items: center;
-  flex-shrink: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.profile-page .profile-tabs-card::-webkit-scrollbar {
-  display: none;
 }
 
 .profile-page .profile-tabs-card .employee-profile-nav.is-horizontal {
-  width: 100%;
-  min-width: max-content;
-  height: 100%;
   background: transparent;
   border: none;
   border-radius: 0;
   padding: 0;
   box-shadow: none;
-  display: flex;
-  align-items: center;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.profile-page .profile-tabs-card .employee-profile-nav.is-horizontal::-webkit-scrollbar {
-  display: none;
 }
 
 .profile-page .profile-tabs-card .employee-profile-nav.is-horizontal ul {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  width: auto;
-  min-width: 100%;
-  height: 100%;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  overflow-y: hidden;
-  scrollbar-width: none;
-  -webkit-overflow-scrolling: touch;
-}
-
-.profile-page .profile-tabs-card .employee-profile-nav.is-horizontal ul::-webkit-scrollbar {
-  display: none;
-}
-
-.profile-page .profile-tabs-card .employee-profile-nav.is-horizontal li {
-  flex-shrink: 0;
-  height: 100%;
-  display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  overflow: visible;
 }
 
 .profile-page .profile-tabs-card .employee-profile-nav.is-horizontal button {
@@ -77982,10 +77905,6 @@ body:has(.workspace) .payrun-table thead th.num,
 }
 
 @media (max-width: 640px) {
-  .profile-page .profile-tabs-card {
-    padding: 4px 6px;
-  }
-
   .profile-page .profile-tabs-card .employee-profile-nav.is-horizontal button {
     height: 34px;
     padding: 0 10px;
@@ -83806,6 +83725,11 @@ button.salary-stat-card {
   gap: 0.85rem;
 }
 
+/* Nothing can be filled in on a read-only record, so do not mark fields as required. */
+.profile-page:has(> .offboarded-summary) .field-label .req {
+  display: none;
+}
+
 .offboarded-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -83818,7 +83742,7 @@ button.salary-stat-card {
   gap: 0.2rem;
   padding: 0.9rem 1.05rem;
   border: 1px solid var(--line);
-  border-radius: 1rem;
+  border-radius: 12px;
   background: var(--surface);
 }
 

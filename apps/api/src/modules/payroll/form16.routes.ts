@@ -15,7 +15,8 @@ import {
   type DirectoryMember,
   type DirectoryViewer,
 } from "../../lib/employee-access.js";
-import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
+import { getBlobStorage, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
+import type { StoredFile } from "../../lib/storage/types.js";
 import { taxDocumentObjectKey } from "../../lib/storage/document-keys.js";
 import {
   requireAnyPermission,
@@ -319,9 +320,9 @@ router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
         : null;
   if (!doc || !subject) throw new HttpError(404, "NOT_FOUND", "Document not found.");
   if (!(await ensureForm16ReadAccessible(req, res, subject))) return;
-  let body: Buffer;
+  let file: StoredFile;
   try {
-    body = await getBlobStorage().getObject(
+    file = await getBlobStorage().openObject(
       taxDocumentObjectKey(doc.organizationId, doc.storageKey),
     );
   } catch {
@@ -344,7 +345,7 @@ router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
   res.setHeader("Cache-Control", "private, no-store");
-  res.send(body);
+  await sendStoredFile(res, file);
 });
 
 /** Single upload: one PDF for one employee, saved as a draft (optionally published now). */

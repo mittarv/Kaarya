@@ -1,6 +1,7 @@
 import path from "node:path";
 import { Router } from "express";
-import { isMissingStorageObject } from "../../lib/storage/create-blob-storage.js";
+import { isMissingStorageObject, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
+import type { StoredFile } from "../../lib/storage/types.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import { isEmployeeSelfProfileComplete } from "../../lib/profile-completion.js";
@@ -8,7 +9,7 @@ import {
   deleteEmployeeDocumentFile,
   handleDocumentWriteError,
   IDENTITY_FILE_TYPE,
-  readEmployeeDocumentFile,
+  openEmployeeDocumentFile,
   employeeDocumentContentType,
   saveEmployeeDocument,
   serializeEmployeeDocument,
@@ -34,6 +35,7 @@ import {
 } from "../../middleware/auth.js";
 import { reindexRequestSource } from "./request-index.js";
 import { emitProfileUpdated } from "../../lib/profile-events.js";
+import { notifyDocumentUploaded } from "../notifications/events/documents.js";
 
 const identityExpiryRule = (documentType: string): "none" | "required" | "optional" => {
   switch (documentType) {
@@ -389,6 +391,12 @@ router.post(
         membershipId: membership.id,
         kind: "document",
       });
+      if (membership.userId === req.user!.id) {
+        void notifyDocumentUploaded(file, {
+          membershipId: membership.id,
+          name: actorDisplayName(req.user!),
+        });
+      }
       res.status(201).json({ success: true, data: serializeIdentity(created, true) });
     } catch (error) {
       if (file) {
@@ -429,9 +437,9 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
     res.status(404).json({ success: false, message: "Identity document not found." });
     return;
   }
-  let buffer: Buffer;
+  let file: StoredFile;
   try {
-    buffer = await readEmployeeDocumentFile({
+    file = await openEmployeeDocumentFile({
       organizationId: row.organizationId,
       membershipId: row.membershipId,
       storageKey: row.document.storageKey,
@@ -469,7 +477,7 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
     "Content-Disposition",
     `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
   );
-  res.send(buffer);
+  await sendStoredFile(res, file);
 });
 
 router.delete(
