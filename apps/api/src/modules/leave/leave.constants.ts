@@ -3,6 +3,8 @@ export const LEAVE_SOURCE_ADJUSTMENT = "leave_adjustment";
 export const LEAVE_SOURCE_OPENING = "leave_type_opening";
 /** Days carried in or out when someone moves to another entity. */
 export const LEAVE_SOURCE_MOVE = "employee_move";
+/** A balance set when someone's employee type changed. */
+export const LEAVE_SOURCE_TYPE_CHANGE = "employment_change";
 
 export const LEAVE_MESSAGES = {
   fieldsInvalid: "Check the highlighted fields and try again.",
