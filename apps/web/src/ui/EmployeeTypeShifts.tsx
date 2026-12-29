@@ -53,12 +53,8 @@ export default function EmployeeTypeShifts({
 
   if (!rows.length) return null;
   return (
-    <section className="card policies-card" aria-label="Shift for each employee type">
-      <div className="policies-card-head">
-        <div className="policies-card-title">
-          <h2>Shift for each employee type</h2>
-        </div>
-      </div>
+    <section className="card policies-card type-shifts" aria-label="Shift for each employee type">
+      <h2 className="offboarded-subhead">Shift for each employee type</h2>
       <p className="hint">
         When someone&apos;s employee type is changed, they move to this shift. Nobody&apos;s shift
         changes until then.

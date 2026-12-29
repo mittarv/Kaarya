@@ -528,17 +528,17 @@ suite("employee type change", { timeout: 60_000 }, () => {
         ...(text.startsWith("{") ? (JSON.parse(text) as { message?: string; data?: never }) : {}),
       };
     };
-    const body = (entity: Entity) => ({
+    const change = {
       effectiveOn: day(5),
       employmentType: "Full-Time",
       leaveTreatment: "reset",
       reason: "Internship finished",
-    });
+    };
 
     it("saves, lists, cancels, and can be scheduled again", async () => {
       const person = await makePerson(a);
       const url = `/employees/${person.userId}`;
-      const saved = await call(a.admin.id, "POST", `${url}/type-change`, body(a));
+      const saved = await call(a.admin.id, "POST", `${url}/type-change`, change);
       expect(saved.status).toBe(201);
       const list = await call(a.admin.id, "GET", `${url}/type-changes`);
       expect(list.data).toMatchObject([
@@ -547,17 +547,17 @@ suite("employee type change", { timeout: 60_000 }, () => {
       const cancel = `${url}/type-changes/${(saved.data as unknown as { id: string }).id}/cancel`;
       expect((await call(a.admin.id, "POST", cancel)).status).toBe(200);
       expect((await call(a.admin.id, "POST", cancel)).status).toBe(409);
-      expect((await call(a.admin.id, "POST", `${url}/type-change`, body(a))).status).toBe(201);
+      expect((await call(a.admin.id, "POST", `${url}/type-change`, change)).status).toBe(201);
     });
 
     it("refuses missing choices and anything that is not part of the change", async () => {
       const person = await makePerson(a);
       const url = `/employees/${person.userId}/type-change`;
       for (const wrong of [
-        { ...body(a), employeeNumber: "NEW-1" },
-        { ...body(a), leaveTreatment: undefined },
-        { ...body(a), reason: " " },
-        { ...body(a), effectiveOn: "2026-02-31" },
+        { ...change, employeeNumber: "NEW-1" },
+        { ...change, leaveTreatment: undefined },
+        { ...change, reason: " " },
+        { ...change, effectiveOn: "2026-02-31" },
       ]) {
         expect((await call(a.admin.id, "POST", url, wrong)).status).toBe(400);
       }
@@ -569,15 +569,14 @@ suite("employee type change", { timeout: 60_000 }, () => {
       const hr = await makePerson(a, { designation: { connect: { id: a.hr.designationId } } });
       const b = await makeEntity("TypeC");
       const url = `/employees/${person.userId}/type-change`;
-      expect((await call(hr.id, "POST", url, body(a))).status).toBe(403);
-      expect((await call(person.id, "POST", url, body(a))).status).toBe(403);
+      expect((await call(hr.id, "POST", url, change)).status).toBe(403);
+      expect((await call(person.id, "POST", url, change)).status).toBe(403);
       expect((await call(hr.id, "GET", `${url}s`)).status).toBe(403);
       expect(
-        (await call(a.admin.id, "POST", `/employees/${a.admin.userId}/type-change`, body(a)))
-          .status,
+        (await call(a.admin.id, "POST", `/employees/${a.admin.userId}/type-change`, change)).status,
       ).toBe(403);
-      expect((await call(b.admin.id, "POST", url, body(a))).status).toBe(404);
-      const foreign = { ...body(a), designationId: b.engineering.designationId };
+      expect((await call(b.admin.id, "POST", url, change)).status).toBe(404);
+      const foreign = { ...change, designationId: b.engineering.designationId };
       expect((await call(a.admin.id, "POST", url, foreign)).status).toBe(409);
       expect((await memberNow(person.id)).employmentType).toBe("Intern");
     });

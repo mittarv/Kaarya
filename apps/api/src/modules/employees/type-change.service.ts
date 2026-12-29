@@ -339,7 +339,7 @@ const loadChange = async (db: Tx, input: ChangeInput, applying?: string) => {
     block(
       "no_shift",
       `No shift for ${type.name}`,
-      "Choose an active shift for this employee type under Shifts first.",
+      "Choose an active shift for this employee type under Configuration, Shifts first.",
     );
   }
   const leave = leaveOn
@@ -356,7 +356,7 @@ const loadChange = async (db: Tx, input: ChangeInput, applying?: string) => {
     type: input.employmentType,
     department: department?.name ?? null,
     jobTitle: designation?.name ?? null,
-    shift: shift?.name ?? before.shift,
+    shift: shift?.name ?? (type && attendanceOn ? null : before.shift),
   };
   return {
     member,

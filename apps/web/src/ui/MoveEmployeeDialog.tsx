@@ -228,6 +228,7 @@ export default function MoveEmployeeDialog({
     <FormModal
       open
       portal
+      step={step}
       className="record-leave-modal"
       title={
         step === "confirm"

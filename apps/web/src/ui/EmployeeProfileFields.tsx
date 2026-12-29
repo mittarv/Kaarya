@@ -518,6 +518,8 @@ function JobFields({ editor }: { editor: ProfileEditor }) {
             formKey="employmentType"
             placeholder="Not set"
             required
+            // Once set, it only changes from a date, with its leave and history.
+            readOnly={!editor.pending && Boolean(editor.snapshot.employmentType)}
             closedLabel={
               editor.person.employmentType &&
               !["user", "employee"].includes(editor.person.employmentType.trim().toLowerCase())
