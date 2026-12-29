@@ -151,6 +151,7 @@ const BLOCKER_LINKS: Record<string, { section: string; label: string }> = {
   sole_admin: { section: "access", label: "Open access" },
   access_manager: { section: "access", label: "Open access" },
   move_scheduled: { section: "people?tab=move", label: "Open moves" },
+  type_change_scheduled: { section: "people", label: "Open employees" },
   exit_case: { section: "people?tab=exit", label: "Open exit cases" },
   settled_payslip: { section: "payroll-runs", label: "Open payroll" },
   locked_period: { section: "payroll-locks", label: "Open payroll locks" },
