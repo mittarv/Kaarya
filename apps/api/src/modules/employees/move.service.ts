@@ -438,6 +438,40 @@ const loadMove = async (db: Tx, input: MoveTarget) => {
   return { member, entity, existing, blockers, leaves, lastDay, future: effectiveOn > today };
 };
 
+type EarlierMembership = { id: string; employeeNumber: string | null } | null;
+
+const numberIsFree = async (
+  db: Tx,
+  organizationId: string,
+  employeeNumber: string,
+  returningId: string | null,
+) =>
+  !(await db.membership.findFirst({
+    where: {
+      organizationId,
+      employeeNumber,
+      ...(returningId ? { id: { not: returningId } } : {}),
+    },
+    select: { id: true },
+  }));
+
+/**
+ * The number they keep in the new entity. Someone there may already have it, and then it is the
+ * one they had there before, or the next free one.
+ */
+const suggestedNumber = async (
+  db: Tx,
+  organizationId: string,
+  current: string | null,
+  existing: EarlierMembership,
+): Promise<{ value: string; from: "same" | "earlier" | "next" }> => {
+  if (current && (await numberIsFree(db, organizationId, current, existing?.id ?? null))) {
+    return { value: current, from: "same" };
+  }
+  if (existing?.employeeNumber) return { value: existing.employeeNumber, from: "earlier" };
+  return { value: await nextEmployeeNumber(db, organizationId), from: "next" };
+};
+
 /** Everything that blocks the move, and the leave they would carry. Changes nothing. */
 export const loadMoveCheck = async (input: MoveTarget) =>
   prisma.$transaction(async (tx) => {
@@ -449,6 +483,12 @@ export const loadMoveCheck = async (input: MoveTarget) =>
       select: { id: true, name: true, compOff: true },
     });
     const booked = new Set(move.leaves.map((leave) => leave.leaveTypeId));
+    const number = await suggestedNumber(
+      tx,
+      move.entity.id,
+      move.member.employeeNumber,
+      move.existing,
+    );
     return {
       canMove: !move.blockers.some((blocker) => blocksNow(blocker, move.future)),
       /** Their first day is still ahead, so the move waits until then. */
@@ -459,8 +499,8 @@ export const loadMoveCheck = async (input: MoveTarget) =>
       effectiveOn: input.effectiveOn,
       lastDay: move.lastDay,
       returning: Boolean(move.existing),
-      suggestedEmployeeNumber:
-        move.existing?.employeeNumber ?? (await nextEmployeeNumber(tx, move.entity.id)),
+      suggestedEmployeeNumber: number.value,
+      employeeNumberFrom: number.from,
       leave: balances.map((row) => ({
         ...row,
         /** Approved leave after the move uses this type, so it must be matched. */
@@ -497,7 +537,13 @@ const assertEligibleManager = async (input: MoveInput) => {
 };
 
 /** Every choice must belong to the new entity; the ids come from the request. */
-const checkedPlacement = async (tx: Tx, input: MoveInput, returningId: string | null) => {
+const checkedPlacement = async (
+  tx: Tx,
+  input: MoveInput,
+  current: string | null,
+  existing: EarlierMembership,
+) => {
+  const returningId = existing?.id ?? null;
   const organizationId = input.toOrganizationId;
   const structure = await resolveOrgStructureIds(tx, organizationId, {
     departmentId: input.departmentId,
@@ -527,21 +573,13 @@ const checkedPlacement = async (tx: Tx, input: MoveInput, returningId: string | 
     }
   }
   const wanted = input.employeeNumber?.trim();
-  if (wanted) {
-    const clash = await tx.membership.findFirst({
-      where: {
-        organizationId,
-        employeeNumber: wanted,
-        ...(returningId ? { id: { not: returningId } } : {}),
-      },
-      select: { id: true },
-    });
-    if (clash) throw new HttpError(409, "That employee ID is already in use in the new entity.");
+  if (wanted && !(await numberIsFree(tx, organizationId, wanted, returningId))) {
+    throw new HttpError(409, "That employee ID is already in use in the new entity.");
   }
   return {
     departmentId: structure.departmentId,
     designationId: structure.designationId,
-    employeeNumber: wanted || (await nextEmployeeNumber(tx, organizationId)),
+    employeeNumber: wanted || (await suggestedNumber(tx, organizationId, current, existing)).value,
   };
 };
 
@@ -592,7 +630,7 @@ export const scheduleMove = async (input: MoveInput) => {
       if (!move.future) throw new HttpError(409, "That day has already started. Check again.");
       const blockers = move.blockers.filter((blocker) => blocksNow(blocker, true));
       if (blockers.length) throw new MoveBlockedError(blockers);
-      await checkedPlacement(tx, input, move.existing?.id ?? null);
+      await checkedPlacement(tx, input, move.member.employeeNumber, move.existing);
       const released = await releasedLeaveRows(tx, move.member, move.leaves, input.effectiveOn);
       const balances = await balancesOnLastDay(tx, move.member, move.lastDay, released);
       await checkedLeaveMatches(tx, input, balances, move.leaves);
@@ -1247,7 +1285,7 @@ export const moveEmployee = async (input: MoveInput) => {
       if (future) throw new HttpError(409, "Their first day there has not started yet.");
       if (blockers.length) throw new MoveBlockedError(blockers);
       const names = { from: member.organization.name, to: entity.name };
-      const placement = await checkedPlacement(tx, input, existing?.id ?? null);
+      const placement = await checkedPlacement(tx, input, member.employeeNumber, existing);
 
       const released = await releasedLeaveRows(tx, member, leaves, input.effectiveOn);
       const balances = await balancesOnLastDay(tx, member, lastDay, released);

@@ -47,6 +47,8 @@ export type MoveCheck = {
   lastDay: string;
   returning: boolean;
   suggestedEmployeeNumber: string;
+  /** Their number here, the one they had there before, or the next free one there. */
+  employeeNumberFrom: "same" | "earlier" | "next";
   leave: Array<{
     leaveTypeId: string;
     name: string;
@@ -118,9 +120,9 @@ export const moveRequest = (form: MoveForm, check: MoveCheck) => ({
   designationId: form.designationId,
   reportsToMembershipId: form.reportsToMembershipId || null,
   shiftTypeId: form.shiftTypeId || null,
-  // The suggested number may be taken by then, so a future move picks the next free one that day.
+  // The next free number may be taken by then, so a future move picks one again that day.
   employeeNumber:
-    form.employeeNumber === null && check.future && !check.returning
+    form.employeeNumber === null && check.future && check.employeeNumberFrom === "next"
       ? null
       : (form.employeeNumber ?? check.suggestedEmployeeNumber).trim() || null,
   leave: check.leave.map((row) => ({
