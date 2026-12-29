@@ -27,6 +27,7 @@ import {
   type TdsHistory,
 } from "./employee-tds.service.js";
 import { promoteDueCompensations } from "./compensation-lifecycle.js";
+import { loadBillablesPayouts, saveBillablesPayout } from "./billables-payroll.js";
 import { appendEvent } from "./reimbursement-claim-helpers.js";
 import {
   evaluatePayrollDeduction,
@@ -516,7 +517,12 @@ export const calculateRun = async (
   const label = periodLabel(run.periodYear, run.periodMonth);
   const org = await tx.organization.findUniqueOrThrow({
     where: { id: run.entityId },
-    select: { fiscalYearStartMonth: true, timezone: true },
+    select: {
+      fiscalYearStartMonth: true,
+      timezone: true,
+      reimbursementSettings: { select: { source: true } },
+      modules: { where: { moduleId: "reimbursements", enabled: true }, select: { moduleId: true } },
+    },
   });
   const timeZone = org.timezone?.trim() || "Asia/Kolkata";
   const today = todayInTimeZone(timeZone);
@@ -647,6 +653,7 @@ export const calculateRun = async (
         entityId: run.entityId,
         membershipId: { in: targetIds },
         status: { in: PAYABLE_CLAIM_STATUSES },
+        billablesPayoutKey: null,
         OR: [
           { readyForPayoutAt: null },
           { readyForPayoutAt: { lte: endOfDayInTimeZone(period.end, timeZone) } },
@@ -792,7 +799,12 @@ export const calculateRun = async (
 
   const compensationsByMember = groupBy(compensations);
   const leavesByMember = groupBy(leaves);
+  const billablesPayouts =
+    org.reimbursementSettings?.source === "billables" && org.modules.length
+      ? await loadBillablesPayouts(tx, run.entityId, targets, draftIds, period.end)
+      : [];
   const claimsByMember = groupBy(claims);
+  const billablesByMember = groupBy(billablesPayouts);
   const settledByMember = groupBy(settledEarlier);
   const paidOnceByMember = new Map<string, Set<string>>();
   for (const item of paidOnceItems) {
@@ -1050,10 +1062,18 @@ export const calculateRun = async (
     // once the salary version for the month is picked; others wait for a payslip
     // in their own currency.
     const salaryOnly = calculatePayslip({ ...payslipInput, reimbursements: [] });
-    const memberClaims = salaryOnly.ok
-      ? (claimsByMember.get(member.id) ?? []).filter(
+    const billablesClaims = salaryOnly.ok
+      ? (billablesByMember.get(member.id) ?? []).filter(
           (claim) => claim.currency === salaryOnly.currency,
         )
+      : [];
+    const memberClaims = salaryOnly.ok
+      ? [
+          ...(claimsByMember.get(member.id) ?? []).filter(
+            (claim) => claim.currency === salaryOnly.currency,
+          ),
+          ...billablesClaims,
+        ]
       : [];
     const arrearsToAdd = salaryOnly.ok
       ? newArrears.filter((line) => line.currency === salaryOnly.currency)
@@ -1124,6 +1144,7 @@ export const calculateRun = async (
       if (slip) options.preview.push({ payslipId: slip.id, values, items: result.items });
       continue;
     }
+    for (const claim of billablesClaims) await saveBillablesPayout(tx, run.entityId, claim);
     const payslipId = slip
       ? (
           await tx.payslip.update({
@@ -1406,13 +1427,55 @@ export const applyPayslipAction = async (
         "Reopen and recalculate payslips with duplicate employee PF before publishing.",
       );
     }
+    const claims = await tx.reimbursementClaim.findMany({
+      where: { entityId: run.entityId, payrollRecordId: { in: ids }, status: QUEUED },
+      select: { id: true, amountApproved: true, billablesPayoutKey: true, currency: true },
+    });
+    const billablesClaims = claims.filter((claim) => claim.billablesPayoutKey);
+    if (billablesClaims.length) {
+      const settings = await tx.reimbursementSettings.findUnique({
+        where: { entityId: run.entityId },
+        select: { source: true },
+      });
+      if (settings?.source !== "billables") {
+        throw new HttpError(
+          409,
+          "The reimbursement source changed. Reopen and recalculate the payslips before publishing.",
+        );
+      }
+      const targets = await tx.membership.findMany({
+        where: { organizationId: run.entityId, id: { in: memberIds }, isEmployed: true },
+        select: { id: true, user: { select: { email: true } } },
+      });
+      const current = new Map(
+        (
+          await loadBillablesPayouts(
+            tx,
+            run.entityId,
+            targets,
+            ids,
+            payrollPeriod(run.periodYear, run.periodMonth).end,
+          )
+        ).map((claim) => [claim.id, claim]),
+      );
+      const changed = billablesClaims.some((claim) => {
+        const latest = current.get(claim.id);
+        return (
+          !latest ||
+          latest.currency !== claim.currency ||
+          latest.amountApproved !== decimalToNumber(claim.amountApproved)
+        );
+      });
+      if (changed) {
+        throw new HttpError(
+          409,
+          "Billables reimbursements changed. Reopen, recalculate, and finalize the payslips before publishing.",
+        );
+      }
+    }
     await tx.payslip.updateMany({
       where: { id: { in: ids } },
       data: { status: "published", publishedAt: now, publishedByUserId: input.actorUserId },
-    });
-    const claims = await tx.reimbursementClaim.findMany({
-      where: { payrollRecordId: { in: ids }, status: QUEUED },
-      select: { id: true, amountApproved: true },
     });
     for (const claim of claims) {
       await tx.reimbursementClaim.update({

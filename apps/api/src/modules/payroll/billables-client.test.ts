@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { z } from "zod";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { BillablesClient, createBillablesGrant } from "./billables-client.js";
 
@@ -87,4 +88,38 @@ it("keeps verifying the connection when a project has a null name", async () => 
       org.id,
     ),
   ).resolves.toMatchObject({ organization: org, projects: null });
+});
+
+it("files a claim with the verified actor, upload IDs, and stable retry key", async () => {
+  const auth = { clientId: randomUUID(), apiKey: "a".repeat(43) };
+  const actor = "employee@example.test";
+  const uploadId = randomUUID();
+  const key = randomUUID();
+  const id = randomUUID();
+  const response = { id, status: "Pending", internalField: "ignore" };
+  const http = vi.fn().mockImplementation(async () => Response.json(response));
+  vi.stubGlobal("fetch", http);
+  const client = new BillablesClient("partner-fixture");
+  const input = { body: { projectId: randomUUID(), uploadIds: [uploadId] }, idempotencyKey: key };
+  const schema = z.object({ id: z.uuid(), status: z.string() });
+  expect(await client.reimbursements(auth, actor, "claims", schema, input)).toEqual({
+    id,
+    status: "Pending",
+  });
+  await client.reimbursements(auth, actor, "claims", schema, input);
+  expect(http).toHaveBeenCalledTimes(2);
+  for (const [url, options] of http.mock.calls) {
+    expect(url).toBe("https://billables.example.test/integrations/reimbursements/claims");
+    expect(options).toMatchObject({
+      method: "POST",
+      redirect: "error",
+      headers: {
+        Authorization: "Bearer " + auth.apiKey,
+        "X-Billables-Client-Id": auth.clientId,
+        "X-Billables-User-Email": actor,
+        "Idempotency-Key": key,
+      },
+      body: JSON.stringify(input.body),
+    });
+  }
 });

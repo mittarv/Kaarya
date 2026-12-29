@@ -70,8 +70,9 @@ export class BillablesClient {
     method: "GET" | "POST",
     auth: string | Credentials,
     body?: object,
+    actorHeaders: Record<string, string> = {},
   ) {
-    const headers: Record<string, string> = { Accept: "application/json" };
+    const headers: Record<string, string> = { Accept: "application/json", ...actorHeaders };
     if (typeof auth === "string") {
       headers.Authorization = `Bearer ${auth}`;
     } else {
@@ -98,6 +99,26 @@ export class BillablesClient {
       );
     }
     return response;
+  }
+
+  async reimbursements<T extends z.ZodType>(
+    auth: Credentials,
+    email: string,
+    path: string,
+    result: T,
+    input?: { body: object; idempotencyKey?: string },
+  ): Promise<z.infer<T>> {
+    const response = await this.request(
+      "reimbursements/" + path,
+      input ? "POST" : "GET",
+      auth,
+      input?.body,
+      {
+        "X-Billables-User-Email": email,
+        ...(input?.idempotencyKey ? { "Idempotency-Key": input.idempotencyKey } : {}),
+      },
+    );
+    return result.parse(await response.json());
   }
 
   async authorize(
