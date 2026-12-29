@@ -25,7 +25,7 @@ numbers all belong to one entity.
 ## Non-goals
 
 - Moving several people at once.
-- A move date in the future. HR makes the move on or after the day.
+- ~~A move date in the future.~~ Added on 29 Dec 2026: the move is scheduled and happens on that day.
 - One person working in two entities at the same time.
 - The separate "legal entity" list under Compliance. It stays as it is.
 
@@ -99,7 +99,7 @@ salary form with the CTC filled in when both entities use the same currency.
 | Pending leave, comp-off, attendance correction or other request                      | Approve or reject it in A                                   |
 | A claim is pending, or approved but unpaid with no unsettled month left in A         | Decide or pay it in A                                       |
 | Already active in B, or runs B as an admin who is not an employee                    | Not supported; remove that access first                     |
-| The move date is in the future, or not after the first day of the current stint in A | Choose another date                                         |
+| The move date is not after the first day of the current stint in A                   | Choose another date                                         |
 | The days from the move date are in a locked period in A or B                         | Unlock the period, or choose a later date                   |
 
 ## What happens to each kind of record

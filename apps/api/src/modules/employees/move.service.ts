@@ -27,6 +27,8 @@ import { LEAVE_SOURCE_LEAVE_REQUEST, LEAVE_SOURCE_MOVE } from "../leave/leave.co
 import {
   balanceSummary,
   holidayDatesInRange,
+  isFemaleGender,
+  isMaternityLeaveType,
   loadCycleContext,
   workingDaysForMember,
   type LedgerRow,
@@ -38,6 +40,7 @@ import { payStartDate, periodKey, periodLabel } from "../payroll/payroll-run.rul
 import { estimateArrears, lockPayrollRuns } from "../payroll/payroll-run.service.js";
 import { indianTaxYear } from "../payroll/salary-tds.js";
 import {
+  blocksNow,
   copyableCustomFields,
   dayBefore,
   instalmentsAfterMove,
@@ -147,11 +150,18 @@ const releasedLeaveRows = async (
   return rows;
 };
 
-export type CarriedLeave = { leaveTypeId: string; name: string; compOff: boolean; days: string };
+export type CarriedLeave = {
+  leaveTypeId: string;
+  name: string;
+  compOff: boolean;
+  days: string;
+  /** False for a type they never got days of, so there is nothing to carry. */
+  given: boolean;
+};
 
 /**
  * What the person has left of each leave type on their last day. `released` holds leave that
- * is still booked but will be handed over. Types they were never given are left out.
+ * is still booked but will be handed over. Active types they were never given are listed with 0.
  */
 const balancesOnLastDay = async (
   db: Tx,
@@ -161,16 +171,24 @@ const balancesOnLastDay = async (
 ): Promise<CarriedLeave[]> => {
   const args = { organizationId: member.organizationId, membershipId: member.id };
   await expireCompOffCredits(db, args);
-  const [types, context] = await Promise.all([
+  const [types, context, profile] = await Promise.all([
     db.leaveType.findMany({
       where: { organizationId: member.organizationId },
       orderBy: { name: "asc" },
     }),
     loadCycleContext(db, member.organizationId, member.id),
+    db.employeeProfile.findUnique({
+      where: { membershipId: member.id },
+      select: { gender: true },
+    }),
   ]);
   const carried: CarriedLeave[] = [];
   for (const leaveType of types) {
     const extraRows = released.filter((row) => row.leaveTypeId === leaveType.id);
+    // Their leave page hides it too.
+    if (!extraRows.length && isMaternityLeaveType(leaveType) && !isFemaleGender(profile?.gender)) {
+      continue;
+    }
     const figures = await balanceSummary(db, {
       ...args,
       leaveType,
@@ -178,13 +196,17 @@ const balancesOnLastDay = async (
       context: { ...context, lastWorkingDay: lastDay },
       extraRows,
     });
-    const given = parseUnits(figures.entitlement) !== 0 || parseUnits(figures.balance) !== 0;
-    if (!given && !extraRows.length) continue;
+    const given =
+      parseUnits(figures.entitlement) !== 0 ||
+      parseUnits(figures.balance) !== 0 ||
+      extraRows.length > 0;
+    if (!given && leaveType.status !== "active") continue;
     carried.push({
       leaveTypeId: leaveType.id,
       name: leaveType.name,
       compOff: leaveType.compOff,
       days: figures.balance,
+      given,
     });
   }
   return carried;
@@ -251,6 +273,8 @@ export type MoveTarget = {
   membershipId: string;
   toOrganizationId: string;
   effectiveOn: string;
+  /** The waiting move being carried out now. */
+  scheduledMoveId?: string;
 };
 
 const loadMove = async (db: Tx, input: MoveTarget) => {
@@ -295,11 +319,26 @@ const loadMove = async (db: Tx, input: MoveTarget) => {
   const today = todayInTimeZone(member.organization.timezone?.trim() || "Asia/Kolkata");
   const dateProblem = moveDateProblem({
     effectiveOn,
-    today,
     stintStart: payStartDate(member),
     lastDayInDestination: existing?.lastWorkingDay ? dateKey(existing.lastWorkingDay) : null,
   });
   if (dateProblem) blockers.push({ id: "move_date", label: "Move date", detail: dateProblem });
+
+  const waiting = await db.scheduledMove.findFirst({
+    where: {
+      membershipId: member.id,
+      status: "scheduled",
+      ...(input.scheduledMoveId ? { id: { not: input.scheduledMoveId } } : {}),
+    },
+    select: { effectiveOn: true, toOrganization: { select: { name: true } } },
+  });
+  if (waiting) {
+    blockers.push({
+      id: "move_scheduled",
+      label: "A move is already scheduled",
+      detail: `They move to ${waiting.toOrganization.name} on ${dateKey(waiting.effectiveOn)}. Cancel that move first.`,
+    });
+  }
 
   const from = toDate(effectiveOn);
   const own = { organizationId, membershipId: member.id };
@@ -396,7 +435,7 @@ const loadMove = async (db: Tx, input: MoveTarget) => {
     });
   }
 
-  return { member, entity, existing, blockers, leaves, lastDay };
+  return { member, entity, existing, blockers, leaves, lastDay, future: effectiveOn > today };
 };
 
 /** Everything that blocks the move, and the leave they would carry. Changes nothing. */
@@ -411,7 +450,9 @@ export const loadMoveCheck = async (input: MoveTarget) =>
     });
     const booked = new Set(move.leaves.map((leave) => leave.leaveTypeId));
     return {
-      canMove: move.blockers.length === 0,
+      canMove: !move.blockers.some((blocker) => blocksNow(blocker, move.future)),
+      /** Their first day is still ahead, so the move waits until then. */
+      future: move.future,
       blockers: move.blockers,
       fromEntity: { id: move.member.organization.id, name: move.member.organization.name },
       toEntity: { id: move.entity.id, name: move.entity.name },
@@ -444,6 +485,15 @@ export type MoveInput = MoveTarget & {
   employeeNumber: string | null;
   leave: LeaveMatch[];
   actor: { userId: string; membershipId: string | null; name: string | null };
+};
+
+const assertEligibleManager = async (input: MoveInput) => {
+  if (
+    input.reportsToMembershipId &&
+    !(await isEligibleReportingManager(input.toOrganizationId, input.reportsToMembershipId))
+  ) {
+    throw new HttpError(400, REPORTING_MANAGER_INELIGIBLE_MESSAGE);
+  }
 };
 
 /** Every choice must belong to the new entity; the ids come from the request. */
@@ -512,6 +562,7 @@ const checkedLeaveMatches = async (
   for (const row of balances) {
     const toId = matches.get(row.leaveTypeId);
     if (toId === undefined) {
+      if (!row.given) continue;
       throw new HttpError(409, `Choose what happens to their ${row.name} balance.`);
     }
     if (toId === null) {
@@ -530,6 +581,53 @@ const checkedLeaveMatches = async (
     }
   }
   return { matches, targets };
+};
+
+/** Saves a move for its first day. The same checks run again then, before anything changes. */
+export const scheduleMove = async (input: MoveInput) => {
+  await assertEligibleManager(input);
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const move = await loadMove(tx, input);
+      if (!move.future) throw new HttpError(409, "That day has already started. Check again.");
+      const blockers = move.blockers.filter((blocker) => blocksNow(blocker, true));
+      if (blockers.length) throw new MoveBlockedError(blockers);
+      await checkedPlacement(tx, input, move.existing?.id ?? null);
+      const released = await releasedLeaveRows(tx, move.member, move.leaves, input.effectiveOn);
+      const balances = await balancesOnLastDay(tx, move.member, move.lastDay, released);
+      await checkedLeaveMatches(tx, input, balances, move.leaves);
+      const { organizationId, membershipId, toOrganizationId, effectiveOn, ...request } = input;
+      const saved = await tx.scheduledMove.create({
+        data: {
+          organizationId,
+          membershipId,
+          toOrganizationId,
+          effectiveOn: toDate(effectiveOn),
+          request,
+          pendingKey: membershipId,
+          createdByUserId: input.actor.userId,
+        },
+      });
+      const personName = actorDisplayName(move.member.user) || "an employee";
+      await writeAuditLog(tx, {
+        organizationId,
+        actorUserId: input.actor.userId,
+        actorName: input.actor.name,
+        action: "SCHEDULE",
+        entityType: "membership",
+        entityId: membershipId,
+        module: "operations",
+        feature: "employee_records",
+        description: `Scheduled ${personName} to move to ${move.entity.name} from ${effectiveOn}.`,
+      });
+      return { scheduledMoveId: saved.id, personName, toEntity: move.entity, effectiveOn };
+    }, MOVE_TX);
+  } catch (error) {
+    if ((error as { code?: string }).code === "P2002") {
+      throw new HttpError(409, "A move is already scheduled for this person.");
+    }
+    throw error;
+  }
 };
 
 /** Closes the stint in the old entity and opens one in the new entity. */
@@ -875,7 +973,7 @@ const carryBalances = async (
   const context = await loadCycleContext(tx, input.organizationId, input.membershipId);
   for (const row of balances) {
     const toLeaveTypeId = matches.get(row.leaveTypeId);
-    if (!toLeaveTypeId) continue;
+    if (!toLeaveTypeId || !row.given) continue;
     carried.set(toLeaveTypeId, (carried.get(toLeaveTypeId) ?? 0) + parseUnits(row.days));
     const leaveType = await tx.leaveType.findUniqueOrThrow({ where: { id: row.leaveTypeId } });
     const left = await balanceSummary(tx, {
@@ -1124,12 +1222,7 @@ export class MoveBlockedError extends HttpError {
  * anything is written.
  */
 export const moveEmployee = async (input: MoveInput) => {
-  if (
-    input.reportsToMembershipId &&
-    !(await isEligibleReportingManager(input.toOrganizationId, input.reportsToMembershipId))
-  ) {
-    throw new HttpError(400, REPORTING_MANAGER_INELIGIBLE_MESSAGE);
-  }
+  await assertEligibleManager(input);
   const moveId = randomUUID();
   let result;
   try {
@@ -1140,7 +1233,18 @@ export const moveEmployee = async (input: MoveInput) => {
       }
       await lockAttendanceMembership(tx, input.organizationId, input.membershipId);
 
-      const { member, entity, existing, blockers, leaves, lastDay } = await loadMove(tx, input);
+      if (input.scheduledMoveId) {
+        const claimed = await tx.scheduledMove.updateMany({
+          where: { id: input.scheduledMoveId, status: "scheduled" },
+          data: { status: "done", pendingKey: null, failure: null },
+        });
+        if (!claimed.count) throw new HttpError(409, "This move is no longer scheduled.");
+      }
+      const { member, entity, existing, blockers, leaves, lastDay, future } = await loadMove(
+        tx,
+        input,
+      );
+      if (future) throw new HttpError(409, "Their first day there has not started yet.");
       if (blockers.length) throw new MoveBlockedError(blockers);
       const names = { from: member.organization.name, to: entity.name };
       const placement = await checkedPlacement(tx, input, existing?.id ?? null);

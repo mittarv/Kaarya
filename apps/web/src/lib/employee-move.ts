@@ -14,6 +14,12 @@ export type EntityMove = {
   effectiveOn: string;
 };
 
+/** Waits for its first day. It is not a move yet. */
+export type ScheduledMove = Omit<EntityMove, "direction"> & {
+  /** What stopped it on the day, until that is fixed. */
+  failure: string | null;
+};
+
 export type MovablePerson = { userId: string; name: string; employeeNumber: string | null };
 
 export type MoveOptions = {
@@ -32,6 +38,8 @@ export type MoveOptions = {
 
 export type MoveCheck = {
   canMove: boolean;
+  /** The first day is still ahead: the move waits, and the blockers can be fixed until then. */
+  future: boolean;
   blockers: OffboardBlocker[];
   fromEntity: Named;
   toEntity: Named;
@@ -44,6 +52,8 @@ export type MoveCheck = {
     name: string;
     compOff: boolean;
     days: string;
+    /** False when they never got days of it, so there is nothing to carry. */
+    given: boolean;
     booked: boolean;
     suggestedLeaveTypeId: string | null;
   }>;
@@ -84,6 +94,9 @@ export const leaveTargets = (
 export const leaveChoice = (form: MoveForm, row: MoveCheck["leave"][number]) =>
   form.leave[row.leaveTypeId] ?? row.suggestedLeaveTypeId ?? "";
 
+export const leaveDays = (row: Pick<MoveCheck["leave"][number], "days">) =>
+  `${Number(row.days)} ${Math.abs(Number(row.days)) === 1 ? "day" : "days"}`;
+
 /** What stops the form from going on, or null. The server checks everything again. */
 export const moveFormProblem = (form: MoveForm, check: MoveCheck | null): string | null => {
   if (!form.userId) return "Choose who is moving.";
@@ -105,7 +118,11 @@ export const moveRequest = (form: MoveForm, check: MoveCheck) => ({
   designationId: form.designationId,
   reportsToMembershipId: form.reportsToMembershipId || null,
   shiftTypeId: form.shiftTypeId || null,
-  employeeNumber: (form.employeeNumber ?? check.suggestedEmployeeNumber).trim() || null,
+  // The suggested number may be taken by then, so a future move picks the next free one that day.
+  employeeNumber:
+    form.employeeNumber === null && check.future && !check.returning
+      ? null
+      : (form.employeeNumber ?? check.suggestedEmployeeNumber).trim() || null,
   leave: check.leave.map((row) => ({
     leaveTypeId: row.leaveTypeId,
     toLeaveTypeId: leaveChoice(form, row) || null,
@@ -118,6 +135,7 @@ const BLOCKER_LINKS: Record<string, { section: string; label: string }> = {
   department_head: { section: "structure", label: "Open entity structure" },
   sole_admin: { section: "access", label: "Open access" },
   access_manager: { section: "access", label: "Open access" },
+  move_scheduled: { section: "people?tab=move", label: "Open moves" },
   exit_case: { section: "people?tab=exit", label: "Open exit cases" },
   settled_payslip: { section: "payroll-runs", label: "Open payroll" },
   locked_period: { section: "payroll-locks", label: "Open payroll locks" },

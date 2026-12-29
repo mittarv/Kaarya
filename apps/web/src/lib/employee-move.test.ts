@@ -14,12 +14,14 @@ const row = (id: string, extra: Partial<MoveCheck["leave"][number]> = {}) => ({
   name: `${id} leave`,
   compOff: false,
   days: "4.50",
+  given: true,
   booked: false,
   suggestedLeaveTypeId: null,
   ...extra,
 });
 const check: MoveCheck = {
   canMove: true,
+  future: false,
   blockers: [],
   fromEntity: { id: "a", name: "A" },
   toEntity: { id: "b", name: "B" },
@@ -61,6 +63,13 @@ describe("moving an employee", () => {
     const changed = moveRequest({ ...form, employeeNumber: " X1 ", leave: { casual: "" } }, check);
     assert.equal(changed.employeeNumber, "X1");
     assert.equal(changed.leave[0]?.toLeaveTypeId, null);
+  });
+
+  it("leaves the number open for a future move unless it was typed", () => {
+    const later = { ...check, future: true };
+    assert.equal(moveRequest(form, later).employeeNumber, null);
+    assert.equal(moveRequest(form, { ...later, returning: true }).employeeNumber, "EMP-0042");
+    assert.equal(moveRequest({ ...form, employeeNumber: "X1" }, later).employeeNumber, "X1");
   });
 
   it("matches comp off only with comp off", () => {
