@@ -132,6 +132,10 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
     label: "Move to Another Entity",
     description: "Move an employee to another entity and see who moved in or out",
   },
+  "people.change_type": {
+    label: "Change Employee Type",
+    description: "Change someone's employee type and job role from a date, with their leave",
+  },
   "people.import_history": {
     label: "View Import History",
     description: "View previous bulk employee uploads and download their error reports",
@@ -729,7 +733,9 @@ export default function OrgAccessPage({
       }
       if (
         !turningOff &&
-        ["people.invite", "people.bulk_onboard", "people.move"].includes(permissionId)
+        ["people.invite", "people.bulk_onboard", "people.move", "people.change_type"].includes(
+          permissionId,
+        )
       ) {
         selected.add("people.read");
       }
