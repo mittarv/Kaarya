@@ -30,10 +30,12 @@ export type SettledMonth = {
   manualLopDays: number;
   /** Unpaid leave the month was paid with. Null for payslips from before it was kept. */
   unpaidLeave: ReadonlyMap<string, number> | null;
-  /** Monthly structure earnings less monthly structure deductions, as paid. */
+  /** Monthly structure earnings less deductions, as paid, without the lines in `lineAmounts`. */
   paidMonthlyNet: number;
-  /** Optional components switched off in that month, so arrears do not pay them. */
+  /** Components switched off in that month, so arrears do not pay them. */
   excludedComponentIds?: ReadonlySet<string> | null;
+  /** Amounts typed for that month. They stay as paid, so arrears never compare them. */
+  lineAmounts?: ReadonlyMap<string, number>;
 };
 
 /** Reads a payslip's stored unpaid leave by day; anything unreadable counts as not stored. */
@@ -57,12 +59,22 @@ export type ArrearsLine = {
   amount: number;
 };
 
-/** Professional Tax is a flat amount for the month, so a later raise never corrects it. */
+/**
+ * Professional Tax is a flat amount for the month, so a later raise never corrects it.
+ * Typed lines are skipped on both sides: a later salary may not have them at all.
+ */
 export const monthlyStructureNet = (
-  items: Array<{ section: string; label: string; amount: number | { toString(): string } }>,
+  items: Array<{
+    componentId: string | null;
+    section: string;
+    label: string;
+    amount: number | { toString(): string };
+  }>,
+  typed?: ReadonlyMap<string, number>,
 ) =>
   roundMoney(
     items.reduce((total, item) => {
+      if (item.componentId && typed?.has(item.componentId)) return total;
       const amount = Number(item.amount.toString());
       if (item.section === "earning") return total + amount;
       if (item.section === "deduction" && !isProfessionalTaxLabel(item.label))
@@ -106,6 +118,7 @@ export const arrearsDue = (input: {
       unpaidLeave: month.unpaidLeave ?? input.unpaidLeave,
       manualLopDays: month.manualLopDays,
       excludedComponentIds: month.excludedComponentIds ?? undefined,
+      lineAmounts: month.lineAmounts,
       adjustments: [],
       reimbursements: [],
     });
@@ -114,6 +127,7 @@ export const arrearsDue = (input: {
       recalculated.items.filter(
         (item) => item.source === "structure" && item.payFrequency === "monthly",
       ),
+      month.lineAmounts,
     );
     const key = periodKey(month.year, month.month);
     const amount = roundMoney(owed - month.paidMonthlyNet - (input.alreadyPaid.get(key) ?? 0));

@@ -6,6 +6,7 @@ import {
   payoutBucket,
   payoutWindow,
   payrollPeriod,
+  payslipLineChanges,
   type CompensationSlice,
   type CompensationSliceLine,
   type PayslipCalcInput,
@@ -1066,5 +1067,122 @@ describe("Indian salary TDS", () => {
     // 55,00,000 - 75,000 = 54,25,000 taxable: 12,07,500 tax + 10% surcharge, then 4% cess.
     expect(high.tds).toMatchObject({ surcharge: 120_750, total: 1_381_380 });
     expect(amountOf(high, TDS)).toBe(276_276);
+  });
+});
+
+describe("amounts typed for one payslip", () => {
+  const typed = (amounts: Record<string, number>) => ({
+    lineAmounts: new Map(Object.entries(amounts)),
+  });
+
+  it("pays the typed amount and leaves the other lines alone", () => {
+    const result = ok(base(typed({ Special: 12_000.5, PF: 1_000 })));
+    expect(amountOf(result, "Special")).toBe(12_000.5);
+    expect(amountOf(result, "Basic")).toBe(50_000);
+    expect(result.netPay).toBe(61_000.5);
+  });
+
+  it("does not take loss of pay from a typed amount", () => {
+    const result = ok(base({ ...typed({ Special: 12_000 }), manualLopDays: 3 }));
+    expect(amountOf(result, "Special")).toBe(12_000);
+    expect(amountOf(result, "Basic")).toBe(45_000);
+    expect(result.lopAmount).toBe(5_000);
+  });
+
+  it("uses one typed amount when a deduction has two lines", () => {
+    const pf = {
+      componentId: "PF",
+      label: "PF",
+      taxable: false,
+      byCompensationId: [{ compensationId: "v1", annualAmount: 12_000 }],
+    };
+    const result = ok(base({ ...typed({ PF: 700 }), payrollDeductions: [pf] }));
+    expect(result.totalDeductions).toBe(700);
+  });
+
+  it("keeps a typed tax line when a line left out with it takes pay below the limit", () => {
+    const input = base({
+      ...typed({ PT: 150 }),
+      excludedComponentIds: new Set(["Basic", "Special"]),
+      professionalTax: { id: "PT", slabs: DEFAULT_PROFESSIONAL_TAX_SLABS, withheld: 0 },
+    });
+    const saved = {
+      componentId: "PT",
+      section: "deduction" as const,
+      label: "Professional Tax",
+      calculated: 200,
+      amount: 150,
+    };
+    expect(amountOf(ok(input), "Professional Tax")).toBe(150);
+    expect(payslipLineChanges(input, [saved])).toContainEqual({ ...saved, calculated: 0 });
+  });
+
+  it("works tax out on the typed earnings, and lets TDS be typed or removed", () => {
+    const tax: TdsInput = {
+      id: "system-tds",
+      year: 2026,
+      settings: DEFAULT_TDS_SETTINGS,
+      settingsYear: 2026,
+      details: null,
+      paidIncome: 1_500_000,
+      withheld: 0,
+      notes: [],
+    };
+    const tdsOf = (overrides: Partial<PayslipCalcInput>) =>
+      amountOf(ok(base({ tds: tax, ...overrides })), "TDS (India)");
+    expect(tdsOf(typed({ Special: 10_000 }))).toBeLessThan(tdsOf({})!);
+    expect(tdsOf(typed({ "system-tds": 3_000 }))).toBe(3_000);
+    expect(ok(base({ tds: tax, ...typed({ "system-tds": 3_000 }) })).tds?.amount).toBe(3_000);
+    expect(tdsOf({ excludedComponentIds: new Set(["system-tds"]) })).toBeUndefined();
+  });
+
+  it("does not bring back an older TDS line when TDS is removed", () => {
+    const slice = standard({
+      lines: [...standard().lines, line("TDS", "deduction", 60_000)],
+    });
+    const result = ok(
+      base({
+        slices: [slice],
+        tds: { id: "system-tds", notes: [] } as unknown as TdsInput,
+        excludedComponentIds: new Set(["system-tds"]),
+      }),
+    );
+    expect(amountOf(result, "TDS")).toBeUndefined();
+  });
+
+  it("replaces Professional Tax", () => {
+    const professionalTax = { id: "pt", slabs: DEFAULT_PROFESSIONAL_TAX_SLABS, withheld: 0 };
+    const result = ok(base({ professionalTax, ...typed({ pt: 50 }) }));
+    expect(amountOf(result, "Professional Tax")).toBe(50);
+  });
+
+  it("lists what was changed with the amount payroll worked out", () => {
+    const input = base({
+      ...typed({ PF: 1_000 }),
+      excludedComponentIds: new Set(["Special"]),
+    });
+    expect(payslipLineChanges(input, [])).toEqual([
+      {
+        componentId: "Special",
+        section: "earning",
+        label: "Special",
+        calculated: 30_000,
+        amount: null,
+      },
+      { componentId: "PF", section: "deduction", label: "PF", calculated: 2_400, amount: 1_000 },
+    ]);
+  });
+
+  it("keeps a typed amount while its line is not due", () => {
+    const saved = {
+      componentId: "Gone",
+      section: "earning" as const,
+      label: "Gone",
+      calculated: 500,
+      amount: 400,
+    };
+    expect(payslipLineChanges(base(typed({ Gone: 400 })), [saved])).toEqual([
+      { ...saved, calculated: 0 },
+    ]);
   });
 });
