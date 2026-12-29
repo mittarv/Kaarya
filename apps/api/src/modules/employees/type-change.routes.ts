@@ -135,6 +135,8 @@ router.get("/:id/type-changes", canChange, async (req: AuthedRequest, res) => {
   const names = new Map(users.map((user) => [user.id, actorDisplayName(user) ?? user.email]));
   res.json({
     success: true,
+    /** Nobody changes their own type, so the page hides the button. */
+    own: member.userId === req.user!.id,
     data: rows.map((row) => ({
       id: row.id,
       effectiveOn: row.effectiveOn.toISOString().slice(0, 10),

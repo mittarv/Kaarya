@@ -83897,7 +83897,11 @@ button.salary-stat-card {
 }
 
 /* A shift choice for each employee type, on the shifts page. */
+.policies-page .card.policies-card.type-shifts {
+  gap: 0.35rem;
+}
 .type-shift-grid {
+  margin: 0.5rem 0 1rem;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
   gap: 0.75rem 1rem;
@@ -83947,6 +83951,10 @@ button.salary-stat-card {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 0.35rem 0.75rem;
     margin-block-end: 0.5rem;
+  }
+  .move-leave:not(.is-summary) .move-leave-row > .move-leave-days:last-child::before {
+    content: "After: ";
+    color: var(--muted);
   }
   .move-leave-row > :last-child {
     grid-column: 1 / -1;
@@ -84021,6 +84029,13 @@ button.salary-stat-card {
 .move-next strong {
   display: block;
   color: var(--text);
+}
+
+/* Old and new value on one line, wrapping between words on a phone. */
+.type-change-value > svg {
+  display: inline-block;
+  vertical-align: -0.125em;
+  color: var(--muted);
 }
 
 .offboarded-subhead {
