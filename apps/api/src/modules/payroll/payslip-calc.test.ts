@@ -1100,6 +1100,23 @@ describe("amounts typed for one payslip", () => {
     expect(result.totalDeductions).toBe(700);
   });
 
+  it("keeps a typed tax line when a line left out with it takes pay below the limit", () => {
+    const input = base({
+      ...typed({ PT: 150 }),
+      excludedComponentIds: new Set(["Basic", "Special"]),
+      professionalTax: { id: "PT", slabs: DEFAULT_PROFESSIONAL_TAX_SLABS, withheld: 0 },
+    });
+    const saved = {
+      componentId: "PT",
+      section: "deduction" as const,
+      label: "Professional Tax",
+      calculated: 200,
+      amount: 150,
+    };
+    expect(amountOf(ok(input), "Professional Tax")).toBe(150);
+    expect(payslipLineChanges(input, [saved])).toContainEqual({ ...saved, calculated: 0 });
+  });
+
   it("works tax out on the typed earnings, and lets TDS be typed or removed", () => {
     const tax: TdsInput = {
       id: "system-tds",

@@ -752,24 +752,24 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
       showError(`Enter an amount above zero for ${label}, or remove the line.`);
       return;
     }
-    if (lopDirty || extraDaysDirty) {
+    if (lopDirty || extraDaysDirty || dirtyLines.length > 0) {
+      // Together, because one change can recalculate another's line away.
       const ok = await editSlip("", {
         method: "PATCH",
         body: JSON.stringify({
           ...(lopDirty ? { manualLopDays: lop } : {}),
           ...(extraDaysDirty ? { extraDays: extra } : {}),
+          ...(dirtyLines.length > 0
+            ? {
+                lines: dirtyLines.map(([componentId, draft]) => ({
+                  componentId,
+                  ...("amount" in draft ? { amount: parseLineAmount(draft.amount) } : draft),
+                })),
+              }
+            : {}),
         }),
       });
       if (!ok) return;
-    }
-    for (const [componentId, draft] of dirtyLines) {
-      // oxlint-disable-next-line no-await-in-loop -- saves must run in order
-      const ok = await editSlip(`/components/${componentId}`, {
-        method: "PATCH",
-        body: JSON.stringify("amount" in draft ? { amount: parseLineAmount(draft.amount) } : draft),
-      });
-      if (!ok) return;
-      setLineDraft(componentId, null);
     }
     setLineDrafts({});
     // Saved one at a time: each reply is the updated payslip, so they cannot run in
