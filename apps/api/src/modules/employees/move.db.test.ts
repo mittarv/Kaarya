@@ -1026,6 +1026,35 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     }
   });
 
+  it("refuses an ID that someone else took and gave up while the edit waited", async () => {
+    const [first, second] = [await makePerson(a), await makePerson(a)];
+    const wanted = `N-${randomUUID().slice(0, 6)}`;
+    let edit: ReturnType<typeof get> | undefined;
+    // Held until the second person's edit has found the ID free and waits to write.
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM hrms_ce_memberships WHERE id = ${second.id} FOR UPDATE`;
+        edit = get(a.adminId, `/employees/${second.userId}`, { employeeNumber: wanted }, "PATCH");
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        for (const employeeNumber of [wanted, `N-${randomUUID().slice(0, 6)}`]) {
+          const res = await get(
+            a.adminId,
+            `/employees/${first.userId}`,
+            { employeeNumber },
+            "PATCH",
+          );
+          expect(res.status).toBe(200);
+        }
+      },
+      { timeout: 20_000 },
+    );
+    expect((await edit!).status).toBe(409);
+    expect(await prisma.membership.findUnique({ where: { id: second.id } })).toMatchObject({
+      employeeNumber: second.employeeNumber,
+    });
+    expect(await employeeNumberTaken(prisma, a.id, wanted, first.id)).toBe(false);
+  });
+
   it("does not make them active again in A while they work in B", async () => {
     const res = await get(a.adminId, `/employees/${mover.userId}/reactivate`, {
       rejoinedOn: "2026-06-20",
