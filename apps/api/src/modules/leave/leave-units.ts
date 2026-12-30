@@ -175,6 +175,60 @@ export const describeLeaveDays = (
 };
 
 /**
+ * Takes one date out of a leave. The other days keep exactly what they were charged,
+ * even if holidays or working days changed since. Null when no leave was taken that date;
+ * an empty `kept` means it was the only day of leave.
+ */
+export const splitLeaveAroundDay = (
+  leave: LeaveDateRange & { dayCount: string },
+  days: readonly LeaveDayBreakdown[],
+  date: string,
+) => {
+  const unitsWhere = (match: (day: string) => boolean) =>
+    days.reduce((sum, day) => (match(day.date) ? sum + parseUnits(day.units) : sum), 0);
+  const taken = Math.min(
+    unitsWhere((day) => day === date),
+    parseUnits(leave.dayCount),
+  );
+  if (taken <= 0) return null;
+
+  const left = parseUnits(leave.dayCount) - taken;
+  const hasBefore = unitsWhere((day) => day < date) > 0;
+  const unitsAfter = unitsWhere((day) => day > date);
+  const after = hasBefore ? Math.min(left, unitsAfter) : unitsAfter > 0 ? left : 0;
+  const before = hasBefore ? left - after : 0;
+
+  const startHalfDay = leave.startHalfDay ?? null;
+  const endHalfDay = leave.endHalfDay ?? null;
+  const shift = (by: number) => new Date(utcDay(date) + by * 86_400_000).toISOString().slice(0, 10);
+  return {
+    cancelled: {
+      startDate: date,
+      endDate: date,
+      startHalfDay: date === leave.startDate ? startHalfDay : null,
+      endHalfDay: date === leave.endDate ? endHalfDay : null,
+      dayCount: formatUnits(taken),
+    },
+    kept: [
+      {
+        startDate: leave.startDate,
+        endDate: shift(-1),
+        startHalfDay,
+        endHalfDay: null,
+        dayCount: formatUnits(before),
+      },
+      {
+        startDate: shift(1),
+        endDate: leave.endDate,
+        startHalfDay: null,
+        endHalfDay,
+        dayCount: formatUnits(after),
+      },
+    ].filter((part) => parseUnits(part.dayCount) > 0),
+  };
+};
+
+/**
  * Half-day intervals on the same calendar day: AM and PM do not overlap.
  * Full-day ranges overlap any half or full day on shared dates.
  */

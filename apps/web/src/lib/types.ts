@@ -573,6 +573,8 @@ export type LeaveRequest = {
   cancelReason?: string | null;
   /** Read-list annotation preserving the pre-union client CSV membership scope. */
   clientExportable?: boolean;
+  /** Backend-derived: the caller may cancel dates of this approved leave. */
+  canCancel?: boolean;
   /** Backend-derived pending approval permission for this request's employee scope. */
   canApprove?: boolean;
   /** Only on GET /api/org/leave/requests/:id. */

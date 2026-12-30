@@ -30,6 +30,8 @@ export const LEAVE_MESSAGES = {
   requestNotFound: "Leave request not found.",
   notPending: "Only pending requests can be approved or rejected.",
   notCancellable: "This request cannot be cancelled.",
+  dateNotOnLeave: "There is no leave to cancel on that date.",
+  ownDateCancel: "Ask HR or your manager to cancel a date of your own leave.",
   notCancellableStarted:
     "Leave cannot be withdrawn on or after its start date. Ask HR if you need a correction.",
   notCancellableAutoApproval: "Leave cannot be withdrawn while auto-approval is on.",

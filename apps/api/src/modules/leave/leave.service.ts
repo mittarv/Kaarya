@@ -53,14 +53,16 @@ import {
   formatUnits,
   parseUnits,
   rangesOverlap,
+  splitLeaveAroundDay,
 } from "./leave-units.js";
 import type { AdjustBalanceInput } from "./leave.validation.js";
 import {
   consumeCompOffCredits,
   expireCompOffCredits,
+  handOverCompOffCredits,
   restoreCompOffCredits,
 } from "./comp-off.service.js";
-import { withRequestIndex } from "../employees/request-index.js";
+import { reindexRequestSources, withRequestIndex } from "../employees/request-index.js";
 import { hasAvailableLeaveType, resolveAllowanceOverrides } from "./leave-allowance.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -1258,6 +1260,89 @@ export const rejectRequest = withRequestIndex(
   },
 );
 
+/**
+ * Splits an approved leave so only `date` is cancelled. The other days become approved
+ * leaves of their own, and the original record shrinks to the cancelled date. Returns the
+ * new shape of the original and the ids of the leaves that stay.
+ */
+const keepOtherDays = async (
+  tx: Prisma.TransactionClient,
+  leave: Prisma.LeaveRequestGetPayload<object>,
+  date: string,
+) => {
+  const range = {
+    startDate: dateKey(leave.startDate),
+    endDate: dateKey(leave.endDate),
+    startHalfDay: leave.startHalfDay as "am" | "pm" | null,
+    endHalfDay: leave.endHalfDay as "am" | "pm" | null,
+  };
+  const { organizationId, membershipId, leaveTypeId } = leave;
+  const [holidays, workingDays] = await Promise.all([
+    holidayDatesInRange(tx, organizationId, range.startDate, range.endDate),
+    workingDaysForMember(tx, organizationId, membershipId),
+  ]);
+  const days = describeLeaveDays(range, {
+    holidays: new Map([...holidays].map((day) => [day, ""])),
+    workingDays,
+  });
+  const split = splitLeaveAroundDay({ ...range, dayCount: leave.dayCount }, days, date);
+  if (!split) throw new HttpError(409, LEAVE_MESSAGES.dateNotOnLeave);
+
+  const keptIds: string[] = [];
+  for (const part of split.kept) {
+    const dates = { startDate: toDate(part.startDate), endDate: toDate(part.endDate) };
+    const kept = await tx.leaveRequest.create({
+      data: {
+        organizationId,
+        membershipId,
+        leaveTypeId,
+        ...part,
+        ...dates,
+        status: "approved",
+        balanceAtSubmit: leave.balanceAtSubmit,
+        reason: leave.reason,
+        approvedByMembershipId: leave.approvedByMembershipId,
+        approvedAt: leave.approvedAt,
+        decisionNote: leave.decisionNote,
+        createdAt: leave.createdAt,
+      },
+    });
+    await tx.leaveBalanceLedger.create({
+      data: {
+        organizationId,
+        membershipId,
+        leaveTypeId,
+        amount: formatUnits(-parseUnits(part.dayCount)),
+        entryType: "request_debit",
+        sourceType: LEAVE_SOURCE_LEAVE_REQUEST,
+        sourceId: kept.id,
+        note: `Days kept after ${date} was cancelled`,
+        effectiveFrom: dates.startDate,
+        effectiveTo: dates.endDate,
+      },
+    });
+    await handOverCompOffCredits(tx, {
+      organizationId,
+      fromLeaveRequestId: leave.id,
+      toLeaveRequestId: kept.id,
+      dayCount: part.dayCount,
+    });
+    await tx.attendanceRecord.updateMany({
+      where: {
+        organizationId,
+        leaveRequestId: leave.id,
+        workDate: { gte: dates.startDate, lte: dates.endDate },
+      },
+      data: { leaveRequestId: kept.id },
+    });
+    keptIds.push(kept.id);
+  }
+  return {
+    keptIds,
+    cancelled: { ...split.cancelled, startDate: toDate(date), endDate: toDate(date) },
+  };
+};
+
 export const cancelRequest = withRequestIndex(
   "leave",
   async (args: {
@@ -1267,12 +1352,18 @@ export const cancelRequest = withRequestIndex(
     actorUserId: string;
     actorName: string | null;
     cancelReason?: string | null;
+    /** Cancel only this date; the other days stay approved. */
+    date?: string;
     /** HR/admin may cancel someone else's leave after it has ended. */
     allowCancelStarted?: boolean;
     payroll?: PayrollWriteContext;
   }) => {
     return prisma
       .$transaction(async (tx) => {
+        if (args.date) {
+          // Two dates of one leave cancelled together must not both split the same record.
+          await tx.$queryRaw`SELECT id FROM hrms_ce_leave_requests WHERE id = ${args.requestId} FOR UPDATE`;
+        }
         const existing = await tx.leaveRequest.findFirst({
           where: { id: args.requestId, organizationId: args.organizationId },
         });
@@ -1281,6 +1372,13 @@ export const cancelRequest = withRequestIndex(
         }
         if (existing.status === "cancelled" || existing.status === "rejected") {
           throw new HttpError(409, LEAVE_MESSAGES.notCancellable);
+        }
+        const { date } = args;
+        if (date && existing.status !== "approved") {
+          throw new HttpError(409, LEAVE_MESSAGES.notCancellable);
+        }
+        if (date && (date < dateKey(existing.startDate) || date > dateKey(existing.endDate))) {
+          throw new HttpError(409, LEAVE_MESSAGES.dateNotOnLeave);
         }
 
         if (!args.allowCancelStarted) {
@@ -1306,10 +1404,13 @@ export const cancelRequest = withRequestIndex(
         await assertPayrollUnlocked(
           tx,
           args.organizationId,
-          dateKey(existing.startDate),
-          dateKey(existing.endDate),
+          date ?? dateKey(existing.startDate),
+          date ?? dateKey(existing.endDate),
           args.payroll,
         );
+
+        const split = date ? await keepOtherDays(tx, existing, date) : null;
+        const keptIds = split?.keptIds ?? [];
 
         if (existing.status === "approved") {
           await tx.leaveBalanceLedger.create({
@@ -1339,6 +1440,7 @@ export const cancelRequest = withRequestIndex(
             cancelledAt: new Date(),
             cancelledByMembershipId: args.actorMembershipId,
             cancelReason: args.cancelReason ?? null,
+            ...(keptIds.length ? split?.cancelled : {}),
           },
           include: requestInclude,
         });
@@ -1351,16 +1453,29 @@ export const cancelRequest = withRequestIndex(
           entityType: "leave_request",
           entityId: existing.id,
           feature: "leave",
-          description: "Cancelled leave request.",
+          description: keptIds.length
+            ? `Cancelled ${date} of a leave request.`
+            : "Cancelled leave request.",
           metadata: {
             previousStatus: existing.status,
             cancelReason: args.cancelReason ?? null,
+            ...(keptIds.length
+              ? {
+                  originalStartDate: dateKey(existing.startDate),
+                  originalEndDate: dateKey(existing.endDate),
+                  originalDayCount: existing.dayCount,
+                  keptRequestIds: keptIds,
+                }
+              : {}),
           },
         });
 
-        return { updated, previousStatus: existing.status };
+        return { updated, previousStatus: existing.status, keptIds };
       })
-      .then(async ({ updated, previousStatus }) => {
+      .then(async ({ updated, previousStatus, keptIds }) => {
+        if (keptIds.length) {
+          void reindexRequestSources(args.organizationId, "leave", keptIds);
+        }
         await recomputeAttendanceForLeave({
           organizationId: args.organizationId,
           membershipId: updated.membershipId,

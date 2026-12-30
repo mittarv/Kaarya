@@ -56,6 +56,12 @@ const membershipIdsForScope = membershipIdsForLeaveScope;
 /** Actor membership for audit FKs; null when Organization Superadmin has no People row. */
 const actorMembershipId = (req: AuthedRequest) => req.membershipId || null;
 
+/** The permission whose scope decides whose leave the caller may cancel. */
+const cancelPermission = (req: AuthedRequest) =>
+  (["leave.delete", "leave.edit", "leave.approve"] as const).find((permission) =>
+    req.permissions?.includes(permission),
+  );
+
 /** GET /api/org/leave/requests */
 router.get(
   "/requests",
@@ -119,6 +125,10 @@ router.get(
     const approvalScope = req.permissions?.includes("leave.approve")
       ? await membershipIdsForScope(req, "leave.approve")
       : { membershipIds: [] as string[] };
+    const cancelWith = cancelPermission(req);
+    const cancelScope = cancelWith
+      ? await membershipIdsForScope(req, cancelWith)
+      : { membershipIds: [] as string[] };
     const memberFilter =
       typeof req.query.membershipId === "string" ? req.query.membershipId.trim() : "";
     const baseIds = mine
@@ -181,6 +191,12 @@ router.get(
             canSelfDecideOwnRequest,
             approvalMembershipIds: approvalScope.membershipIds,
           }),
+          canCancel:
+            row.status === "approved" &&
+            row.membershipId !== currentActorMembershipId &&
+            !fromEntityName(earlier, row.organizationId) &&
+            (cancelScope.membershipIds === null ||
+              cancelScope.membershipIds.includes(row.membershipId)),
           clientExportable: csvScope
             ? csvScope.membershipIds === null || csvScope.membershipIds.includes(row.membershipId)
             : true,
@@ -541,24 +557,20 @@ router.post(
       res.status(404).json({ success: false, message: LEAVE_MESSAGES.requestNotFound });
       return;
     }
-    const granted = new Set(req.permissions ?? []);
     if (existing.membershipId !== req.membershipId) {
-      const canCancelOthers =
-        granted.has("leave.delete") || granted.has("leave.edit") || granted.has("leave.approve");
-      if (!canCancelOthers) {
+      const scopePerm = cancelPermission(req);
+      if (!scopePerm) {
         res.status(403).json({ success: false, message: "You can only cancel your own requests." });
         return;
       }
-      const scopePerm = granted.has("leave.delete")
-        ? "leave.delete"
-        : granted.has("leave.edit")
-          ? "leave.edit"
-          : "leave.approve";
       const { membershipIds } = await membershipIdsForScope(req, scopePerm);
       if (membershipIds && !membershipIds.includes(existing.membershipId)) {
         res.status(403).json({ success: false, message: "Outside your leave access scope." });
         return;
       }
+    } else if (decision.values.date) {
+      res.status(403).json({ success: false, message: LEAVE_MESSAGES.ownDateCancel });
+      return;
     }
     const row = await leaveService.cancelRequest({
       organizationId: req.organizationId!,
@@ -567,11 +579,9 @@ router.post(
       actorUserId: req.user!.id,
       actorName: actorDisplayName(req.user),
       cancelReason: decision.values.cancelReason ?? decision.values.decisionNote,
+      date: decision.values.date,
       allowCancelStarted:
-        (granted.has("leave.delete") ||
-          granted.has("leave.edit") ||
-          granted.has("leave.approve")) &&
-        existing.membershipId !== req.membershipId,
+        Boolean(cancelPermission(req)) && existing.membershipId !== req.membershipId,
       payroll: {
         grantedPermissions: req.permissions,
         payrollOverrideReason:

@@ -159,6 +159,19 @@ export const canRecordLeaveInRequestModal = (
   status: string | null | undefined,
 ): boolean => Boolean(canRecord && status !== "cancelled");
 
+/** The approved leave the caller may cancel on this date; the opened request wins a shared date. */
+export const leaveToCancelOn = (
+  requests: readonly LeaveRequest[],
+  day: string | null,
+  openedId: string,
+): LeaveRequest | null => {
+  if (!day) return null;
+  const onDay = requests.filter(
+    (row) => row.canCancel && row.startDate <= day && row.endDate >= day,
+  );
+  return onDay.find((row) => row.id === openedId) ?? onDay[0] ?? null;
+};
+
 export const personName = (row: LeaveRequest) => row.membership?.name || "Employee";
 
 export const personSub = (row: LeaveRequest) =>
