@@ -13,6 +13,7 @@ import {
   leaveDays,
   leaveTargets,
   leaveToMatch,
+  moveEmployeeType,
   moveFormProblem,
   moveRequest,
   type MoveCheck,
@@ -50,7 +51,7 @@ const numberHelp = (check: MoveCheck, untouched: boolean) => {
       ? "Same as now. If it is taken by their first day, they get another free one."
       : "Same as now. You can change it.";
   }
-  const taken = `Someone in ${there} already has their current number.`;
+  const taken = `Someone in ${there} has or had their current number.`;
   if (check.employeeNumberFrom === "earlier") {
     return `${taken} This is their earlier number there. You can change it.`;
   }
@@ -161,7 +162,7 @@ export default function MoveEmployeeDialog({
     try {
       const body = await api<{ message: string; data: MoveResult | ScheduledResult }>(
         `/api/org/employees/${userId}/move`,
-        { method: "POST", body: JSON.stringify(moveRequest(form, check)) },
+        { method: "POST", body: JSON.stringify(moveRequest(form, check, choices)) },
       );
       const result = body.data;
       if (result.scheduled) {
@@ -196,7 +197,7 @@ export default function MoveEmployeeDialog({
   const submit = async () => {
     if (step === "confirm") return move();
     if (step === "blocked") return setAttempt((current) => current + 1);
-    const problem = moveFormProblem(form, check);
+    const problem = moveFormProblem(form, check, choices);
     if (problem || !check) {
       showError(problem ?? checkError ?? "Still checking. Try again in a moment.");
       return;
@@ -222,6 +223,13 @@ export default function MoveEmployeeDialog({
   const givenLeave = check?.leave.filter((row) => row.given) ?? [];
   const leaveRows = check ? leaveToMatch(form, check) : [];
   const resetting = form.leaveMode === "reset";
+  const employeeType = moveEmployeeType(form, check, choices);
+  /** What an empty shift means: the one the employee type gives, if it gives one. */
+  const typeShift = employeeType?.shift
+    ? `${employeeType.shift} (${employeeType.name})`
+    : choices?.shiftRequired
+      ? "Select shift"
+      : "None";
   const ready = Boolean(userId && toOrganizationId && effectiveOn);
 
   return (
@@ -311,6 +319,33 @@ export default function MoveEmployeeDialog({
               <div className="grid-2">
                 <label>
                   <span className="field-label">
+                    Employee type <Req />
+                  </span>
+                  <Select
+                    aria-label="Employee type"
+                    placeholder="Select employee type"
+                    value={employeeType?.name ?? ""}
+                    onChange={(next) => update({ employmentType: next, shiftTypeId: "" })}
+                    options={choices.employeeTypes.map(({ name }) => ({
+                      value: name,
+                      label: name,
+                    }))}
+                  />
+                </label>
+                <label>
+                  <span className="field-label">
+                    Shift{" "}
+                    {employeeType && !employeeType.shift && choices.shiftRequired ? <Req /> : null}
+                  </span>
+                  <Select
+                    aria-label="Shift"
+                    value={form.shiftTypeId}
+                    onChange={(next) => update({ shiftTypeId: next })}
+                    options={[{ value: "", label: typeShift }, ...options(choices.shifts)]}
+                  />
+                </label>
+                <label>
+                  <span className="field-label">
                     Department <Req />
                   </span>
                   <Select
@@ -348,26 +383,17 @@ export default function MoveEmployeeDialog({
                   />
                 </label>
                 <label>
-                  <span className="field-label">Shift</span>
-                  <Select
-                    aria-label="Shift"
-                    value={form.shiftTypeId}
-                    onChange={(next) => update({ shiftTypeId: next })}
-                    options={[{ value: "", label: "Default shift" }, ...options(choices.shifts)]}
+                  <span className="field-label">Employee number</span>
+                  <input
+                    maxLength={64}
+                    value={form.employeeNumber ?? check?.suggestedEmployeeNumber ?? ""}
+                    onChange={(event) => update({ employeeNumber: event.target.value })}
                   />
+                  <span className="field-help">
+                    {check ? numberHelp(check, form.employeeNumber === null) : null}
+                  </span>
                 </label>
               </div>
-              <label>
-                <span className="field-label">Employee number</span>
-                <input
-                  maxLength={64}
-                  value={form.employeeNumber ?? check?.suggestedEmployeeNumber ?? ""}
-                  onChange={(event) => update({ employeeNumber: event.target.value })}
-                />
-                <span className="field-help">
-                  {check ? numberHelp(check, form.employeeNumber === null) : null}
-                </span>
-              </label>
             </>
           ) : null}
           {ready && checkError ? (
@@ -464,14 +490,13 @@ export default function MoveEmployeeDialog({
           <DetailList
             className="move-summary"
             items={[
+              { label: "Employee type", value: employeeType?.name ?? "None" },
               { label: "Department", value: label(choices?.departments, form.departmentId) },
               { label: "Job title", value: label(choices?.designations, form.designationId) },
               { label: "Manager", value: label(choices?.managers, form.reportsToMembershipId) },
               {
                 label: "Shift",
-                value: form.shiftTypeId
-                  ? label(choices?.shifts, form.shiftTypeId)
-                  : "Default shift",
+                value: form.shiftTypeId ? label(choices?.shifts, form.shiftTypeId) : typeShift,
               },
               {
                 label: "Employee number",

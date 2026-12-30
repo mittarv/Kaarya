@@ -424,6 +424,82 @@ suite("employee type change", { timeout: 60_000 }, () => {
     expect((await memberNow(person.id)).employmentType).toBe("Full-Time");
   });
 
+  it("waits when payroll is locked or settled after it was scheduled", async () => {
+    const waits = async (changeId: string, membershipId: string, reason: string) => {
+      await runDueChanges();
+      expect(await prisma.employmentChange.findUnique({ where: { id: changeId } })).toMatchObject({
+        status: "scheduled",
+        failure: expect.stringContaining(reason),
+      });
+      expect((await memberNow(membershipId)).employmentType).toBe("Intern");
+      expect(await changeRows(membershipId)).toBe(0);
+    };
+    const schedule = async () => {
+      const person = await makePerson(a);
+      const { changeId } = await save(a, inputFor(a, person.id, { effectiveOn: day(5) }));
+      await reachDate(changeId, today);
+      return { changeId, membershipId: person.id };
+    };
+
+    const locked = await schedule();
+    const lock = await prisma.payrollPeriodLock.create({
+      data: {
+        organizationId: a.id,
+        periodName: "This week",
+        startDate: toDate(day(-3)),
+        endDate: toDate(day(3)),
+        locked: true,
+      },
+    });
+    await waits(locked.changeId, locked.membershipId, "Unlock that payroll period");
+    await prisma.payrollPeriodLock.delete({ where: { id: lock.id } });
+    await runDueChanges();
+    expect((await memberNow(locked.membershipId)).employmentType).toBe("Full-Time");
+
+    const paid = await schedule();
+    const run = await prisma.payrollRun.create({
+      data: {
+        entityId: a.id,
+        periodYear: Number(today.slice(0, 4)),
+        periodMonth: Number(today.slice(5, 7)),
+        periodStart: toDate(day(-3)),
+        periodEnd: toDate(day(3)),
+        currency: "INR",
+        excluded: [],
+        calculatedAt: new Date(),
+        createdByUserId: a.admin.userId,
+      },
+    });
+    const payslip = await prisma.payslip.create({
+      data: {
+        runId: run.id,
+        entityId: a.id,
+        membershipId: paid.membershipId,
+        status: "finalized",
+        currency: "INR",
+        daysInPeriod: 7,
+        employedDays: 7,
+        unpaidLeaveDays: 0,
+        paidDays: 7,
+        monthlyCtc: 1,
+        grossEarnings: 1,
+        totalDeductions: 0,
+        reimbursementTotal: 0,
+        employerContributions: 0,
+        lopAmount: 0,
+        netPay: 1,
+        employee: {},
+        notes: [],
+        calculatedAt: new Date(),
+      },
+    });
+    await waits(paid.changeId, paid.membershipId, "already paid");
+    await prisma.payslip.delete({ where: { id: payslip.id } });
+    await prisma.payrollRun.delete({ where: { id: run.id } });
+    await runDueChanges();
+    expect((await memberNow(paid.membershipId)).employmentType).toBe("Full-Time");
+  });
+
   it("stops when the new type has no leave days or no active shift", async () => {
     const person = await makePerson(a);
     const bare = await prisma.employeeType.create({

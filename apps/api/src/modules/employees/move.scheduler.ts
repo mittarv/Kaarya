@@ -35,6 +35,7 @@ export const runDueMoves = async (now = new Date()) => {
           MoveInput,
           | "departmentId"
           | "designationId"
+          | "employmentType"
           | "reportsToMembershipId"
           | "shiftTypeId"
           | "employeeNumber"

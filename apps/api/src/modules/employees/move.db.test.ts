@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { toDate, todayInTimeZone } from "../../lib/date-only.js";
+import { employeeNumberTaken } from "../../lib/employee-number.js";
 import { loadEarlierEmployment } from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import * as dayEngine from "../attendance/attendance-day-engine.js";
@@ -143,6 +144,9 @@ const makeEntity = async (name: string) => {
       workingDays: [0, 1, 2, 3, 4, 5, 6],
     },
   });
+  await prisma.employeeType.create({
+    data: { organizationId: org.id, name: "Full-Time", defaultShiftTypeId: shift.id },
+  });
   const admin = await prisma.membership.create({
     data: {
       organization: { connect: { id: org.id } },
@@ -176,6 +180,7 @@ const makePerson = (entity: Entity, joinedOn = `${thisYear - 2}-01-10`) =>
         create: { email: `${randomUUID()}@example.test`, firstName: "Bargo", lastName: "Demo" },
       },
       roleSlug: "member",
+      employmentType: "Full-Time",
       employeeNumber: `E-${randomUUID().slice(0, 6)}`,
       department: { connect: { id: entity.departmentId } },
       designation: { connect: { id: entity.designationId } },
@@ -1054,6 +1059,104 @@ suite("moving an employee between entities", { timeout: 60_000 }, () => {
     expect(await balance(b, moved.toMembershipId, b.compOff, first)).toBe(1);
   });
 
+  it("never gives anyone an ID that someone else in the entity had", async () => {
+    const start = addDays(today, -40);
+    const person = await makePerson(a);
+    const old = person.employeeNumber!;
+    const out = await moveEmployee(
+      inputFor(a, b, person.id, start, { employeeNumber: `N-${randomUUID().slice(0, 6)}` }),
+    );
+    // They come back under the new number, so the one they had here is free of any current holder.
+    const back = await moveEmployee(inputFor(b, a, out.toMembershipId, addDays(start, 20)));
+    expect(back.employeeNumber).not.toBe(old);
+    expect(await prisma.employeeNumberHistory.findMany({ where: { employeeNumber: old } })).toEqual(
+      [expect.objectContaining({ organizationId: a.id, membershipId: person.id })],
+    );
+
+    const other = await makePerson(b);
+    await expect(
+      moveEmployee(inputFor(b, a, other.id, today, { employeeNumber: old })),
+    ).rejects.toMatchObject({ status: 409 });
+    await prisma.membership.update({ where: { id: other.id }, data: { employeeNumber: old } });
+    expect(await loadMoveCheck(inputFor(b, a, other.id, today))).toMatchObject({
+      employeeNumberFrom: "next",
+    });
+    // Their own old number is still theirs to take again.
+    expect(await employeeNumberTaken(prisma, a.id, old, person.id)).toBe(false);
+    expect(await employeeNumberTaken(prisma, a.id, old, null)).toBe(true);
+  });
+
+  it("puts them on the new entity's employee type, with its shift", async () => {
+    const own = { organizationId: b.id };
+    const evening = await prisma.shiftType.create({
+      data: {
+        ...own,
+        name: "Evening",
+        nameKey: "evening",
+        code: "EVE",
+        startTime: "14:00",
+        endTime: "22:00",
+        workingDays: [1, 2, 3, 4, 5],
+      },
+    });
+    await prisma.employeeType.create({
+      data: { ...own, name: "Contract", defaultShiftTypeId: evening.id },
+    });
+    const now = await makePerson(a);
+    const moved = await moveEmployee(
+      inputFor(a, b, now.id, first, { employmentType: "Contract", shiftTypeId: null }),
+    );
+    const placed = { employmentType: "Contract", shiftTypeId: evening.id };
+    expect(
+      await prisma.membership.findUnique({ where: { id: moved.toMembershipId } }),
+    ).toMatchObject(placed);
+
+    const later = await makePerson(a);
+    const { scheduledMoveId } = await scheduleMove(
+      inputFor(a, b, later.id, addDays(today, 3), {
+        employmentType: "Contract",
+        shiftTypeId: null,
+      }),
+    );
+    await prisma.scheduledMove.update({
+      where: { id: scheduledMoveId },
+      data: { effectiveOn: toDate(first) },
+    });
+    // The setup is checked again on the day, and the move waits until it is back.
+    await prisma.shiftType.update({ where: { id: evening.id }, data: { status: "inactive" } });
+    await runDueMoves();
+    expect(await prisma.scheduledMove.findUnique({ where: { id: scheduledMoveId } })).toMatchObject(
+      { status: "scheduled", failure: expect.stringContaining("has no shift") },
+    );
+    await prisma.shiftType.update({ where: { id: evening.id }, data: { status: "active" } });
+    await runDueMoves();
+    expect(
+      await prisma.membership.findFirst({ where: { userId: later.userId, organizationId: b.id } }),
+    ).toMatchObject(placed);
+  });
+
+  it("refuses an employee type that is not set up in the new entity", async () => {
+    const person = await makePerson(a);
+    await prisma.employeeType.create({ data: { organizationId: a.id, name: "Only in A" } });
+    await prisma.employeeType.create({ data: { organizationId: b.id, name: "No shift" } });
+    const bare = await makeEntity("NoLeave");
+    await prisma.leaveAllowanceOverride.deleteMany({ where: { organizationId: bare.id } });
+    for (const [to, extra, status, message] of [
+      [b, { employmentType: "Only in A" }, 400, "is not an employee type"],
+      [b, { employmentType: "No shift", shiftTypeId: null }, 409, "has no shift"],
+      [bare, {}, 409, "has no yearly leave days"],
+    ] as const) {
+      const refusal = { status, message: expect.stringContaining(message) };
+      await expect(moveEmployee(inputFor(a, to, person.id, first, extra))).rejects.toMatchObject(
+        refusal,
+      );
+      await expect(
+        scheduleMove(inputFor(a, to, person.id, addDays(today, 3), extra)),
+      ).rejects.toMatchObject(refusal);
+    }
+    expect(await prisma.employeeMove.count({ where: { userId: person.userId } })).toBe(0);
+  });
+
   it("gives the yearly days again when someone comes back on a reset", async () => {
     const start = addDays(first, -20);
     const person = await makePerson(a);
@@ -1568,7 +1671,7 @@ suite("moving an employee between entities", { timeout: 60_000 }, () => {
 
     expect(await prisma.scheduledMove.findUniqueOrThrow({ where: strict.where })).toMatchObject({
       status: "scheduled",
-      failure: "That employee ID is already in use in the new entity.",
+      failure: "That employee ID was already used in the new entity.",
     });
   });
 
