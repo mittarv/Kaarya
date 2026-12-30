@@ -176,32 +176,41 @@ export async function loadBillablesPayouts(
   return { payouts, ambiguousMemberIds };
 }
 
-/** Billables claims a published payslip paid: payout key → the amount paid and its month. */
+/**
+ * What published payslips paid this employee for Billables claims, by payout key. Scoped to the
+ * membership because a sync can move a claim to someone else after it was paid.
+ */
 export async function loadBillablesPayments(
   db: Prisma.TransactionClient,
   entityId: string,
+  membershipId: string,
   keys: string[],
 ) {
   const claims = await db.reimbursementClaim.findMany({
-    where: { entityId, billablesPayoutKey: { in: keys }, status: "paid" },
+    where: { entityId, membershipId, billablesPayoutKey: { in: keys }, status: "paid" },
     select: { billablesPayoutKey: true, amountApproved: true, payrollRecordId: true },
   });
   const payslips = await db.payslip.findMany({
     where: {
       entityId,
+      membershipId,
       status: "published",
       id: { in: claims.flatMap((claim) => claim.payrollRecordId ?? []) },
     },
-    select: { id: true, run: { select: { periodYear: true, periodMonth: true } } },
+    select: {
+      id: true,
+      currency: true,
+      run: { select: { periodYear: true, periodMonth: true } },
+    },
   });
-  const runs = new Map(payslips.map((payslip) => [payslip.id, payslip.run]));
+  const paidOn = new Map(payslips.map((payslip) => [payslip.id, payslip]));
   return new Map(
     claims.flatMap((claim) => {
-      const run = runs.get(claim.payrollRecordId ?? "");
-      if (!run || !claim.billablesPayoutKey) return [];
+      const payslip = paidOn.get(claim.payrollRecordId ?? "");
+      if (!payslip || !claim.billablesPayoutKey) return [];
       const amount = decimalToNumber(claim.amountApproved) ?? 0;
-      const period = periodLabel(run.periodYear, run.periodMonth);
-      return [[claim.billablesPayoutKey, { amount, period }] as const];
+      const period = periodLabel(payslip.run.periodYear, payslip.run.periodMonth);
+      return [[claim.billablesPayoutKey, { amount, currency: payslip.currency, period }] as const];
     }),
   );
 }
