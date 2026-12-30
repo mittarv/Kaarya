@@ -32,6 +32,7 @@ import {
   type EmployeeRequestNotice,
 } from "../notifications/events/employee-requests.js";
 import { form16Name } from "../payroll/form16.rules.js";
+import type { ClaimStatus } from "../payroll/reimbursement-policy.js";
 
 export type ServiceRequestCategory = "hr_admin" | "finance" | "forms" | "other";
 
@@ -822,6 +823,26 @@ export const leaveRequestCanWithdraw = (
 export const reimbursementClaimCanWithdraw = (claim: { status: string }, externalSource: boolean) =>
   !externalSource && ["submitted", "under_review"].includes(claim.status);
 
+/** Keyed by every claim status, so a misspelled or new status fails the type check. */
+const REIMBURSEMENT_COMMON_STATUS: Record<ClaimStatus, CommonRequestStatus> = {
+  draft: "pending",
+  submitted: "pending",
+  under_review: "under_review",
+  approved: "approved",
+  partially_approved: "approved",
+  ready_for_payout: "approved",
+  queued_for_payroll: "approved",
+  paid: "approved",
+  payment_failed: "approved",
+  rejected: "rejected",
+  withdrawn: "withdrawn",
+};
+
+export const reimbursementCommonStatus = (status: string): CommonRequestStatus =>
+  Object.hasOwn(REIMBURSEMENT_COMMON_STATUS, status)
+    ? REIMBURSEMENT_COMMON_STATUS[status as ClaimStatus]
+    : "pending";
+
 type UnifiedSourceType = UnifiedRequestItem["sourceType"];
 
 export type CollectRequestsFilter = {
@@ -1278,25 +1299,7 @@ export const collectUnifiedRequests = async (
 
   // Map reimbursements
   for (const rmb of reimbursements) {
-    let commonStatus: CommonRequestStatus = "pending";
-    if (rmb.status === "under_review") {
-      commonStatus = "under_review";
-    } else if (
-      [
-        "approved",
-        "partially_approved",
-        "ready_for_payout",
-        "queued",
-        "paid",
-        "payment_failed",
-      ].includes(rmb.status)
-    ) {
-      commonStatus = "approved";
-    } else if (rmb.status === "rejected") {
-      commonStatus = "rejected";
-    } else if (rmb.status === "withdrawn") {
-      commonStatus = "withdrawn";
-    }
+    const commonStatus = reimbursementCommonStatus(rmb.status);
 
     const nativeLabel = rmb.status.replace(/_/g, " ");
     const displayStatus =
