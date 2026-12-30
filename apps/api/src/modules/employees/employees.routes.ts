@@ -39,7 +39,7 @@ import {
 import {
   EMPLOYEE_NUMBER_TAKEN_MESSAGE,
   employeeNumberTaken,
-  keepOldEmployeeNumber,
+  setEmployeeNumber,
 } from "../../lib/employee-number.js";
 import { loadPendingInvitePage } from "../../lib/pending-invite-page.js";
 import {
@@ -1311,7 +1311,7 @@ employeesRouter.post(
           err instanceof Error
             ? err.message
             : "Could not onboard this administrator as an employee.";
-        res.status(400).json({ success: false, message });
+        res.status(err instanceof HttpError ? err.status : 400).json({ success: false, message });
       }
       return;
     }
@@ -2668,14 +2668,14 @@ employeesRouter.patch(
           },
         });
         // Left out when this edit does not change it, so it cannot undo someone else's change.
-        const newNumber = employeeNumber !== membership.employeeNumber;
-        if (newNumber) await keepOldEmployeeNumber(tx, membership, employeeNumber);
+        if (employeeNumber !== membership.employeeNumber) {
+          await setEmployeeNumber(tx, membership, employeeNumber);
+        }
         await tx.membership.update({
           where: { id: membership.id },
           data: {
             roleSlug: nextRole,
             isEmployed: nextIsEmployed,
-            ...(newNumber ? { employeeNumber } : {}),
             departmentId: structure.departmentId,
             designationId: structure.designationId,
             salaryGradeId: structure.salaryGradeId,
@@ -2829,7 +2829,7 @@ employeesRouter.patch(
     } catch (error) {
       const duplicate =
         typeof error === "object" && error && "code" in error && error.code === "P2002";
-      res.status(duplicate ? 409 : 400).json({
+      res.status(duplicate ? 409 : error instanceof HttpError ? error.status : 400).json({
         success: false,
         message: duplicate
           ? EMPLOYEE_NUMBER_TAKEN_MESSAGE

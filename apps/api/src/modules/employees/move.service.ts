@@ -6,7 +6,7 @@ import {
   loadOffboardCheck,
   type OffboardBlocker,
 } from "../../lib/employee-offboard.js";
-import { employeeNumberTaken, keepOldEmployeeNumber } from "../../lib/employee-number.js";
+import { employeeNumberTaken, setEmployeeNumber } from "../../lib/employee-number.js";
 import { HttpError } from "../../lib/http.js";
 import { syncMembershipProfileComplete } from "../../lib/membership-employment.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
@@ -766,10 +766,10 @@ const switchEmployment = async (
         endedOn: existing.lastWorkingDay!,
       },
     });
-    await keepOldEmployeeNumber(tx, existing, placement.employeeNumber);
   }
+  const { employeeNumber, ...place } = placement;
   const data = {
-    ...placement,
+    ...place,
     // An earlier admin role does not come back with a move; the job title decides access.
     roleSlug: MEMBER_ROLE_SLUG,
     isEmployed: true,
@@ -788,11 +788,13 @@ const switchEmployment = async (
     primaryWorkLocation: member.primaryWorkLocation,
     secondaryWorkLocation: member.secondaryWorkLocation,
   };
-  return existing
-    ? tx.membership.update({ where: { id: existing.id }, data })
-    : tx.membership.create({
+  const saved = existing
+    ? await tx.membership.update({ where: { id: existing.id }, data })
+    : await tx.membership.create({
         data: { ...data, userId: member.userId, organizationId: input.toOrganizationId },
       });
+  await setEmployeeNumber(tx, saved, employeeNumber);
+  return saved;
 };
 
 /** Personal, bank and tax details. The PF account number belongs to the old employer. */
