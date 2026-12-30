@@ -290,8 +290,10 @@ import {
   withCommonStatus,
   leaveRequestCanWithdraw,
   reimbursementClaimCanWithdraw,
+  reimbursementCommonStatus,
   collectUnifiedRequests,
 } from "./employee-requests.service.js";
+import { CLAIM_STATUSES, type ClaimStatus } from "../payroll/reimbursement-policy.js";
 import { notifyEmployeeRequestComment } from "../notifications/events/employee-requests.js";
 import type { ServiceRequestReviewer } from "./request-review-access.js";
 
@@ -777,6 +779,64 @@ describe("employee-requests.service", () => {
     });
   });
 
+  describe("reimbursementCommonStatus", () => {
+    const expected: Record<ClaimStatus, string> = {
+      draft: "pending",
+      submitted: "pending",
+      under_review: "under_review",
+      approved: "approved",
+      partially_approved: "approved",
+      ready_for_payout: "approved",
+      queued_for_payroll: "approved",
+      paid: "approved",
+      payment_failed: "approved",
+      rejected: "rejected",
+      withdrawn: "withdrawn",
+    };
+
+    it.each(CLAIM_STATUSES)("maps %s claims", (status) => {
+      expect(reimbursementCommonStatus(status)).toBe(expected[status]);
+    });
+
+    it("treats an unknown status as pending", () => {
+      expect(reimbursementCommonStatus("something_else")).toBe("pending");
+    });
+
+    it("shows a claim queued for payroll as approved in collectUnifiedRequests", async () => {
+      const now = new Date("2026-12-30T09:41:36.000Z");
+      mocks.mockPrisma.reimbursementClaim.findMany.mockResolvedValueOnce([
+        {
+          id: "c-queued",
+          entityId: "org-1",
+          membershipId: "mem-1",
+          title: "Software subscription",
+          description: "Monthly plan",
+          status: "queued_for_payroll",
+          reviewerComment: null,
+          submittedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        },
+      ]);
+      mocks.mockPrisma.reimbursementSettings.findUnique.mockResolvedValueOnce({
+        source: "billables",
+      });
+
+      const [item] = await collectUnifiedRequests({
+        organizationId: "org-1",
+        membershipId: "mem-1",
+        sourceIds: { reimbursement: ["c-queued"] },
+      });
+
+      expect(item).toMatchObject({
+        commonStatus: "approved",
+        nativeStatus: "queued_for_payroll",
+        displayStatus: "Approved · Queued for payroll",
+        canWithdraw: false,
+      });
+    });
+  });
+
   describe("reimbursementClaimCanWithdraw", () => {
     it("allows submitted and under_review claims when external source is off", () => {
       expect(reimbursementClaimCanWithdraw({ status: "submitted" }, false)).toBe(true);
@@ -788,7 +848,7 @@ describe("employee-requests.service", () => {
       expect(reimbursementClaimCanWithdraw({ status: "approved" }, false)).toBe(false);
       expect(reimbursementClaimCanWithdraw({ status: "partially_approved" }, false)).toBe(false);
       expect(reimbursementClaimCanWithdraw({ status: "ready_for_payout" }, false)).toBe(false);
-      expect(reimbursementClaimCanWithdraw({ status: "queued" }, false)).toBe(false);
+      expect(reimbursementClaimCanWithdraw({ status: "queued_for_payroll" }, false)).toBe(false);
       expect(reimbursementClaimCanWithdraw({ status: "paid" }, false)).toBe(false);
       expect(reimbursementClaimCanWithdraw({ status: "payment_failed" }, false)).toBe(false);
       expect(reimbursementClaimCanWithdraw({ status: "rejected" }, false)).toBe(false);
