@@ -8,7 +8,7 @@ import {
 } from "./employment-history.js";
 import { getBlobStorage, openStoredUpload } from "./storage/create-blob-storage.js";
 import { employeeDocumentObjectKey } from "./storage/document-keys.js";
-import { prisma } from "./prisma.js";
+import { prisma, type Prisma } from "./prisma.js";
 import { reindexRequestSource, withRequestIndex } from "../modules/employees/request-index.js";
 
 const DOC_TYPES: Record<string, string> = {
@@ -457,12 +457,37 @@ const addedByInclude = {
   uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
 } as const;
 
+/** Files that prove who someone is, whichever section they were uploaded in. */
+const ID_PROOF: Prisma.EmployeeDocumentWhereInput = {
+  OR: [
+    { documentType: { in: ["id_proof", IDENTITY_FILE_TYPE] } },
+    {
+      documentType: { in: [...QUICK_BANK_DOC_TYPES] },
+      OR: [...QUICK_BANK_SLOT_TITLES].flatMap((title) => [
+        { title },
+        { title: { startsWith: `${title} ` } },
+      ]),
+    },
+  ],
+};
+
+/** An earlier entity's files: all of them for the person, only ID proofs for anyone else. */
+const earlierFiles =
+  (own: DocumentOwner, viewerMembershipId: string | null | undefined) =>
+  (ids: DocumentOwner, before: Date | null): Prisma.EmployeeDocumentWhereInput => ({
+    ...addedBefore(ids, before),
+    ...(before && own.membershipId !== viewerMembershipId ? ID_PROOF : {}),
+  });
+
 /** One person's documents as listed to them and to HR, with those from an earlier entity. */
-export const listPersonDocuments = async (own: DocumentOwner) => {
+export const listPersonDocuments = async (
+  own: DocumentOwner,
+  viewerMembershipId: string | null | undefined,
+) => {
   const earlier = await loadEarlierEmployment(prisma, own.organizationId, own.membershipId);
   const rows = await prisma.employeeDocument.findMany({
     where: {
-      ...employmentScope(own, earlier, addedBefore),
+      ...employmentScope(own, earlier, earlierFiles(own, viewerMembershipId)),
       verificationStatus: { not: "rejected" },
     },
     include: addedByInclude,
@@ -475,7 +500,11 @@ export const listPersonDocuments = async (own: DocumentOwner) => {
 };
 
 /** A document to open, from here or an earlier entity. Changing one needs the entity's own row. */
-export const findPersonDocument = async (own: DocumentOwner, documentId: string) =>
+export const findPersonDocument = async (
+  own: DocumentOwner,
+  documentId: string,
+  viewerMembershipId: string | null | undefined,
+) =>
   prisma.employeeDocument.findFirst({
     where: {
       id: documentId,
@@ -483,7 +512,7 @@ export const findPersonDocument = async (own: DocumentOwner, documentId: string)
         own,
         await loadEarlierEmployment(prisma, own.organizationId, own.membershipId),
         (ids, before) => ({
-          ...addedBefore(ids, before),
+          ...earlierFiles(own, viewerMembershipId)(ids, before),
           // An earlier entity's rejected file is not listed, so it does not open either.
           ...(before ? { verificationStatus: { not: "rejected" } } : {}),
         }),

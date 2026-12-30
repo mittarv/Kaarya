@@ -35,10 +35,12 @@ export const runDueMoves = async (now = new Date()) => {
           MoveInput,
           | "departmentId"
           | "designationId"
+          | "employmentType"
           | "reportsToMembershipId"
           | "shiftTypeId"
           | "employeeNumber"
           | "leave"
+          | "leaveMode"
           | "actor"
         >),
         organizationId: row.organizationId,

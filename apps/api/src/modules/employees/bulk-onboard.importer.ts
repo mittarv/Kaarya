@@ -28,6 +28,7 @@ export const loadEntityReferenceData = async (
     costCenters,
     revenueCenters,
     memberships,
+    earlierNumbers,
   ] = await Promise.all([
     db.department.findMany({
       where: { organizationId, status: "active" },
@@ -72,9 +73,14 @@ export const loadEntityReferenceData = async (
         user: { select: { email: true } },
       },
     }),
+    db.employeeNumberHistory.findMany({
+      where: { organizationId },
+      select: { employeeNumber: true },
+    }),
   ]);
 
   return {
+    earlierEmployeeNumbers: earlierNumbers.map((row) => row.employeeNumber),
     organizationId,
     organizationName: org?.name ?? "",
     departments: departments.map((d) => ({ id: d.id, name: d.name, code: d.code, isActive: true })),

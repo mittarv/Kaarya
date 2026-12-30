@@ -17,8 +17,9 @@ numbers all belong to one entity.
 ## Goals
 
 - One action moves a person, completely or not at all.
-- Bargo and B's admins see the full history from A inside B: payslips with their
-  calculation, leave, attendance, claims, tax forms and documents.
+- Bargo sees the full history from A inside B: payslips with their calculation, leave,
+  attendance, claims, tax forms and documents. Since 30 Dec 2026 only Bargo and A's
+  admins see them (HRMS-213); B's admins see ID proofs only.
 - Pay, tax and leave carry on correctly in B.
 - A's published payslips, payroll totals and filings do not change.
 
@@ -58,7 +59,7 @@ give it to other roles. Organization Superadmins have it inside any entity.
   when the organization has only one active entity.
 
 **What the person moving someone can see of B:** the names of active entities, and B's
-departments, job titles, managers, shifts and leave types, only as choices in the form.
+departments, job titles, employee types, managers, shifts and leave types, only as choices in the form.
 Nothing else in B. B does not have to approve the move. People in B who hold the same
 permission get a notification naming the person, the date and who moved them.
 
@@ -67,18 +68,23 @@ permission get a notification naming the person, the date and who moved them.
     Move Bargo to another entity
     New entity        [ B              v ]
     First day in B    [ 1 June 2026      ]
+    Employee type     [ ... ]   Shift      [ from the type ]
     Department        [ ... ]   Job title  [ ... ]
-    Manager           [ ... ]   Shift      [ ... ]
-    Employee number   [ EMP-0042 ]  (suggested, editable)
+    Manager           [ ... ]   Employee number [ EMP-0042 ]  (suggested, editable)
 
     Leave balance on 31 May
     A: Casual leave   4.5 days  ->  B: [ Casual leave v ]
     A: Study leave    2 days    ->  B: [ Do not carry v ]
 
+The employee type is one of B's own; the type of the same name is suggested. Without a shift
+or yearly leave days set up in B for it, the move is refused, also on the day of a scheduled
+move. An employee ID that anyone else in B has or had cannot be given; IDs that are replaced
+are kept in `hrms_ce_employee_number_history`.
+
 **Step 2: check.** Anything that blocks the move is listed with a link to fix it.
 
 **Step 3: confirm.** A summary, then **Move Bargo**. Afterwards it opens B's Assign
-salary form with the CTC filled in when both entities use the same currency.
+salary form starting on the first day in B. What A paid is not shown.
 
 **Afterwards**
 
@@ -110,17 +116,17 @@ salary form with the CTC filled in when both entities use the same currency.
 | Employment in B                       | `joinedOn` keeps the original joining date, for tenure and anniversaries. `rejoinedOn` is the first day in B, which payroll already treats as the day pay starts                 |
 | Personal, bank and tax details        | Copied, including PAN and UAN. The PF account number is not copied, because it belongs to the employer                                                                           |
 | Custom fields                         | Copied where B has a field with the same name                                                                                                                                    |
-| Payslips and payroll                  | Stay in A, read in B                                                                                                                                                             |
-| Attendance before the move            | Stays in A, read in B                                                                                                                                                            |
+| Payslips and payroll                  | Stay in A. Only the employee and A's admins see them                                                                                                                             |
+| Attendance before the move            | Stays in A. Only the employee and A's admins see it                                                                                                                              |
 | Attendance on or after the move date  | Moves to B                                                                                                                                                                       |
-| Leave history                         | Stays in A, read in B                                                                                                                                                            |
+| Leave history                         | Stays in A. Only the employee and A's admins see it                                                                                                                              |
 | Leave balance                         | Set in B, see below                                                                                                                                                              |
 | Approved leave after the move date    | Cancelled in A and created as approved in B, using the matched leave type. Leave across the move date is split                                                                   |
 | Comp-off credits                      | Unused part moves to B with its expiry date                                                                                                                                      |
-| Claims                                | Stay in A, read in B                                                                                                                                                             |
+| Claims                                | Stay in A. Only the employee and A's admins see them                                                                                                                             |
 | Repeating deductions and extra pay    | Remaining instalments continue in B, see below                                                                                                                                   |
 | Salary                                | Assigned fresh in B, because templates belong to an entity                                                                                                                       |
-| Documents and identity documents      | Stay in A, read in B                                                                                                                                                             |
+| Documents and identity documents      | Stay in A. B's admins see ID proofs only; the employee and A's admins see all                                                                                                    |
 | Form 16 / Form 130                    | Each company issues its own for the months it paid. Bargo sees both                                                                                                              |
 | Biometric mapping                     | Removed in A so punches on a shared device stop landing there. Created in B if the same device ID is free, otherwise HR is told to map it                                        |
 | Policy acknowledgements               | Start fresh, because B has its own policies                                                                                                                                      |
@@ -191,7 +197,8 @@ narrow:
   to C, therefore works, and A never sees B's records unless the person returns.
 - Entity ids always come from the move table, never from the request.
 - History is read-only. Every write still uses the current membership.
-- B's permissions and B's masking rules apply to history.
+- Only the employee reads it, on their own pages. B's admins see ID proofs, and the tax year's
+  total on B's payslip, and nothing else from A.
 - Bargo's own pages use the same helper, and still show published payslips only.
 
 `AGENTS.md` rule 3 says every query filters on the signed-in entity. This helper is
@@ -239,8 +246,7 @@ never edited or deleted.
 - An audit entry is written in A and in B. Neither contains salary or bank details.
 - The history helper sits in `apps/api/src/lib` and is used by the payslip, leave,
   attendance, claim, tax form and document reads for one person.
-- B's monthly payroll list and totals do not include months A paid. That history is
-  on the person's page.
+- B's monthly payroll list and totals do not include months A paid.
 
 ## Order of work
 
@@ -254,8 +260,8 @@ Each step can be reviewed alone. The tab and button stay hidden until step 5.
 
 ## Tests
 
-- Bargo, January to May in A and from 1 June in B: 5 payslips from A plus B's, in
-  both the admin and employee views, with A's name on A's payslips.
+- Bargo, January to May in A and from 1 June in B: 5 payslips from A plus B's in
+  Bargo's own list, with A's name on A's payslips. B's admins list and open only B's.
 - A's payroll totals are identical before and after.
 - Move on the 1st, mid-month, and on the last day; paid days add up to the month.
 - Leave balance on the first day in B equals the days carried, not that plus B's
@@ -277,7 +283,8 @@ Each step can be reviewed alone. The tab and button stay hidden until step 5.
 
 ## My calls, please check
 
-1. Old payslips are on Bargo's page in B, not in B's monthly payroll list.
+1. Old payslips are in Bargo's own list only. B's tax calculation still counts them, so
+   B's payslip shows the taxable pay and tax of the year so far as one total.
 2. The carried leave balance replaces B's allowance for the rest of the leave year.
 3. A pays claims that were approved before the move.
 4. Rewards stay in A and are not shown in B.

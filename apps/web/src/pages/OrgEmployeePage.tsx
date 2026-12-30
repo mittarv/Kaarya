@@ -20,6 +20,7 @@ import type {
 import Button from "../ui/Button";
 import { isAbortError } from "../ui/DocumentLoadError";
 import LoadingMark from "../ui/LoadingMark";
+import EmployeeTypeCard from "../ui/EmployeeTypeCard";
 import MoveEmployeeDialog from "../ui/MoveEmployeeDialog";
 import OrgIdentityDocuments, { type IdentityDocument } from "../ui/OrgIdentityDocuments";
 import OrgNamedDocuments, { type OrgNamedDocumentsHandle } from "../ui/OrgNamedDocuments";
@@ -28,7 +29,6 @@ import OrgEmployeePayslips from "../ui/OrgEmployeePayslips";
 import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
 import {
   AttendanceHistoryPanel,
-  ClaimsHistoryPanel,
   ExitCaseHistoryPanel,
   LeaveHistoryPanel,
   OffboardedSummary,
@@ -483,8 +483,7 @@ export default function OrgEmployeePage({
     !pending &&
     Boolean(person?.membershipId) &&
     (permissions.includes("payroll.view") || permissions.includes("payroll.export"));
-  const movedHere = Boolean(person?.earlierEntities?.length);
-  const groups = adminEmployeeNavGroups(pending, exited && !pending, movedHere);
+  const groups = adminEmployeeNavGroups(pending, exited && !pending);
   const offboardedHistory = useOffboardedHistory(person?.membershipId, exited && !pending);
   const visibleIds = groups.flatMap((group) => group.items.map((item) => item.id));
   const activeSection = visibleIds.includes(section) ? section : "job";
@@ -702,7 +701,6 @@ export default function OrgEmployeePage({
       let nextPerson: PersonRecord = {
         ...body.data,
         customFieldLayout: person.customFieldLayout,
-        earlierEntities: person.earlierEntities,
       };
       if (
         editingSection === "job" &&
@@ -928,10 +926,6 @@ export default function OrgEmployeePage({
             <div className="employee-profile-scroll">
               <LeaveHistoryPanel membershipId={person.membershipId} />
             </div>
-          ) : activeSection === "claims" && person.membershipId ? (
-            <div className="employee-profile-scroll">
-              <ClaimsHistoryPanel membershipId={person.membershipId} />
-            </div>
           ) : activeSection === "exit" ? (
             <div className="employee-profile-scroll">
               <ExitCaseHistoryPanel history={offboardedHistory} />
@@ -1084,6 +1078,25 @@ export default function OrgEmployeePage({
               ) : null}
             </form>
           )}
+          {activeSection === "job" &&
+          !pending &&
+          personId &&
+          person.employmentType &&
+          permissions.includes("people.change_type") ? (
+            <EmployeeTypeCard
+              orgSlug={slug ?? ""}
+              person={{
+                userId: person.id,
+                name: displayName,
+                employmentType: person.employmentType,
+                designationId: person.designation?.id ?? "",
+                employeeNumber: person.employeeNumber ?? null,
+              }}
+              options={options}
+              canChange={!readOnly && !exited && person.isEmployed !== false}
+              onChanged={() => void refreshLatestPerson({ force: true })}
+            />
+          ) : null}
           {activeSection === "job" && !pending && person.membershipId ? (
             <OrgEmployeeCenterCard
               membershipId={person.membershipId}
@@ -1126,9 +1139,8 @@ export default function OrgEmployeePage({
           canOffboard={canOffboard}
           canOffboardImmediately={!readOnly && permissions.includes("exit.bypass_offboarding")}
           onChanged={(changed) => {
-            const next = { ...changed, earlierEntities: person.earlierEntities };
-            setPerson(next);
-            const nextForm = formFrom(next);
+            setPerson(changed);
+            const nextForm = formFrom(changed);
             setForm(nextForm);
             setSnapshot(nextForm);
             setSameAsResidential(permanentMatchesResidential(nextForm));

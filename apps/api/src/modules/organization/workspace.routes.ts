@@ -97,6 +97,7 @@ import {
 } from "../employees/serialize-member.js";
 import { reindexRequestSource, reindexRequestSources } from "../employees/request-index.js";
 import { attachProfileEventsStream, emitProfileUpdated } from "../../lib/profile-events.js";
+import { replacesType, TYPE_LOCKED_MESSAGE } from "../employees/type-change.rules.js";
 
 const workspaceRouter = Router();
 const member = [requireAuth, requireOrgMember] as const;
@@ -438,15 +439,17 @@ workspaceRouter.post("/me/employment", ...member, async (req: AuthedRequest, res
   }
   const toDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
   try {
-    const updated = await markMembershipEmployed(prisma, membership, {
-      departmentId: structure.departmentId,
-      designationId: structure.designationId,
-      salaryGradeId: structure.salaryGradeId,
-      employmentType: parsed.data.employmentType ?? null,
-      joinedOn: toDate(parsed.data.joinedOn),
-      workLocation: parsed.data.workLocation ?? null,
-      employeeNumber: parsed.data.employeeNumber ?? null,
-    });
+    const updated = await prisma.$transaction((tx) =>
+      markMembershipEmployed(tx, membership, {
+        departmentId: structure.departmentId,
+        designationId: structure.designationId,
+        salaryGradeId: structure.salaryGradeId,
+        employmentType: parsed.data.employmentType ?? null,
+        joinedOn: toDate(parsed.data.joinedOn),
+        workLocation: parsed.data.workLocation ?? null,
+        employeeNumber: parsed.data.employeeNumber ?? null,
+      }),
+    );
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,
@@ -630,7 +633,10 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
     loadDepartmentTools(membership.departmentId),
     loadCustomFieldValues(membership.id),
-    listPersonDocuments({ organizationId: req.organizationId!, membershipId: membership.id }),
+    listPersonDocuments(
+      { organizationId: req.organizationId!, membershipId: membership.id },
+      req.membershipId,
+    ),
     loadCurrentMemberCenters(req.organizationId!, membership.id),
     prisma.profileChangeRequest.findMany({
       where: {
@@ -865,6 +871,10 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
         message:
           "In an entity with multiple administrators, ask another administrator to update your job details.",
       });
+      return;
+    }
+    if (replacesType(membership.employmentType, values.employmentType)) {
+      res.status(409).json({ success: false, message: TYPE_LOCKED_MESSAGE });
       return;
     }
     const before = {
@@ -1548,10 +1558,10 @@ workspaceRouter.use("/me/profile/identity-documents", identityDocumentsRouter);
 workspaceRouter.get("/me/profile/documents", ...member, async (req: AuthedRequest, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   if (rejectWithoutMembership(req, res)) return;
-  const documents = await listPersonDocuments({
-    organizationId: req.organizationId!,
-    membershipId: req.membershipId!,
-  });
+  const documents = await listPersonDocuments(
+    { organizationId: req.organizationId!, membershipId: req.membershipId! },
+    req.membershipId,
+  );
   res.json({
     success: true,
     data: documents,
@@ -1709,6 +1719,7 @@ workspaceRouter.get(
       ? await findPersonDocument(
           { organizationId: req.organizationId!, membershipId: req.membershipId },
           String(req.params.documentId),
+          req.membershipId,
         )
       : null;
     if (!row) {

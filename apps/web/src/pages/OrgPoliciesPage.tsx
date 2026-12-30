@@ -25,6 +25,7 @@ import Button from "../ui/Button";
 import LeaveEmailScheduleCard from "../ui/LeaveEmailScheduleCard";
 import PagedTable from "../ui/PagedTable";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import EmployeeTypeShifts from "../ui/EmployeeTypeShifts";
 import FormModal from "../ui/FormModal";
 import Select from "../ui/Select";
 import SearchField from "../ui/SearchField";
@@ -1424,6 +1425,10 @@ export default function OrgPoliciesPage({
             </div>
           )}
         </section>
+      ) : null}
+
+      {tab === "shifts" && shifts.length ? (
+        <EmployeeTypeShifts shifts={shifts} canEdit={canEditShifts} />
       ) : null}
 
       {tab === "shifts" ? (

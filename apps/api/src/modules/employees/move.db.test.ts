@@ -9,6 +9,7 @@ import type { AddressInfo } from "node:net";
 import express from "express";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { toDate, todayInTimeZone } from "../../lib/date-only.js";
+import { employeeNumberTaken } from "../../lib/employee-number.js";
 import { loadEarlierEmployment } from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import * as dayEngine from "../attendance/attendance-day-engine.js";
@@ -23,6 +24,8 @@ import compOffRouter from "../leave/comp-off.routes.js";
 import leaveRouter from "../leave/leave.routes.js";
 import form16Router from "../payroll/form16.routes.js";
 import meForm16Router from "../payroll/me-form16.routes.js";
+import mePayslipRouter from "../payroll/me-payslip.routes.js";
+import payrollEmployeeRouter from "../payroll/payroll-employee.routes.js";
 import meClaimRouter from "../payroll/me-reimbursement.routes.js";
 import claimRouter from "../payroll/reimbursement-claim.routes.js";
 import { errorHandler } from "../../middleware/error.js";
@@ -51,7 +54,10 @@ const { storedKey } = vi.hoisted(() => ({
 vi.mock("../../lib/storage/create-blob-storage.js", async (original) => ({
   ...(await original<object>()),
   // The key names the entity the file is read from, so a test can check it.
-  getBlobStorage: () => ({ openObject: async (key: string) => storedKey(key) }),
+  getBlobStorage: () => ({
+    openObject: async (key: string) => storedKey(key),
+    getObject: async (key: string) => Buffer.from(key),
+  }),
   openStoredUpload: async (key: string) => storedKey(key),
 }));
 /** Signs a request in as the user of a membership. The rest of the real access check runs. */
@@ -143,6 +149,9 @@ const makeEntity = async (name: string) => {
       workingDays: [0, 1, 2, 3, 4, 5, 6],
     },
   });
+  await prisma.employeeType.create({
+    data: { organizationId: org.id, name: "Full-Time", defaultShiftTypeId: shift.id },
+  });
   const admin = await prisma.membership.create({
     data: {
       organization: { connect: { id: org.id } },
@@ -176,6 +185,7 @@ const makePerson = (entity: Entity, joinedOn = `${thisYear - 2}-01-10`) =>
         create: { email: `${randomUUID()}@example.test`, firstName: "Bargo", lastName: "Demo" },
       },
       roleSlug: "member",
+      employmentType: "Full-Time",
       employeeNumber: `E-${randomUUID().slice(0, 6)}`,
       department: { connect: { id: entity.departmentId } },
       designation: { connect: { id: entity.designationId } },
@@ -469,7 +479,7 @@ suite("payroll across a move", { timeout: 60_000 }, () => {
     expect(await issued()).toEqual(slipsBefore);
     expect(await totals()).toEqual(totalsBefore);
 
-    // Both views in B list A's payslips next to B's; A never lists B's.
+    // The employee's list in B has A's payslips next to B's; A never lists B's.
     const earlier = await loadEarlierEmployment(prisma, b.id, inB);
     const list = (organizationId: string, id: string, history: typeof earlier) =>
       prisma.payslip.findMany({ where: personPayslips(organizationId, id, history) });
@@ -625,6 +635,8 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
   app.use("/me/claims", meClaimRouter);
   app.use("/form16", form16Router);
   app.use("/me/form16", meForm16Router);
+  app.use("/payroll", payrollEmployeeRouter);
+  app.use("/me/payslips", mePayslipRouter);
   app.use("/workspace", workspaceRouter);
   app.use("/employees", express.json(), employeesRouter);
   app.use("/compensations", compensationRouter);
@@ -634,13 +646,21 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
   const server = app.listen(0);
   afterAll(() => server.close());
 
-  const SELF = ["space.view", "documents.read", "form16.self.view", "reimbursement.self.view"];
+  const SELF = [
+    "space.view",
+    "documents.read",
+    "form16.self.view",
+    "reimbursement.self.view",
+    "payslip.self.view",
+  ];
   const REVIEW = [
     "leave.view",
     "leave.approve",
     "attendance.view",
+    "attendance.export",
     "reimbursement.claims.review",
     "form16.view",
+    "payroll.view",
     "people.read",
     "people.edit",
     "people.reveal_sensitive",
@@ -670,10 +690,10 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
       },
     });
   };
-  const get = async (memberId: string, path: string, body?: object) => {
+  const get = async (memberId: string, path: string, body?: object, method = "POST") => {
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
       headers: { "x-member": memberId, "content-type": "application/json" },
-      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+      ...(body ? { method, body: JSON.stringify(body) } : {}),
     });
     const text = await res.text();
     return { status: res.status, text, data: text.startsWith("{") ? JSON.parse(text).data : null };
@@ -739,7 +759,63 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     const identity = await prisma.employeeIdentityDocument.create({
       data: { ...own, documentType: "pan", documentId: document.id, createdAt },
     });
-    return { leave, compOff, attendance, claim, document, taxForm, identity };
+    const [periodYear, periodMonth] = day.split("-").map(Number) as [number, number];
+    const period = payrollPeriod(periodYear, periodMonth);
+    const run = await prisma.payrollRun.upsert({
+      where: {
+        entityId_periodYear_periodMonth: { entityId: entity.id, periodYear, periodMonth },
+      },
+      update: {},
+      create: {
+        entityId: entity.id,
+        periodYear,
+        periodMonth,
+        periodStart: toDate(period.start),
+        periodEnd: toDate(period.end),
+        currency: "INR",
+        excluded: [],
+        calculatedAt: createdAt,
+        createdByUserId: entity.adminUserId,
+      },
+    });
+    const payslip = await prisma.payslip.create({
+      data: {
+        runId: run.id,
+        entityId: entity.id,
+        membershipId,
+        status: "published",
+        currency: "INR",
+        daysInPeriod: 30,
+        employedDays: 30,
+        unpaidLeaveDays: 0,
+        paidDays: 30,
+        monthlyCtc: 1_000,
+        grossEarnings: 1_000,
+        totalDeductions: 0,
+        reimbursementTotal: 0,
+        employerContributions: 0,
+        lopAmount: 0,
+        netPay: 1_000,
+        employee: { name: "Asha Rao", employeeNumber: "A1" },
+        notes: [],
+        calculatedAt: createdAt,
+        publishedAt: createdAt,
+      },
+    });
+    const uploaded = await prisma.importedPayslip.create({
+      data: { ...own, ...file, periodYear, periodMonth, storageKey: "p.pdf" },
+    });
+    return {
+      leave,
+      compOff,
+      attendance,
+      claim,
+      document,
+      taxForm,
+      identity,
+      payslip,
+      uploaded,
+    };
   };
 
   let a: Entity;
@@ -749,6 +825,7 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
   let past: Awaited<ReturnType<typeof makeRecords>>;
   let later: Awaited<ReturnType<typeof makeRecords>>;
   let others: Awaited<ReturnType<typeof makeRecords>>;
+  let idProofs: string[];
 
   beforeAll(async () => {
     [a, b] = await Promise.all([makeEntity("HistA"), makeEntity("HistB")]);
@@ -757,6 +834,26 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     stayer = await makePerson(a);
     past = await makeRecords(a, person.id, BEFORE, "2025-26");
     others = await makeRecords(a, stayer.id, BEFORE, "2025-26");
+    const proofs = await Promise.all(
+      [
+        { documentType: "identity_document", title: "Passport" },
+        { documentType: "bank_statutory", title: "PAN" },
+      ].map((proof) =>
+        prisma.employeeDocument.create({
+          data: {
+            ...proof,
+            organizationId: a.id,
+            membershipId: person.id,
+            fileName: "a.pdf",
+            mimeType: "application/pdf",
+            fileSize: 1,
+            storageKey: "i.pdf",
+            createdAt: toDate(BEFORE),
+          },
+        }),
+      ),
+    );
+    idProofs = proofs.map((row) => row.id);
     const moved = await moveEmployee(inputFor(a, b, person.id, "2026-06-01"));
     mover = { inA: person.id, inB: moved.toMembershipId, userId: person.userId };
     // Planted in A after the move, as if the person had returned there: B must never see these.
@@ -770,24 +867,12 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
   const ids = (rows: Array<{ id: string; fromEntity?: string | null }>) =>
     rows.map((row) => [row.id, row.fromEntity ?? null]);
 
-  it("lists only what came before the move, named, for the admin and the employee", async () => {
+  it("lists what came before the move, named, for the employee", async () => {
     const lists: Array<[string, string, string]> = [
-      [b.adminId, `/leave/requests?membershipId=${mover.inB}`, past.leave.id],
-      [b.adminId, `/leave/requests?membershipId=${mover.inB}&page=1`, past.leave.id],
       [mover.inB, "/leave/requests?mine=true", past.leave.id],
-      [b.adminId, `/leave/comp-off/requests?membershipId=${mover.inB}`, past.compOff.id],
       [mover.inB, "/leave/comp-off/requests?mine=true", past.compOff.id],
-      [b.adminId, `/attendance?membershipId=${mover.inB}`, past.attendance.id],
-      [
-        b.adminId,
-        `/attendance?membershipId=${mover.inB}&sortBy=first_check_in`,
-        past.attendance.id,
-      ],
       [mover.inB, "/attendance/me", past.attendance.id],
-      [b.adminId, `/claims?membershipId=${mover.inB}`, past.claim.id],
       [mover.inB, "/me/claims", past.claim.id],
-      [b.adminId, `/people/${mover.userId}/documents`, past.document.id],
-      [mover.inB, "/workspace/me/profile/documents", past.document.id],
       [mover.inB, "/workspace/me/profile/identity-documents", past.identity.id],
       [b.adminId, `/people/${mover.userId}/identity`, past.identity.id],
     ];
@@ -802,40 +887,134 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     for (const [path, status, got, expected] of seen) {
       expect([path, status, got]).toEqual([path, 200, expected]);
     }
+    const files = (await get(mover.inB, "/workspace/me/profile/documents")).data;
+    expect(files.map((row: { id: string }) => row.id).toSorted()).toEqual(
+      [past.document.id, ...idProofs].toSorted(),
+    );
     const own = (await get(mover.inB, "/me/form16")).data.years;
     const forms = own.flatMap((year: { documents: [] }) => year.documents);
     expect(ids(forms)).toEqual([[past.taxForm.id, a.name]]);
     // They were not in B that year, so the page must not offer to request B's form.
     expect(own.map((year: { employedHere: boolean }) => year.employedHere)).toEqual([false]);
-    const drawer = await get(b.adminId, `/form16/employees/${mover.inB}?financialYear=2025-26`);
-    expect(ids(drawer.data.documents)).toEqual([[past.taxForm.id, a.name]]);
+    const slips = (await get(mover.inB, "/me/payslips")).data.payslips;
+    expect(ids(slips)).toEqual([[past.uploaded.id, a.name]]);
+  });
+
+  it("shows B's admins ID proofs from A, and none of its attendance, leave or other files", async () => {
+    const read = async (admin: string, membershipId: string) => {
+      const query = `membershipId=${membershipId}`;
+      const day = `from=${BEFORE}&to=${BEFORE}`;
+      const [leave, page, compOff, attendance, average, sheet, opened] = await Promise.all([
+        get(admin, `/leave/requests?${query}`),
+        get(admin, `/leave/requests?${query}&page=1`),
+        get(admin, `/leave/comp-off/requests?${query}`),
+        get(admin, `/attendance?${query}`),
+        get(admin, `/attendance/average-hours?${query}&${day}`),
+        get(admin, `/attendance/export?${query}&${day}`),
+        get(admin, `/leave/requests/${past.leave.id}`),
+      ]);
+      const has = (rows: Array<{ id: string }>, id: string) => rows.some((row) => row.id === id);
+      return {
+        statuses: [leave, page, compOff, attendance, average, sheet].map((res) => res.status),
+        lists: [
+          has(leave.data, past.leave.id),
+          has(page.data, past.leave.id),
+          has(compOff.data, past.compOff.id),
+          has(attendance.data, past.attendance.id),
+          sheet.text.includes(BEFORE),
+        ],
+        opened: opened.status,
+      };
+    };
+    const ok = Array(6).fill(200);
+    expect(await read(b.adminId, mover.inB)).toEqual({
+      statuses: ok,
+      lists: Array(5).fill(false),
+      opened: 404,
+    });
+    expect(await read(a.adminId, mover.inA)).toEqual({
+      statuses: ok,
+      lists: Array(5).fill(true),
+      opened: 200,
+    });
+
+    const files = `/people/${mover.userId}/documents`;
+    const listed = (await get(b.adminId, files)).data as Array<{ id: string }>;
+    expect(listed.map((row) => row.id).toSorted()).toEqual(idProofs.toSorted());
+    const download = async (id: string) => (await get(b.adminId, `${files}/${id}/download`)).status;
+    expect(await Promise.all([past.document.id, ...idProofs].map(download))).toEqual([
+      404, 200, 200,
+    ]);
+    const identity = (await get(b.adminId, `/people/${mover.userId}/identity`)).data;
+    expect(ids(identity)).toEqual([[past.identity.id, a.name]]);
+    const file = await get(
+      b.adminId,
+      `/people/${mover.userId}/identity/${past.identity.id}/download`,
+    );
+    expect([file.status, file.text.includes(a.id)]).toEqual([200, true]);
+  });
+
+  /** What an admin opens about someone's pay, under that person's membership in the admin's entity. */
+  const payRecords = (owned: typeof past, membershipId: string) => [
+    `/claims/${owned.claim.id}`,
+    `/claims/${owned.claim.id}/receipt`,
+    `/claims/${owned.claim.id}/receipts/${owned.claim.attachments[0]!.id}`,
+    `/form16/documents/${owned.taxForm.id}/file`,
+    `/payroll/${membershipId}/payslips/${owned.payslip.id}`,
+    `/payroll/${membershipId}/payslips/${owned.payslip.id}/pdf`,
+    `/payroll/${membershipId}/imported-payslips/${owned.uploaded.id}/pdf`,
+    `/payroll/${membershipId}/payslips/bulk-download?from=2026-01&to=2026-12`,
+  ];
+
+  it("keeps A's payslips, claims and tax forms from B's admins, but not from A's", async () => {
+    const lists = async (admin: string, membershipId: string) => {
+      const [claims, forms, slips] = await Promise.all([
+        get(admin, `/claims?membershipId=${membershipId}`),
+        get(admin, `/form16/employees/${membershipId}?financialYear=2025-26`),
+        get(admin, `/payroll/${membershipId}/payslips`),
+      ]);
+      return [claims.data, forms.data.documents, slips.data.payslips].map((rows) =>
+        rows.map((row: { id: string }) => row.id),
+      );
+    };
+    expect(await lists(b.adminId, mover.inB)).toEqual([[], [], []]);
+    const inA = await lists(a.adminId, mover.inA);
+    expect(inA[0]).toContain(past.claim.id);
+    expect(inA[1]).toEqual([past.taxForm.id]);
+    expect(inA[2]).toContain(past.uploaded.id);
+
+    const open = async (admin: string, membershipId: string) =>
+      Promise.all(
+        payRecords(past, membershipId).map(async (path) => (await get(admin, path)).status),
+      );
+    expect(await open(b.adminId, mover.inB)).toEqual(Array(8).fill(404));
+    // A's membership in the address is not a way in either.
+    expect(await open(b.adminId, mover.inA)).toEqual(Array(8).fill(404));
+    expect(await open(a.adminId, mover.inA)).toEqual(Array(8).fill(200));
   });
 
   const records = (owned: typeof past, userId: string) => [
     `/leave/requests/${owned.leave.id}`,
-    `/claims/${owned.claim.id}/receipt`,
-    `/claims/${owned.claim.id}/receipts/${owned.claim.attachments[0]!.id}`,
-    `/form16/documents/${owned.taxForm.id}/file`,
     `/people/${userId}/documents/${owned.document.id}/download`,
     `/people/${userId}/identity/${owned.identity.id}/download`,
   ];
 
-  it("opens those records in B, from A's files, and cannot approve them", async () => {
-    const paths = records(past, mover.userId);
-    const opened = await Promise.all(paths.map((path) => get(b.adminId, path)));
-    expect(opened.map((res) => res.status)).toEqual(paths.map(() => 200));
-    expect(opened[0]!.data).toMatchObject({ fromEntity: a.name, canApprove: false });
-    for (const file of opened.slice(1)) expect(file.text).toContain(a.id);
+  it("opens those records for the employee, who cannot approve them", async () => {
+    const leave = await get(mover.inB, `/leave/requests/${past.leave.id}`);
+    expect(leave.data).toMatchObject({ fromEntity: a.name, canApprove: false });
     const mine = await Promise.all(
       [
         `/me/claims/${past.claim.id}`,
         `/me/claims/${past.claim.id}/receipt`,
         `/me/claims/${past.claim.id}/receipts/${past.claim.attachments[0]!.id}`,
         `/me/form16/${past.taxForm.id}/file`,
+        `/me/payslips/${past.payslip.id}`,
+        `/me/payslips/${past.payslip.id}/pdf`,
+        `/me/payslips/imported/${past.uploaded.id}/pdf`,
         `/workspace/me/profile/documents/${past.document.id}/download`,
       ].map((path) => get(mover.inB, path)),
     );
-    expect(mine.map((res) => res.status)).toEqual([200, 200, 200, 200, 200]);
+    expect(mine.map((res) => res.status)).toEqual(Array(8).fill(200));
   });
 
   it("refuses records after the move, and those of people who never moved", async () => {
@@ -843,6 +1022,8 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
       ...records(later, mover.userId),
       ...records(others, mover.userId),
       ...records(others, stayer.userId),
+      ...payRecords(later, mover.inB),
+      ...payRecords(others, mover.inB),
     ];
     const opened = await Promise.all(paths.map((path) => get(b.adminId, path)));
     expect(paths.filter((_, index) => opened[index]!.status !== 404)).toEqual([]);
@@ -853,6 +1034,8 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
           `/me/claims/${row.claim.id}`,
           `/me/claims/${row.claim.id}/receipt`,
           `/me/form16/${row.taxForm.id}/file`,
+          `/me/payslips/${row.payslip.id}`,
+          `/me/payslips/imported/${row.uploaded.id}/pdf`,
           `/workspace/me/profile/documents/${row.document.id}/download`,
         ].map((path) => get(mover.inB, path)),
       ),
@@ -871,16 +1054,70 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     }
   });
 
-  it("tells A where they went, tells B where they came from, and nothing about B to A", async () => {
+  it("tells A where they went, and nothing about B", async () => {
     const inA = (await get(a.adminId, `/employees/${mover.userId}`)).data;
     expect(inA.movedTo).toEqual({ entity: b.name, effectiveOn: "2026-06-01" });
-    expect(inA.earlierEntities).toEqual([]);
     const inB = (await get(b.adminId, `/employees/${mover.userId}`)).data;
-    expect([inB.movedTo, inB.earlierEntities]).toEqual([null, [a.name]]);
+    expect(inB.movedTo).toBeNull();
     const roster = (await get(a.adminId, "/employees?roster=offboarded")).data;
     expect(
       roster.members.map((row: { id: string; movedTo: unknown }) => [row.id, row.movedTo]),
     ).toEqual([[mover.userId, inA.movedTo]]);
+  });
+
+  it("keeps both old IDs when two people change the same ID at once", async () => {
+    const person = await makePerson(a);
+    const old = person.employeeNumber!;
+    const wanted = [0, 1].map(() => `N-${randomUUID().slice(0, 6)}`);
+    let edits: Array<ReturnType<typeof get>> = [];
+    // Held until both edits have read the old ID and wait to write.
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM hrms_ce_memberships WHERE id = ${person.id} FOR UPDATE`;
+        edits = wanted.map((employeeNumber) =>
+          get(a.adminId, `/employees/${person.userId}`, { employeeNumber }, "PATCH"),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+      },
+      { timeout: 10_000 },
+    );
+    expect((await Promise.all(edits)).map((res) => res.status)).toEqual([200, 200]);
+    const now = (await prisma.membership.findUniqueOrThrow({ where: { id: person.id } }))
+      .employeeNumber!;
+    const replaced = wanted.find((number) => number !== now)!;
+    expect(wanted).toContain(now);
+    for (const number of [old, replaced]) {
+      expect(await employeeNumberTaken(prisma, a.id, number, null)).toBe(true);
+    }
+  });
+
+  it("refuses an ID that someone else took and gave up while the edit waited", async () => {
+    const [first, second] = [await makePerson(a), await makePerson(a)];
+    const wanted = `N-${randomUUID().slice(0, 6)}`;
+    let edit: ReturnType<typeof get> | undefined;
+    // Held until the second person's edit has found the ID free and waits to write.
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM hrms_ce_memberships WHERE id = ${second.id} FOR UPDATE`;
+        edit = get(a.adminId, `/employees/${second.userId}`, { employeeNumber: wanted }, "PATCH");
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+        for (const employeeNumber of [wanted, `N-${randomUUID().slice(0, 6)}`]) {
+          const res = await get(
+            a.adminId,
+            `/employees/${first.userId}`,
+            { employeeNumber },
+            "PATCH",
+          );
+          expect(res.status).toBe(200);
+        }
+      },
+      { timeout: 20_000 },
+    );
+    expect((await edit!).status).toBe(409);
+    expect(await prisma.membership.findUnique({ where: { id: second.id } })).toMatchObject({
+      employeeNumber: second.employeeNumber,
+    });
+    expect(await employeeNumberTaken(prisma, a.id, wanted, first.id)).toBe(false);
   });
 
   it("does not make them active again in A while they work in B", async () => {
@@ -891,29 +1128,25 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     expect(res.text).toContain("Move them back");
   });
 
-  it("offers B the salary from A to start with, only for the person who moved", async () => {
+  it("starts the first salary in B on the first day there, without what A paid", async () => {
     const paying = await withPayroll(a);
     await assignSalary(paying, mover.inA, 50_000, "2026-01-01");
-    await assignSalary(paying, mover.inA, 90_000, "2026-06-10");
-    await assignSalary(paying, stayer.id, 70_000, "2026-01-01");
-    const path = "/compensations/moved-salary?membershipId=";
+    const path = "/compensations/moved-here?membershipId=";
     expect((await get(b.adminId, path + mover.inB)).data).toEqual({
-      annualCtc: "600000",
       fromEntity: a.name,
       firstDay: "2026-06-01",
     });
     expect((await get(b.adminId, path + stayer.id)).status).toBe(404);
     expect((await get(b.adminId, path + mover.inA)).status).toBe(404);
     expect((await get(b.adminId, path + b.adminId)).data).toBeNull();
-    await prisma.organization.update({ where: { id: b.id }, data: { currency: "USD" } });
-    expect((await get(b.adminId, path + mover.inB)).data).toBeNull();
-    await prisma.organization.update({ where: { id: b.id }, data: { currency: "INR" } });
   });
 
   it("does not show B's records in A", async () => {
     const inB = await makeRecords(b, mover.inB, "2026-07-10", "2025-26");
     const opened = await Promise.all(
-      records(inB, mover.userId).map((path) => get(a.adminId, path)),
+      [...records(inB, mover.userId), ...payRecords(inB, mover.inA).slice(0, -1)].map((path) =>
+        get(a.adminId, path),
+      ),
     );
     expect(new Set(opened.map((res) => res.status))).toEqual(new Set([404]));
     const listed = await get(a.adminId, `/leave/requests?membershipId=${mover.inA}`);
@@ -1003,6 +1236,184 @@ suite("moving an employee between entities", { timeout: 60_000 }, () => {
     const moved = await moveEmployee(inputFor(a, b, person.id, first));
     expect(await balance(b, moved.toMembershipId, b.casual, first)).toBe(left);
     expect(await balance(a, person.id, a.casual, dayBefore(first))).toBe(0);
+  });
+
+  it("starts B at its own yearly days on a reset, and still takes booked leave off", async () => {
+    const person = await makePerson(a);
+    const used = addDays(first, -5);
+    await approvedLeave(a, person.id, a.casual, used, addDays(used, 1), "2.00");
+    const booked = addDays(first, 2);
+    await approvedLeave(a, person.id, a.casual, booked, booked, "1.00");
+    const reset = { leaveMode: "reset" as const };
+    await expect(
+      moveEmployee(inputFor(a, b, person.id, first, { ...reset, leave: [] })),
+    ).rejects.toMatchObject({ message: expect.stringMatching(/Casual leave/) });
+    const moved = await moveEmployee(inputFor(a, b, person.id, first, reset));
+    expect(await balance(b, moved.toMembershipId, b.casual, first)).toBe(11);
+  });
+
+  it("needs no match for an old balance on a reset, and keeps earned comp off", async () => {
+    const person = await makePerson(a);
+    await prisma.compOffCredit.create({
+      data: {
+        organizationId: a.id,
+        membershipId: person.id,
+        leaveTypeId: a.compOff.id,
+        sourceWorkDate: toDate(addDays(first, -10)),
+        amount: "1.00",
+        expiresOn: toDate(addDays(today, 60)),
+        creditedById: a.adminUserId,
+      },
+    });
+    await prisma.leaveBalanceLedger.create({
+      data: {
+        organizationId: a.id,
+        membershipId: person.id,
+        leaveTypeId: a.compOff.id,
+        amount: "1.00",
+        entryType: "comp_off",
+        sourceType: "comp_off",
+        sourceId: randomUUID(),
+        effectiveFrom: toDate(addDays(first, -10)),
+      },
+    });
+    const moved = await moveEmployee(
+      inputFor(a, b, person.id, first, {
+        leaveMode: "reset",
+        leave: [{ leaveTypeId: a.compOff.id, toLeaveTypeId: b.compOff.id }],
+      }),
+    );
+    expect(await balance(b, moved.toMembershipId, b.casual, first)).toBe(12);
+    expect(await balance(b, moved.toMembershipId, b.compOff, first)).toBe(1);
+  });
+
+  it("never gives anyone an ID that someone else in the entity had", async () => {
+    const start = addDays(today, -40);
+    const person = await makePerson(a);
+    const old = person.employeeNumber!;
+    const out = await moveEmployee(
+      inputFor(a, b, person.id, start, { employeeNumber: `N-${randomUUID().slice(0, 6)}` }),
+    );
+    // They come back under the new number, so the one they had here is free of any current holder.
+    const back = await moveEmployee(inputFor(b, a, out.toMembershipId, addDays(start, 20)));
+    expect(back.employeeNumber).not.toBe(old);
+    expect(await prisma.employeeNumberHistory.findMany({ where: { employeeNumber: old } })).toEqual(
+      [expect.objectContaining({ organizationId: a.id, membershipId: person.id })],
+    );
+
+    const other = await makePerson(b);
+    await expect(
+      moveEmployee(inputFor(b, a, other.id, today, { employeeNumber: old })),
+    ).rejects.toMatchObject({ status: 409 });
+    await prisma.membership.update({ where: { id: other.id }, data: { employeeNumber: old } });
+    expect(await loadMoveCheck(inputFor(b, a, other.id, today))).toMatchObject({
+      employeeNumberFrom: "next",
+    });
+    // Their own old number is still theirs to take again.
+    expect(await employeeNumberTaken(prisma, a.id, old, person.id)).toBe(false);
+    expect(await employeeNumberTaken(prisma, a.id, old, null)).toBe(true);
+  });
+
+  it("puts them on the new entity's employee type, with its shift", async () => {
+    const own = { organizationId: b.id };
+    const evening = await prisma.shiftType.create({
+      data: {
+        ...own,
+        name: "Evening",
+        nameKey: "evening",
+        code: "EVE",
+        startTime: "14:00",
+        endTime: "22:00",
+        workingDays: [1, 2, 3, 4, 5],
+      },
+    });
+    await prisma.employeeType.create({
+      data: { ...own, name: "Contract", defaultShiftTypeId: evening.id },
+    });
+    const now = await makePerson(a);
+    const moved = await moveEmployee(
+      inputFor(a, b, now.id, first, { employmentType: "Contract", shiftTypeId: null }),
+    );
+    const placed = { employmentType: "Contract", shiftTypeId: evening.id };
+    expect(
+      await prisma.membership.findUnique({ where: { id: moved.toMembershipId } }),
+    ).toMatchObject(placed);
+
+    const later = await makePerson(a);
+    const { scheduledMoveId } = await scheduleMove(
+      inputFor(a, b, later.id, addDays(today, 3), {
+        employmentType: "Contract",
+        shiftTypeId: null,
+      }),
+    );
+    await prisma.scheduledMove.update({
+      where: { id: scheduledMoveId },
+      data: { effectiveOn: toDate(first) },
+    });
+    // The setup is checked again on the day, and the move waits until it is back.
+    await prisma.shiftType.update({ where: { id: evening.id }, data: { status: "inactive" } });
+    await runDueMoves();
+    expect(await prisma.scheduledMove.findUnique({ where: { id: scheduledMoveId } })).toMatchObject(
+      { status: "scheduled", failure: expect.stringContaining("has no shift") },
+    );
+    await prisma.shiftType.update({ where: { id: evening.id }, data: { status: "active" } });
+    await runDueMoves();
+    expect(
+      await prisma.membership.findFirst({ where: { userId: later.userId, organizationId: b.id } }),
+    ).toMatchObject(placed);
+  });
+
+  it("refuses an employee type that is not set up in the new entity", async () => {
+    const person = await makePerson(a);
+    await prisma.employeeType.create({ data: { organizationId: a.id, name: "Only in A" } });
+    await prisma.employeeType.create({ data: { organizationId: b.id, name: "No shift" } });
+    const bare = await makeEntity("NoLeave");
+    await prisma.leaveAllowanceOverride.deleteMany({ where: { organizationId: bare.id } });
+    for (const [to, extra, status, message] of [
+      [b, { employmentType: "Only in A" }, 400, "is not an employee type"],
+      [b, { employmentType: "No shift", shiftTypeId: null }, 409, "has no shift"],
+      [bare, {}, 409, "has no yearly leave days"],
+    ] as const) {
+      const refusal = { status, message: expect.stringContaining(message) };
+      await expect(moveEmployee(inputFor(a, to, person.id, first, extra))).rejects.toMatchObject(
+        refusal,
+      );
+      await expect(
+        scheduleMove(inputFor(a, to, person.id, addDays(today, 3), extra)),
+      ).rejects.toMatchObject(refusal);
+    }
+    expect(await prisma.employeeMove.count({ where: { userId: person.userId } })).toBe(0);
+  });
+
+  it("gives the yearly days again when someone comes back on a reset", async () => {
+    const start = addDays(first, -20);
+    const person = await makePerson(a);
+    await approvedLeave(a, person.id, a.casual, addDays(start, -3), addDays(start, -3), "1.00");
+    const out = await moveEmployee(inputFor(a, b, person.id, start));
+    expect(await balance(a, person.id, a.casual, dayBefore(start))).toBe(0);
+    const back = await moveEmployee(
+      inputFor(b, a, out.toMembershipId, first, { leaveMode: "reset" }),
+    );
+    expect(back.toMembershipId).toBe(person.id);
+    expect(await balance(a, person.id, a.casual, first)).toBe(12);
+  });
+
+  it("keeps the reset choice while a move is scheduled", async () => {
+    const person = await makePerson(a);
+    const used = addDays(first, -5);
+    await approvedLeave(a, person.id, a.casual, used, addDays(used, 1), "2.00");
+    const { scheduledMoveId } = await scheduleMove(
+      inputFor(a, b, person.id, addDays(today, 3), { leaveMode: "reset" }),
+    );
+    await prisma.scheduledMove.update({
+      where: { id: scheduledMoveId },
+      data: { effectiveOn: toDate(first) },
+    });
+    await runDueMoves();
+    const move = await prisma.employeeMove.findFirstOrThrow({
+      where: { fromMembershipId: person.id },
+    });
+    expect(await balance(b, move.toMembershipId, b.casual, first)).toBe(12);
   });
 
   it("carries the balance when the two entities use different leave years", async () => {
@@ -1488,7 +1899,7 @@ suite("moving an employee between entities", { timeout: 60_000 }, () => {
 
     expect(await prisma.scheduledMove.findUniqueOrThrow({ where: strict.where })).toMatchObject({
       status: "scheduled",
-      failure: "That employee ID is already in use in the new entity.",
+      failure: "That employee ID was already used in the new entity.",
     });
   });
 
