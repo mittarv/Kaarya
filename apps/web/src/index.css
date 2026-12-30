@@ -53818,6 +53818,8 @@ button.lt-cal-cell:focus-visible {
 
 .lt-calendar-actions {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
   justify-content: flex-end;
   margin-top: auto;
   padding-top: 0.65rem;
@@ -54720,8 +54722,10 @@ button.lt-cal-cell:focus-visible {
 }
 
 .lt-ecal-day.is-current.is-picked {
-  box-shadow: inset 0 0 0 1.5px var(--lt-cal-outline);
-  border-color: var(--lt-cal-outline);
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--primary);
+  border-color: transparent;
 }
 
 .lt-ecal-legend {
