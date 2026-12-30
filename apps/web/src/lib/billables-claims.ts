@@ -11,7 +11,7 @@ export type BillablesClaim = {
   description: string | null;
   category?: string | null;
   /** What payroll paid for it, once its payslip is published. */
-  paid?: { amount: number; period: string } | null;
+  paid?: { amount: number; currency: string; period: string } | null;
 };
 
 /** Billables sends free-text statuses. One we do not know is shown under Pending, so no claim is hidden. */

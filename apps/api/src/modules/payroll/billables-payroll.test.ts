@@ -103,23 +103,33 @@ describe("Billables payslip label", () => {
   });
 });
 
-it("reports what payroll paid for a claim, and in which month", async () => {
+it("reports what payroll paid this employee for a claim, in the payslip's currency", async () => {
   const findClaims = vi.fn().mockResolvedValue([
     { billablesPayoutKey: "provider:hotel", amountApproved: 1500, payrollRecordId: "p1" },
     { billablesPayoutKey: "provider:gone", amountApproved: 10, payrollRecordId: "deleted" },
   ]);
   const findPayslips = vi
     .fn()
-    .mockResolvedValue([{ id: "p1", run: { periodYear: 2026, periodMonth: 12 } }]);
+    .mockResolvedValue([{ id: "p1", currency: "INR", run: { periodYear: 2026, periodMonth: 12 } }]);
   const db = {
     reimbursementClaim: { findMany: findClaims },
     payslip: { findMany: findPayslips },
   } as unknown as Prisma.TransactionClient;
-  const paid = await loadBillablesPayments(db, "entity", ["provider:hotel", "provider:gone"]);
-  expect([...paid]).toEqual([["provider:hotel", { amount: 1500, period: "December 2026" }]]);
-  expect(findClaims.mock.calls[0]![0].where).toMatchObject({ entityId: "entity", status: "paid" });
+  const paid = await loadBillablesPayments(db, "entity", "member", [
+    "provider:hotel",
+    "provider:gone",
+  ]);
+  expect([...paid]).toEqual([
+    ["provider:hotel", { amount: 1500, currency: "INR", period: "December 2026" }],
+  ]);
+  expect(findClaims.mock.calls[0]![0].where).toMatchObject({
+    entityId: "entity",
+    membershipId: "member",
+    status: "paid",
+  });
   expect(findPayslips.mock.calls[0]![0].where).toMatchObject({
     entityId: "entity",
+    membershipId: "member",
     status: "published",
   });
 });

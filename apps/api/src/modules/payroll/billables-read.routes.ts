@@ -222,10 +222,11 @@ async function list(req: AuthedRequest, res: Response, emails: string[], finance
   );
   const payoutKey = (id: string) => `${connection.providerOrgId}:${id}`;
   const payments = finance
-    ? new Map<string, { amount: number; period: string }>()
+    ? new Map<string, { amount: number; currency: string; period: string }>()
     : await loadBillablesPayments(
         prisma,
         organizationId,
+        req.membershipId!,
         result.claims.map((claim) => payoutKey(claim.id)),
       );
   const claims = result.claims.map(({ employeeEmail, ...claim }) => ({
