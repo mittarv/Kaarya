@@ -325,6 +325,37 @@ it.skipIf(process.env.BILLABLES_LOCAL_FLOW !== "1")(
         where: { id: payout.id },
         data: { status: "queued_for_payroll", payrollRecordId: slip.id, payrollCycleId: run.id },
       });
+
+      // Billables may change a claim after payroll paid it. The payment stays as published.
+      const setPaid = async (paid: boolean) => {
+        await prisma.payslip.update({
+          where: { id: slip.id },
+          data: { status: paid ? "published" : "draft" },
+        });
+        await prisma.reimbursementClaim.update({
+          where: { id: payout.id },
+          data: { status: paid ? "paid" : "queued_for_payroll" },
+        });
+      };
+      const sync = (employeeEmail: string, currency: string) =>
+        prisma.billablesClaim.update({
+          where: { organizationId_externalId: syncedClaim },
+          data: { employeeEmail, details: { ...claim, employeeEmail, currency } },
+        });
+      await setPaid(true);
+      await sync(employee.email.toLowerCase(), "USD");
+      expect(await (await request(mine, employee.token)).json()).toMatchObject({
+        claims: [
+          { currency: "USD", paid: { amount: 25, currency: "INR", period: "December 2026" } },
+        ],
+      });
+      await sync(finance.email.toLowerCase(), "INR");
+      expect(await (await request(mine, finance.token)).json()).toMatchObject({
+        claims: [{ id: claim.id, paid: null }],
+      });
+      await sync(employee.email.toLowerCase(), "INR");
+      await setPaid(false);
+
       await approve("Rejected");
       expect((await loadPayouts()).payouts).toEqual([]);
       await prisma.$transaction((tx) => deleteRun(tx, run, users[0]));

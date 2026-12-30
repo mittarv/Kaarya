@@ -27,7 +27,11 @@ import {
   type TdsHistory,
 } from "./employee-tds.service.js";
 import { promoteDueCompensations } from "./compensation-lifecycle.js";
-import { loadBillablesPayouts, saveBillablesPayout } from "./billables-payroll.js";
+import {
+  billablesPayslipLabel,
+  loadBillablesPayouts,
+  saveBillablesPayout,
+} from "./billables-payroll.js";
 import { appendEvent } from "./reimbursement-claim-helpers.js";
 import {
   evaluatePayrollDeduction,
@@ -1083,6 +1087,10 @@ export const calculateRun = async (
           ...billablesClaims,
         ]
       : [];
+    // Billables claims left out of this payslip stay free for the next payroll.
+    const paidHere = (claim: { billablesPayoutKey: string | null }) =>
+      !claim.billablesPayoutKey ||
+      !payslipInput.excludedComponentIds?.has(claim.billablesPayoutKey);
     const arrearsToAdd = salaryOnly.ok
       ? newArrears.filter((line) => line.currency === salaryOnly.currency)
       : [];
@@ -1091,7 +1099,10 @@ export const calculateRun = async (
       adjustments: [...payslipInput.adjustments, ...arrearsToAdd],
       reimbursements: memberClaims.map((claim) => ({
         claimId: claim.id,
-        label: `${claim.category.name} (${toDateOnly(claim.expenseDate)})`,
+        lineId: claim.billablesPayoutKey,
+        label: claim.billablesPayoutKey
+          ? billablesPayslipLabel(claim.title)
+          : `${claim.category.name} (${toDateOnly(claim.expenseDate)})`,
         amount: decimalToNumber(claim.amountApproved) ?? 0,
         taxable: claim.category.taxable,
       })),
@@ -1174,7 +1185,9 @@ export const calculateRun = async (
       if (slip) options.preview.push({ payslipId: slip.id, values, items: result.items });
       continue;
     }
-    for (const claim of billablesClaims) await saveBillablesPayout(tx, run.entityId, claim);
+    for (const claim of billablesClaims.filter(paidHere)) {
+      await saveBillablesPayout(tx, run.entityId, claim);
+    }
     const payslipId = slip
       ? (
           await tx.payslip.update({
@@ -1237,9 +1250,9 @@ export const calculateRun = async (
       tx,
       [payslipId],
       options.actorUserId,
-      memberClaims.map((claim) => claim.id),
+      memberClaims.filter(paidHere).map((claim) => claim.id),
     );
-    for (const claim of memberClaims) {
+    for (const claim of memberClaims.filter(paidHere)) {
       await claimForPayslip(tx, claim, payslipId, run.id, options.actorUserId, label);
     }
   }
@@ -1503,14 +1516,23 @@ export const applyPayslipAction = async (
         );
       }
     }
+    // The payslip can pay a Billables claim a changed amount; the claim keeps what was paid.
+    const billablesItems = billablesClaims.length
+      ? await tx.payslipItem.findMany({
+          where: { payslipId: { in: ids }, sourceId: { in: billablesClaims.map(({ id }) => id) } },
+          select: { sourceId: true, amount: true },
+        })
+      : [];
+    const paidAmounts = new Map(billablesItems.map((item) => [item.sourceId, item.amount]));
     await tx.payslip.updateMany({
       where: { id: { in: ids } },
       data: { status: "published", publishedAt: now, publishedByUserId: input.actorUserId },
     });
     for (const claim of claims) {
+      const amountApproved = paidAmounts.get(claim.id) ?? claim.amountApproved;
       await tx.reimbursementClaim.update({
         where: { id: claim.id },
-        data: { status: "paid", paidAt: now },
+        data: { status: "paid", paidAt: now, amountApproved },
       });
       await appendEvent(tx, {
         claimId: claim.id,
@@ -1518,7 +1540,7 @@ export const applyPayslipAction = async (
         action: "mark_paid",
         fromStatus: QUEUED,
         toStatus: "paid",
-        amountApproved: decimalToNumber(claim.amountApproved),
+        amountApproved: decimalToNumber(amountApproved),
         comment: `Paid with ${periodLabel(run.periodYear, run.periodMonth)} payroll.`,
       });
     }

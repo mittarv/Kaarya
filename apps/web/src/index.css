@@ -83472,6 +83472,17 @@ button.salary-stat-card {
   white-space: nowrap;
 }
 
+/* The app-wide table rules push these headings left and let a long description wrap them. */
+.payslip-sheet-block .payslip-sheet-table thead th.num {
+  text-align: right !important;
+  white-space: nowrap !important;
+}
+
+/* Same side padding as the app-wide table rules give the rows above. */
+.payslip-sheet-block .payslip-sheet-table tfoot :is(th, td) {
+  padding-inline: 20px;
+}
+
 .payslip-line-was {
   white-space: nowrap;
 }
@@ -83484,6 +83495,51 @@ button.salary-stat-card {
 .payslip-line-state {
   display: inline-block;
   white-space: normal;
+}
+
+/* Reimbursement titles can be long, so the buttons and notes go below them. */
+.payslip-sheet-table .is-stacked .payslip-line-label,
+.payslip-line-reason {
+  display: block;
+}
+
+.payslip-sheet-table .is-stacked :is(.payrun-row-actions, .payslip-line-state) {
+  margin: 0.3rem 0 0;
+}
+
+.payslip-sheet-table .is-stacked .payslip-tag {
+  margin: 0.3rem 0.5rem 0 0;
+  padding-inline: 0;
+}
+
+.payslip-line-reason {
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.payslip-sheet-block .payslip-sheet-table .has-detail td {
+  border-bottom: 0 !important;
+}
+
+.payslip-sheet-block .payslip-sheet-table .payslip-line-detail td {
+  padding-top: 0 !important;
+}
+
+.payslip-reason-field {
+  display: grid;
+  gap: 0.3rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.payslip-sheet-table .payslip-reason-field input {
+  width: 100%;
+  min-height: 0;
+  height: 2.3rem;
+  padding: 0 0.7rem;
 }
 
 /* No room for "Full month" on a phone. Collapsed, not removed, so the totals row still lines up. */
@@ -83798,6 +83854,14 @@ button.salary-stat-card {
 
 .billables-claim-table .billables-claim-inline-date {
   display: none;
+}
+
+.billables-claim-paid {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  font-weight: 400;
 }
 
 @media (max-width: 820px) {

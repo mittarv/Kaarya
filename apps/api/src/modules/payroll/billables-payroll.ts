@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { Prisma } from "../../lib/prisma.js";
 import { activeEmploymentFilter } from "../../lib/employee-offboard.js";
 import { HttpError } from "../../lib/http.js";
+import { decimalToNumber } from "./payroll.helpers.js";
+import { periodLabel } from "./payroll-run.rules.js";
 
 const payable = "approved for payment";
 const unpaid = new Set(["", "pending", "unpaid", "not paid", "approved for payment"]);
@@ -28,6 +30,15 @@ export function readBillablesPayout(details: unknown) {
     return null;
   }
   return claim;
+}
+
+/** Payslip row name. PayslipItem.label holds 160 characters, so the longest titles are cut to fit. */
+export function billablesPayslipLabel(title: string) {
+  const text = [...title.trim()];
+  const room = 160 - "Reimbursement ()".length;
+  const cut = text.slice(0, room - 1).join("");
+  const shown = text.length > room ? `${cut.trimEnd()}…` : text.join("");
+  return shown ? `Reimbursement (${shown})` : "Reimbursement";
 }
 
 type Payout = {
@@ -163,6 +174,45 @@ export async function loadBillablesPayouts(
     ];
   });
   return { payouts, ambiguousMemberIds };
+}
+
+/**
+ * What published payslips paid this employee for Billables claims, by payout key. Scoped to the
+ * membership because a sync can move a claim to someone else after it was paid.
+ */
+export async function loadBillablesPayments(
+  db: Prisma.TransactionClient,
+  entityId: string,
+  membershipId: string,
+  keys: string[],
+) {
+  const claims = await db.reimbursementClaim.findMany({
+    where: { entityId, membershipId, billablesPayoutKey: { in: keys }, status: "paid" },
+    select: { billablesPayoutKey: true, amountApproved: true, payrollRecordId: true },
+  });
+  const payslips = await db.payslip.findMany({
+    where: {
+      entityId,
+      membershipId,
+      status: "published",
+      id: { in: claims.flatMap((claim) => claim.payrollRecordId ?? []) },
+    },
+    select: {
+      id: true,
+      currency: true,
+      run: { select: { periodYear: true, periodMonth: true } },
+    },
+  });
+  const paidOn = new Map(payslips.map((payslip) => [payslip.id, payslip]));
+  return new Map(
+    claims.flatMap((claim) => {
+      const payslip = paidOn.get(claim.payrollRecordId ?? "");
+      if (!payslip || !claim.billablesPayoutKey) return [];
+      const amount = decimalToNumber(claim.amountApproved) ?? 0;
+      const period = periodLabel(payslip.run.periodYear, payslip.run.periodMonth);
+      return [[claim.billablesPayoutKey, { amount, currency: payslip.currency, period }] as const];
+    }),
+  );
 }
 
 export async function saveBillablesPayout(

@@ -1945,6 +1945,58 @@ describe("draft payslip edits for extra days, reimbursements and optional compon
       expect(payrollService.calculateRun).toHaveBeenCalledTimes(1);
     });
 
+    it("leaves out a Billables reimbursement", async () => {
+      const taxi = { ...food, componentId: "b:1", section: "reimbursement", label: "Taxi" };
+      await save({ lines: [{ componentId: "b:1", excluded: true }] }, {}, [item(taxi)]);
+      savedAs({ excludedComponentIds: ["b:1"], lineChanges: [taxi] });
+      expect(tx.payslipItem.findMany.mock.calls.at(-1)?.[0].where.section.in).toContain(
+        "reimbursement",
+      );
+    });
+
+    describe("a lower Billables amount", () => {
+      const hotel = {
+        ...food,
+        componentId: "b:2",
+        section: "reimbursement",
+        label: "Hotel",
+        calculated: 1650,
+      };
+      const change = (line: Record<string, unknown>, saved = {}) =>
+        save({ lines: [{ componentId: "b:2", ...line }] }, saved, [item(hotel)]);
+
+      it("is saved with its reason", async () => {
+        await change({ amount: 1500, reason: " Room service not covered " });
+        savedAs({
+          excludedComponentIds: [],
+          lineChanges: [{ ...hotel, amount: 1500, reason: "Room service not covered" }],
+        });
+      });
+
+      it.each([
+        [{ amount: 1500 }, "Enter a reason for paying less than the claim."],
+        [{ amount: 1500, reason: "  " }, "Enter a reason for paying less than the claim."],
+        [{ amount: 1700, reason: "Extra" }, "A reimbursement cannot be more than its claim."],
+      ])("refuses %o", async (line, message) => {
+        const res = await change(line);
+        expect(res.statusCode).toBe(409);
+        expect(res.body).toMatchObject({ message });
+        expect(tx.payslip.update).not.toHaveBeenCalled();
+      });
+
+      it("is undone by typing the claimed amount again", async () => {
+        const saved = { ...hotel, amount: 1500, reason: "Room service not covered" };
+        await change({ amount: 1650 }, { lineChanges: [saved] });
+        savedAs({ excludedComponentIds: [], lineChanges: [] });
+      });
+
+      it("drops the reason when the claim is left out instead", async () => {
+        const saved = { ...hotel, amount: 1500, reason: "Room service not covered" };
+        await change({ excluded: true }, { lineChanges: [saved] });
+        savedAs({ excludedComponentIds: ["b:2"], lineChanges: [hotel] });
+      });
+    });
+
     it("saves nothing when one of the lines is not on the payslip", async () => {
       const res = await save({
         lines: [
