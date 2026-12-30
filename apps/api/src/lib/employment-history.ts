@@ -6,6 +6,9 @@ import type { Prisma } from "./prisma.js";
  * Entity ids come from the move table and never from a request, records are bounded by the
  * date the person left, and the result is for reading only. Every write uses the current
  * membership.
+ *
+ * Only the person reads it, on their own pages. This entity's admins do not, apart from ID proofs
+ * and the year's tax total.
  */
 export type EmploymentPeriod = {
   membershipId: string;
@@ -87,6 +90,17 @@ export const loadEarlierEmployment = async (
   organizationId: string,
   membershipId: string,
 ) => (await loadEarlierEmployments(db, organizationId, [membershipId])).get(membershipId) ?? [];
+
+/** The earlier periods when people look at their own records; none for anyone else, admins included. */
+export const loadOwnEarlierEmployment = async (
+  db: HistoryDb,
+  organizationId: string,
+  membershipId: string,
+  viewerMembershipId: string | null | undefined,
+) =>
+  membershipId === viewerMembershipId
+    ? loadEarlierEmployment(db, organizationId, membershipId)
+    : [];
 
 /**
  * The signed-in entity's member whose history holds one of an earlier entity's records, or null

@@ -108,12 +108,6 @@ describe("employee profile sections", () => {
         ["History", ["attendance", "leave", "exit"]],
       ],
     );
-    assert.deepEqual(
-      adminEmployeeNavGroups(false, false, true)
-        .at(-1)
-        ?.items.map((item) => item.id),
-      ["attendance", "leave"],
-    );
     assert.equal(isSectionEditable("attendance"), false);
     assert.equal(isSectionEditable("exit"), false);
     const adminInvite = adminEmployeeNavGroups(true);

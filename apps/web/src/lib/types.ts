@@ -308,8 +308,6 @@ export type PersonRecord = {
   membershipId: string;
   /** Set when their time here ended by a move to another entity. */
   movedTo?: MovedTo | null;
-  /** Entities they moved here from. */
-  earlierEntities?: string[];
   pending?: boolean;
   isEmployed?: boolean;
   email: string;

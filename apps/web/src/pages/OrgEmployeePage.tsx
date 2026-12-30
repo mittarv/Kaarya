@@ -483,8 +483,7 @@ export default function OrgEmployeePage({
     !pending &&
     Boolean(person?.membershipId) &&
     (permissions.includes("payroll.view") || permissions.includes("payroll.export"));
-  const movedHere = Boolean(person?.earlierEntities?.length);
-  const groups = adminEmployeeNavGroups(pending, exited && !pending, movedHere);
+  const groups = adminEmployeeNavGroups(pending, exited && !pending);
   const offboardedHistory = useOffboardedHistory(person?.membershipId, exited && !pending);
   const visibleIds = groups.flatMap((group) => group.items.map((item) => item.id));
   const activeSection = visibleIds.includes(section) ? section : "job";
@@ -702,7 +701,6 @@ export default function OrgEmployeePage({
       let nextPerson: PersonRecord = {
         ...body.data,
         customFieldLayout: person.customFieldLayout,
-        earlierEntities: person.earlierEntities,
       };
       if (
         editingSection === "job" &&
@@ -1141,9 +1139,8 @@ export default function OrgEmployeePage({
           canOffboard={canOffboard}
           canOffboardImmediately={!readOnly && permissions.includes("exit.bypass_offboarding")}
           onChanged={(changed) => {
-            const next = { ...changed, earlierEntities: person.earlierEntities };
-            setPerson(next);
-            const nextForm = formFrom(next);
+            setPerson(changed);
+            const nextForm = formFrom(changed);
             setForm(nextForm);
             setSnapshot(nextForm);
             setSameAsResidential(permanentMatchesResidential(nextForm));

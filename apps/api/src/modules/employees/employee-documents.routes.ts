@@ -119,10 +119,10 @@ router.get(
     res.setHeader?.("Cache-Control", "private, no-store");
     res.json({
       success: true,
-      data: await listPersonDocuments({
-        organizationId: req.organizationId!,
-        membershipId: membership.id,
-      }),
+      data: await listPersonDocuments(
+        { organizationId: req.organizationId!, membershipId: membership.id },
+        req.membershipId,
+      ),
     });
   },
 );
@@ -303,6 +303,7 @@ router.get(
     const row = await findPersonDocument(
       { organizationId: req.organizationId!, membershipId: membership.id },
       paramId(req.params.documentId),
+      req.membershipId,
     );
     if (!row) {
       res.status(404).json({ success: false, message: "Document not found." });
