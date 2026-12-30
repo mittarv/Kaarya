@@ -1,6 +1,7 @@
 import { Prisma } from "./prisma.js";
 import { createInviteToken, hashInviteToken } from "./crypto.js";
 import { writeAuditLog } from "./audit.js";
+import { setEmployeeNumber } from "./employee-number.js";
 import { MEMBER_ROLE_SLUG } from "./permissions.js";
 import { provisionMembership, nextEmployeeNumber } from "../modules/employees/provision.js";
 
@@ -121,10 +122,7 @@ export const removeOrgAdmin = async (
   });
   if (membership.isEmployed && !membership.employeeNumber) {
     const employeeNumber = await nextEmployeeNumber(tx, organizationId);
-    await tx.membership.update({
-      where: { id: membership.id },
-      data: { employeeNumber },
-    });
+    await setEmployeeNumber(tx, membership, employeeNumber);
   }
   return { removed: membership };
 };

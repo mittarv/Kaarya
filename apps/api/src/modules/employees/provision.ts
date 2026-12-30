@@ -1,4 +1,4 @@
-import { employeeNumberTaken, keepOldEmployeeNumber } from "../../lib/employee-number.js";
+import { employeeNumberTaken, setEmployeeNumber } from "../../lib/employee-number.js";
 import { badRequest } from "../../lib/errors.js";
 import { MEMBER_ROLE_SLUG, permissionsForMember } from "../../lib/job-role-access.js";
 import { resolveIsEmployed } from "../../lib/membership-employment.js";
@@ -212,15 +212,13 @@ export const provisionMembership = async (
   }
 
   const joinedOnToSave = isEmployed ? joinedOn : null;
-  if (existing) await keepOldEmployeeNumber(db, existing, employeeNumber);
 
-  const membership = existing
+  const saved = existing
     ? await db.membership.update({
         where: { id: existing.id },
         data: {
           roleSlug: input.roleSlug,
           isEmployed,
-          employeeNumber,
           departmentId,
           designationId,
           salaryGradeId,
@@ -247,7 +245,6 @@ export const provisionMembership = async (
           organizationId: input.organizationId,
           roleSlug: input.roleSlug,
           isEmployed,
-          employeeNumber,
           departmentId,
           designationId,
           salaryGradeId,
@@ -261,6 +258,9 @@ export const provisionMembership = async (
           workLocation: draft.workLocation || null,
         },
       });
+
+  await setEmployeeNumber(db, saved, employeeNumber);
+  const membership = { ...saved, employeeNumber };
 
   const profile = draft.profile || {};
   const profileCreate: Record<string, string | Date | null> = {};
