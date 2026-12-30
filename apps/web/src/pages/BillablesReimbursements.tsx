@@ -782,6 +782,12 @@ export default function BillablesReimbursements({
                       </td>
                       <td className="myr-amount-cell">
                         {formatFinanceMoneyExact(claim.amount, claim.currency)}
+                        {claim.paid ? (
+                          <small className="billables-claim-paid">
+                            Paid {formatFinanceMoneyExact(claim.paid.amount, claim.paid.currency)}{" "}
+                            in {claim.paid.period}
+                          </small>
+                        ) : null}
                       </td>
                       <td>
                         <StatusBadge status={claim.status} />

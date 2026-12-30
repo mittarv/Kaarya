@@ -15,6 +15,7 @@ import {
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { decryptSecret } from "../../lib/crypto.js";
 import { BillablesClient, BillablesHttpError } from "./billables-client.js";
+import { loadBillablesPayments } from "./billables-payroll.js";
 import { conflict, forbidden, HttpError, notFound } from "../../lib/errors.js";
 
 const router = Router();
@@ -37,6 +38,7 @@ async function reimbursementConnection(organizationId: string, includeCredential
   if (settings?.source !== "billables") return null;
   const select = {
     organizationId: true,
+    providerOrgId: true,
     lastSync: true,
     failures: true,
     clientId: includeCredential,
@@ -218,13 +220,22 @@ async function list(req: AuthedRequest, res: Response, emails: string[], finance
       { employeeNumber, name: [user.firstName, user.lastName].filter(Boolean).join(" ") },
     ]),
   );
+  const payoutKey = (id: string) => `${connection.providerOrgId}:${id}`;
+  const payments = finance
+    ? new Map<string, { amount: number; currency: string; period: string }>()
+    : await loadBillablesPayments(
+        prisma,
+        organizationId,
+        req.membershipId!,
+        result.claims.map((claim) => payoutKey(claim.id)),
+      );
   const claims = result.claims.map(({ employeeEmail, ...claim }) => ({
     ...claim,
     ...(finance
       ? {
           employee: employees.get(employeeEmail?.trim().toLowerCase() ?? "") ?? null,
         }
-      : {}),
+      : { paid: payments.get(payoutKey(claim.id)) ?? null }),
   }));
   res.set("Cache-Control", "private, no-store").json({ ...result, claims });
 }

@@ -4,6 +4,7 @@ import { loadFieldPolicies, seesSensitiveValuesPlain } from "../../lib/field-sen
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { amountInWords } from "./amount-in-words.js";
 import { roundPayrollAmount } from "./money-display.js";
+import { employeeLineChanges } from "./payslip-calc.js";
 import { renderPayslipPdf } from "./payslip-pdf.js";
 import {
   payslipCompany,
@@ -141,8 +142,8 @@ const serializeDetails = async (rows: DetailRow[], viewer: Viewer) => {
     });
     return {
       ...detail,
-      // What payroll changed by hand is for Finance, not the employee.
-      lineChanges: viewer.self ? [] : detail.lineChanges,
+      // Other lines payroll changed by hand are for Finance, not the employee.
+      lineChanges: viewer.self ? employeeLineChanges(detail.lineChanges) : detail.lineChanges,
       netPayInWords: amountInWords(roundPayrollAmount(detail.netPay), detail.currency),
     };
   });
