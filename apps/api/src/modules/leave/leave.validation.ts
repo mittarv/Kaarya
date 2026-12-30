@@ -27,6 +27,8 @@ export type AdjustBalanceInput = {
 export type DecisionInput = {
   decisionNote?: string | null;
   cancelReason?: string | null;
+  /** Cancel only this date of the leave (YYYY-MM-DD). */
+  date?: string;
 };
 
 export const parseCreateLeaveRequest = (body: unknown) => {
@@ -114,6 +116,7 @@ export const parseDecision = (body: unknown) => {
   const schema = z.object({
     decisionNote: z.string().trim().max(500).optional().nullable(),
     cancelReason: z.string().trim().max(500).optional().nullable(),
+    date: z.iso.date().optional(),
   });
   const parsed = schema.safeParse(body ?? {});
   if (!parsed.success) {
@@ -127,6 +130,7 @@ export const parseDecision = (body: unknown) => {
     values: {
       decisionNote: parsed.data.decisionNote?.trim() || null,
       cancelReason: parsed.data.cancelReason?.trim() || null,
+      ...(parsed.data.date ? { date: parsed.data.date } : {}),
     } satisfies DecisionInput,
   };
 };

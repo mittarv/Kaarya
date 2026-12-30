@@ -36,6 +36,11 @@ import {
   memberInDirectoryScope,
   wouldCreateReportsToCycle,
 } from "../../lib/employee-access.js";
+import {
+  EMPLOYEE_NUMBER_TAKEN_MESSAGE,
+  employeeNumberTaken,
+  setEmployeeNumber,
+} from "../../lib/employee-number.js";
 import { loadPendingInvitePage } from "../../lib/pending-invite-page.js";
 import {
   directoryOrderBy,
@@ -78,7 +83,7 @@ import {
 } from "../../lib/employee-documents.js";
 import { ACCESS_MESSAGES } from "../organization/access.validation.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
-import { loadEarlierEmployment, loadMovedTo } from "../../lib/employment-history.js";
+import { loadMovedTo } from "../../lib/employment-history.js";
 import { prisma, Prisma } from "../../lib/prisma.js";
 import { loadCustomFieldLayout, normalizeCustomValue } from "../../lib/custom-field-placement.js";
 import { HttpError } from "../../lib/http.js";
@@ -107,6 +112,8 @@ import assignmentRouter from "../centers/assignment.routes.js";
 import legalEntityAssignmentRouter from "../statutory/legal-entity-assignment.routes.js";
 import { bulkOnboardRouter } from "./bulk-onboard.routes.js";
 import moveRouter from "./move.routes.js";
+import typeChangeRouter from "./type-change.routes.js";
+import { replacesType, TYPE_LOCKED_MESSAGE } from "./type-change.rules.js";
 import { loadCurrentMemberCenters } from "../centers/member-centers.js";
 import { loadCurrentLegalEntity } from "../statutory/statutory.shared.js";
 import {
@@ -209,6 +216,7 @@ employeesRouter.use(assignmentRouter);
 employeesRouter.use(legalEntityAssignmentRouter);
 employeesRouter.use("/bulk-onboard", bulkOnboardRouter);
 employeesRouter.use(moveRouter);
+employeesRouter.use(typeChangeRouter);
 const optionalText = z.string().trim().max(191).optional().nullable();
 
 /** Empty stays unset. A provided type must be one configured for this entity. */
@@ -1175,15 +1183,15 @@ employeesRouter.post(
       return;
     }
 
-    const numberClash = await prisma.membership.findFirst({
-      where: {
-        organizationId: req.organizationId,
+    if (
+      await employeeNumberTaken(
+        prisma,
+        req.organizationId!,
         employeeNumber,
-        ...(existingMember ? { id: { not: existingMember.id } } : {}),
-      },
-    });
-    if (numberClash) {
-      res.status(409).json({ success: false, message: "That employee ID is already in use." });
+        existingMember?.id ?? null,
+      )
+    ) {
+      res.status(409).json({ success: false, message: EMPLOYEE_NUMBER_TAKEN_MESSAGE });
       return;
     }
 
@@ -1303,7 +1311,7 @@ employeesRouter.post(
           err instanceof Error
             ? err.message
             : "Could not onboard this administrator as an employee.";
-        res.status(400).json({ success: false, message });
+        res.status(err instanceof HttpError ? err.status : 400).json({ success: false, message });
       }
       return;
     }
@@ -2225,7 +2233,6 @@ employeesRouter.get(
       pendingRows,
       profileChangeStatuses,
       movedTo,
-      earlier,
     ] = await Promise.all([
       prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
       loadDepartmentTools(membership.departmentId),
@@ -2245,7 +2252,6 @@ employeesRouter.get(
       }),
       loadProfileSectionStatuses(prisma, req.organizationId!, membership.id),
       loadMovedTo(prisma, req.organizationId!, [membership]),
-      loadEarlierEmployment(prisma, req.organizationId!, membership.id),
     ]);
     const overlaid = applyPendingProfileOverlay(
       {
@@ -2322,7 +2328,6 @@ employeesRouter.get(
         canEdit: canEditRecord,
         movedTo: movedTo.get(membership.id) ?? null,
         /** Entities they moved here from, whose records are part of their history. */
-        earlierEntities: earlier.map((period) => period.organizationName),
       },
     });
   },
@@ -2418,6 +2423,11 @@ employeesRouter.patch(
       return;
     }
 
+    if (replacesType(membership.employmentType, parsed.data.employmentType)) {
+      res.status(409).json({ success: false, message: TYPE_LOCKED_MESSAGE });
+      return;
+    }
+
     let nextRole = membership.roleSlug;
     if (parsed.data.roleSlug && parsed.data.roleSlug !== membership.roleSlug) {
       const resolved = await resolveAssignableRole(
@@ -2502,6 +2512,12 @@ employeesRouter.patch(
     if (nextIsEmployed) {
       if (!employeeNumber) {
         employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
+      } else if (
+        employeeNumber !== membership.employeeNumber &&
+        (await employeeNumberTaken(prisma, req.organizationId!, employeeNumber, membership.id))
+      ) {
+        res.status(409).json({ success: false, message: EMPLOYEE_NUMBER_TAKEN_MESSAGE });
+        return;
       }
     } else {
       employeeNumber = null;
@@ -2648,12 +2664,15 @@ employeesRouter.patch(
             phone: parsed.data.phone === undefined ? undefined : parsed.data.phone,
           },
         });
+        // Left out when this edit does not change it, so it cannot undo someone else's change.
+        if (employeeNumber !== membership.employeeNumber) {
+          await setEmployeeNumber(tx, membership, employeeNumber);
+        }
         await tx.membership.update({
           where: { id: membership.id },
           data: {
             roleSlug: nextRole,
             isEmployed: nextIsEmployed,
-            employeeNumber,
             departmentId: structure.departmentId,
             designationId: structure.designationId,
             salaryGradeId: structure.salaryGradeId,
@@ -2807,10 +2826,10 @@ employeesRouter.patch(
     } catch (error) {
       const duplicate =
         typeof error === "object" && error && "code" in error && error.code === "P2002";
-      res.status(duplicate ? 409 : 400).json({
+      res.status(duplicate ? 409 : error instanceof HttpError ? error.status : 400).json({
         success: false,
         message: duplicate
-          ? "That employee ID is already in use."
+          ? EMPLOYEE_NUMBER_TAKEN_MESSAGE
           : error instanceof HttpError
             ? error.message
             : "Could not save employee details.",

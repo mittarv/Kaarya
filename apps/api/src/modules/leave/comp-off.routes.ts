@@ -136,8 +136,8 @@ router.get(
         : []
       : (baseIds ?? undefined);
     const requestedLimit = Number(req.query.limit);
-    const personId =
-      (mine || memberFilter) && membershipIds?.length === 1 ? membershipIds[0]! : null;
+    // Only their own list goes back to the entity they moved from.
+    const personId = mine && membershipIds?.length === 1 ? membershipIds[0]! : null;
     const earlier = personId
       ? await loadEarlierEmployment(prisma, req.organizationId!, personId)
       : [];

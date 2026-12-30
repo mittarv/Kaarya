@@ -1,3 +1,4 @@
+import { employeeNumberTaken, setEmployeeNumber } from "../../lib/employee-number.js";
 import { badRequest } from "../../lib/errors.js";
 import { MEMBER_ROLE_SLUG, permissionsForMember } from "../../lib/job-role-access.js";
 import { resolveIsEmployed } from "../../lib/membership-employment.js";
@@ -125,11 +126,17 @@ const toDate = (value: string | null | undefined) => {
 };
 
 export const nextEmployeeNumber = async (db: Db, organizationId: string) => {
-  const rows = await db.membership.findMany({
-    where: { organizationId, employeeNumber: { not: null } },
-    select: { employeeNumber: true },
-  });
-  const highest = rows.reduce((max, row) => {
+  const rows = await Promise.all([
+    db.membership.findMany({
+      where: { organizationId, employeeNumber: { not: null } },
+      select: { employeeNumber: true },
+    }),
+    db.employeeNumberHistory.findMany({
+      where: { organizationId },
+      select: { employeeNumber: true },
+    }),
+  ]);
+  const highest = rows.flat().reduce((max, row) => {
     const value = Number(/^EMP-(\d+)$/.exec(row.employeeNumber || "")?.[1] || 0);
     return Math.max(max, value);
   }, 0);
@@ -191,15 +198,11 @@ export const provisionMembership = async (
   });
 
   if (isEmployed) {
-    if (employeeNumber) {
-      const clash = await db.membership.findFirst({
-        where: {
-          organizationId: input.organizationId,
-          employeeNumber,
-          ...(existing ? { id: { not: existing.id } } : {}),
-        },
-      });
-      if (clash) employeeNumber = null;
+    if (
+      employeeNumber &&
+      (await employeeNumberTaken(db, input.organizationId, employeeNumber, existing?.id ?? null))
+    ) {
+      employeeNumber = null;
     }
     if (!employeeNumber) {
       employeeNumber = await nextEmployeeNumber(db, input.organizationId);
@@ -210,13 +213,12 @@ export const provisionMembership = async (
 
   const joinedOnToSave = isEmployed ? joinedOn : null;
 
-  const membership = existing
+  const saved = existing
     ? await db.membership.update({
         where: { id: existing.id },
         data: {
           roleSlug: input.roleSlug,
           isEmployed,
-          employeeNumber,
           departmentId,
           designationId,
           salaryGradeId,
@@ -243,7 +245,6 @@ export const provisionMembership = async (
           organizationId: input.organizationId,
           roleSlug: input.roleSlug,
           isEmployed,
-          employeeNumber,
           departmentId,
           designationId,
           salaryGradeId,
@@ -257,6 +258,9 @@ export const provisionMembership = async (
           workLocation: draft.workLocation || null,
         },
       });
+
+  await setEmployeeNumber(db, saved, employeeNumber);
+  const membership = { ...saved, employeeNumber };
 
   const profile = draft.profile || {};
   const profileCreate: Record<string, string | Date | null> = {};
