@@ -13,7 +13,6 @@ import {
 } from "../lib/payroll";
 import Button from "./Button";
 import { isAbortError } from "./DocumentLoadError";
-import FromEntityTag from "./FromEntityTag";
 import LoadingMark from "./LoadingMark";
 import PagedTable from "./PagedTable";
 import PayslipPdfDrawer, { type PayslipPdf } from "./PayslipPdfDrawer";
@@ -26,7 +25,6 @@ type Props = {
 
 type PayrollPayslipRow = {
   imported: false;
-  fromEntity?: string | null;
   id: string;
   runId: string;
   status: PayslipStatus;
@@ -289,9 +287,7 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber, empl
                     className="is-clickable"
                     onClick={() => setPreview(pdfFor(slip))}
                   >
-                    <td className="payrun-strong">
-                      {slip.period.label} <FromEntityTag name={slip.fromEntity} />
-                    </td>
+                    <td className="payrun-strong">{slip.period.label}</td>
                     <td>
                       {slip.imported ? (
                         <span className="payrun-status is-finalized">Uploaded</span>

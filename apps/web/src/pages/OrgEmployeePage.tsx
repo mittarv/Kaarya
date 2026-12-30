@@ -29,7 +29,6 @@ import OrgEmployeePayslips from "../ui/OrgEmployeePayslips";
 import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
 import {
   AttendanceHistoryPanel,
-  ClaimsHistoryPanel,
   ExitCaseHistoryPanel,
   LeaveHistoryPanel,
   OffboardedSummary,
@@ -928,10 +927,6 @@ export default function OrgEmployeePage({
           ) : activeSection === "leave" && person.membershipId ? (
             <div className="employee-profile-scroll">
               <LeaveHistoryPanel membershipId={person.membershipId} />
-            </div>
-          ) : activeSection === "claims" && person.membershipId ? (
-            <div className="employee-profile-scroll">
-              <ClaimsHistoryPanel membershipId={person.membershipId} />
             </div>
           ) : activeSection === "exit" ? (
             <div className="employee-profile-scroll">

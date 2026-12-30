@@ -17,8 +17,10 @@ numbers all belong to one entity.
 ## Goals
 
 - One action moves a person, completely or not at all.
-- Bargo and B's admins see the full history from A inside B: payslips with their
-  calculation, leave, attendance, claims, tax forms and documents.
+- Bargo sees the full history from A inside B: payslips with their calculation, leave,
+  attendance, claims, tax forms and documents. B's admins see leave, attendance and
+  documents. Since 30 Dec 2026 payslips, claims and tax forms from A are only for Bargo
+  and A's admins (HRMS-213).
 - Pay, tax and leave carry on correctly in B.
 - A's published payslips, payroll totals and filings do not change.
 
@@ -83,7 +85,7 @@ are kept in `hrms_ce_employee_number_history`.
 **Step 2: check.** Anything that blocks the move is listed with a link to fix it.
 
 **Step 3: confirm.** A summary, then **Move Bargo**. Afterwards it opens B's Assign
-salary form with the CTC filled in when both entities use the same currency.
+salary form starting on the first day in B. What A paid is not shown.
 
 **Afterwards**
 
@@ -244,8 +246,7 @@ never edited or deleted.
 - An audit entry is written in A and in B. Neither contains salary or bank details.
 - The history helper sits in `apps/api/src/lib` and is used by the payslip, leave,
   attendance, claim, tax form and document reads for one person.
-- B's monthly payroll list and totals do not include months A paid. That history is
-  on the person's page.
+- B's monthly payroll list and totals do not include months A paid.
 
 ## Order of work
 
@@ -259,8 +260,8 @@ Each step can be reviewed alone. The tab and button stay hidden until step 5.
 
 ## Tests
 
-- Bargo, January to May in A and from 1 June in B: 5 payslips from A plus B's, in
-  both the admin and employee views, with A's name on A's payslips.
+- Bargo, January to May in A and from 1 June in B: 5 payslips from A plus B's in
+  Bargo's own list, with A's name on A's payslips. B's admins list and open only B's.
 - A's payroll totals are identical before and after.
 - Move on the 1st, mid-month, and on the last day; paid days add up to the month.
 - Leave balance on the first day in B equals the days carried, not that plus B's
@@ -282,7 +283,8 @@ Each step can be reviewed alone. The tab and button stay hidden until step 5.
 
 ## My calls, please check
 
-1. Old payslips are on Bargo's page in B, not in B's monthly payroll list.
+1. Old payslips are in Bargo's own list only. B's tax calculation still counts them, so
+   B's payslip shows the taxable pay and tax of the year so far as one total.
 2. The carried leave balance replaces B's allowance for the rest of the leave year.
 3. A pays claims that were approved before the move.
 4. Rewards stay in A and are not shown in B.
