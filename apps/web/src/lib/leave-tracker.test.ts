@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import type { LeaveRequest } from "./types";
 import { describe, it } from "node:test";
 import {
   addDays,
@@ -9,6 +10,7 @@ import {
   formatDays,
   halfNote,
   isLeaveTrackerVisibleStatus,
+  leaveToCancelOn,
   leaveTrackerRowAction,
   monthRange,
   periodRange,
@@ -173,6 +175,21 @@ describe("leaveTrackerRowAction", () => {
     assert.equal(canRecordLeaveInRequestModal(true, "pending"), true);
     assert.equal(canRecordLeaveInRequestModal(true, "cancelled"), false);
     assert.equal(canRecordLeaveInRequestModal(false, "approved"), false);
+  });
+
+  it("offers Cancel leave only on a date with approved leave the viewer may cancel", () => {
+    const row = (id: string, startDate: string, endDate: string, canCancel: boolean) =>
+      ({ id, startDate, endDate, canCancel }) as LeaveRequest;
+    const rows = [
+      row("morning", "2026-11-17", "2026-11-17", true),
+      row("trip", "2026-11-16", "2026-11-18", true),
+      row("rejected", "2026-11-20", "2026-11-20", false),
+    ];
+    assert.equal(leaveToCancelOn(rows, "2026-11-18", "rejected")?.id, "trip");
+    assert.equal(leaveToCancelOn(rows, "2026-11-17", "trip")?.id, "trip");
+    assert.equal(leaveToCancelOn(rows, "2026-11-19", "trip"), null);
+    assert.equal(leaveToCancelOn(rows, "2026-11-20", "trip"), null);
+    assert.equal(leaveToCancelOn(rows, null, "trip"), null);
   });
 
   it("filters leave types strictly by loaded balances and returns none when balances are loaded with length 0", () => {
