@@ -2667,13 +2667,15 @@ employeesRouter.patch(
             phone: parsed.data.phone === undefined ? undefined : parsed.data.phone,
           },
         });
-        await keepOldEmployeeNumber(tx, membership, employeeNumber);
+        // Left out when this edit does not change it, so it cannot undo someone else's change.
+        const newNumber = employeeNumber !== membership.employeeNumber;
+        if (newNumber) await keepOldEmployeeNumber(tx, membership, employeeNumber);
         await tx.membership.update({
           where: { id: membership.id },
           data: {
             roleSlug: nextRole,
             isEmployed: nextIsEmployed,
-            employeeNumber,
+            ...(newNumber ? { employeeNumber } : {}),
             departmentId: structure.departmentId,
             designationId: structure.designationId,
             salaryGradeId: structure.salaryGradeId,
