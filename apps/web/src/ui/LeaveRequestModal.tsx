@@ -22,7 +22,6 @@ import {
 import type { LeaveRequest } from "../lib/types";
 import Button from "./Button";
 import { useModalLayer } from "./modal-layer";
-import FromEntityTag from "./FromEntityTag";
 import { PersonAvatar } from "./PersonAvatar";
 import RecordLeaveModal from "./RecordLeaveModal";
 
@@ -568,9 +567,7 @@ export default function LeaveRequestModal({
                 <span className="lt-meta-sep" aria-hidden>
                   -
                 </span>
-                <dd>
-                  {row.leaveType?.name ?? "Leave"} <FromEntityTag name={row.fromEntity} />
-                </dd>
+                <dd>{row.leaveType?.name ?? "Leave"}</dd>
               </div>
               <div>
                 <dt>Submitted on</dt>

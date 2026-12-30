@@ -633,7 +633,10 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
     loadDepartmentTools(membership.departmentId),
     loadCustomFieldValues(membership.id),
-    listPersonDocuments({ organizationId: req.organizationId!, membershipId: membership.id }),
+    listPersonDocuments(
+      { organizationId: req.organizationId!, membershipId: membership.id },
+      req.membershipId,
+    ),
     loadCurrentMemberCenters(req.organizationId!, membership.id),
     prisma.profileChangeRequest.findMany({
       where: {
@@ -1555,10 +1558,10 @@ workspaceRouter.use("/me/profile/identity-documents", identityDocumentsRouter);
 workspaceRouter.get("/me/profile/documents", ...member, async (req: AuthedRequest, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   if (rejectWithoutMembership(req, res)) return;
-  const documents = await listPersonDocuments({
-    organizationId: req.organizationId!,
-    membershipId: req.membershipId!,
-  });
+  const documents = await listPersonDocuments(
+    { organizationId: req.organizationId!, membershipId: req.membershipId! },
+    req.membershipId,
+  );
   res.json({
     success: true,
     data: documents,
@@ -1716,6 +1719,7 @@ workspaceRouter.get(
       ? await findPersonDocument(
           { organizationId: req.organizationId!, membershipId: req.membershipId },
           String(req.params.documentId),
+          req.membershipId,
         )
       : null;
     if (!row) {
