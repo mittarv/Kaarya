@@ -31,6 +31,8 @@ import {
   notifyEmployeeRequestWithdrawn,
   type EmployeeRequestNotice,
 } from "../notifications/events/employee-requests.js";
+import { form16Name } from "../payroll/form16.rules.js";
+import type { ClaimStatus } from "../payroll/reimbursement-policy.js";
 
 export type ServiceRequestCategory = "hr_admin" | "finance" | "forms" | "other";
 
@@ -239,9 +241,9 @@ export const DEFAULT_REQUEST_TYPES = [
   },
   // Forms
   {
-    name: "Form 16 request",
+    name: "Form 130 request",
     category: "forms",
-    description: "Request Form 16 certificate for a previous financial year.",
+    description: "Request Form 130 certificate for a previous financial year.",
     reviewerPermission: "finance",
     attachmentRequired: false,
     needsAddressedTo: false,
@@ -530,8 +532,8 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
     }
   }
 
-  // Form 16 published check
-  if (requestType.name.toLowerCase().includes("form 16") && input.financialYear) {
+  // Form 130 published check
+  if (/form (16|130)/i.test(requestType.name) && input.financialYear) {
     const publishedDoc = await prisma.taxDocument.findFirst({
       where: {
         organizationId: input.organizationId,
@@ -543,7 +545,7 @@ export const createServiceRequest = async (input: CreateServiceRequestInput) => 
 
     if (publishedDoc) {
       const error = new Error(
-        `Form 16 for FY ${input.financialYear} is already published and available for direct download.`,
+        `${form16Name(input.financialYear.trim())} for FY ${input.financialYear} is already published and available for direct download.`,
       );
       (error as unknown as { status: number; documentId: string }).status = 409;
       (error as unknown as { status: number; documentId: string }).documentId = publishedDoc.id;
@@ -821,6 +823,26 @@ export const leaveRequestCanWithdraw = (
 export const reimbursementClaimCanWithdraw = (claim: { status: string }, externalSource: boolean) =>
   !externalSource && ["submitted", "under_review"].includes(claim.status);
 
+/** Keyed by every claim status, so a misspelled or new status fails the type check. */
+const REIMBURSEMENT_COMMON_STATUS: Record<ClaimStatus, CommonRequestStatus> = {
+  draft: "pending",
+  submitted: "pending",
+  under_review: "under_review",
+  approved: "approved",
+  partially_approved: "approved",
+  ready_for_payout: "approved",
+  queued_for_payroll: "approved",
+  paid: "approved",
+  payment_failed: "approved",
+  rejected: "rejected",
+  withdrawn: "withdrawn",
+};
+
+export const reimbursementCommonStatus = (status: string): CommonRequestStatus =>
+  Object.hasOwn(REIMBURSEMENT_COMMON_STATUS, status)
+    ? REIMBURSEMENT_COMMON_STATUS[status as ClaimStatus]
+    : "pending";
+
 type UnifiedSourceType = UnifiedRequestItem["sourceType"];
 
 export type CollectRequestsFilter = {
@@ -998,7 +1020,7 @@ export const collectUnifiedRequests = async (
         orderBy: { createdAt: "desc" },
       });
 
-  // 9. Tax Document (Form 16) requests
+  // 9. Tax Document (Form 130) requests
   const taxDocRequests = skip("form16")
     ? []
     : await db.taxDocumentRequest.findMany({
@@ -1277,25 +1299,7 @@ export const collectUnifiedRequests = async (
 
   // Map reimbursements
   for (const rmb of reimbursements) {
-    let commonStatus: CommonRequestStatus = "pending";
-    if (rmb.status === "under_review") {
-      commonStatus = "under_review";
-    } else if (
-      [
-        "approved",
-        "partially_approved",
-        "ready_for_payout",
-        "queued",
-        "paid",
-        "payment_failed",
-      ].includes(rmb.status)
-    ) {
-      commonStatus = "approved";
-    } else if (rmb.status === "rejected") {
-      commonStatus = "rejected";
-    } else if (rmb.status === "withdrawn") {
-      commonStatus = "withdrawn";
-    }
+    const commonStatus = reimbursementCommonStatus(rmb.status);
 
     const nativeLabel = rmb.status.replace(/_/g, " ");
     const displayStatus =
@@ -1372,7 +1376,7 @@ export const collectUnifiedRequests = async (
       reference: `TAX-${tdr.id.slice(0, 8).toUpperCase()}`,
       category: "forms",
       categoryLabel: CATEGORY_LABELS.forms,
-      requestTypeLabel: `Form 16 Request (FY ${tdr.financialYear})`,
+      requestTypeLabel: `${form16Name(tdr.financialYear)} Request (FY ${tdr.financialYear})`,
       commonStatus,
       nativeStatus: tdr.status,
       displayStatus:

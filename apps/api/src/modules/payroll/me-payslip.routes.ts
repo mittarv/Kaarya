@@ -1,12 +1,25 @@
 import { Router, type Response } from "express";
-import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { fromEntityName, loadEarlierEmployment } from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
 import { streamPayslipsZip } from "./payslip-bulk-download.js";
-import { loadPayslipDetail, loadPayslipDetails, sendPayslipPdf } from "./payslip-read.js";
+import {
+  loadPayslipDetail,
+  loadPayslipDetails,
+  personPayslips,
+  sendPayslipPdf,
+} from "./payslip-read.js";
 import { serializePayslipSummary } from "./serialize-payslip.js";
 import { periodLabel } from "./payroll-run.rules.js";
+import {
+  importedPayslipZipFiles,
+  importedPayslipScope,
+  loadImportedPayslips,
+  mergePayslips,
+  sendImportedPayslipPdf,
+  withoutReplacedPayslips,
+} from "./imported-payslip.js";
 
 const router = Router();
 const self = [
@@ -87,25 +100,30 @@ const handleBulkDownload = async (req: AuthedRequest, res: Response) => {
     return;
   }
 
+  const earlier = await loadEarlierEmployment(prisma, req.organizationId!, req.membershipId!);
   const candidateRows = await prisma.payslip.findMany({
     where: {
-      entityId: req.organizationId!,
-      membershipId: req.membershipId!,
+      ...personPayslips(req.organizationId!, req.membershipId!, earlier),
       status: "published",
     },
     include: { run: { select: { periodYear: true, periodMonth: true } } },
     orderBy: [{ run: { periodYear: "desc" } }, { run: { periodMonth: "desc" } }],
   });
 
-  const matchingRows = candidateRows.filter((row) => {
-    if (filter.type === "year") {
-      return row.run.periodYear === filter.year;
-    }
-    const val = row.run.periodYear * 12 + row.run.periodMonth;
+  const inFilter = (year: number, month: number) => {
+    if (filter.type === "year") return year === filter.year;
+    const val = year * 12 + month;
     return val >= filter.fromVal && val <= filter.toVal;
-  });
+  };
+  const imported = (
+    await loadImportedPayslips(req.organizationId!, req.membershipId!, earlier)
+  ).filter((row) => inFilter(row.periodYear, row.periodMonth));
+  const matchingRows = withoutReplacedPayslips(candidateRows, imported).filter((row) =>
+    inFilter(row.run.periodYear, row.run.periodMonth),
+  );
+  const count = matchingRows.length + imported.length;
 
-  if (matchingRows.length === 0) {
+  if (count === 0) {
     res.status(404).json({
       success: false,
       message: `No published payslips found for ${filter.label}.`,
@@ -116,46 +134,73 @@ const handleBulkDownload = async (req: AuthedRequest, res: Response) => {
   const matchingIds = matchingRows.map((r) => r.id);
   const slips = (
     await loadPayslipDetails(
-      { id: { in: matchingIds }, membershipId: req.membershipId!, status: "published" },
-      { organizationId: req.organizationId!, self: true, reveal: false },
+      { id: { in: matchingIds }, status: "published" },
+      {
+        organizationId: req.organizationId!,
+        self: true,
+        reveal: false,
+        person: { membershipId: req.membershipId!, earlier },
+      },
     )
   ).map(sanitizeSelfSlip);
-
-  await writeAuditLog(prisma, {
-    organizationId: req.organizationId!,
-    actorUserId: req.user?.id ?? null,
-    actorName: actorDisplayName(req.user),
-    action: "EXPORT",
-    module: "payroll",
-    feature: "my_payslips",
-    entityType: "payslip",
-    entityId: req.membershipId!,
-    description: `Bulk downloaded ${slips.length} own payslips for ${filter.label}.`,
-    metadata: {
-      count: slips.length,
-      period: filter.label,
-    },
-  });
 
   await streamPayslipsZip({
     res,
     zipFileName: filter.zipFileName,
     slips,
+    files: importedPayslipZipFiles(imported),
   });
 };
 
 router.get("/bulk-pdf", ...self, handleBulkDownload);
 router.get("/bulk-download", ...self, handleBulkDownload);
 
-/** Employees only ever see payslips payroll has published. */
+/** Original file from a previous payroll system. */
+router.get("/imported/:id/pdf", ...self, async (req: AuthedRequest, res) => {
+  if (!requireMembership(req, res)) return;
+  const earlier = await loadEarlierEmployment(prisma, req.organizationId!, req.membershipId!);
+  const row = await prisma.importedPayslip.findFirst({
+    where: {
+      id: paramId(req.params.id),
+      ...importedPayslipScope(req.organizationId!, req.membershipId!, earlier),
+    },
+  });
+  if (!row) {
+    res.status(404).json({ success: false, message: "Payslip not found." });
+    return;
+  }
+  await sendImportedPayslipPdf(res, row, req.query.inline === "1");
+});
+
+/** Employees see payslips payroll has published and the ones payroll uploaded for them. */
 router.get("/", ...self, async (req: AuthedRequest, res) => {
   if (!requireMembership(req, res)) return;
+  const earlier = await loadEarlierEmployment(prisma, req.organizationId!, req.membershipId!);
   const rows = await prisma.payslip.findMany({
-    where: { entityId: req.organizationId!, membershipId: req.membershipId!, status: "published" },
+    where: {
+      ...personPayslips(req.organizationId!, req.membershipId!, earlier),
+      status: "published",
+    },
     include: { run: { select: { periodYear: true, periodMonth: true } } },
     orderBy: [{ run: { periodYear: "desc" } }, { run: { periodMonth: "desc" } }],
   });
-  const years = [...new Set(rows.map((row) => row.run.periodYear))].sort((a, b) => b - a);
+  const imported = await loadImportedPayslips(req.organizationId!, req.membershipId!, earlier);
+  const payslips = mergePayslips(
+    withoutReplacedPayslips(rows, imported).map((row) => ({
+      ...serializePayslipSummary(row),
+      fromEntity: fromEntityName(earlier, row.entityId),
+      notes: [],
+      skipReason: null,
+      period: {
+        year: row.run.periodYear,
+        month: row.run.periodMonth,
+        label: periodLabel(row.run.periodYear, row.run.periodMonth),
+      },
+    })),
+    imported,
+    earlier,
+  );
+  const years = [...new Set(payslips.map((row) => row.period.year))];
   const requested = Number(req.query.year);
   const year =
     Number.isInteger(requested) && years.includes(requested) ? requested : (years[0] ?? null);
@@ -164,18 +209,7 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
     data: {
       years,
       year,
-      payslips: rows
-        .filter((row) => year === null || row.run.periodYear === year)
-        .map((row) => ({
-          ...serializePayslipSummary(row),
-          notes: [],
-          skipReason: null,
-          period: {
-            year: row.run.periodYear,
-            month: row.run.periodMonth,
-            label: periodLabel(row.run.periodYear, row.run.periodMonth),
-          },
-        })),
+      payslips: payslips.filter((row) => year === null || row.period.year === year),
     },
   });
 });
@@ -183,8 +217,16 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
 /** Reviewer notes and adjustment notes are written for payroll, not the employee. */
 const ownPublished = async (req: AuthedRequest) => {
   const slip = await loadPayslipDetail(
-    { id: paramId(req.params.id), membershipId: req.membershipId!, status: "published" },
-    { organizationId: req.organizationId!, self: true, reveal: false },
+    { id: paramId(req.params.id), status: "published" },
+    {
+      organizationId: req.organizationId!,
+      self: true,
+      reveal: false,
+      person: {
+        membershipId: req.membershipId!,
+        earlier: await loadEarlierEmployment(prisma, req.organizationId!, req.membershipId!),
+      },
+    },
   );
   if (!slip) return null;
   return {

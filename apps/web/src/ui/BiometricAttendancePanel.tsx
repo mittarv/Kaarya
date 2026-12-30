@@ -1,3 +1,4 @@
+import { formatDateTime12 } from "../lib/shift-time";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AlertTriangle,
@@ -204,20 +205,7 @@ function formatRelativeTime(dateStr: string | null | undefined): string {
 }
 
 function formatLocalDate(isoStr: string | null | undefined): string {
-  if (!isoStr) return "—";
-  try {
-    const d = new Date(isoStr);
-    return d.toLocaleString(undefined, {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: false,
-    });
-  } catch {
-    return isoStr;
-  }
+  return isoStr ? formatDateTime12(isoStr, true) : "—";
 }
 
 const STAMP_MONTHS = [
@@ -1098,7 +1086,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     {
       label: "Last Heartbeat",
       render: (device) => (
-        <span title={device.lastSeenAt ? new Date(device.lastSeenAt).toLocaleString() : undefined}>
+        <span title={device.lastSeenAt ? formatDateTime12(device.lastSeenAt) : undefined}>
           {formatRelativeTime(device.lastSeenAt)}
         </span>
       ),
@@ -1106,9 +1094,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
     {
       label: "Last Punch",
       render: (device) => (
-        <span
-          title={device.lastPunchAt ? new Date(device.lastPunchAt).toLocaleString() : undefined}
-        >
+        <span title={device.lastPunchAt ? formatDateTime12(device.lastPunchAt) : undefined}>
           {formatRelativeTime(device.lastPunchAt)}
         </span>
       ),
@@ -1933,7 +1919,6 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
               </div>
             </div>
 
-            {/* Duplicate Window — device mode uses this setting; toggle uses a fixed ~15s bounce floor */}
             <div>
               <label
                 style={{
@@ -1968,7 +1953,7 @@ export default function BiometricAttendancePanel({ permissions }: { permissions:
                 }}
               >
                 {settings.pairingMode === "toggle"
-                  ? "In Toggle Mode, punches still alternate in order (1st = check-in, 2nd = check-out, …). Accidental double-taps within ~15 seconds are collapsed; a re-check-in after about a minute still opens a new session. Exact same-second repeats are already ignored at ingest. This minute setting applies only in Device Direction Mode."
+                  ? "After check-in, scans less than 15 seconds later are ignored. After checkout, a new scan opens another session immediately, even if you scanned again by accident."
                   : "In Device Direction Mode, rapid successive punches with the same In/Out flag within this window are collapsed into one."}
               </p>
             </div>

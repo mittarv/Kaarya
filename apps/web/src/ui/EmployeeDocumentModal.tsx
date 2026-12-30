@@ -145,8 +145,7 @@ export function useEmployeeDocumentPreview<T extends EmployeeDocument = Employee
             : "Could not download document.",
       );
     }
-    const raw = await response.blob();
-    return doc.mimeType ? new Blob([raw], { type: doc.mimeType }) : raw;
+    return response.blob();
   }, []);
 
   const openPreview = useCallback(
@@ -168,6 +167,7 @@ export function useEmployeeDocumentPreview<T extends EmployeeDocument = Employee
         }
         revokeBlobUrl();
         blobUrlRef.current = nextUrl;
+        setPreviewDoc({ ...doc, mimeType: typedBlob.type || doc.mimeType });
         setBlobUrl(nextUrl);
       } catch (err) {
         if (requestId !== requestRef.current) return;

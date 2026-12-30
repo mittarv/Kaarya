@@ -2,9 +2,10 @@ import { Router, type NextFunction, type Response } from "express";
 import { z } from "zod";
 import { env } from "../../config/env.js";
 import { publicOrgAuth, validateAuthMode } from "../../lib/auth-mode.js";
+import { browserBrandLogoUrl } from "../../lib/storage/logo-keys.js";
 import { encryptSecret, googleRedirectUri, slugify } from "../../lib/crypto.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
-import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
+import { googleSignInReady, isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
 import { signPlatformEnterToken } from "../../lib/jwt.js";
 import {
   adminUserSelect,
@@ -19,7 +20,7 @@ import {
 import { organizationStatusMessage } from "../../lib/org-status.js";
 import { platformEnterUrl } from "../../lib/platform-entity-access.js";
 import { seedOrgRoles } from "../../lib/permissions.js";
-import { prisma } from "../../lib/prisma.js";
+import { prisma, type Prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
   requireEntityEnterAccess,
@@ -48,10 +49,32 @@ import { parseLogoUpload, type LogoUploadRequest } from "../../middleware/parse-
 import { saveOrgLogoBuffer, saveOrgLogoFromDataUrl } from "../../lib/uploads.js";
 import { logger } from "../../lib/logger.js";
 import {
+  pollLeaveByEmailInboxes,
   saveLeaveByEmailSettings,
   safeLeaveByEmailSettings,
 } from "../leave/leave-by-email.service.js";
-import { isLeaveEmailSmtpReady } from "../leave/leave-by-email.smtp.js";
+
+async function requireBillablesConnection(
+  db: Prisma.TransactionClient | typeof prisma,
+  entityId?: string,
+) {
+  if (
+    entityId &&
+    (await db.billablesConnection.count({
+      where: { organizationId: entityId, legacyEntityId: entityId },
+    }))
+  )
+    return;
+  const instance = await db.instance.findUnique({ where: { singleton: 1 }, select: { id: true } });
+  if (
+    !instance ||
+    !(await db.billablesConnection.count({ where: { organizationId: instance.id } }))
+  ) {
+    throw Object.assign(new Error("Connect Billables in Security & Access first."), {
+      status: 409,
+    });
+  }
+}
 
 const organizationRouter = Router();
 
@@ -76,7 +99,7 @@ const createOrgSchema = z.object({
   moduleIds: z.array(z.string()).optional(),
   holidayCalendarIds: z.array(z.string().min(1)).optional(),
   handbookPolicyIds: z.array(z.string().min(1)).optional(),
-  reimbursementSource: z.enum(["in_house", "external"]).optional(),
+  reimbursementSource: z.enum(["in_house", "external", "billables"]).optional(),
   reimbursementProvider: z.string().trim().max(120).optional(),
   reimbursementApiUrl: z.string().trim().max(2048).optional(),
   reimbursementApiToken: z.string().trim().max(4096).optional(),
@@ -91,7 +114,7 @@ const updateOrgSchema = z
     holidayCalendarIds: z.array(z.string().min(1)).optional(),
     handbookPolicyIds: z.array(z.string().min(1)).optional(),
     moduleIds: z.array(z.string()).optional(),
-    reimbursementSource: z.enum(["in_house", "external"]).optional(),
+    reimbursementSource: z.enum(["in_house", "external", "billables"]).optional(),
     reimbursementProvider: z.string().trim().max(120).optional(),
     reimbursementApiUrl: z.string().trim().max(2048).optional(),
     reimbursementApiToken: z.string().trim().max(4096).optional(),
@@ -124,25 +147,27 @@ const updateAdminSchema = z.object({
 
 const updateAuthSchema = z.object(authFields);
 
-const leaveByEmailSettingsSchema = z.discriminatedUnion("sourceMode", [
-  z.object({
-    sourceMode: z.literal("group"),
-    aliasAddress: z.string().trim().email().max(191),
-  }),
-  z.object({
-    sourceMode: z.literal("mailbox"),
-    aliasAddress: z.string().trim().email().max(191),
-    host: z
-      .string()
-      .trim()
-      .min(1)
-      .max(253)
-      .regex(/^[a-zA-Z0-9.-]+$/),
-    port: z.literal(993),
-    username: z.string().trim().min(1).max(191),
-    password: z.string().max(4096).optional().default(""),
-  }),
-]);
+const leaveByEmailSettingsSchema = z.object({
+  aliasAddress: z.string().trim().email().max(191),
+  host: z
+    .string()
+    .trim()
+    .min(1)
+    .max(253)
+    .regex(/^[a-zA-Z0-9.-]+$/),
+  port: z.literal(993),
+  username: z.string().trim().min(1).max(191),
+  folder: z
+    .string()
+    .trim()
+    .min(1)
+    .max(191)
+    .refine((value) => !/[\r\n\0]/.test(value), "Enter a valid mailbox folder name.")
+    .optional()
+    .default("INBOX"),
+  password: z.string().max(4096).optional().default(""),
+  pollTimes: z.array(z.string().trim()).min(1).max(2).optional(),
+});
 
 const orgAttachmentInclude = {
   ...holidayCalendarAttachmentInclude,
@@ -151,6 +176,8 @@ const orgAttachmentInclude = {
 
 const exposeOrg = <
   T extends {
+    id: string;
+    logoUrl: string | null;
     googleClientSecret: string | null;
     googleClientId: string | null;
     googleLoginEnabled: boolean;
@@ -196,6 +223,7 @@ const exposeOrg = <
   const parentCompanyName = companies?.[0]?.parentCompanyName?.trim() || null;
   return {
     ...rest,
+    logoUrl: browserBrandLogoUrl(org.id, org.logoUrl),
     parentCompanyName,
     ...publicOrgAuth(org, instanceGoogleConfigured),
     ...(holidayCalendars
@@ -206,7 +234,7 @@ const exposeOrg = <
       : {}),
     reimbursementSettings: reimbursementSettings
       ? {
-          source: reimbursementSettings.source === "external" ? "external" : "in_house",
+          source: reimbursementSettings.source,
           externalProvider: reimbursementSettings.externalProvider,
           externalApiUrl: reimbursementSettings.externalApiUrl,
           externalApiTokenConfigured: Boolean(reimbursementSettings.externalApiTokenCipher),
@@ -225,7 +253,7 @@ organizationRouter.get(
   requireSuperadmin,
   requireInstancePanel("organizations"),
   async (_req, res) => {
-    const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+    const instanceGoogleConfigured = await googleSignInReady();
     const organizations = await prisma.organization.findMany({
       orderBy: { createdAt: "desc" },
       include: {
@@ -289,7 +317,8 @@ organizationRouter.post(
     }
 
     const googleLoginEnabled = parsed.data.googleLoginEnabled ?? false;
-    const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+    const ownInstanceClient = await isInstanceGoogleConfigured();
+    const instanceGoogleConfigured = ownInstanceClient || (await googleSignInReady());
     const authError = validateAuthMode(
       {
         googleLoginEnabled,
@@ -319,6 +348,7 @@ organizationRouter.post(
     const subdomain = slugify(parsed.data.subdomain || name);
     const modules = resolveEnabledModules(parsed.data.moduleIds);
     const reimbursementSource = parsed.data.reimbursementSource ?? "in_house";
+    if (reimbursementSource === "billables") await requireBillablesConnection(prisma);
     if (
       modules.some((module) => module.id === "reimbursements") &&
       reimbursementSource === "external"
@@ -375,11 +405,11 @@ organizationRouter.post(
             subdomain,
             googleLoginEnabled,
             googleClientId:
-              googleLoginEnabled && !instanceGoogleConfigured
+              googleLoginEnabled && !ownInstanceClient
                 ? parsed.data.googleClientId?.trim() || null
                 : null,
             googleClientSecret:
-              googleLoginEnabled && !instanceGoogleConfigured && parsed.data.googleClientSecret
+              googleLoginEnabled && !ownInstanceClient && parsed.data.googleClientSecret
                 ? encryptSecret(parsed.data.googleClientSecret.trim())
                 : null,
             modules: {
@@ -595,18 +625,9 @@ organizationRouter.get(
     });
     res.json({
       success: true,
-      data: {
-        ...(settings
-          ? safeLeaveByEmailSettings(settings)
-          : { configured: false, sourceMode: "group", isPasswordConfigured: false }),
-        receiver: {
-          enabled: Boolean(env.LEAVE_EMAIL_SMTP_PORT),
-          ready: isLeaveEmailSmtpReady(),
-          hostname: env.LEAVE_EMAIL_SMTP_HOSTNAME || "",
-          port: env.LEAVE_EMAIL_SMTP_PORT ?? null,
-          inboundDomain: env.LEAVE_EMAIL_INBOUND_DOMAIN || "",
-        },
-      },
+      data: settings
+        ? safeLeaveByEmailSettings(settings)
+        : { configured: false, isPasswordConfigured: false },
     });
   }),
 );
@@ -635,6 +656,7 @@ organizationRouter.put(
       return;
     }
     const settings = await saveLeaveByEmailSettings(organizationId, parsed.data);
+    void pollLeaveByEmailInboxes({ force: true, organizationId });
     res.json({ success: true, data: safeLeaveByEmailSettings(settings) });
   }),
 );
@@ -661,7 +683,8 @@ organizationRouter.patch(
     }
 
     const googleLoginEnabled = parsed.data.googleLoginEnabled ?? existing.googleLoginEnabled;
-    const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+    const ownInstanceClient = await isInstanceGoogleConfigured();
+    const instanceGoogleConfigured = ownInstanceClient || (await googleSignInReady());
     const googleClientId = parsed.data.googleClientId?.trim() || existing.googleClientId || "";
     const googleClientSecret = parsed.data.googleClientSecret?.trim();
     const authError = validateAuthMode(
@@ -684,9 +707,9 @@ organizationRouter.patch(
       where: { id: existing.id },
       data: {
         googleLoginEnabled,
-        googleClientId: googleLoginEnabled && !instanceGoogleConfigured ? googleClientId : null,
+        googleClientId: googleLoginEnabled && !ownInstanceClient ? googleClientId || null : null,
         googleClientSecret:
-          googleLoginEnabled && !instanceGoogleConfigured
+          googleLoginEnabled && !ownInstanceClient
             ? googleClientSecret
               ? encryptSecret(googleClientSecret)
               : existing.googleClientSecret
@@ -866,6 +889,32 @@ organizationRouter.patch(
                 );
               }
             }
+            const current = parsed.data.reimbursementSource
+              ? await tx.reimbursementSettings.findUnique({
+                  where: { entityId: existing.id },
+                  select: { source: true },
+                })
+              : null;
+            if (source === "external") {
+              if (current?.source !== "external") {
+                const openClaims = await tx.reimbursementClaim.count({
+                  where: {
+                    entityId: existing.id,
+                    externalImport: { is: null },
+                    status: { in: ["draft", "submitted", "under_review"] },
+                  },
+                });
+                if (openClaims > 0) {
+                  throw Object.assign(
+                    new Error(
+                      "Close open in-house reimbursement claims before switching to an external provider.",
+                    ),
+                    { status: 409, code: "open_in_house_reimbursements" },
+                  );
+                }
+              }
+            }
+
             const reimbursementUpdate: {
               source?: string;
               externalProvider?: string | null;
@@ -873,6 +922,18 @@ organizationRouter.patch(
               externalApiTokenCipher?: string | null;
             } = {};
             if (parsed.data.reimbursementSource) {
+              if (source === "billables" && current?.source !== "billables")
+                await requireBillablesConnection(tx, existing.id);
+              if (
+                source !== "billables" &&
+                (await tx.billablesConnection.count({
+                  where: { organizationId: existing.id, legacyEntityId: existing.id },
+                }))
+              ) {
+                throw Object.assign(new Error("Disconnect Billables before changing providers."), {
+                  status: 409,
+                });
+              }
               reimbursementUpdate.source = source;
               reimbursementUpdate.externalProvider = source === "external" ? provider : null;
               reimbursementUpdate.externalApiUrl = source === "external" ? apiUrl : null;
@@ -955,7 +1016,7 @@ organizationRouter.patch(
         return updatedOrg;
       });
 
-      const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+      const instanceGoogleConfigured = await googleSignInReady();
       res.json({
         success: true,
         message:
@@ -972,10 +1033,10 @@ organizationRouter.patch(
         error &&
         typeof error === "object" &&
         "status" in error &&
-        Number((error as { status: number }).status) === 400
+        [400, 409].includes(Number((error as { status: number }).status))
       ) {
         const err = error as { status: number; message?: string; code?: string };
-        res.status(400).json({
+        res.status(err.status).json({
           success: false,
           code: err.code,
           message: err.message ?? "Invalid holiday calendars.",

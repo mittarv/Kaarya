@@ -22,9 +22,12 @@ const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
 
-  /** Shared MittArv Google auth relay (Org Admin sign-in). Not used for entity Google. */
+  /** Shared MittArv Google auth relay. Entity sign-in uses it when own Google cannot. */
   GOOGLE_AUTH_RELAY_URL: z.url().optional(),
   GOOGLE_AUTH_RELAY_ISSUER_URL: z.url().optional(),
+
+  /** The Billables page where employees file claims. Without it the button stays hidden. */
+  BILLABLES_WEB_URL: z.url({ protocol: /^https?$/ }).optional(),
 
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().optional(),
@@ -34,11 +37,6 @@ const envSchema = z.object({
   SMTP_PASS: z.string().optional(),
   SMTP_FROM_EMAIL: z.string().optional(),
   SMTP_FROM_NAME: z.string().optional(),
-  LEAVE_EMAIL_SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
-  LEAVE_EMAIL_SMTP_HOSTNAME: z.string().trim().min(1).optional(),
-  LEAVE_EMAIL_INBOUND_DOMAIN: z.string().trim().min(1).optional(),
-  LEAVE_EMAIL_SMTP_TLS_KEY_FILE: z.string().optional(),
-  LEAVE_EMAIL_SMTP_TLS_CERT_FILE: z.string().optional(),
 });
 
 const mysqlUrl = (

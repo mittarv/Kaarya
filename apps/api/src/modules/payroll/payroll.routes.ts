@@ -8,13 +8,18 @@ import reimbursementCategoryRouter from "./reimbursement-category.routes.js";
 import reimbursementClaimRouter from "./reimbursement-claim.routes.js";
 import payrollRunRouter from "./payroll-run.routes.js";
 import payrollEmployeeRouter from "./payroll-employee.routes.js";
+import importedPayslipAdminRouter from "./imported-payslip-admin.routes.js";
 import form16Router from "./form16.routes.js";
+
+import billablesRouter from "./billables-read.routes.js";
 
 const router = Router();
 router.use(requireAuth, requireOrgMember);
 
+router.use("/billables", billablesRouter);
 router.use("/runs", payrollRunRouter);
 router.use("/employees", payrollEmployeeRouter);
+router.use("/imported-payslips", importedPayslipAdminRouter);
 router.use("/salary-components", componentRouter);
 router.use("/salary-templates", templateRouter);
 router.use("/compensations", compensationRouter);

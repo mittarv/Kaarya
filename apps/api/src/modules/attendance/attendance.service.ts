@@ -1,10 +1,13 @@
 import { writeAuditLog } from "../../lib/audit.js";
+import { endOfDayInTimeZone, startOfDayInTimeZone } from "../../lib/date-only.js";
+import { employmentScope, listScope, type EmploymentPeriod } from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/http.js";
 import { assertPayrollUnlockedForDates, type PayrollWriteContext } from "../../lib/payroll-lock.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import {
   notifyAttendanceCorrected,
   notifyCompOffCredited,
+  notifyMissedCheckoutSubmitted,
   notifyRegularizationDecision,
   notifyRegularizationSubmitted,
 } from "../notifications/events/attendance.js";
@@ -18,7 +21,7 @@ import {
   ATTENDANCE_MESSAGES,
   ATTENDANCE_SOURCE_MISSED_CHECKOUT,
   ATTENDANCE_SOURCE_PUNCH,
-  ATTENDANCE_STATUSES,
+  type AttendanceStatusValue,
   BIOMETRIC_CHECKOUT_REQUIRED,
   COMP_OFF_SOURCE,
   DEFAULT_REGULARIZATION_WINDOW_DAYS,
@@ -26,16 +29,18 @@ import {
   isOvernightShift,
 } from "./attendance.constants.js";
 import { withRequestIndex } from "../employees/request-index.js";
+import { punchWorkDate } from "./biometric/biometric.service.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
 const toDate = (isoDate: string) => new Date(`${isoDate}T00:00:00.000Z`);
 const dateKey = (value: Date) => value.toISOString().slice(0, 10);
-const nextIsoDate = (isoDate: string) => {
+const addIsoDays = (isoDate: string, days: number) => {
   const date = toDate(isoDate);
-  date.setUTCDate(date.getUTCDate() + 1);
+  date.setUTCDate(date.getUTCDate() + days);
   return dateKey(date);
 };
+const nextIsoDate = (isoDate: string) => addIsoDays(isoDate, 1);
 
 export const orgTimeZone = async (organizationId: string) => {
   const org = await prisma.organization.findFirst({
@@ -75,11 +80,33 @@ const wallTimeToUtc = (workDate: string, time: string, timeZone: string) => {
   return new Date(utc.getTime() - (zonedAsUtc - utc.getTime()));
 };
 
-const isWithinRegularizationWindow = (workDate: string, now: Date) => {
-  const windowEnd = toDate(workDate);
-  windowEnd.setUTCDate(windowEnd.getUTCDate() + DEFAULT_REGULARIZATION_WINDOW_DAYS);
-  return now <= windowEnd;
+/** The window closes at midnight in the organization's time zone, DEFAULT_REGULARIZATION_WINDOW_DAYS after the work date. */
+const isWithinRegularizationWindow = (workDate: string, now: Date, timeZone: string) =>
+  now <= wallTimeToUtc(addIsoDays(workDate, DEFAULT_REGULARIZATION_WINDOW_DAYS), "00:00", timeZone);
+
+/** Calendar day the check-out falls on: the next day for an overnight shift. */
+const missedCheckoutDate = (record: {
+  workDate: Date;
+  shiftType?: { startTime: string; endTime: string } | null;
+}) => {
+  const workDate = dateKey(record.workDate);
+  return record.shiftType && isOvernightShift(record.shiftType.startTime, record.shiftType.endTime)
+    ? nextIsoDate(workDate)
+    : workDate;
 };
+
+/** When the shift ended; the end of the work day when no shift is assigned. */
+const missedCheckoutShiftEnd = (
+  record: { workDate: Date; shiftType?: { startTime: string; endTime: string } | null },
+  timeZone: string,
+) =>
+  record.shiftType
+    ? wallTimeToUtc(missedCheckoutDate(record), record.shiftType.endTime.slice(0, 5), timeZone)
+    : endOfDayInTimeZone(dateKey(record.workDate), timeZone);
+
+/** Last calendar day a missed check-out can still be fixed. */
+const missedCheckoutFixBy = (workDate: string) =>
+  addIsoDays(workDate, DEFAULT_REGULARIZATION_WINDOW_DAYS - 1);
 
 const isActiveOvernightShift = (
   workDate: string,
@@ -161,7 +188,7 @@ const checkMissedCheckoutEligibility = async (
   if (!openTarget) {
     return { ok: false, message: "This attendance record has no open check-in to close." };
   }
-  if (!isWithinRegularizationWindow(workDate, ctx.now)) {
+  if (!isWithinRegularizationWindow(workDate, ctx.now, ctx.timeZone)) {
     return { ok: false, message: ATTENDANCE_MESSAGES.regularizationWindowClosed };
   }
   if (isActiveOvernightShift(workDate, record.shiftType, ctx.timeZone, ctx.now)) {
@@ -178,6 +205,61 @@ const checkMissedCheckoutEligibility = async (
     throw err;
   }
   return { ok: true, openTarget };
+};
+
+type MissedCheckoutShift = { workDate: Date; shiftType?: Parameters<typeof punchWorkDate>[2] };
+
+/** From the start of the work date to the end of the day the check-out falls on. */
+const shiftPunchRange = (record: MissedCheckoutShift, timeZone: string) => ({
+  gte: startOfDayInTimeZone(dateKey(record.workDate), timeZone),
+  lte: endOfDayInTimeZone(missedCheckoutDate(record), timeZone),
+});
+
+/** Same rule as device pairing: early-morning punches belong to the previous night. */
+const belongsToShift = (record: MissedCheckoutShift, timeZone: string) => {
+  const workDate = dateKey(record.workDate);
+  const overnight = missedCheckoutDate(record) !== workDate;
+  return (punch: { punchedAt: Date }) =>
+    !overnight || punchWorkDate(punch.punchedAt, timeZone, record.shiftType ?? null) === workDate;
+};
+
+/**
+ * Whether the readers the employee punched on during this shift have uploaded punches past its end,
+ * and none of the shift's punches after the open check-in is still unprocessed.
+ * Heartbeats do not move `lastPunchAt`; only attendance uploads do.
+ */
+const biometricShiftReady = async (args: {
+  organizationId: string;
+  membershipId: string;
+  deviceUserIds: string[];
+  record: MissedCheckoutShift;
+  checkIn: Date;
+  timeZone: string;
+}) => {
+  const punches = (
+    await prisma.biometricPunch.findMany({
+      where: {
+        organizationId: args.organizationId,
+        // New punches are stored before they are matched, so look them up by device user ID too.
+        OR: [{ membershipId: args.membershipId }, { deviceUserId: { in: args.deviceUserIds } }],
+        punchedAt: shiftPunchRange(args.record, args.timeZone),
+      },
+      select: { deviceId: true, punchedAt: true, status: true },
+    })
+  ).filter(belongsToShift(args.record, args.timeZone));
+  if (punches.some((punch) => punch.status === "pending" && punch.punchedAt > args.checkIn)) {
+    return false;
+  }
+  const readers = await prisma.biometricDevice.findMany({
+    where: {
+      organizationId: args.organizationId,
+      id: { in: [...new Set(punches.map((punch) => punch.deviceId))] },
+      status: { not: "disabled" },
+    },
+    select: { lastPunchAt: true },
+  });
+  const shiftEnd = missedCheckoutShiftEnd(args.record, args.timeZone);
+  return readers.every((reader) => reader.lastPunchAt && reader.lastPunchAt >= shiftEnd);
 };
 
 export const getOldestMissedCheckout = async (args: {
@@ -212,25 +294,65 @@ export const getOldestMissedCheckout = async (args: {
     openCheckIn: Date;
   }> = [];
 
+  // Loaded once, only if a biometric day needs it.
+  let deviceUserIds: string[] | undefined;
+
   for (const candidate of candidates) {
     const check = await checkMissedCheckoutEligibility(prisma, candidate, {
       today,
       timeZone,
       now,
     });
-    if (check.ok) {
-      eligible.push({ record: candidate, openCheckIn: check.openTarget.checkIn });
+    if (!check.ok) continue;
+    const openSource =
+      check.openTarget.kind === "segment"
+        ? candidate.segments.find((segment) => segment.id === check.openTarget.segment?.id)?.source
+        : candidate.statusSource;
+    if (openSource === "biometric") {
+      deviceUserIds ??= (
+        await prisma.biometricUserMapping.findMany({
+          where: { organizationId: args.organizationId, membershipId: args.membershipId },
+          select: { deviceUserId: true },
+        })
+      ).map((row) => row.deviceUserId);
+      // The real check-out may still be on a reader that has not uploaded punches past the shift end, or waiting to be processed.
+      const ready = await biometricShiftReady({
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        deviceUserIds,
+        record: candidate,
+        checkIn: check.openTarget.checkIn,
+        timeZone,
+      });
+      if (!ready) continue;
     }
+    eligible.push({ record: candidate, openCheckIn: check.openTarget.checkIn });
   }
 
   if (!eligible.length) {
     return null;
   }
 
+  const oldest = eligible[0]!.record;
+  const oldestWorkDate = dateKey(oldest.workDate);
+  const punches = (
+    await prisma.biometricPunch.findMany({
+      where: {
+        organizationId: args.organizationId,
+        membershipId: args.membershipId,
+        punchedAt: shiftPunchRange(oldest, timeZone),
+      },
+      select: { punchedAt: true, status: true },
+      orderBy: { punchedAt: "asc" },
+    })
+  ).filter(belongsToShift(oldest, timeZone));
+
   return {
-    record: eligible[0]!.record,
+    record: oldest,
     openCheckIn: eligible[0]!.openCheckIn,
+    punches,
     remainingCount: eligible.length,
+    fixBy: missedCheckoutFixBy(oldestWorkDate),
     timeZone,
     today,
   };
@@ -410,6 +532,17 @@ export const submitMissedCheckout = async (args: {
     endDate: workDate,
   });
 
+  await notifyMissedCheckoutSubmitted({
+    organizationId: args.organizationId,
+    membershipId: args.membershipId,
+    attendanceRecordId: args.attendanceRecordId,
+    workDate,
+    checkOut: checkOutDate,
+    timeZone,
+    reason: normalizedReason,
+    actorName: args.actorName,
+  });
+
   const record = await prisma.attendanceRecord.findFirstOrThrow({
     where: { id: args.attendanceRecordId, organizationId: args.organizationId },
     include: recordInclude,
@@ -484,28 +617,32 @@ const replaceSegmentsFromPair = async (
   });
 };
 
-export const listRecords = async (args: {
+type AttendanceListInput = {
   organizationId: string;
   membershipIds?: string[] | null;
   departmentId?: string;
   from?: string;
   to?: string;
-  status?: string;
+  status?: AttendanceStatusValue | "absent";
   shiftTypeId?: string;
+  search?: string;
+  includeStatusCounts?: boolean;
+  sortBy?: "first_check_in";
+  /** Earlier employments of the one person listed. */
+  earlier?: EmploymentPeriod[];
   skip: number;
   take: number;
-}) => {
-  const membershipFilter =
-    args.membershipIds === null
-      ? {}
-      : args.membershipIds?.length
-        ? { membershipId: { in: args.membershipIds } }
-        : { membershipId: { in: [] as string[] } };
+};
 
-  const where: Prisma.AttendanceRecordWhereInput = {
-    organizationId: args.organizationId,
-    ...membershipFilter,
-    ...(args.status ? { status: args.status as (typeof ATTENDANCE_STATUSES)[number] } : {}),
+const beforeDay = (before: Date) => ({ workDate: { lt: before } });
+
+export const listRecords = async (args: AttendanceListInput) => {
+  const searchTerms = args.search?.trim().split(/\s+/).filter(Boolean).slice(0, 6) ?? [];
+  const scope: Prisma.AttendanceRecordWhereInput = {
+    ...listScope(
+      { ...args, membershipIds: args.membershipIds === null ? null : (args.membershipIds ?? []) },
+      beforeDay,
+    ),
     ...(args.shiftTypeId ? { shiftTypeId: args.shiftTypeId } : {}),
     ...(args.from || args.to
       ? {
@@ -515,23 +652,119 @@ export const listRecords = async (args: {
           },
         }
       : {}),
-    ...(args.departmentId
-      ? { membership: { departmentId: args.departmentId, organizationId: args.organizationId } }
+    ...(args.departmentId || searchTerms.length
+      ? {
+          membership: {
+            organizationId: args.organizationId,
+            departmentId: args.departmentId,
+            AND: searchTerms.map((contains) => ({
+              OR: [
+                { employeeNumber: { contains } },
+                { user: { firstName: { contains } } },
+                { user: { lastName: { contains } } },
+                { user: { email: { contains } } },
+              ],
+            })),
+          },
+        }
       : {}),
   };
+  const where = args.status ? { ...scope, status: args.status } : scope;
 
-  const [total, rows] = await Promise.all([
+  const [total, rows, statusCounts] = await Promise.all([
     prisma.attendanceRecord.count({ where }),
-    prisma.attendanceRecord.findMany({
-      where,
-      include: recordInclude,
-      orderBy: [{ workDate: "desc" }, { membershipId: "asc" }],
-      skip: args.skip,
-      take: args.take,
-    }),
+    // One person has one record a day, so their history needs no check-in order.
+    args.sortBy === "first_check_in" && !args.earlier?.length
+      ? listFirstCheckInPage(args, searchTerms, where)
+      : prisma.attendanceRecord.findMany({
+          where,
+          include: recordInclude,
+          orderBy: [{ workDate: "desc" }, { membershipId: "asc" }],
+          skip: args.skip,
+          take: args.take,
+        }),
+    args.includeStatusCounts ? summarizeAttendanceStatuses(scope) : undefined,
   ]);
 
-  return { total, rows };
+  return { total, rows, statusCounts };
+};
+
+const listFirstCheckInPage = async (
+  input: AttendanceListInput,
+  searchTerms: string[],
+  where: Prisma.AttendanceRecordWhereInput,
+) => {
+  if (input.membershipIds !== null && !input.membershipIds?.length) return [];
+
+  const filters = [Prisma.sql`a.organizationId = ${input.organizationId}`];
+  if (input.membershipIds) {
+    filters.push(Prisma.sql`a.membershipId IN (${Prisma.join(input.membershipIds)})`);
+  }
+  if (input.from) filters.push(Prisma.sql`a.workDate >= ${input.from}`);
+  if (input.to) filters.push(Prisma.sql`a.workDate <= ${input.to}`);
+  if (input.status) filters.push(Prisma.sql`a.status = ${input.status}`);
+  if (input.shiftTypeId) filters.push(Prisma.sql`a.shiftTypeId = ${input.shiftTypeId}`);
+  if (input.departmentId) filters.push(Prisma.sql`m.departmentId = ${input.departmentId}`);
+  for (const searchTerm of searchTerms) {
+    const term = `%${searchTerm}%`;
+    filters.push(Prisma.sql`(
+      m.employeeNumber LIKE ${term} OR u.firstName LIKE ${term}
+      OR u.lastName LIKE ${term} OR u.email LIKE ${term}
+    )`);
+  }
+
+  const joinMembership =
+    input.departmentId || searchTerms.length
+      ? Prisma.sql`JOIN hrms_ce_memberships m
+          ON m.id = a.membershipId AND m.organizationId = a.organizationId`
+      : Prisma.empty;
+  const joinUser = searchTerms.length
+    ? Prisma.sql`JOIN hrms_ce_users u ON u.id = m.userId`
+    : Prisma.empty;
+  const limit = Prisma.raw(String(input.take));
+  const offset = Prisma.raw(String(input.skip));
+
+  // Newest day first; within a day, earliest check-in first (no check-in sorts as midnight).
+  const page = await prisma.$queryRaw<{ id: string }[]>(Prisma.sql`
+    SELECT a.id
+    FROM hrms_ce_attendance_records a
+    ${joinMembership}
+    ${joinUser}
+    WHERE ${Prisma.join(filters, " AND ")}
+    ORDER BY a.workDate DESC, COALESCE(a.checkIn, a.workDate) ASC, a.membershipId ASC, a.id ASC
+    LIMIT ${limit} OFFSET ${offset}
+  `);
+  const ids = page.map((record) => record.id);
+  if (!ids.length) return [];
+  const records = await prisma.attendanceRecord.findMany({
+    where: { ...where, id: { in: ids } },
+    include: recordInclude,
+  });
+  const recordsById = new Map(records.map((record) => [record.id, record]));
+  return ids.flatMap((id) => {
+    const record = recordsById.get(id);
+    return record ? [record] : [];
+  });
+};
+
+const summarizeAttendanceStatuses = async (scope: Prisma.AttendanceRecordWhereInput) => {
+  const [groups, notCheckedIn] = await Promise.all([
+    prisma.attendanceRecord.groupBy({
+      by: ["status"],
+      where: { ...scope, status: { in: ["present", "half_day", "on_leave"] } },
+      _count: { _all: true },
+    }),
+    prisma.attendanceRecord.count({
+      where: { ...scope, checkIn: null, status: { not: "on_leave" } },
+    }),
+  ]);
+  const counts = new Map(groups.map((group) => [group.status, group._count._all]));
+  return {
+    present: counts.get("present") ?? 0,
+    half_day: counts.get("half_day") ?? 0,
+    on_leave: counts.get("on_leave") ?? 0,
+    not_checked_in: notCheckedIn,
+  };
 };
 
 export const listRecordsForExport = (args: {
@@ -540,17 +773,12 @@ export const listRecordsForExport = (args: {
   from?: string;
   to?: string;
 }) => {
-  const membershipFilter =
-    args.membershipIds === null
-      ? {}
-      : args.membershipIds?.length
-        ? { membershipId: { in: args.membershipIds } }
-        : { membershipId: { in: [] as string[] } };
-
   return prisma.attendanceRecord.findMany({
     where: {
-      organizationId: args.organizationId,
-      ...membershipFilter,
+      ...listScope(
+        { ...args, membershipIds: args.membershipIds === null ? null : (args.membershipIds ?? []) },
+        beforeDay,
+      ),
       ...(args.from || args.to
         ? {
             workDate: {
@@ -1306,9 +1534,16 @@ export const bulkCorrect = async (args: {
     });
 
 /** An employee's own recent correction requests, newest first. */
-export const listMyRegularizations = (args: { organizationId: string; membershipId: string }) =>
+export const listMyRegularizations = (args: {
+  organizationId: string;
+  membershipId: string;
+  earlier: EmploymentPeriod[];
+}) =>
   prisma.attendanceRegularizationRequest.findMany({
-    where: { organizationId: args.organizationId, membershipId: args.membershipId },
+    where: employmentScope(args, args.earlier, (ids, before) => ({
+      ...ids,
+      ...(before ? { record: { workDate: { lt: before } } } : {}),
+    })),
     include: regInclude,
     orderBy: [{ createdAt: "desc" }],
     take: 20,

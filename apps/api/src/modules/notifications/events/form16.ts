@@ -3,10 +3,10 @@ import {
   resolvePermissionHolders,
 } from "../../../lib/notification-recipients.js";
 import { prisma } from "../../../lib/prisma.js";
-import { financialYearLabel } from "../../payroll/form16.rules.js";
+import { financialYearLabel, form16Name } from "../../payroll/form16.rules.js";
 import { notifyAfter, notifySafely } from "../notification.service.js";
 import { escapeHtml } from "../mailer.js";
-import { personName } from "./format.js";
+import { formatDay, personName } from "./format.js";
 
 type Actor = { membershipId: string | null; name: string | null };
 
@@ -30,6 +30,7 @@ export const notifyForm16Published = (
       const employee = await loadMemberRecipient(prisma, organizationId, first.membershipId);
       if (!employee) continue;
       const fy = financialYearLabel(first.financialYear);
+      const form = form16Name(first.financialYear);
       const revised = group.some((doc) => doc.revised);
       await notifySafely({
         organizationId,
@@ -41,17 +42,27 @@ export const notifyForm16Published = (
         linkPath: `payslips?tab=form16&fy=${first.financialYear}`,
         recipients: [employee],
         email: () => true,
+        emailTemplate: "requestApproved",
+        emailVars: {
+          badge: "TAX DOCUMENT",
+          heading: revised ? `Revised ${form} Available` : `${form} Now Available`,
+          description: revised
+            ? `Your employer issued a corrected ${form}. Please download the latest version from Kaarya.`
+            : `Your ${form} for ${fy} is ready. You can view and download it from My Payslips.`,
+          formName: form,
+          financialYear: fy,
+        },
         content: () =>
           revised
             ? {
-                title: `A revised Form 16 for ${fy} is available`,
-                body: "Your employer issued a corrected Form 16. Download the latest version from Kaarya.",
-                ctaLabel: "View Form 16",
+                title: `A revised ${form} for ${fy} is available`,
+                body: `Your employer issued a corrected ${form}. Download the latest version from Kaarya.`,
+                ctaLabel: `View ${form}`,
               }
             : {
-                title: `Your Form 16 for ${fy} is now available`,
+                title: `Your ${form} for ${fy} is now available`,
                 body: "You can view and download it from My Payslips.",
-                ctaLabel: "View Form 16",
+                ctaLabel: `View ${form}`,
               },
       });
     }
@@ -88,9 +99,9 @@ export const notifyForm16PublishSummary = (
       recipients: [recipient],
       email: () => false,
       content: () => ({
-        title: `Published ${input.publishedCount} Form 16 document${input.publishedCount === 1 ? "" : "s"} for ${fy}`,
+        title: `Published ${input.publishedCount} ${form16Name(input.financialYear)} document${input.publishedCount === 1 ? "" : "s"} for ${fy}`,
         body: input.failedCount
-          ? `${input.failedCount} could not be published. Open Form 16 to review them.`
+          ? `${input.failedCount} could not be published. Open Form 130 to review them.`
           : "Employees have been notified.",
       }),
     });
@@ -121,6 +132,7 @@ export const notifyForm16Requested = (
     if (!recipients.length) return;
     const who = personName(member?.user);
     const fy = financialYearLabel(input.financialYear);
+    const form = form16Name(input.financialYear);
     await notifySafely({
       organizationId,
       type: "payroll.form16_requested",
@@ -130,12 +142,25 @@ export const notifyForm16Requested = (
       entityId: input.requestId,
       linkPath: `form16?fy=${input.financialYear}&status=requested`,
       recipients,
+      emailTemplate: "requestPending",
+      emailVars: {
+        badge: "TAX DOCUMENT",
+        heading: `${form} Request`,
+        description: `${who} has requested their ${form} for ${fy}. Please upload and publish it.`,
+        employeeName: who,
+        formName: form,
+        financialYear: fy,
+        requestedOn: formatDay(input.requestedAt),
+        footnote: "This notification has been sent to you for review and necessary action.",
+      },
       content: () => {
         const cleanNote = input.note?.trim();
         return {
-          title: `${who} requested their Form 16 for ${fy}`,
-          body: cleanNote ? escapeHtml(cleanNote) : "Upload and publish it from Finance → Form 16.",
-          ctaLabel: "Open Form 16",
+          title: `${who} requested their ${form} for ${fy}`,
+          body: cleanNote
+            ? escapeHtml(cleanNote)
+            : "Upload and publish it from Finance → Form 130.",
+          ctaLabel: "Open Form 130",
         };
       },
     });

@@ -34,7 +34,7 @@ const formatUpdated = (date: Date | null) => {
   if (seconds < 60) return "just now";
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes}m ago`;
-  return date.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
 };
 
 const authHeaders = () => {
@@ -1228,7 +1228,7 @@ export default function ServiceRequestsApprovalsPanel({
                   <label htmlFor="response-file-input">
                     Response Document *
                     <small className="muted" style={{ display: "block", marginTop: "0.2rem" }}>
-                      This request type requires an issued document (letter, certificate, Form 16,
+                      This request type requires an issued document (letter, certificate, Form 130,
                       etc.) to be provided to the employee.
                     </small>
                   </label>

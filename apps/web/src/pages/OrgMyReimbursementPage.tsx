@@ -1,16 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import {
-  Check,
-  ChevronRight,
-  Clock,
-  CloudUpload,
-  Download,
-  FileText,
-  History,
-  Paperclip,
-  X,
-} from "lucide-react";
+import { ChevronRight, CloudUpload, Download, FileText, History, Paperclip, X } from "lucide-react";
 import { api, getToken } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, readUser } from "../lib/auth";
@@ -30,7 +20,9 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import LoadingMark from "../ui/LoadingMark";
 import RowActions, { type RowAction } from "../ui/RowActions";
 import Select from "../ui/Select";
+import FromEntityTag from "../ui/FromEntityTag";
 import TablePagination from "../ui/TablePagination";
+import { REIMBURSEMENT_BUCKETS as BUCKETS } from "../ui/reimbursement-buckets";
 import SearchField from "../ui/SearchField";
 
 type Category = {
@@ -57,6 +49,8 @@ type Attachment = { id: string; fileName: string; mimeType: string; fileSize: nu
 
 type Claim = {
   id: string;
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   status: string;
   expenseDate: string;
   description: string;
@@ -81,61 +75,6 @@ type Bucket = ReimbursementBucket;
 const PAGE_SIZE = 10;
 const MAX_FILE_BYTES = 5 * 1024 * 1024;
 const FILE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".pdf"];
-
-const PaidIcon = ({ size = 18, strokeWidth = 2.2 }: { size?: number; strokeWidth?: number }) => (
-  <svg
-    width={size}
-    height={size}
-    viewBox="0 0 28 28"
-    fill="none"
-    xmlns="http://www.w3.org/2000/svg"
-    aria-hidden="true"
-  >
-    <path
-      d="M22.1667 8.16667V4.66667C22.1667 4.35725 22.0438 4.0605 21.825 3.84171C21.6062 3.62292 21.3094 3.5 21 3.5H5.83333C5.21449 3.5 4.621 3.74583 4.18342 4.18342C3.74583 4.621 3.5 5.21449 3.5 5.83333M22.1667 8.16667H5.83333C5.21449 8.16667 4.621 7.92083 4.18342 7.48325C3.74583 7.04566 3.5 6.45217 3.5 5.83333M22.1667 8.16667H23.3333C23.6428 8.16667 23.9395 8.28958 24.1583 8.50838C24.3771 8.72717 24.5 9.02391 24.5 9.33333V14M3.5 5.83333V22.1667C3.5 22.7855 3.74583 23.379 4.18342 23.8166C4.621 24.2542 5.21449 24.5 5.83333 24.5H23.3333C23.6428 24.5 23.9395 24.3771 24.1583 24.1583C24.3771 23.9395 24.5 23.6428 24.5 23.3333V18.6667M24.5 14H21C20.3812 14 19.7877 14.2458 19.3501 14.6834C18.9125 15.121 18.6667 15.7145 18.6667 16.3333C18.6667 16.9522 18.9125 17.5457 19.3501 17.9832C19.7877 18.4208 20.3812 18.6667 21 18.6667H24.5M24.5 14C24.8094 14 25.1062 14.1229 25.325 14.3417C25.5438 14.5605 25.6667 14.8572 25.6667 15.1667V17.5C25.6667 17.8094 25.5438 18.1062 25.325 18.325C25.1062 18.5437 24.8094 18.6667 24.5 18.6667"
-      strokeWidth={strokeWidth}
-      strokeLinecap="round"
-      stroke="currentColor"
-    />
-  </svg>
-);
-
-const BUCKETS: Array<{
-  id: Bucket;
-  label: string;
-  title: string;
-  subtitle: string;
-  icon: ComponentType<{ size?: number; strokeWidth?: number }>;
-}> = [
-  {
-    id: "pending",
-    label: "Pending",
-    title: "Pending Reimbursements",
-    subtitle: "Showing reimbursement requests awaiting approval.",
-    icon: Clock,
-  },
-  {
-    id: "approved",
-    label: "Approved",
-    title: "Approved Reimbursements",
-    subtitle: "Showing approved reimbursement requests.",
-    icon: Check,
-  },
-  {
-    id: "paid",
-    label: "Paid",
-    title: "Paid Reimbursements",
-    subtitle: "Showing paid reimbursements.",
-    icon: PaidIcon,
-  },
-  {
-    id: "rejected",
-    label: "Rejected",
-    title: "Rejected Reimbursements",
-    subtitle: "Showing rejected reimbursement requests.",
-    icon: X,
-  },
-];
 
 const STATUS_LABELS: Record<string, string> = {
   draft: "Draft",
@@ -793,6 +732,16 @@ export default function OrgMyReimbursementPage() {
 
   if (loading) return <LoadingMark label="Loading reimbursement" />;
 
+  const notConfigured = (
+    <section className="myr-card myr-empty">
+      <span className="myr-empty-icon" aria-hidden="true">
+        <FileText size={28} />
+      </span>
+      <h2>Reimbursement not configured</h2>
+      <p>Reimbursement is not configured for your organization yet.</p>
+    </section>
+  );
+
   return (
     <div className="myr-page">
       <header className="myr-header">
@@ -800,14 +749,8 @@ export default function OrgMyReimbursementPage() {
         <p>Track and manage your expense claims</p>
       </header>
 
-      {categories.length === 0 && !externalProvider ? (
-        <section className="myr-card myr-empty">
-          <span className="myr-empty-icon" aria-hidden="true">
-            <FileText size={28} />
-          </span>
-          <h2>Reimbursement not configured</h2>
-          <p>Reimbursement is not configured for your organization yet.</p>
-        </section>
+      {categories.length === 0 && !externalProvider && claims.length === 0 ? (
+        notConfigured
       ) : (
         <>
           <div className="myr-stats">
@@ -941,6 +884,7 @@ export default function OrgMyReimbursementPage() {
                           >
                             <td className="myr-title-cell" title={row.title || undefined}>
                               <div className="myr-title-text">{row.title || "—"}</div>
+                              <FromEntityTag name={row.fromEntity} />
                             </td>
                             <td>{formatDMY(row.expenseDate)}</td>
                             <td>
@@ -991,7 +935,9 @@ export default function OrgMyReimbursementPage() {
                 </p>
               </div>
             </section>
-          ) : !activeBucket ? (
+          ) : activeBucket ? null : categories.length === 0 ? (
+            notConfigured
+          ) : (
             <section className="myr-card myr-form-card">
               <div className="myr-form-head">
                 <h2>Claim a Reimbursement</h2>
@@ -1218,7 +1164,7 @@ export default function OrgMyReimbursementPage() {
                 ) : null}
               </form>
             </section>
-          ) : null}
+          )}
         </>
       )}
 
@@ -1369,10 +1315,11 @@ function DetailDialog({
   const approved = lastEvent(claim, isApprovedEvent);
   const rejected = lastEvent(claim, isRejectedEvent);
   const rejectionReason = claim.reviewerComment?.trim() || rejected?.comment?.trim() || "";
-  const canEdit = !externalReadOnly && (claim.status === "draft" || claim.status === "submitted");
+  const readOnly = externalReadOnly || Boolean(claim.fromEntity);
+  const canEdit = !readOnly && (claim.status === "draft" || claim.status === "submitted");
   const canWithdraw =
-    !externalReadOnly && (claim.status === "submitted" || claim.status === "under_review");
-  const canResubmit = !externalReadOnly && claim.status === "rejected";
+    !readOnly && (claim.status === "submitted" || claim.status === "under_review");
+  const canResubmit = !readOnly && claim.status === "rejected";
   const selectedCategory = categories.find((category) => category.id === categoryId) ?? null;
   const limitWarning = editing
     ? exceededClaimLimit(selectedCategory, parseAmount(amount), expenseDate, claims, claim.id)
@@ -1679,7 +1626,9 @@ function DetailDialog({
               <div className="myr-detail-main">
                 <div>
                   <span>Title</span>
-                  <strong>{claim.title || "—"}</strong>
+                  <strong>
+                    {claim.title || "—"} <FromEntityTag name={claim.fromEntity} />
+                  </strong>
                 </div>
                 <div>
                   <span>Type</span>

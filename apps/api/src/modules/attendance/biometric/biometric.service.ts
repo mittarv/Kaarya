@@ -10,6 +10,8 @@ import { assertPayrollUnlockedForDates } from "../../../lib/payroll-lock.js";
 import { recomputeAttendanceRange } from "../attendance-day-engine.js";
 import { parentClocksFromSegments } from "../attendance-segments.js";
 import { lockAttendanceMembership } from "../attendance-punch-lock.js";
+import type { AttendanceShiftRef } from "../attendance-upload.types.js";
+import { isOvernightShift, resolvePunchWorkDate } from "../attendance-upload.validator.js";
 import {
   buildUpdateUserInfoCommand,
   formatAdmsCommandPollResponse,
@@ -45,6 +47,37 @@ type BiometricSegment = {
 
 const BIOMETRIC_WRONG_METHOD = "This check-in must be closed in Kaarya.";
 const PUNCH_OUTSIDE_OPEN_SEGMENT = "Punch conflicts with an existing attendance segment.";
+/** Minutes past midnight of an instant on the organization's wall clock. */
+const wallMinutes = (instant: Date, timeZone: string) => {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(instant);
+  const read = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((part) => part.type === type)?.value ?? "0");
+  return read("hour") * 60 + read("minute");
+};
+
+/** Work date of a punch: the calendar date, or the previous day for an overnight shift (same rule as the CSV upload). */
+export const punchWorkDate = (
+  punchedAt: Date,
+  timeZone: string,
+  shift: AttendanceShiftRef | null,
+) =>
+  resolvePunchWorkDate(
+    todayInTimeZone(timeZone, punchedAt),
+    wallMinutes(punchedAt, timeZone),
+    shift,
+  );
+
+const nextCalendarDate = (isoDate: string) => {
+  const date = new Date(`${isoDate}T00:00:00.000Z`);
+  date.setUTCDate(date.getUTCDate() + 1);
+  return date.toISOString().slice(0, 10);
+};
+
 const DEVICE_IN_MODES = new Set([0, 3, 4]);
 const DEVICE_OUT_MODES = new Set([1, 2, 5]);
 
@@ -69,6 +102,11 @@ export function applyBiometricPunches(
     }
     if (latest && punchedAt <= (latest.checkOut ?? latest.checkIn)) {
       ignored.set(id, PUNCH_OUTSIDE_OPEN_SEGMENT);
+      continue;
+    }
+
+    if (pairingMode === "toggle" && open && punchedAt.getTime() - open.checkIn.getTime() < 15_000) {
+      ignored.set(id, "Duplicate device punch.");
       continue;
     }
 
@@ -388,8 +426,24 @@ export async function processPendingPunches(organizationId: string, options?: { 
   // Also pre-load active memberships for fallback match
   const activeMembers = await prisma.membership.findMany({
     where: { organizationId, employmentStatus: "active" },
-    select: { id: true, employeeNumber: true, biometricId: true },
+    select: {
+      id: true,
+      employeeNumber: true,
+      biometricId: true,
+      shiftType: { select: { id: true, name: true, startTime: true, endTime: true } },
+    },
   });
+  // Same shift rule as the day engine: the employee's shift, else the oldest active shift.
+  const defaultShift = await prisma.shiftType.findFirst({
+    where: { organizationId, status: "active" },
+    orderBy: { createdAt: "asc" },
+    select: { id: true, name: true, startTime: true, endTime: true },
+  });
+  const shiftByMember = new Map(
+    activeMembers.map((member) => [member.id, member.shiftType ?? null] as const),
+  );
+  const shiftFor = (membershipId: string): AttendanceShiftRef | null =>
+    shiftByMember.get(membershipId) ?? defaultShift ?? null;
 
   let processedCount = 0;
   let unmatchedCount = 0;
@@ -441,7 +495,7 @@ export async function processPendingPunches(organizationId: string, options?: { 
       continue;
     }
 
-    const workDate = todayInTimeZone(timeZone, punch.punchedAt);
+    const workDate = punchWorkDate(punch.punchedAt, timeZone, shiftFor(membershipId));
     const groupKey = `${membershipId}:${workDate}`;
 
     if (!groups.has(groupKey)) {
@@ -544,19 +598,29 @@ export async function processPendingPunches(organizationId: string, options?: { 
           data: { membershipId },
         });
 
-        // 6. Retrieve ALL biometric punches for this member & day
-        const allDayBiometricPunches = await tx.biometricPunch.findMany({
-          where: {
-            organizationId,
-            status: { in: ["pending", "processed"] },
-            punchedAt: {
-              gte: startOfDayInTimeZone(workDate, timeZone),
-              lte: endOfDayInTimeZone(workDate, timeZone),
+        // 6. Retrieve ALL biometric punches for this member & day. An overnight shift's day
+        // runs into the next calendar day, so read both and keep the punches that belong to it.
+        const shift = shiftFor(membershipId);
+        const overnight = isOvernightShift(shift);
+        const allDayBiometricPunches = (
+          await tx.biometricPunch.findMany({
+            where: {
+              organizationId,
+              status: { in: ["pending", "processed"] },
+              punchedAt: {
+                gte: startOfDayInTimeZone(workDate, timeZone),
+                lte: endOfDayInTimeZone(
+                  overnight ? nextCalendarDate(workDate) : workDate,
+                  timeZone,
+                ),
+              },
+              OR: [{ membershipId }, { id: { in: punchIds } }],
             },
-            OR: [{ membershipId }, { id: { in: punchIds } }],
-          },
-          orderBy: { punchedAt: "asc" },
-        });
+            orderBy: { punchedAt: "asc" },
+          })
+        ).filter(
+          (punch) => !overnight || punchWorkDate(punch.punchedAt, timeZone, shift) === workDate,
+        );
 
         const batch = new Set(punchIds);
         const pending = new Set(
@@ -580,32 +644,21 @@ export async function processPendingPunches(organizationId: string, options?: { 
           );
         }
 
-        // 7. Deduplicate accidental double-scans.
-        // Toggle mode alternates by order (1st=in, 2nd=out, …). Ingest dedupeKey only
-        // collapses identical deviceLocalTime, so a second beep 1–2s later would otherwise
-        // become an immediate checkout. Keep a short ~15s floor for that bounce; a real
-        // re-check-in ~1 minute later still opens a new session. Device mode keeps the
-        // configured duplicateWindowMinutes (and allows different inOutMode through).
+        // Toggle mode checks for repeated arrivals while pairing with the open segment.
         const dedupedBiometricPunches: typeof allDayBiometricPunches = [];
         const duplicates = new Set<string>();
-        // Toggle ignores the admin minute setting (UI disables it) and always uses ~15s.
-        const windowMs = pairingMode === "toggle" ? 15_000 : duplicateWindowMinutes * 60 * 1000;
-
-        for (const p of allDayBiometricPunches) {
-          const prev = dedupedBiometricPunches[dedupedBiometricPunches.length - 1];
-          if (!prev) {
-            dedupedBiometricPunches.push(p);
+        const windowMs = duplicateWindowMinutes * 60_000;
+        for (const punch of allDayBiometricPunches) {
+          const previous = dedupedBiometricPunches.at(-1);
+          if (
+            pairingMode === "device" &&
+            previous &&
+            punch.inOutMode === previous.inOutMode &&
+            punch.punchedAt.getTime() - previous.punchedAt.getTime() < windowMs
+          ) {
+            if (pending.has(punch.id)) duplicates.add(punch.id);
           } else {
-            const diff = Math.abs(p.punchedAt.getTime() - prev.punchedAt.getTime());
-            const keep =
-              pairingMode === "toggle"
-                ? diff >= windowMs
-                : diff >= windowMs || p.inOutMode !== prev.inOutMode;
-            if (keep) {
-              dedupedBiometricPunches.push(p);
-            } else if (pending.has(p.id)) {
-              duplicates.add(p.id);
-            }
+            dedupedBiometricPunches.push(punch);
           }
         }
 

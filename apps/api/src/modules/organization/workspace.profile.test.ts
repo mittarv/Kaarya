@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { changedSelfProfileFields, employeeSelfProfileSchema } from "./workspace.routes.js";
 import {
+  applyPendingCustomFieldOverlay,
   applyPendingProfileOverlay,
   loadProfileSectionStatuses,
   mergeProfileDocumentDecisionStatuses,
@@ -739,5 +740,20 @@ describe("profile completion after approval", () => {
       "approved",
       "rejected",
     ]);
+  });
+});
+
+describe("pending custom field overlay", () => {
+  const pending = [{ payload: { "custom.passport_number": "Z7654321", city: "Pune" } }];
+
+  it("shows queued custom values over saved ones", () => {
+    expect(
+      applyPendingCustomFieldOverlay({ passport_number: "K1234567", blood_type: "O+" }, pending),
+    ).toEqual({ passport_number: "Z7654321", blood_type: "O+" });
+  });
+
+  it("keeps custom keys out of the profile overlay", () => {
+    const overlaid = applyPendingProfileOverlay({ user: {}, profile: {} }, pending);
+    expect(overlaid.profile).toEqual({ city: "Pune" });
   });
 });

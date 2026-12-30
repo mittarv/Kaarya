@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  blockingNotes,
   canApply,
   earlierStints,
   fiscalStartMonth,
@@ -7,12 +8,43 @@ import {
   maskAccountNumber,
   periodLabel,
   payStartDate,
+  periodLockFor,
   periodHasEnded,
   periodOpenForPayroll,
+  isFinalSettlement,
   stintForPeriod,
   toCsv,
   unpaidLeaveByDate,
 } from "./payroll-run.rules.js";
+
+describe("the lock covering a payroll month", () => {
+  const month = { start: "2026-12-01", end: "2026-12-31" };
+  const lock = (start: string, end: string) => ({
+    id: start,
+    periodName: `${start} to ${end}`,
+    startDate: new Date(`${start}T00:00:00.000Z`),
+    endDate: new Date(`${end}T00:00:00.000Z`),
+  });
+
+  it("is the month's own only when the dates match exactly", () => {
+    expect(periodLockFor([lock("2026-12-01", "2026-12-31")], month)).toEqual({
+      id: "2026-12-01",
+      periodName: "2026-12-01 to 2026-12-31",
+      startDate: "2026-12-01",
+      endDate: "2026-12-31",
+      coversMonth: true,
+    });
+    expect(periodLockFor([lock("2026-11-26", "2026-12-25")], month)?.coversMonth).toBe(false);
+    expect(
+      periodLockFor([lock("2026-12-01", "2026-12-15"), lock("2026-12-16", "2026-12-31")], month)
+        ?.coversMonth,
+    ).toBe(false);
+  });
+
+  it("is nothing when no lock touches the month", () => {
+    expect(periodLockFor([lock("2026-10-01", "2026-11-30")], month)).toBeNull();
+  });
+});
 
 describe("employment stints", () => {
   const day = (iso: string) => new Date(`${iso}T00:00:00.000Z`);
@@ -152,5 +184,38 @@ describe("payStartDate", () => {
     expect(payStartDate({ joinedOn: day("2022-04-01"), rejoinedOn: null })).toBe("2022-04-01");
     expect(payStartDate({ joinedOn: null, rejoinedOn: day("2026-09-15") })).toBe("2026-09-15");
     expect(payStartDate({ joinedOn: null, rejoinedOn: null })).toBeNull();
+  });
+});
+
+describe("blockingNotes", () => {
+  it("returns only the notes that stop a payslip from being finalized", () => {
+    expect(
+      blockingNotes([
+        { code: "payroll_deduction_failed" },
+        { code: "unpaid_leave" },
+        { code: "negative_net_pay" },
+        { code: "professional_tax_state_missing" },
+        { code: "arrears_outdated" },
+      ]),
+    ).toEqual([
+      "payroll_deduction_failed",
+      "negative_net_pay",
+      "professional_tax_state_missing",
+      "arrears_outdated",
+    ]);
+  });
+});
+
+describe("isFinalSettlement", () => {
+  const december = { start: "2026-12-01", end: "2026-12-31" };
+
+  it("is true only when the last working day falls inside the payroll month", () => {
+    expect(isFinalSettlement("2026-12-01", december)).toBe(true);
+    expect(isFinalSettlement("2026-12-18", december)).toBe(true);
+    expect(isFinalSettlement("2026-12-31", december)).toBe(true);
+    expect(isFinalSettlement("2026-11-30", december)).toBe(false);
+    expect(isFinalSettlement("2027-01-01", december)).toBe(false);
+    expect(isFinalSettlement(null, december)).toBe(false);
+    expect(isFinalSettlement("2026-12-18", december, true)).toBe(false);
   });
 });

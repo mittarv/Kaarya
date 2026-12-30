@@ -1,3 +1,5 @@
+import { formatDateTime12 } from "./shift-time";
+
 export type RewardPhase = "nomination" | "review" | "voting" | "closed" | "announced";
 export type AwardType = string;
 
@@ -392,18 +394,8 @@ export const closingWithinLimit = (value: string, now = new Date()) => {
   );
 };
 
-export const formatDateTime = (iso: string | null | undefined) => {
-  if (!iso) return "—";
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString(undefined, {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "numeric",
-    minute: "2-digit",
-  });
-};
+export const formatDateTime = (iso: string | null | undefined) =>
+  iso ? formatDateTime12(iso) : "—";
 
 export const formatDate = (iso: string | null | undefined) => {
   if (!iso) return "—";

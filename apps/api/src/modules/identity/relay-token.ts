@@ -13,6 +13,10 @@ export type RelayProfile = {
   hd: string | null;
   jti: string;
   source: "superadmin" | "web";
+  /** The sign-in this token answers. Null from a relay that does not return one. */
+  nonce: string | null;
+  /** The callback the relay bound. Null from a relay that does not return one. */
+  tenantCallback: string | null;
 };
 
 export { splitDisplayName };
@@ -26,6 +30,17 @@ export const orgAdminAuthAudience = () => new URL(env.SUPERADMIN_APP_URL).host;
 export const webAuthCompleteUrl = () => `${trimSlash(env.WEB_APP_URL)}/login/google/callback`;
 
 export const webAuthAudience = () => new URL(env.WEB_APP_URL).host;
+
+/** The relay names only the host, so on one shared host it cannot tell the two apps apart. */
+export const relayAudienceIsShared = () => orgAdminAuthAudience() === webAuthAudience();
+
+/**
+ * The relay stores the callback it was given and does not rewrite it. Kaarya builds
+ * that callback with the same trailing-slash trim, so a trailing slash is the only
+ * harmless difference a comparison should ignore.
+ */
+export const relayCallbackMatches = (claim: string, expected: string) =>
+  claim.replace(/\/+$/, "") === expected.replace(/\/+$/, "");
 
 export const allowedRelayAudiences = () => {
   const superAudience = orgAdminAuthAudience();
@@ -94,5 +109,7 @@ export const verifyRelayAuthToken = async (token: string): Promise<RelayProfile>
     hd: readString(payload, "hd"),
     jti,
     source,
+    nonce: readString(payload, "nonce"),
+    tenantCallback: readString(payload, "tenant_callback"),
   };
 };

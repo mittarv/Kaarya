@@ -1,4 +1,17 @@
-import { roundMoney } from "./calculation-engine.js";
+import {
+  isTdsLabel,
+  taxYearLabel,
+  tdsInstalment,
+  yearlyTds,
+  type TdsInput,
+  type TdsWorking,
+} from "./salary-tds.js";
+import { isReferenceOnlyBase, roundMoney, type CalculationMethod } from "./calculation-engine.js";
+import {
+  isProfessionalTaxLabel,
+  professionalTaxOn,
+  type ProfessionalTaxSlabs,
+} from "./professional-tax.js";
 import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
 
 /**
@@ -7,7 +20,7 @@ import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
  *
  * - Monthly components pay annual / 12, prorated by paid days over calendar days.
  * - Paid days = days employed in the month that a salary version covers, less unpaid
- *   leave and any loss-of-pay days payroll adds by hand.
+ *   leave and any loss-of-pay days payroll adds by hand. Variable pay ignores loss of pay.
  * - Quarterly, half-yearly and yearly components pay in the last month of their
  *   fiscal-year bucket, prorated by days employed in that bucket. Loss of pay does not
  *   reduce them. A leaver is paid the share accrued so far in their final month.
@@ -42,6 +55,12 @@ export type CompensationSliceLine = {
   taxable: boolean;
   payFrequency: string;
   sortOrder: number;
+  /** How the line was calculated, so a Gross line whose parts are paid is not paid too. */
+  calculationMethod?: string | null;
+  referenceComponentId?: string | null;
+  percent?: number | null;
+  /** Loss of pay is not taken from it. */
+  variablePay?: boolean;
 };
 
 export type CompensationSlice = {
@@ -51,11 +70,13 @@ export type CompensationSlice = {
   annualCtc: number;
   currency: string;
   lines: CompensationSliceLine[];
+  /** Optional payroll-only deductions this salary has. */
+  optionalPayrollIds?: string[];
 };
 
 export type PayslipAdjustmentInput = {
   id: string;
-  kind: "earning" | "deduction";
+  kind: "earning" | "deduction" | "reimbursement";
   label: string;
   amount: number;
   taxable: boolean;
@@ -66,6 +87,8 @@ export type PayslipPayrollDeductionInput = {
   componentId: string;
   label: string;
   taxable: boolean;
+  /** False for PT/TDS: the full month is deducted whatever the paid days. Default true. */
+  prorate?: boolean;
   /** Annual amount for each compensation version that overlaps the month. */
   byCompensationId: Array<{ compensationId: string; annualAmount: number }>;
 };
@@ -80,6 +103,17 @@ export type PayslipReimbursementInput = {
 export type EmploymentStintInput = { from: string | null; to: string };
 
 export type PayslipCalcInput = {
+  /** Null or missing when TDS (India) is off. */
+  tds?: TdsInput | null;
+  /** Null or missing when Professional Tax (India) is off. */
+  professionalTax?: {
+    id: string;
+    slabs: ProfessionalTaxSlabs;
+    /** Already deducted this tax year on settled payslips. */
+    withheld: number;
+    /** Tax from an earlier entity is not in `withheld`, because a state is not saved. */
+    earlierStateUnknown?: boolean;
+  } | null;
   year: number;
   month: number;
   /** 1–12. */
@@ -100,6 +134,23 @@ export type PayslipCalcInput = {
   payrollDeductions?: PayslipPayrollDeductionInput[];
   /** Settled payslips that already paid these one-time components. */
   paidOnceComponentIds?: ReadonlySet<string>;
+  /** Extra days worked, paid at the newest version's monthly earnings rate. */
+  extraDays?: number;
+  /** Components switched off for this month only. */
+  excludedComponentIds?: ReadonlySet<string>;
+  /** Component id → final amount typed for this month only. */
+  lineAmounts?: ReadonlyMap<string, number>;
+};
+
+/** A line changed on one payslip. The salary, its template and other months keep theirs. */
+export type PayslipLineChange = {
+  componentId: string;
+  section: "earning" | "deduction";
+  label: string;
+  /** What payroll works out without the change. */
+  calculated: number;
+  /** Null when the line is left out this month. */
+  amount: number | null;
 };
 
 export const PAYSLIP_SECTIONS = [
@@ -113,7 +164,7 @@ export type PayslipSection = (typeof PAYSLIP_SECTIONS)[number];
 
 export type PayslipItemDraft = {
   section: PayslipSection;
-  source: "structure" | "adjustment" | "reimbursement" | "payroll";
+  source: "structure" | "adjustment" | "reimbursement" | "payroll" | "extra_days";
   label: string;
   componentId: string | null;
   sourceId: string | null;
@@ -146,10 +197,14 @@ export type PayslipCalcResult =
       reimbursementTotal: number;
       employerContributions: number;
       lopAmount: number;
+      extraDays: number;
+      extraDaysAmount: number;
       netPay: number;
       items: PayslipItemDraft[];
       notes: PayslipNote[];
       excludedEmployeePfAdjustmentIds: string[];
+      /** How TDS (India) was worked out, or null when it does not apply. */
+      tds: TdsWorking | null;
     }
   | { ok: false; code: "not_employed" | "no_compensation" | "currency_mismatch"; message: string };
 
@@ -232,6 +287,66 @@ const sliceCovering = (slices: CompensationSlice[], date: string) => {
 const sumMoney = (values: number[]) =>
   values.reduce((total, value) => total + Math.round(value * 100), 0) / 100;
 
+/** Lines a slice pays: no Gross container whose parts are paid, nothing switched off. */
+const payableLines = (slice: CompensationSlice, excluded: ReadonlySet<string>) => {
+  const asCalc = slice.lines.map((line) => ({
+    componentId: line.componentId,
+    componentName: line.name,
+    componentType: line.componentType,
+    calculationMethod: (line.calculationMethod ?? "fixed") as CalculationMethod,
+    referenceComponentId: line.referenceComponentId ?? null,
+    percent: line.percent ?? null,
+  }));
+  return slice.lines.filter(
+    (line, index) =>
+      !excluded.has(line.componentId) &&
+      !(line.calculationMethod && isReferenceOnlyBase(asCalc[index]!, asCalc)),
+  );
+};
+
+/**
+ * Taxable pay still to come this tax year, month by month, so a yearly bonus or a
+ * last working day is known from the first month instead of surprising the last one.
+ */
+const expectedTaxable = (input: PayslipCalcInput, taxYear: number) => {
+  const newest = input.slices.reduce((a, b) => (b.effectiveFrom > a.effectiveFrom ? b : a));
+  const once = input.slices.flatMap((slice) =>
+    slice.lines.filter((line) => line.payFrequency === "once").map((line) => line.componentId),
+  );
+  let total = 0;
+  let months = 1;
+  for (let next = input.year * 12 + input.month; next < (taxYear + 1) * 12 + 3; next += 1) {
+    const result = calculatePayslip({
+      ...input,
+      year: Math.floor(next / 12),
+      month: (next % 12) + 1,
+      // A raise that has not started is not loaded, so today's salary carries on.
+      slices: input.slices.map((slice) =>
+        slice === newest ? { ...slice, effectiveTo: null } : slice,
+      ),
+      unpaidLeave: new Map(),
+      manualLopDays: 0,
+      extraDays: 0,
+      adjustments: [],
+      reimbursements: [],
+      payrollDeductions: [],
+      paidOnceComponentIds: new Set(once),
+      excludedComponentIds: undefined,
+      lineAmounts: undefined,
+      tds: null,
+      professionalTax: null,
+    });
+    if (!result.ok) break;
+    months += 1;
+    total += sumMoney(
+      result.items
+        .filter((item) => item.section === "earning" && item.taxable)
+        .map((item) => item.amount),
+    );
+  }
+  return { total: roundMoney(total), months };
+};
+
 const formatDays = (value: number) => (Number.isInteger(value) ? String(value) : value.toFixed(1));
 
 const SECTION_ORDER: Record<PayslipSection, number> = {
@@ -240,6 +355,8 @@ const SECTION_ORDER: Record<PayslipSection, number> = {
   employer_contribution: 2,
   reimbursement: 3,
 };
+
+export const NO_SALARY_THIS_MONTH = "No salary is assigned for this month.";
 
 export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => {
   const period = payrollPeriod(input.year, input.month);
@@ -272,7 +389,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     return {
       ok: false,
       code: "no_compensation",
-      message: "No salary is assigned for this month.",
+      message: NO_SALARY_THIS_MONTH,
     };
   }
   const currency = monthSlices[0]!.currency;
@@ -376,24 +493,59 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     }
   };
 
+  const excluded = input.excludedComponentIds ?? new Set<string>();
+  const typed = input.lineAmounts ?? new Map<string, number>();
+  const tds = input.tds;
+  const tdsReplaces = Boolean(tds && currency === "INR");
+  const tdsApplies = tdsReplaces && !excluded.has(tds!.id);
+  const pt = input.professionalTax;
+  const ptReplaces = Boolean(pt && currency === "INR");
+  const ptApplies = ptReplaces && !excluded.has(pt!.id);
+  const skippedTds: string[] = [];
+  const skippedPt: string[] = [];
+  /** TDS (India) and Professional Tax (India) are worked out separately, and replace any other. */
+  const skipReplaced = (line: { componentId: string; name: string; componentType: string }) => {
+    if (line.componentId === tds?.id || line.componentId === pt?.id) return true;
+    if (line.componentType !== "deduction") return false;
+    const skipped =
+      tdsReplaces && isTdsLabel(line.name)
+        ? skippedTds
+        : ptReplaces && isProfessionalTaxLabel(line.name)
+          ? skippedPt
+          : null;
+    if (skipped && !skipped.includes(line.name)) skipped.push(line.name);
+    return skipped !== null;
+  };
+  const excludedNames: string[] = [];
+  if (tdsReplaces && !tdsApplies) excludedNames.push("TDS (India)");
+  if (ptReplaces && !ptApplies) excludedNames.push("Professional Tax");
+  for (const slice of input.slices) {
+    for (const line of slice.lines) {
+      if (excluded.has(line.componentId) && !excludedNames.includes(line.name)) {
+        excludedNames.push(line.name);
+      }
+    }
+  }
   let lopAmount = 0;
   for (const slice of monthSlices) {
     const days = daysBySlice.get(slice.compensationId);
     if (!days) continue;
-    const paid = days.covered - days.lop - days.manual;
-    const lost = days.lop + days.manual;
-    for (const line of slice.lines) {
+    const lopDays = days.lop + days.manual;
+    for (const line of payableLines(slice, excluded)) {
       if (asPayFrequency(line.payFrequency) !== "monthly") continue;
+      if (skipReplaced(line)) continue;
       const rate = line.annualAmount / 12;
-      accumulate(slice, line, "monthly", rate, (rate * paid) / period.days);
-      if (line.componentType === "earning") lopAmount += (rate * lost) / period.days;
+      const lost = line.variablePay ? 0 : lopDays;
+      accumulate(slice, line, "monthly", rate, (rate * (days.covered - lost)) / period.days);
+      if (line.componentType === "earning" && !typed.has(line.componentId))
+        lopAmount += (rate * lost) / period.days;
     }
   }
 
   const paidOnce = new Set(input.paidOnceComponentIds);
   for (const slice of newestFirst) {
     if (!daysBySlice.get(slice.compensationId)?.covered) continue;
-    for (const line of slice.lines) {
+    for (const line of payableLines(slice, excluded)) {
       if (
         line.componentType !== "earning" ||
         asPayFrequency(line.payFrequency) !== "once" ||
@@ -438,8 +590,8 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     for (const slice of sameCurrency) {
       const days = coveredDays.get(slice) ?? 0;
       if (days === 0) continue;
-      for (const line of slice.lines) {
-        if (asPayFrequency(line.payFrequency) !== frequency) continue;
+      for (const line of payableLines(slice, excluded)) {
+        if (asPayFrequency(line.payFrequency) !== frequency || skipReplaced(line)) continue;
         const rate = line.annualAmount / perYear;
         accumulate(slice, line, frequency, rate, (rate * days) / bucketDays);
         const names = payoutMonth ? periodicPaid : periodicAccrued;
@@ -461,23 +613,82 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     sortOrder: line.sortOrder,
   }));
 
+  const extraDays = Math.max(0, input.extraDays ?? 0);
+  const latestPaid = newestFirst.find((slice) => daysBySlice.get(slice.compensationId)?.covered);
+  let extraDaysAmount = 0;
+  if (extraDays > 0 && latestPaid) {
+    const monthly = payableLines(latestPaid, excluded).filter(
+      (line) => line.componentType === "earning" && asPayFrequency(line.payFrequency) === "monthly",
+    );
+    const label = `Extra days pay (${formatDays(extraDays)} day${extraDays === 1 ? "" : "s"})`;
+    // One line per tax treatment, so non-taxable earnings stay non-taxable on extra days.
+    for (const taxable of [true, false]) {
+      const monthlyEarnings = monthly
+        .filter((line) => line.taxable === taxable)
+        .reduce((total, line) => total + line.annualAmount / 12, 0);
+      const amount = roundMoney((monthlyEarnings / period.days) * extraDays);
+      if (amount <= 0) continue;
+      extraDaysAmount = roundMoney(extraDaysAmount + amount);
+      items.push({
+        section: "earning",
+        source: "extra_days",
+        label: taxable ? label : `${label}, non-taxable`,
+        componentId: null,
+        sourceId: null,
+        payFrequency: null,
+        monthlyRate: null,
+        amount,
+        taxable,
+        sortOrder: taxable ? 8_000 : 8_001,
+      });
+    }
+  }
+
   (input.payrollDeductions ?? []).forEach((deduction, index) => {
+    if (skipReplaced({ ...deduction, name: deduction.label, componentType: "deduction" })) return;
+    if (excluded.has(deduction.componentId)) {
+      excludedNames.push(deduction.label);
+      return;
+    }
     let amount = 0;
     let monthlyRate = 0;
     let rateFrom = "";
+    const prorate = deduction.prorate !== false;
     for (const part of deduction.byCompensationId) {
-      if (part.annualAmount <= 0) continue;
+      // A full-month item follows the newest salary, even when that one has none.
+      if (part.annualAmount <= 0 && prorate) continue;
       const slice = monthSlices.find((row) => row.compensationId === part.compensationId);
       const days = slice ? daysBySlice.get(slice.compensationId) : undefined;
       if (!slice || !days) continue;
       const paid = days.covered - days.lop - days.manual;
       if (paid <= 0) continue;
       const rate = part.annualAmount / 12;
-      amount += (rate * paid) / period.days;
+      if (prorate) amount += (rate * paid) / period.days;
       if (slice.effectiveFrom >= rateFrom) {
         monthlyRate = rate;
         rateFrom = slice.effectiveFrom;
       }
+    }
+    // Unprorated items (PT, TDS) deduct the newest paid version's full monthly amount once.
+    // Days a version carried it as its own line are already deducted, so only the rest is due.
+    if (!prorate) {
+      const isSame = (componentId: string | null, label: string) =>
+        componentId === deduction.componentId ||
+        (isEmployeePf(deduction.label) && isEmployeePf(label));
+      const own = items.filter(
+        (item) =>
+          item.source === "structure" &&
+          item.section === "deduction" &&
+          item.payFrequency === "monthly" &&
+          isSame(item.componentId, item.label),
+      );
+      const newest = monthSlices.find((slice) => slice.effectiveFrom === rateFrom);
+      if (
+        newest?.lines.some((l) => l.componentType === "deduction" && isSame(l.componentId, l.name))
+      )
+        monthlyRate =
+          own.reduce((total, item) => total + (item.monthlyRate ?? 0), 0) || monthlyRate;
+      amount = monthlyRate - own.reduce((total, item) => total + item.amount, 0);
     }
     amount = roundMoney(amount);
     if (amount <= 0) return;
@@ -494,6 +705,17 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       sortOrder: 9_000 + index,
     });
   });
+
+  // A typed amount is final. A deduction can have two lines, so it goes on the first.
+  const typedLeft = new Map(typed);
+  for (const item of items.slice()) {
+    if (!item.componentId || item.section === "employer_contribution") continue;
+    if (!typed.has(item.componentId)) continue;
+    const amount = typedLeft.get(item.componentId);
+    if (amount === undefined) items.splice(items.indexOf(item), 1);
+    else item.amount = amount;
+    typedLeft.delete(item.componentId);
+  }
 
   const notes: PayslipNote[] = [];
   const excludedEmployeePfAdjustmentIds: string[] = [];
@@ -516,7 +738,7 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       payFrequency: null,
       monthlyRate: null,
       amount: roundMoney(adjustment.amount),
-      taxable: adjustment.kind === "earning" ? adjustment.taxable : false,
+      taxable: adjustment.kind === "deduction" ? false : adjustment.taxable,
       sortOrder: 10_000 + index,
     });
   });
@@ -534,6 +756,126 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
       sortOrder: 20_000 + index,
     });
   });
+
+  if (pt && ptApplies) {
+    const gross = sumMoney(
+      items.filter((item) => item.section === "earning").map((item) => item.amount),
+    );
+    const amount = typed.get(pt.id) ?? professionalTaxOn(pt.slabs, gross, pt.withheld);
+    // One typed in for this month wins, so the person does not pay twice.
+    const typedIn = items.some(
+      (item) =>
+        item.source === "adjustment" &&
+        item.section === "deduction" &&
+        isProfessionalTaxLabel(item.label),
+    );
+    if (amount > 0 && !typedIn)
+      items.push({
+        section: "deduction",
+        source: "payroll",
+        label: "Professional Tax",
+        componentId: pt.id,
+        sourceId: null,
+        payFrequency: "monthly",
+        monthlyRate: null,
+        amount,
+        taxable: false,
+        sortOrder: 7890,
+      });
+    // An amount Finance typed in is their decision, so nothing is left to settle.
+    if (pt.earlierStateUnknown && amount > 0 && !typedIn && !typed.has(pt.id))
+      notes.push({
+        code: "professional_tax_state_missing",
+        message:
+          "Professional Tax from an earlier entity is not counted toward the yearly limit. Before finalizing, choose the state in Professional Tax (India) in both entities, or add a Professional Tax deduction with the amount you reviewed.",
+      });
+    if (skippedPt.length > 0) {
+      notes.push({
+        code: "duplicate_professional_tax",
+        message: `${skippedPt.join(", ")} was not deducted because Professional Tax (India) replaces it.`,
+      });
+    }
+  }
+
+  let tdsWorking: TdsWorking | null = null;
+  if (tds && tdsApplies) {
+    const { details, settings, year } = tds;
+    const sum = (section: PayslipSection, taxable?: boolean) =>
+      sumMoney(
+        items
+          .filter((item) => item.section === section && (!taxable || item.taxable))
+          .map((item) => item.amount),
+      );
+    const thisMonth = sumMoney([sum("earning", true), sum("reimbursement", true)]);
+    const later = expectedTaxable(input, year);
+    const ownPay = details?.ownPay ?? 0;
+    const previousPay = details?.previousPay ?? 0;
+    const income = sumMoney([previousPay, tds.paidIncome, ownPay, thisMonth, later.total]);
+    const yearly = yearlyTds(settings, income);
+    const ownTax = details?.ownTax ?? 0;
+    const previousTax = details?.previousTax ?? 0;
+    const instalment = tdsInstalment({
+      total: yearly.total,
+      alreadyDeducted: sumMoney([tds.withheld, ownTax, previousTax]),
+      months: later.months,
+      room: sum("earning") - sum("deduction"),
+    });
+    const amount = typed.get(tds.id) ?? instalment.amount;
+    if (amount > 0)
+      items.push({
+        section: "deduction",
+        source: "payroll",
+        label: "TDS (India)",
+        componentId: tds.id,
+        sourceId: null,
+        payFrequency: "monthly",
+        monthlyRate: null,
+        amount,
+        taxable: false,
+        sortOrder: 7900,
+      });
+    tdsWorking = {
+      ...yearly,
+      year,
+      cessRate: settings.cess,
+      paidIncome: tds.paidIncome,
+      ownPay,
+      thisMonth,
+      expected: later.total,
+      withheld: tds.withheld,
+      ownTax,
+      previousCompany: details?.previousCompany ?? null,
+      previousPay,
+      previousTax,
+      due: instalment.due,
+      months: later.months,
+      amount,
+    };
+    if (instalment.heldBack > 0 && !typed.has(tds.id)) {
+      notes.push({
+        code: "tds_held_back",
+        message:
+          later.months > 1
+            ? `This month's pay is too low for the full TDS. ₹${instalment.heldBack} moves to later months.`
+            : `This month's pay is too low for the full TDS. ₹${instalment.heldBack} stays undeducted for this tax year.`,
+      });
+    }
+    if (tds.settingsYear < year) {
+      notes.push({
+        code: "tds_settings_old",
+        message: `TDS uses the slabs saved for ${taxYearLabel(tds.settingsYear)}. Check them for ${taxYearLabel(year)}.`,
+      });
+    }
+    // Reminders only help when a full year at this pay could be taxed.
+    const fullYear = previousPay + ((thisMonth + later.total) / later.months) * 12;
+    if (yearlyTds(settings, Math.max(income, fullYear)).total > 0) notes.push(...tds.notes);
+    if (skippedTds.length > 0) {
+      notes.push({
+        code: "duplicate_tds",
+        message: `${skippedTds.join(", ")} was not deducted because TDS (India) replaces it.`,
+      });
+    }
+  }
 
   items.sort(
     (a, b) => SECTION_ORDER[a.section] - SECTION_ORDER[b.section] || a.sortOrder - b.sortOrder,
@@ -574,6 +916,18 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     notes.push({
       code: "unassigned_days",
       message: `${formatDays(unassignedDays)} day(s) had no salary assigned and are unpaid.`,
+    });
+  }
+  if (excludedNames.length > 0) {
+    notes.push({
+      code: "component_excluded",
+      message: `Not included this month: ${excludedNames.join(", ")}.`,
+    });
+  }
+  if (extraDaysAmount > 0) {
+    notes.push({
+      code: "extra_days",
+      message: `${formatDays(extraDays)} extra day(s) worked are paid.`,
     });
   }
   if (unpaidLeaveDays > 0) {
@@ -630,9 +984,57 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     reimbursementTotal,
     employerContributions,
     lopAmount: roundMoney(lopAmount),
+    extraDays,
+    extraDaysAmount,
     netPay,
     items,
     notes,
     excludedEmployeePfAdjustmentIds,
+    tds: tdsWorking,
   };
 };
+
+/** The payslip's changed lines, each with what payroll works out when that one is undone. */
+export const payslipLineChanges = (
+  input: PayslipCalcInput,
+  saved: PayslipLineChange[],
+): PayslipLineChange[] => {
+  const excluded = input.excludedComponentIds ?? new Set<string>();
+  const typed = input.lineAmounts ?? new Map<string, number>();
+  return [...new Set([...excluded, ...typed.keys()])].flatMap((componentId) => {
+    const result = calculatePayslip({
+      ...input,
+      excludedComponentIds: new Set([...excluded].filter((id) => id !== componentId)),
+      lineAmounts: new Map([...typed].filter(([id]) => id !== componentId)),
+    });
+    const lines = result.ok
+      ? result.items.filter(
+          (item) => item.componentId === componentId && item.section !== "employer_contribution",
+        )
+      : [];
+    const amount = excluded.has(componentId) ? null : typed.get(componentId)!;
+    const before = saved.find((change) => change.componentId === componentId);
+    if (!lines[0]) return before ? [{ ...before, calculated: 0, amount }] : [];
+    return [
+      {
+        componentId,
+        section: lines[0].section as PayslipLineChange["section"],
+        label: lines[0].label,
+        calculated: sumMoney(lines.map((item) => item.amount)),
+        amount,
+      },
+    ];
+  });
+};
+
+/** Reads a payslip's stored line changes; payslips from before they were kept have none. */
+export const storedLineChanges = (value: unknown): PayslipLineChange[] =>
+  Array.isArray(value) ? (value as PayslipLineChange[]) : [];
+
+/** Component id → amount typed on a payslip, for the calculation. */
+export const typedAmounts = (value: unknown): Map<string, number> =>
+  new Map(
+    storedLineChanges(value).flatMap((change) =>
+      change.amount === null ? [] : [[change.componentId, change.amount] as const],
+    ),
+  );

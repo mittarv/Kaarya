@@ -46,6 +46,7 @@ import ConfirmDialog from "../ui/ConfirmDialog";
 import EmployeeDocumentModal from "../ui/EmployeeDocumentModal";
 import FormModal from "../ui/FormModal";
 import { ProfileChangeReviewModal, getProfileChangeSummary } from "../ui/ProfileChangeReviewModal";
+import FromEntityTag from "../ui/FromEntityTag";
 import LeavePayTag from "../ui/LeavePayTag";
 import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
@@ -920,6 +921,13 @@ export default function OrgLeaveOpsPage({
       .finally(() => setLoading(false));
   }, [load, showApprovals, showError]);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void load().catch(() => undefined);
+    }, 20_000);
+    return () => window.clearInterval(timer);
+  }, [load]);
+
   const closeDocumentPreview = useCallback(() => {
     setViewingDocument(null);
     setDocumentPreviewError(null);
@@ -1471,7 +1479,7 @@ export default function OrgLeaveOpsPage({
                   onClick={() => setApprovalPane("request-types")}
                 >
                   <Settings2 size={16} aria-hidden />
-                  Request Types Catalog
+                  Request Type Configuration
                 </Button>
               ) : null}
             </div>
@@ -2960,7 +2968,10 @@ export default function OrgLeaveOpsPage({
                     const canCancel = canWithdrawOwnLeave(row, undefined, autoApproval);
                     return (
                       <tr key={row.id}>
-                        <td>{row.leaveType?.name ?? row.leaveTypeId}</td>
+                        <td>
+                          {row.leaveType?.name ?? row.leaveTypeId}{" "}
+                          <FromEntityTag name={row.fromEntity} />
+                        </td>
                         <td>
                           {row.startDate}
                           {row.endDate !== row.startDate ? ` → ${row.endDate}` : ""}

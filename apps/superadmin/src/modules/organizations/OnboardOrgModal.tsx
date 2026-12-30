@@ -11,7 +11,7 @@ import { type EntityAdmin } from "../admin/utils";
 import EntityAdministratorPicker, { type AdminPickerValue } from "./EntityAdministratorPicker";
 import HolidayCalendarMultiSelect from "./HolidayCalendarMultiSelect";
 import EntityModulesSelector from "./EntityModulesSelector";
-import ReimbursementSetupModal from "./ReimbursementSetupModal";
+import ReimbursementSetupModal, { beginBillablesConsent } from "./ReimbursementSetupModal";
 
 const emptyAuth = (): AuthMethodValue => ({
   googleLoginEnabled: false,
@@ -45,6 +45,7 @@ export default function OnboardOrgModal({
 }: Props) {
   const [saving, setSaving] = useState(false);
   const [attempted, setAttempted] = useState(false);
+  const [connectBillables, setConnectBillables] = useState(false);
   const [showReimbursementSetup, setShowReimbursementSetup] = useState(false);
   const [guide, setGuide] = useState<"google" | null>(null);
   const logoInputRef = useRef<HTMLInputElement>(null);
@@ -56,7 +57,7 @@ export default function OnboardOrgModal({
     logoDataUrl: null as string | null,
     moduleIds: modules.filter((module) => module.defaultEnabled).map((module) => module.id),
     holidayCalendarIds: [] as string[],
-    reimbursementSource: "in_house" as "in_house" | "external",
+    reimbursementSource: "in_house" as "in_house" | "external" | "billables",
     reimbursementProvider: "",
     reimbursementApiUrl: "",
     reimbursementApiToken: "",
@@ -133,7 +134,11 @@ export default function OnboardOrgModal({
         }
       }
 
-      const body = await api<{ success: true; message: string }>("/api/platform/organizations", {
+      const body = await api<{
+        success: true;
+        message: string;
+        data: { organization: { id: string } };
+      }>("/api/platform/organizations", {
         method: "POST",
         body: JSON.stringify({
           name: form.name,
@@ -154,6 +159,15 @@ export default function OnboardOrgModal({
       });
       onCreated(body.message);
       onClose();
+      if (connectBillables && form.moduleIds.includes("reimbursements")) {
+        try {
+          await beginBillablesConsent(body.data.organization.id);
+        } catch (err) {
+          onError(
+            `Entity created. ${err instanceof Error ? err.message : "Connect Billables from Entity Features."}`,
+          );
+        }
+      }
     } finally {
       setSaving(false);
     }
@@ -328,6 +342,8 @@ export default function OnboardOrgModal({
       </AdminModal>
       {showReimbursementSetup ? (
         <ReimbursementSetupModal
+          connectAfterCreate={connectBillables}
+          onConnectAfterCreateChange={setConnectBillables}
           value={{
             source: form.reimbursementSource,
             provider: form.reimbursementProvider,

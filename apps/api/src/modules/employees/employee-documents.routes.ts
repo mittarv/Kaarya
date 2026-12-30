@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { isMissingStorageObject, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
+import type { StoredFile } from "../../lib/storage/types.js";
 import path from "node:path";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import {
@@ -6,11 +8,14 @@ import {
   documentTypeHasExpiry,
   documentTypeKeys,
   findMatchingQuickSlotDocument,
+  findPersonDocument,
   handleDocumentWriteError,
   IDENTITY_FILE_TYPE,
   isRequiredDocumentType,
+  listPersonDocuments,
   normalizeDocumentMeta,
-  readEmployeeDocumentFile,
+  openEmployeeDocumentFile,
+  employeeDocumentContentType,
   recordProfileDocumentDecision,
   replaceEmployeeDocumentFile,
   resolveDocumentBackupOnApprove,
@@ -19,6 +24,7 @@ import {
   saveEmployeeDocument,
   serializeEmployeeDocument,
   supersedeEmployeeDocument,
+  profileTabSectionForDocumentType,
 } from "../../lib/employee-documents.js";
 import { prisma } from "../../lib/prisma.js";
 import {
@@ -111,18 +117,13 @@ router.get(
       return;
     }
     res.setHeader?.("Cache-Control", "private, no-store");
-    const rows = await prisma.employeeDocument.findMany({
-      where: {
-        organizationId: req.organizationId!,
-        membershipId: membership.id,
-        verificationStatus: { not: "rejected" },
-      },
-      include: {
-        uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
-      },
-      orderBy: { createdAt: "desc" },
+    res.json({
+      success: true,
+      data: await listPersonDocuments(
+        { organizationId: req.organizationId!, membershipId: membership.id },
+        req.membershipId,
+      ),
     });
-    res.json({ success: true, data: rows.map(serializeEmployeeDocument) });
   },
 );
 
@@ -264,11 +265,12 @@ router.post(
           superseded: Boolean(existingTarget),
         },
       });
-      if (requiresApproval) {
-        await notifyDocumentUploaded(row, {
-          membershipId: membership.id,
-          name: actorDisplayName(req.user!),
-        });
+      if (isOwner || requiresApproval) {
+        void notifyDocumentUploaded(
+          row,
+          { membershipId: membership.id, name: actorDisplayName(req.user!) },
+          existingTarget ? "updated" : "added",
+        );
       }
       emitProfileUpdated({
         organizationId: req.organizationId!,
@@ -298,62 +300,59 @@ router.get(
     if (!membership) {
       return;
     }
-    const row = await prisma.employeeDocument.findFirst({
-      where: {
-        id: paramId(req.params.documentId),
-        organizationId: req.organizationId,
-        membershipId: membership.id,
-      },
-    });
+    const row = await findPersonDocument(
+      { organizationId: req.organizationId!, membershipId: membership.id },
+      paramId(req.params.documentId),
+      req.membershipId,
+    );
     if (!row) {
       res.status(404).json({ success: false, message: "Document not found." });
       return;
     }
-    let buffer: Buffer;
+    let file: StoredFile;
     try {
-      buffer = await readEmployeeDocumentFile({
-        organizationId: req.organizationId!,
+      file = await openEmployeeDocumentFile({
+        organizationId: row.organizationId,
         membershipId: row.membershipId,
         storageKey: row.storageKey,
       });
     } catch (err: unknown) {
-      const errorObj = err as { name?: string; code?: string; $fault?: string };
-      if (
-        errorObj?.name === "NoSuchKey" ||
-        errorObj?.code === "ENOENT" ||
-        errorObj?.$fault === "client"
-      ) {
+      if (isMissingStorageObject(err)) {
         res.status(404).json({ success: false, message: "Document file not found on storage." });
         return;
       }
       throw err;
     }
-    await writeAuditLog(prisma, {
-      organizationId: req.organizationId!,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user!),
-      action: "EXPORT",
-      entityType: "employee_document",
-      entityId: row.id,
-      feature: "employee_records",
-      description: `Downloaded document ${row.title}.`,
-      metadata: {
-        membershipId: row.membershipId,
-        title: row.title,
-        documentType: row.documentType,
-        fileName: row.fileName,
-      },
-    });
     const inline =
       String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
     const safeTitle = row.title.replace(/[^\w\s.-]/g, "").trim() || "document";
     const ext = path.extname(row.fileName) || "";
-    res.setHeader("Content-Type", row.mimeType);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("Content-Type", employeeDocumentContentType(row));
     res.setHeader(
       "Content-Disposition",
       `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
     );
-    res.send(buffer);
+    await sendStoredFile(res, file, async () => {
+      if (membership.id !== req.membershipId) {
+        await writeAuditLog(prisma, {
+          organizationId: req.organizationId!,
+          actorUserId: req.user!.id,
+          actorName: actorDisplayName(req.user!),
+          action: "EXPORT",
+          entityType: "employee_document",
+          entityId: row.id,
+          feature: "employee_records",
+          description: `Downloaded document ${row.title}.`,
+          metadata: {
+            membershipId: membership.id,
+            title: row.title,
+            documentType: row.documentType,
+            fileName: row.fileName,
+          },
+        });
+      }
+    });
   },
 );
 
@@ -451,23 +450,6 @@ router.post(
           });
         }
       }
-      await writeAuditLog(prisma, {
-        organizationId: req.organizationId!,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "UPDATE",
-        entityType: "employee_document",
-        entityId: row.id,
-        feature: "employee_records",
-        description: `Rejected document ${row.title}.${reason ? ` Reason: ${reason}` : ""}`,
-        metadata: {
-          membershipId: membership.id,
-          title: row.title,
-          documentType: row.documentType,
-          decision,
-          reason,
-        },
-      });
       await recordProfileDocumentDecision({
         organizationId: req.organizationId!,
         membershipId: membership.id,
@@ -562,23 +544,26 @@ router.post(
         });
       }
     }
-    await writeAuditLog(prisma, {
-      organizationId: req.organizationId!,
-      actorUserId: req.user!.id,
-      actorName: actorDisplayName(req.user!),
-      action: "UPDATE",
-      entityType: "employee_document",
-      entityId: row.id,
-      feature: "employee_records",
-      description: `Approved document ${row.title}.`,
-      metadata: {
-        membershipId: membership.id,
-        title: row.title,
-        documentType: row.documentType,
-        decision,
-        reason,
-      },
-    });
+    // Other types are logged by recordProfileDocumentDecision below.
+    if (!profileTabSectionForDocumentType(row.documentType)) {
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "UPDATE",
+        entityType: "employee_document",
+        entityId: row.id,
+        feature: "employee_records",
+        description: `Approved document ${row.title}.`,
+        metadata: {
+          membershipId: membership.id,
+          title: row.title,
+          documentType: row.documentType,
+          decision,
+          reason,
+        },
+      });
+    }
     await notifyDocumentDecision(
       updated,
       decision,
@@ -664,7 +649,7 @@ router.post(
     }
     const expiresOn =
       needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
-    const { requiresApproval, verificationStatus } = await resolveUploadVerificationStatus(
+    const { isOwner, requiresApproval, verificationStatus } = await resolveUploadVerificationStatus(
       req,
       membership,
       upload.verificationStatus || row.verificationStatus,
@@ -710,11 +695,12 @@ router.post(
         },
       });
 
-      if (requiresApproval) {
-        await notifyDocumentUploaded(updated, {
-          membershipId: membership.id,
-          name: actorDisplayName(req.user!),
-        });
+      if (isOwner || requiresApproval) {
+        void notifyDocumentUploaded(
+          updated,
+          { membershipId: membership.id, name: actorDisplayName(req.user!) },
+          "updated",
+        );
       }
 
       emitProfileUpdated({
@@ -903,11 +889,12 @@ router.patch(
       },
     });
 
-    if (reentersReview) {
-      await notifyDocumentUploaded(updated, {
-        membershipId: membership.id,
-        name: actorDisplayName(req.user!),
-      });
+    if (isOwner || reentersReview) {
+      void notifyDocumentUploaded(
+        updated,
+        { membershipId: membership.id, name: actorDisplayName(req.user!) },
+        "updated",
+      );
     }
 
     res.json({

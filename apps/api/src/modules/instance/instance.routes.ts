@@ -8,8 +8,11 @@ import {
 } from "../../lib/crypto.js";
 import {
   getGoogleOAuthConfig,
+  googleSignInReady,
   isInstanceGoogleConfigured,
   isInstanceGoogleFromEnvironment,
+  ownGoogleOAuthProblem,
+  sharedRelayReady,
 } from "../../lib/google-oauth-config.js";
 import { getGoogleOAuthMode, setGoogleOAuthMode } from "../../lib/instance-identity.js";
 import { env } from "../../config/env.js";
@@ -20,7 +23,7 @@ import {
   requireSuperadmin,
   type AuthedRequest,
 } from "../../middleware/auth.js";
-import { getSmtpConfig, sendSmtpTestMail } from "../notifications/mailer.js";
+import { getSmtpConfig, missingSmtpMessage, sendSmtpTestMail } from "../notifications/mailer.js";
 import {
   buildEntityActivity,
   buildOverviewAlerts,
@@ -111,9 +114,10 @@ instanceRouter.get(
       trendMemberships,
       recentMemberships,
       recentInvites,
-      smtp,
+      smtpProblem,
       googleConfigured,
       storedSmtp,
+      departmentCount,
     ] = await Promise.all([
       prisma.organization.findMany({
         select: { id: true, name: true, createdAt: true },
@@ -180,9 +184,10 @@ instanceRouter.get(
           organization: { select: { name: true } },
         },
       }),
-      getSmtpConfig(),
+      missingSmtpMessage(),
       isInstanceGoogleConfigured(),
       prisma.smtpSettings.findUnique({ where: { id: 1 }, select: { updatedAt: true } }),
+      prisma.instanceDepartment.count(),
     ]);
 
     const employeeCounts = new Map<string, number>();
@@ -205,7 +210,7 @@ instanceRouter.get(
       invitationCounts.set(row.organizationId, row._count._all);
     }
 
-    const smtpConfigured = Boolean(smtp);
+    const smtpConfigured = !smtpProblem;
     const alerts = buildOverviewAlerts({
       smtpConfigured,
       entityCount: organizations.length,
@@ -266,6 +271,7 @@ instanceRouter.get(
       success: true,
       data: serializePlatformOverview({
         greetingName: greetingNameOf(req.user ?? {}),
+        structureConfigured: departmentCount > 0,
         smtpConfigured,
         googleConfigured,
         alerts,
@@ -322,7 +328,10 @@ instanceRouter.get(
     const stored = await prisma.smtpSettings.findUnique({ where: { id: 1 } });
     res.json({
       success: true,
-      data: serializeSmtpSettings(config, Boolean(stored)),
+      data: {
+        ...serializeSmtpSettings(config, Boolean(stored)),
+        configured: !(await missingSmtpMessage()),
+      },
     });
   },
 );
@@ -350,12 +359,12 @@ instanceRouter.put(
       return;
     }
 
-    const existing = await prisma.smtpSettings.findUnique({ where: { id: 1 } });
-    const password = parsed.data.password?.trim() || existing?.password;
-    if (!password) {
+    const plainPassword = parsed.data.password?.trim() || current?.password;
+    if (!plainPassword) {
       res.status(400).json({ success: false, message: "SMTP password is required." });
       return;
     }
+    const password = encryptSecret(plainPassword);
 
     const saved = await prisma.smtpSettings.upsert({
       where: { id: 1 },
@@ -453,6 +462,8 @@ instanceRouter.get(
     const google = await getGoogleOAuthConfig();
     const fromEnvironment = isInstanceGoogleFromEnvironment();
     const mode = await getGoogleOAuthMode();
+    const problem = await ownGoogleOAuthProblem();
+    const relayConfigured = sharedRelayReady();
     res.json({
       success: true,
       data: {
@@ -462,7 +473,10 @@ instanceRouter.get(
         source: google?.source ?? null,
         isEditable: !fromEnvironment,
         googleOAuthMode: mode,
-        relayConfigured: Boolean(env.googleAuthRelay.url && env.googleAuthRelay.issuer),
+        relayConfigured,
+        fallbackActive: Boolean(problem && relayConfigured),
+        fallbackReason: problem,
+        instanceGoogleConfigured: await googleSignInReady(),
         authCompleteUrl: orgAdminAuthCompleteUrl(),
         instanceRedirectUri: instanceGoogleRedirectUri(),
         organizationRedirectUri: organizationGoogleRedirectUri(),

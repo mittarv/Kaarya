@@ -1,9 +1,17 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import {
+  employmentScope,
+  FIRST_DAY_SELECT,
+  firstDayHere,
+  fromEntityName,
+  loadEarlierEmployment,
+} from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
-import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
+import { getBlobStorage, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
+import type { StoredFile } from "../../lib/storage/types.js";
 import { taxDocumentObjectKey } from "../../lib/storage/document-keys.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
@@ -12,13 +20,15 @@ import { personName } from "../notifications/events/format.js";
 import { reindexRequestSource } from "../employees/request-index.js";
 import {
   FORM16_DOCUMENT_TYPES,
-  FORM16_TYPE_LABEL,
   completedFinancialYears,
   employedDuringFinancialYear,
   financialYearLabel,
   form16DownloadName,
+  form16Name,
+  form16TypeLabel,
   type Form16DocumentType,
 } from "./form16.rules.js";
+import { issuedToPerson } from "./form16.service.js";
 
 const router = Router();
 const self = [
@@ -37,14 +47,14 @@ const loadSelf = async (req: AuthedRequest) => {
   const member = await prisma.membership.findFirst({
     where: { id: req.membershipId!, organizationId: req.organizationId! },
     select: {
-      joinedOn: true,
+      ...FIRST_DAY_SELECT,
       lastWorkingDay: true,
       employeeNumber: true,
       organization: { select: { name: true } },
     },
   });
   if (!member) throw new HttpError(404, "NOT_FOUND", "Membership not found.");
-  return member;
+  return { ...member, joinedOn: firstDayHere(member) };
 };
 
 /** Completed years the employee worked in, plus any year Finance has published for. */
@@ -65,10 +75,14 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
   if (!requireMembership(req, res)) return;
   const organizationId = req.organizationId!;
   const membershipId = req.membershipId!;
+  const earlier = await loadEarlierEmployment(prisma, organizationId, membershipId);
   const [member, docs, requests] = await Promise.all([
     loadSelf(req),
     prisma.taxDocument.findMany({
-      where: { organizationId, membershipId, status: "published" },
+      where: {
+        status: "published",
+        ...employmentScope({ organizationId, membershipId }, earlier, issuedToPerson),
+      },
       orderBy: [{ financialYear: "desc" }, { documentType: "asc" }],
     }),
     prisma.taxDocumentRequest.findMany({ where: { organizationId, membershipId } }),
@@ -87,6 +101,7 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
         return {
           financialYear,
           label: financialYearLabel(financialYear),
+          employedHere: employedDuringFinancialYear(member, financialYear),
           documents: own
             .toSorted(
               (a, b) =>
@@ -96,15 +111,15 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
             .map((doc) => ({
               id: doc.id,
               documentType: doc.documentType,
-              documentLabel:
-                FORM16_TYPE_LABEL[doc.documentType as Form16DocumentType] ?? doc.documentType,
+              documentLabel: form16TypeLabel(doc.documentType, doc.financialYear),
               version: doc.version,
               revised: doc.version > 1,
               publishedAt: doc.publishedAt,
               fileSize: doc.fileSize,
+              fromEntity: fromEntityName(earlier, doc.organizationId),
             })),
           request:
-            request && !own.length
+            request && !own.some((doc) => doc.organizationId === organizationId)
               ? { status: request.status, requestedAt: request.requestedAt }
               : null,
         };
@@ -116,33 +131,25 @@ router.get("/", ...self, async (req: AuthedRequest, res) => {
 router.get("/:id/file", ...self, async (req: AuthedRequest, res) => {
   if (!requireMembership(req, res)) return;
   const organizationId = req.organizationId!;
+  const membershipId = req.membershipId!;
+  const earlier = await loadEarlierEmployment(prisma, organizationId, membershipId);
   const doc = await prisma.taxDocument.findFirst({
     where: {
       id: String(req.params.id ?? ""),
-      organizationId,
-      membershipId: req.membershipId!,
       status: "published",
+      ...employmentScope({ organizationId, membershipId }, earlier, issuedToPerson),
     },
   });
-  if (!doc) throw new HttpError(404, "NOT_FOUND", "Form 16 not found.");
-  let body: Buffer;
+  if (!doc) throw new HttpError(404, "NOT_FOUND", "Form 130 not found.");
+  const member = await loadSelf(req);
+  let file: StoredFile;
   try {
-    body = await getBlobStorage().getObject(taxDocumentObjectKey(organizationId, doc.storageKey));
+    file = await getBlobStorage().openObject(
+      taxDocumentObjectKey(doc.organizationId, doc.storageKey),
+    );
   } catch {
     throw new HttpError(404, "form16_file_missing", "The file is not available right now.");
   }
-  const member = await loadSelf(req);
-  await writeAuditLog(prisma, {
-    organizationId,
-    actorUserId: req.user?.id ?? null,
-    actorName: actorDisplayName(req.user),
-    action: "EXPORT",
-    module: "payroll",
-    feature: "form16",
-    entityType: "tax_document",
-    entityId: doc.id,
-    description: `Downloaded own ${FORM16_TYPE_LABEL[doc.documentType as Form16DocumentType] ?? "Form 16"} for ${financialYearLabel(doc.financialYear)}.`,
-  });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader(
     "Content-Disposition",
@@ -155,7 +162,7 @@ router.get("/:id/file", ...self, async (req: AuthedRequest, res) => {
     })}"`,
   );
   res.setHeader("Cache-Control", "private, no-store");
-  res.send(body);
+  await sendStoredFile(res, file);
 });
 
 const requestSchema = z.object({
@@ -163,7 +170,7 @@ const requestSchema = z.object({
   note: z.string().trim().max(500).optional(),
 });
 
-/** Asks Finance for a Form 16 that has not been published. Asking twice changes nothing. */
+/** Asks Finance for a Form 130 that has not been published. Asking twice changes nothing. */
 router.post("/requests", ...self, async (req: AuthedRequest, res) => {
   if (!requireMembership(req, res)) return;
   const parsed = requestSchema.safeParse(req.body ?? {});
@@ -176,7 +183,7 @@ router.post("/requests", ...self, async (req: AuthedRequest, res) => {
     throw new HttpError(
       400,
       "form16_bad_year",
-      `You cannot request a Form 16 for ${financialYearLabel(financialYear)}.`,
+      `You cannot request a ${form16Name(financialYear)} for ${financialYearLabel(financialYear)}.`,
     );
   }
   const published = await prisma.taxDocument.count({
@@ -186,7 +193,7 @@ router.post("/requests", ...self, async (req: AuthedRequest, res) => {
     throw new HttpError(
       409,
       "form16_already_published",
-      `Your Form 16 for ${financialYearLabel(financialYear)} is already available.`,
+      `Your ${form16Name(financialYear)} for ${financialYearLabel(financialYear)} is already available.`,
     );
   }
   const existing = await prisma.taxDocumentRequest.findUnique({
@@ -218,7 +225,7 @@ router.post("/requests", ...self, async (req: AuthedRequest, res) => {
     feature: "form16",
     entityType: "tax_document_request",
     entityId: request.id,
-    description: `Requested Form 16 for ${financialYearLabel(financialYear)}.`,
+    description: `Requested ${form16Name(financialYear)} for ${financialYearLabel(financialYear)}.`,
   });
   await notifyForm16Requested(organizationId, {
     requestId: request.id,
@@ -233,7 +240,7 @@ router.post("/requests", ...self, async (req: AuthedRequest, res) => {
   });
 });
 
-/** Withdraws an employee's open Form 16 request. */
+/** Withdraws an employee's open Form 130 request. */
 router.post("/requests/:id/withdraw", ...self, async (req: AuthedRequest, res) => {
   if (!requireMembership(req, res)) return;
   const organizationId = req.organizationId!;
@@ -244,13 +251,13 @@ router.post("/requests/:id/withdraw", ...self, async (req: AuthedRequest, res) =
     where: { id, organizationId, membershipId },
   });
   if (!existing) {
-    throw new HttpError(404, "NOT_FOUND", "Form 16 request not found.");
+    throw new HttpError(404, "NOT_FOUND", "Form 130 request not found.");
   }
   if (existing.status !== "open") {
     throw new HttpError(
       409,
       "form16_request_not_open",
-      "Only open Form 16 requests can be withdrawn.",
+      `Only open ${form16Name(existing.financialYear)} requests can be withdrawn.`,
     );
   }
 
@@ -262,7 +269,7 @@ router.post("/requests/:id/withdraw", ...self, async (req: AuthedRequest, res) =
     throw new HttpError(
       409,
       "form16_request_not_open",
-      "Only open Form 16 requests can be withdrawn.",
+      `Only open ${form16Name(existing.financialYear)} requests can be withdrawn.`,
     );
   }
 
@@ -275,14 +282,14 @@ router.post("/requests/:id/withdraw", ...self, async (req: AuthedRequest, res) =
     feature: "form16",
     entityType: "tax_document_request",
     entityId: existing.id,
-    description: `Withdrew Form 16 request for ${financialYearLabel(existing.financialYear)}.`,
+    description: `Withdrew ${form16Name(existing.financialYear)} request for ${financialYearLabel(existing.financialYear)}.`,
   });
 
   void reindexRequestSource(organizationId, "form16", existing.id);
 
   res.json({
     success: true,
-    message: "Form 16 request has been withdrawn.",
+    message: `${form16Name(existing.financialYear)} request has been withdrawn.`,
     data: { id: existing.id, status: "withdrawn" },
   });
 });

@@ -6,6 +6,7 @@ import {
   snapshotDiff,
   writeAuditLog,
 } from "../../lib/audit.js";
+import { loadEarlierEmployment } from "../../lib/employment-history.js";
 import { loadFieldPolicies, seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
 import {
   directoryScopeFilter,
@@ -13,6 +14,7 @@ import {
   loadDirectoryViewer,
   resolvePermissionScope,
 } from "../../lib/employee-access.js";
+import { activeEmploymentFilter } from "../../lib/employee-offboard.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
@@ -20,12 +22,29 @@ import { maskCompensationAmounts } from "./compensation-mask.js";
 import { lockCompensationTimeline, promoteDueCompensations } from "./compensation-lifecycle.js";
 import { arrearsWarning } from "./arrears.js";
 import { planCompensationRevision, reviewCompensation } from "./compensation-review.js";
-import { estimateArrears } from "./payroll-run.service.js";
+import {
+  estimateArrears,
+  findMissingPayslips,
+  loadPayrollOnlyComponents,
+  loadSalaryVersions,
+  componentIdList,
+  payrollDeductionsFor,
+} from "./payroll-run.service.js";
+import {
+  isProfessionalTaxLabel,
+  professionalTaxId,
+  professionalTaxSlabsFor,
+} from "./professional-tax.js";
 import {
   asPayFrequency,
+  lineRefResolver,
+  selectOptionalLines,
+  type CalcLineInput,
   type CalculationMethod,
   type ComponentType,
+  roundMoney,
 } from "./calculation-engine.js";
+import { formulaReferences } from "./formula-eval.js";
 import {
   addDays,
   COMPENSATION_TIMELINE_STATUSES,
@@ -36,6 +55,27 @@ import {
   toDateOnly,
 } from "./payroll.helpers.js";
 import { serializeCompensation } from "./serialize-payroll.js";
+import { serializeMissingMonth } from "./serialize-payslip.js";
+
+import { todayInTimeZone } from "../../lib/date-only.js";
+import {
+  estimateTds,
+  loadTdsHistory,
+  monthsWithoutPayslip,
+  saveTdsDetails,
+  serializeTdsHistory,
+  TDS_NEWEST_FIRST,
+} from "./employee-tds.service.js";
+import { currentStint, periodLabel } from "./payroll-run.rules.js";
+import {
+  currentTaxYear,
+  indianTaxYear,
+  isTdsLabel,
+  salaryTdsId,
+  taxYearLabel,
+  tdsDetailsFor,
+  tdsDetailsSchema,
+} from "./salary-tds.js";
 
 const router = Router();
 const payrollOn = requireModuleEnabled("payroll");
@@ -50,8 +90,45 @@ const assignSchema = z.object({
   changeReason: z.string().trim().max(500).optional().nullable(),
   replaceVersionId: z.string().uuid().optional(),
   reassignVersionId: z.string().uuid().optional(),
+  /** Use this salary from its date onwards, replacing those that started later. */
+  replaceLater: z.boolean().optional(),
+  /** Omitted keeps the TDS details already saved for this person. */
+  salaryTds: tdsDetailsSchema.optional(),
   confirm: z.boolean().optional(),
+  /** Optional components this person gets. Omitted keeps every template line. */
+  optionalComponentIds: z.array(z.string().min(1).max(64)).max(50).optional(),
 });
+
+/**
+ * Optional payroll-only deductions for a salary from this date. A caller that does not send
+ * the choices keeps those of the salary in effect then. Versions are oldest first.
+ */
+const optionalPayrollChoices = (
+  sent: string[] | undefined,
+  versions: Array<{ effectiveFrom: Date; optionalPayrollIds: unknown }>,
+  effectiveFrom: Date,
+) =>
+  sent ??
+  componentIdList(
+    versions.findLast((row) => row.effectiveFrom <= effectiveFrom)?.optionalPayrollIds,
+  );
+
+/** TDS details are for the salary's tax year, or this one when the salary started earlier. */
+const tdsYearFor = (effectiveFrom: Date) =>
+  Math.max(
+    currentTaxYear(),
+    indianTaxYear(effectiveFrom.getUTCFullYear(), effectiveFrom.getUTCMonth() + 1),
+  );
+
+const loadTdsDetails = async (entityId: string, membershipId: string, taxYear: number) =>
+  tdsDetailsFor(
+    await prisma.employeeTds.findMany({
+      where: { entityId, membershipId, taxYear },
+      orderBy: TDS_NEWEST_FIRST,
+      take: 1,
+    }),
+    taxYear,
+  );
 
 const paramId = (value: string | string[] | undefined) => String(value ?? "");
 
@@ -109,6 +186,7 @@ const buildCalcFromTemplate = async (entityId: string, templateId: string) => {
     where: { id: templateId, entityId },
     include: {
       lines: {
+        where: { component: { deletedAt: null } },
         include: {
           component: true,
         },
@@ -136,6 +214,50 @@ const calcLinesFromTemplate = (
     payFrequency: asPayFrequency(line.component.payFrequency),
     sortOrder: line.sortOrder,
   }));
+
+/**
+ * Template lines for this person: optional components they were not given are left
+ * out, and each optional component is listed for the assign dialog.
+ */
+const linesForAssignment = (
+  template: NonNullable<Awaited<ReturnType<typeof buildCalcFromTemplate>>>,
+  chosen: string[] | undefined,
+) => {
+  const all = calcLinesFromTemplate(template);
+  const optionalIds = new Set(
+    template.lines
+      .filter((line) => line.component.appliesToAll === false)
+      .map((l) => l.componentId),
+  );
+  // A line kept for everyone that is based on an optional one forces it on.
+  const resolve = lineRefResolver(all);
+  const neededBy = new Map<string, string>();
+  for (const line of all) {
+    if (optionalIds.has(line.componentId)) continue;
+    const refs: Array<string | null> = [
+      line.referenceComponentId ?? null,
+      ...(line.calculationMethod === "custom_formula" && line.formula
+        ? formulaReferences(line.formula).map(resolve)
+        : []),
+    ];
+    for (const ref of refs) if (ref && optionalIds.has(ref)) neededBy.set(ref, line.componentName);
+  }
+  const chosenIds = new Set(chosen ?? [...optionalIds]);
+  for (const id of neededBy.keys()) chosenIds.add(id);
+  const picked = selectOptionalLines(all, optionalIds, chosenIds);
+  const optionalComponents = all
+    .filter((line: CalcLineInput) => optionalIds.has(line.componentId))
+    .map((line) => ({
+      componentId: line.componentId,
+      name: line.componentName,
+      chosen: chosenIds.has(line.componentId),
+      locked: neededBy.has(line.componentId),
+      ...(neededBy.has(line.componentId)
+        ? { reason: `${neededBy.get(line.componentId)} is based on it.` }
+        : {}),
+    }));
+  return { picked, optionalComponents };
+};
 
 router.get("/", ...view, async (req: AuthedRequest, res) => {
   const status = typeof req.query.status === "string" ? req.query.status : "current";
@@ -171,6 +293,8 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
       membership: {
         AND: [
           ...(scopeFilter ? [scopeFilter] : []),
+          // "assigned" keeps leavers: their salary still blocks deleting its template.
+          ...(membershipId || status === "assigned" ? [] : [activeEmploymentFilter()]),
           ...(search
             ? [
                 {
@@ -335,15 +459,98 @@ router.get("/members/:membershipId", ...view, async (req: AuthedRequest, res) =>
   }
   if (!(await ensureMemberAccessible(req, res, member, "compensation.view"))) return;
 
-  const rows = await prisma.employeeCompensation.findMany({
-    where: { entityId: req.organizationId!, membershipId },
-    include: compensationInclude,
-    orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
-  });
+  const [rows, tdsRows] = await Promise.all([
+    prisma.employeeCompensation.findMany({
+      where: { entityId: req.organizationId!, membershipId },
+      include: compensationInclude,
+      orderBy: [{ effectiveFrom: "desc" }, { createdAt: "desc" }],
+    }),
+    prisma.employeeTds.findMany({
+      where: { entityId: req.organizationId!, membershipId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    }),
+  ]);
   if (rows.length) await auditOpenedCompensation(req, [membershipId]);
   res.json({
     success: true,
     data: await Promise.all(rows.map((row) => presentCompensation(req, row))),
+    tdsHistory: serializeTdsHistory(
+      tdsRows,
+      compensationReveal(req) || req.membershipId === membershipId,
+    ),
+  });
+});
+
+/** What the assign form shows about one person's TDS. Null while TDS (India) is off. */
+router.get("/tds-details", ...assign, async (req: AuthedRequest, res) => {
+  const membershipId = typeof req.query.membershipId === "string" ? req.query.membershipId : "";
+  const from = typeof req.query.from === "string" ? parseDateOnly(req.query.from) : null;
+  const entityId = req.organizationId!;
+  const member = await prisma.membership.findFirst({
+    where: { id: membershipId, organizationId: entityId },
+  });
+  if (!member || !from) {
+    res.status(404).json({ success: false, message: "Employee not found." });
+    return;
+  }
+  if (!(await ensureMemberAccessible(req, res, member, "compensation.assign"))) return;
+  const active = await prisma.salaryComponent.findFirst({
+    where: { id: salaryTdsId(entityId), entityId, status: "active", deletedAt: null },
+    select: { id: true },
+  });
+  if (!active) {
+    res.json({ success: true, data: null });
+    return;
+  }
+  const taxYear = tdsYearFor(from);
+  const [saved, history, earlier] = await Promise.all([
+    loadTdsDetails(entityId, membershipId, taxYear),
+    loadTdsHistory(prisma, { entityId, membershipIds: [membershipId], taxYear }),
+    loadEarlierEmployment(prisma, entityId, membershipId),
+  ]);
+  const reveal = compensationReveal(req);
+  if (saved && reveal) await auditOpenedCompensation(req, [membershipId]);
+  const { joinedOn } = currentStint(member);
+  res.json({
+    success: true,
+    data: {
+      yearLabel: taxYearLabel(taxYear),
+      /** Entities they moved here from. Their pay and TDS are added on their own. */
+      earlierEntities: earlier.map((period) => period.organizationName),
+      saved: Boolean(saved),
+      /** Null when nothing is saved, or this viewer may not see amounts. */
+      details: reveal ? saved : null,
+      joinedThisYear: Boolean(joinedOn && joinedOn > `${taxYear}-04-01`),
+      missingMonths: monthsWithoutPayslip({
+        taxYear,
+        before: todayInTimeZone("Asia/Kolkata").slice(0, 7),
+        joinedOn,
+        settled: history.get(membershipId)?.settled ?? new Set(),
+      }),
+    },
+  });
+});
+
+/**
+ * When someone moved here and from where, to start the assign form on that day. What they were
+ * paid there is not shown. Null without a move.
+ */
+router.get("/moved-here", ...assign, async (req: AuthedRequest, res) => {
+  const membershipId = typeof req.query.membershipId === "string" ? req.query.membershipId : "";
+  const member = await prisma.membership.findFirst({
+    where: { id: membershipId, organizationId: req.organizationId! },
+  });
+  if (!member) {
+    res.status(404).json({ success: false, message: "Employee not found." });
+    return;
+  }
+  if (!(await ensureMemberAccessible(req, res, member, "compensation.assign"))) return;
+  const [last] = await loadEarlierEmployment(prisma, req.organizationId!, membershipId);
+  res.json({
+    success: true,
+    data: last
+      ? { fromEntity: last.organizationName, firstDay: last.before.toISOString().slice(0, 10) }
+      : null,
   });
 });
 
@@ -377,6 +584,7 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
 
   const member = await prisma.membership.findFirst({
     where: { id: parsed.data.membershipId, organizationId: req.organizationId! },
+    include: { employmentStints: { select: { startedOn: true, endedOn: true } } },
   });
   if (!member) {
     res.status(404).json({ success: false, message: "Employee not found." });
@@ -394,7 +602,15 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     return;
   }
 
-  const calc = reviewCompensation(parsed.data.annualCtc, calcLinesFromTemplate(template));
+  const { picked, optionalComponents: onTemplate } = linesForAssignment(
+    template,
+    parsed.data.optionalComponentIds,
+  );
+  if (!picked.ok) {
+    res.status(400).json({ success: false, code: picked.code, message: picked.message });
+    return;
+  }
+  const calc = reviewCompensation(parsed.data.annualCtc, picked.lines);
   if (!calc.ok) {
     res.status(400).json({ success: false, code: calc.code, message: calc.message });
     return;
@@ -405,6 +621,100 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
     res.status(400).json({ success: false, message: "Invalid effectiveFrom date." });
     return;
   }
+  const timeline = await prisma.employeeCompensation.findMany({
+    where: {
+      entityId: req.organizationId!,
+      membershipId: member.id,
+      status: { in: [...COMPENSATION_TIMELINE_STATUSES] },
+    },
+    select: { effectiveFrom: true, optionalPayrollIds: true },
+    orderBy: { effectiveFrom: "asc" },
+  });
+  const taxYear = tdsYearFor(effectiveFrom);
+  const savedTds = parsed.data.salaryTds
+    ? null
+    : await loadTdsDetails(req.organizationId!, member.id, taxYear);
+  const salary = {
+    compensationId: "preview",
+    effectiveFrom: parsed.data.effectiveFrom,
+    effectiveTo: null,
+    annualCtc: parsed.data.annualCtc,
+    currency: template.currency,
+    optionalPayrollIds: optionalPayrollChoices(
+      parsed.data.optionalComponentIds,
+      timeline,
+      effectiveFrom,
+    ),
+    lines: calc.lines.map((line) => ({
+      componentId: line.componentId,
+      name: line.componentName,
+      variablePay: template.lines.some(
+        (row) => row.componentId === line.componentId && row.component.variablePay,
+      ),
+      code: line.code ?? null,
+      componentType: line.componentType,
+      annualAmount: line.annualAmount,
+      taxable: line.taxable ?? line.componentType === "earning",
+      payFrequency: line.payFrequency ?? "monthly",
+      sortOrder: line.sortOrder ?? 0,
+      // Tell the calculator which lines only describe a base and are never paid.
+      calculationMethod: line.calculationMethod,
+      referenceComponentId: line.referenceComponentId ?? null,
+      percent: line.percent ?? null,
+    })),
+  };
+  const today = todayInTimeZone("Asia/Kolkata");
+  const { replaceLater } = parsed.data;
+  const [savedVersions, arrears, payrollOnly, professionalTax] = await Promise.all([
+    loadSalaryVersions(prisma, req.organizationId!, member.id, `${taxYear}-04-01`),
+    estimateArrears(prisma, req.organizationId!, member.id, salary, replaceLater),
+    loadPayrollOnlyComponents(prisma, req.organizationId!),
+    prisma.salaryComponent.findFirst({
+      where: {
+        id: professionalTaxId(req.organizationId!),
+        entityId: req.organizationId!,
+        status: "active",
+        deletedAt: null,
+      },
+      select: { tdsSettings: true },
+    }),
+  ]);
+  const optionalComponents = [
+    ...onTemplate,
+    ...payrollOnly
+      .filter((row) => row.appliesToAll === false)
+      .map((row) => ({
+        componentId: row.id,
+        name: row.name,
+        chosen: salary.optionalPayrollIds.includes(row.id),
+        locked: false,
+      })),
+  ];
+  const versions = savedVersions.filter(
+    (row) =>
+      !replaceLater || row.effectiveFrom <= salary.effectiveFrom || row.effectiveFrom > today,
+  );
+  const { joinedOn } = currentStint(member);
+  // The estimate shows figures behind the saved details, so it needs the same right as they do.
+  const tds =
+    savedTds && !compensationReveal(req)
+      ? null
+      : await estimateTds(prisma, {
+          entityId: req.organizationId!,
+          member,
+          salary,
+          versions,
+          arrears: arrears
+            .filter((line) => line.currency === salary.currency)
+            .reduce((total, line) => total + line.amount, 0),
+          details: parsed.data.salaryTds ?? savedTds,
+          taxYear,
+          today,
+        });
+  const professionalTaxSlabs =
+    professionalTax && template.currency === "INR"
+      ? professionalTaxSlabsFor(professionalTax.tdsSettings)
+      : null;
   const replacement = await prisma.employeeCompensation.findFirst({
     where: {
       entityId: req.organizationId!,
@@ -424,7 +734,37 @@ router.post("/preview", ...assign, async (req: AuthedRequest, res) => {
       currency: template.currency,
       effectiveFrom: parsed.data.effectiveFrom,
       allocationTotal: calc.allocationTotal,
-      lines: calc.lines,
+      /** Tax lines that payroll works out by itself are not deducted from the salary too. */
+      lines: calc.lines.filter(
+        (line) =>
+          line.componentType !== "deduction" ||
+          !(
+            (professionalTaxSlabs && isProfessionalTaxLabel(line.componentName)) ||
+            (tds && isTdsLabel(line.componentName))
+          ),
+      ),
+      optionalComponents,
+      tds,
+      professionalTaxSlabs,
+      /** Taken off every month although no template shows them. */
+      payrollDeductions: payrollDeductionsFor(payrollOnly, [salary])
+        .deductions.filter(
+          (item) =>
+            !(professionalTaxSlabs && isProfessionalTaxLabel(item.label)) &&
+            !(tds && isTdsLabel(item.label)),
+        )
+        .map((item) => ({
+          name: item.label,
+          monthlyAmount: roundMoney(item.byCompensationId[0]!.annualAmount / 12),
+        })),
+      /** A planned raise after this date. It stays, and this salary ends the day before. */
+      nextRaiseOn:
+        savedVersions.find(
+          (row) => row.effectiveFrom > today && row.effectiveFrom > salary.effectiveFrom,
+        )?.effectiveFrom ?? null,
+      beforeJoining: Boolean(
+        joinedOn && salary.effectiveFrom < joinedOn && !member.employmentStints.length,
+      ),
       replacement,
     },
   });
@@ -455,11 +795,16 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
 
   const member = await prisma.membership.findFirst({
     where: { id: parsed.data.membershipId, organizationId: req.organizationId! },
+    include: { user: { select: { firstName: true, lastName: true } } },
   });
   if (!member) {
     res.status(404).json({ success: false, message: "Employee not found." });
     return;
   }
+  const memberName =
+    [member.user?.firstName, member.user?.lastName].filter(Boolean).join(" ") ||
+    member.employeeNumber ||
+    "an employee";
   if (!(await ensureMemberAccessible(req, res, member, "compensation.assign"))) return;
 
   const template = await buildCalcFromTemplate(req.organizationId!, parsed.data.templateId);
@@ -472,13 +817,21 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
     return;
   }
 
-  const calc = reviewCompensation(parsed.data.annualCtc, calcLinesFromTemplate(template));
+  const { picked } = linesForAssignment(template, parsed.data.optionalComponentIds);
+  if (!picked.ok) {
+    res.status(400).json({ success: false, code: picked.code, message: picked.message });
+    return;
+  }
+  const calc = reviewCompensation(parsed.data.annualCtc, picked.lines);
   if (!calc.ok) {
     res.status(400).json({ success: false, code: calc.code, message: calc.message });
     return;
   }
 
   const today = parseDateOnly(new Date().toISOString().slice(0, 10))!;
+  const optionalPayroll = (await loadPayrollOnlyComponents(prisma, req.organizationId!)).filter(
+    (row) => row.appliesToAll === false,
+  );
 
   try {
     const created = await prisma.$transaction(async (tx) => {
@@ -547,7 +900,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         effectiveFrom,
         today,
         parsed.data.replaceVersionId,
-        Boolean(parsed.data.reassignVersionId),
+        parsed.data.replaceLater,
       );
       if (!plan.ok) {
         throw Object.assign(new Error(plan.code), {
@@ -565,12 +918,10 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         });
       }
 
-      if (plan.removeScheduledIds.length) {
-        await tx.employeeCompensationLine.deleteMany({
-          where: { compensationId: { in: plan.removeScheduledIds } },
-        });
-        await tx.employeeCompensation.deleteMany({
-          where: { id: { in: plan.removeScheduledIds } },
+      if (plan.replaceLaterIds.length) {
+        await tx.employeeCompensation.updateMany({
+          where: { id: { in: plan.replaceLaterIds }, entityId: req.organizationId! },
+          data: { status: "superseded" },
         });
       }
 
@@ -589,6 +940,29 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         });
       }
 
+      if (parsed.data.salaryTds) {
+        const active = await tx.salaryComponent.findFirst({
+          where: {
+            id: salaryTdsId(req.organizationId!),
+            entityId: req.organizationId!,
+            status: "active",
+            deletedAt: null,
+          },
+          select: { id: true },
+        });
+        if (!active || template.currency !== "INR") {
+          throw Object.assign(
+            new Error("TDS (India) must be active, and the salary must be in rupees."),
+            { status: 400, code: "invalid_tds_assignment" },
+          );
+        }
+        await saveTdsDetails(tx, req, {
+          membershipId: member.id,
+          memberName,
+          year: tdsYearFor(effectiveFrom),
+          details: parsed.data.salaryTds,
+        });
+      }
       const templateSnapshot = {
         id: template.id,
         name: template.name,
@@ -610,8 +984,16 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         })),
       };
 
+      const chosen = optionalPayrollChoices(
+        parsed.data.optionalComponentIds,
+        versions,
+        effectiveFrom,
+      );
       const version = await tx.employeeCompensation.create({
         data: {
+          optionalPayrollIds: optionalPayroll
+            .map((row) => row.id)
+            .filter((id) => chosen.includes(id)),
           entityId: req.organizationId!,
           membershipId: parsed.data.membershipId,
           templateId: template.id,
@@ -629,6 +1011,7 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
             create: calc.lines.map((line) => ({
               componentId: line.componentId,
               componentNameSnapshot: line.componentName,
+              componentCode: line.code ?? null,
               componentType: line.componentType,
               calculationMethod: line.calculationMethod,
               percent: line.percent,
@@ -653,8 +1036,8 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
         module: "payroll",
         feature: "salary_structure",
         description: replacement
-          ? `Corrected compensation effective ${parsed.data.effectiveFrom} for membership ${parsed.data.membershipId}.`
-          : `Assigned compensation version for membership ${parsed.data.membershipId}.`,
+          ? `Corrected the salary of ${memberName} effective ${parsed.data.effectiveFrom}.`
+          : `Assigned a salary to ${memberName} from ${parsed.data.effectiveFrom}.`,
         ...snapshotDiff(
           replacement
             ? {
@@ -673,17 +1056,45 @@ router.post("/", ...assign, async (req: AuthedRequest, res) => {
             templateId: template.id,
             status: version.status,
             changeReason: version.changeReason,
+            ...(plan.replaceLaterIds.length ? { replacedVersionIds: plan.replaceLaterIds } : {}),
           },
         ),
       });
       return version;
     });
 
-    const arrears = await estimateArrears(prisma, req.organizationId!, parsed.data.membershipId);
+    const [arrears, drafts, missing] = await Promise.all([
+      estimateArrears(prisma, req.organizationId!, parsed.data.membershipId),
+      prisma.payslip.findMany({
+        where: {
+          entityId: req.organizationId!,
+          membershipId: parsed.data.membershipId,
+          status: "draft",
+          run: { periodEnd: { gte: effectiveFrom } },
+        },
+        select: { run: { select: { periodYear: true, periodMonth: true } } },
+      }),
+      findMissingPayslips(prisma, req.organizationId!, {
+        membershipId: parsed.data.membershipId,
+      }),
+    ]);
+    const warning = arrears.length > 0 ? arrearsWarning(arrears) : null;
+    const months = drafts.map(({ run }) => periodLabel(run.periodYear, run.periodMonth));
+    const staleDrafts = months.length
+      ? `The draft payslip for ${months.join(", ")} still has the old salary. Choose Recalculate in Payroll to update it.`
+      : null;
     res.status(201).json({
       success: true,
       data: serializeCompensation(created),
-      ...(arrears.length > 0 ? { warning: arrearsWarning(arrears) } : {}),
+      missingMonths: missing.map(serializeMissingMonth),
+      ...(warning || staleDrafts
+        ? {
+            warning: {
+              ...(warning ?? { code: "drafts_outdated" }),
+              message: [warning?.message, staleDrafts].filter(Boolean).join(" "),
+            },
+          }
+        : {}),
     });
   } catch (error) {
     const err = error as { status?: number; code?: string; message?: string };

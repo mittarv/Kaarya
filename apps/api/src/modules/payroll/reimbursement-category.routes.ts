@@ -3,7 +3,7 @@ import { z } from "zod";
 import { resolve4, resolve6 } from "node:dns/promises";
 import { request as httpsRequest } from "node:https";
 import { isIP } from "node:net";
-import { decryptSecret, encryptSecret } from "../../lib/crypto.js";
+import { decryptSecret } from "../../lib/crypto.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { normalizeNameKey } from "../../lib/names.js";
 import { prisma } from "../../lib/prisma.js";
@@ -191,88 +191,33 @@ router.get("/settings", ...read, async (req: AuthedRequest, res) => {
 });
 
 router.put("/settings", ...manage, async (req: AuthedRequest, res) => {
-  const parsed = z
-    .object({
-      financeThreshold: z.number().positive().nullable(),
-      source: z.enum(["in_house", "external"]).optional(),
-      externalProvider: z.string().trim().max(120).optional().nullable(),
-      externalApiUrl: z.string().trim().max(2048).optional().nullable(),
-      externalApiToken: z.string().trim().max(4096).optional().nullable(),
-    })
-    .safeParse(req.body);
-  if (!parsed.success) {
+  const settings = await prisma.reimbursementSettings.findUnique({
+    where: { entityId: req.organizationId! },
+    select: { source: true },
+  });
+  if (settings?.source === "billables") {
     res
-      .status(400)
-      .json({ success: false, message: parsed.error.issues[0]?.message ?? "Invalid." });
+      .status(409)
+      .json({ success: false, message: "Manage the Billables connection in Entity Features." });
     return;
   }
-  const source = parsed.data.source ?? "in_house";
-  const provider = parsed.data.externalProvider?.trim() || null;
-  const apiUrl = parsed.data.externalApiUrl?.trim() || null;
-  if (source === "external") {
-    let validUrl = false;
-    try {
-      const url = new URL(apiUrl || "");
-      validUrl = url.protocol === "https:" && !url.username && !url.password;
-    } catch {
-      /* invalid URL */
-    }
-    if (!provider || !validUrl) {
-      res.status(400).json({
-        success: false,
-        message:
-          "External mode requires a provider name and an HTTPS API URL without embedded credentials.",
-      });
-      return;
-    }
-  }
-  if (source === "external") {
-    const currentSettings = await prisma.reimbursementSettings.findUnique({
-      where: { entityId: req.organizationId! },
-      select: { source: true },
+  const parsed = z.strictObject({ financeThreshold: z.number().positive() }).safeParse(req.body);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    res.status(400).json({
+      success: false,
+      message:
+        issue?.code === "unrecognized_keys"
+          ? "Only the approval threshold can be changed here. Configure the reimbursement source in organization settings."
+          : "Enter a positive amount for the approval threshold.",
     });
-    if (currentSettings?.source !== "external") {
-      const openInHouseClaims = await prisma.reimbursementClaim.count({
-        where: {
-          entityId: req.organizationId!,
-          externalImport: { is: null },
-          status: { in: ["draft", "submitted", "under_review"] },
-        },
-      });
-      if (openInHouseClaims > 0) {
-        res.status(409).json({
-          success: false,
-          code: "open_in_house_reimbursements",
-          message: `Close the ${openInHouseClaims} open in-house reimbursement claim${openInHouseClaims === 1 ? "" : "s"} before switching to an external provider. Employees can submit and then withdraw drafts; pending claims must be withdrawn or resolved.`,
-        });
-        return;
-      }
-    }
+    return;
   }
+  const { financeThreshold } = parsed.data;
   const row = await prisma.reimbursementSettings.upsert({
     where: { entityId: req.organizationId! },
-    create: {
-      entityId: req.organizationId!,
-      financeThreshold: parsed.data.financeThreshold,
-      source,
-      externalProvider: source === "external" ? provider : null,
-      externalApiUrl: source === "external" ? apiUrl : null,
-      externalApiTokenCipher:
-        source === "external" && parsed.data.externalApiToken
-          ? encryptSecret(parsed.data.externalApiToken)
-          : null,
-    },
-    update: {
-      financeThreshold: parsed.data.financeThreshold,
-      source,
-      externalProvider: source === "external" ? provider : null,
-      externalApiUrl: source === "external" ? apiUrl : null,
-      ...(source !== "external"
-        ? { externalApiTokenCipher: null }
-        : parsed.data.externalApiToken
-          ? { externalApiTokenCipher: encryptSecret(parsed.data.externalApiToken) }
-          : {}),
-    },
+    create: { entityId: req.organizationId!, financeThreshold },
+    update: { financeThreshold },
   });
   await writeAuditLog(prisma, {
     organizationId: req.organizationId!,
@@ -283,7 +228,7 @@ router.put("/settings", ...manage, async (req: AuthedRequest, res) => {
     entityId: row.entityId,
     module: "payroll",
     feature: "reimbursement",
-    description: "Updated reimbursement settings.",
+    description: "Updated reimbursement approval threshold.",
   });
   res.json({
     success: true,

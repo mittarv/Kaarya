@@ -21,8 +21,8 @@ import {
 } from "../lib/attendance-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { activeMembership, orgSlugFromUser, readUser } from "../lib/auth";
-import { rewriteNavRoute } from "../lib/org-routes";
 import { ORG_DATA_EVENT } from "../lib/org-events";
+import { rewriteNavRoute } from "../lib/org-routes";
 import {
   attendanceModuleEnabled,
   employeesModuleEnabled,
@@ -35,7 +35,7 @@ import AttendanceCheckoutButton from "../ui/AttendanceCheckoutButton";
 import OrgSetupChecklist from "../ui/OrgSetupChecklist";
 import LoadingMark from "../ui/LoadingMark";
 import FormModal from "../ui/FormModal";
-import { PersonAvatar } from "../ui/PersonAvatar";
+import { NamedAvatar, PersonAvatar } from "../ui/PersonAvatar";
 
 const formatHire = (iso: string | null | undefined) => formatDmy(iso);
 
@@ -46,7 +46,6 @@ type SelfProfileLite = {
   avatarUrl?: string | null;
   employeeNumber?: string | null;
   joinedOn?: string | null;
-  salaryGrade?: { name: string } | null;
   reportsTo?: { name: string } | null;
   designation?: { name: string } | null;
 };
@@ -55,9 +54,21 @@ type DashHoliday = { id: string; name: string; date: string; holidayType: string
 
 type DashText = { id: string; text: string };
 
-type DashPerson = { membershipId: string; name: string; label: string; month?: number };
+type DashPerson = {
+  membershipId: string;
+  name: string;
+  avatarUrl?: string | null;
+  label: string;
+  month?: number;
+};
 
-type DashboardListRow = { id: string; name: string; detail: string; date: string };
+type DashboardListRow = {
+  id: string;
+  name: string;
+  avatarUrl?: string | null;
+  detail: string;
+  date: string;
+};
 
 function DashboardEmptyState({ image, message }: { image: string; message: string }) {
   return (
@@ -75,19 +86,11 @@ type DashHome = {
   birthdays: DashPerson[];
   anniversaries: DashPerson[];
   week: { title: string; range: string; days: Array<{ name: string; date: string }> };
-  onLeave: Array<{ date: string; name: string; membershipId: string }>;
+  onLeave: Array<{ date: string; name: string; avatarUrl?: string | null; membershipId: string }>;
   employees: { total: number; series: Array<{ name: string; count: number }> };
 };
 
 const formatLeaveDate = (iso: string) => formatDmy(iso);
-
-const initials = (name: string) =>
-  name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
 
 function DashAlert({
   title,
@@ -229,9 +232,7 @@ function KnowledgeMySpaceAlerts({
   enabled?: boolean;
 }) {
   const canPolicies = enabled && permissions.includes("knowledge.view");
-  const canAnnouncements = enabled && permissions.includes("announcements.view");
   const [pendingAcks, setPendingAcks] = useState(0);
-  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
@@ -273,12 +274,6 @@ function KnowledgeMySpaceAlerts({
             }).length;
           setPendingAcks(pending);
         }
-        if (canAnnouncements) {
-          const count = await api<{ success: true; data: { unread: number } }>(
-            "/api/org/announcements/unread-count",
-          );
-          if (!cancelled) setUnread(count.data.unread);
-        }
       } catch {
         /* My Space alerts are best-effort */
       }
@@ -287,9 +282,9 @@ function KnowledgeMySpaceAlerts({
     return () => {
       cancelled = true;
     };
-  }, [canPolicies, canAnnouncements]);
+  }, [canPolicies]);
 
-  if (!pendingAcks && !unread) return null;
+  if (!pendingAcks) return null;
 
   return (
     <div className="myspace-knowledge-alerts" aria-label="Company updates">
@@ -301,17 +296,6 @@ function KnowledgeMySpaceAlerts({
           action={{
             label: "Review policies",
             to: rewriteNavRoute(slug, "/app/knowledge?tab=policies"),
-          }}
-        />
-      ) : null}
-      {unread > 0 ? (
-        <DashAlert
-          label="Unread announcements"
-          title={`${unread} unread announcement${unread === 1 ? "" : "s"}`}
-          text="Stay up to date with company notices targeted to you."
-          action={{
-            label: "Open announcements",
-            to: rewriteNavRoute(slug, "/app/knowledge?tab=announcements"),
           }}
         />
       ) : null}
@@ -537,12 +521,14 @@ function EmployeeDashboard({
     ...(home?.birthdays ?? []).map((item) => ({
       id: `birthday:${item.membershipId}`,
       name: item.name,
+      avatarUrl: item.avatarUrl,
       detail: "Birthday",
       date: item.label,
     })),
     ...(home?.anniversaries ?? []).map((item) => ({
       id: `anniversary:${item.membershipId}`,
       name: item.name,
+      avatarUrl: item.avatarUrl,
       detail: "Work anniversary",
       date: item.label,
     })),
@@ -651,6 +637,7 @@ function EmployeeDashboard({
                             rows: leavePeople.map((row) => ({
                               id: row.membershipId,
                               name: row.name,
+                              avatarUrl: row.avatarUrl,
                               detail: "On leave",
                               date: formatLeaveDate(row.date),
                             })),
@@ -665,9 +652,11 @@ function EmployeeDashboard({
                     <ul className="bolt-rows">
                       {leavePeople.slice(0, 3).map((row) => (
                         <li key={row.membershipId}>
-                          <span className="bolt-avatar" aria-hidden>
-                            {initials(row.name)}
-                          </span>
+                          <NamedAvatar
+                            name={row.name}
+                            avatarUrl={row.avatarUrl}
+                            className="bolt-avatar"
+                          />
                           <span>
                             {employeesOn ? (
                               <Link
@@ -719,9 +708,11 @@ function EmployeeDashboard({
                   <ul className="bolt-rows">
                     {celebrations.slice(0, 3).map((item) => (
                       <li key={item.id}>
-                        <span className="bolt-avatar" aria-hidden>
-                          {initials(item.name)}
-                        </span>
+                        <NamedAvatar
+                          name={item.name}
+                          avatarUrl={item.avatarUrl}
+                          className="bolt-avatar"
+                        />
                         <span>
                           <strong>{item.name}</strong>
                           <small>{item.detail}</small>
@@ -866,10 +857,6 @@ function EmployeeDashboard({
                   </dd>
                 </div>
                 <div>
-                  <dt>Level</dt>
-                  <dd>{profile?.salaryGrade?.name || "—"}</dd>
-                </div>
-                <div>
                   <dt>Reporting Manager</dt>
                   <dd>{profile?.reportsTo?.name || "—"}</dd>
                 </div>
@@ -900,9 +887,7 @@ function EmployeeDashboard({
         <ul className="bolt-rows myspace-list-dialog-rows">
           {listDialog?.rows.map((row) => (
             <li key={row.id}>
-              <span className="bolt-avatar" aria-hidden>
-                {initials(row.name)}
-              </span>
+              <NamedAvatar name={row.name} avatarUrl={row.avatarUrl} className="bolt-avatar" />
               <span className="myspace-list-dialog-copy">
                 <strong>{row.name}</strong>
                 <small>{row.detail}</small>
@@ -987,7 +972,7 @@ function DashboardPunchCard({ timeZone }: { timeZone?: string | null }) {
     };
   }, [busy, loadToday]);
   const statusText = open
-    ? `In since ${new Date(open.checkIn).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}`
+    ? `In since ${new Date(open.checkIn).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })}`
     : todayRecord?.checkOut
       ? "Checked out"
       : "Not checked in yet";

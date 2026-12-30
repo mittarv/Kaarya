@@ -144,6 +144,77 @@ const lineDependsOn = (line: CalcLineInput): string[] => {
   return [];
 };
 
+const refNameKey = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_|_$/g, "");
+
+/** Resolve a formula name (component id, code or name) to a line's componentId. */
+export const lineRefResolver = (
+  lines: Array<Pick<CalcLineInput, "componentId" | "componentName" | "code">>,
+) => {
+  const ids = new Set(lines.map((line) => line.componentId));
+  const byCode = new Map<string, string>();
+  const byNameKey = new Map<string, string>();
+  for (const line of lines) {
+    if (line.code) byCode.set(line.code.toLowerCase(), line.componentId);
+    byNameKey.set(refNameKey(line.componentName), line.componentId);
+  }
+  return (ref: string): string | null => {
+    if (ids.has(ref)) return ref;
+    const lower = ref.toLowerCase();
+    if (byCode.has(lower)) return byCode.get(lower)!;
+    return byNameKey.get(refNameKey(lower)) ?? null;
+  };
+};
+
+/**
+ * Drop optional components the employee does not get. A balance line cannot be
+ * optional, and a line another kept line is based on cannot be left out.
+ */
+export const selectOptionalLines = (
+  lines: CalcLineInput[],
+  optionalIds: ReadonlySet<string>,
+  chosenIds: ReadonlySet<string>,
+): { ok: true; lines: CalcLineInput[] } | CalcFailure => {
+  const balance = lines.find(
+    (line) => optionalIds.has(line.componentId) && isRemaining(line.calculationMethod),
+  );
+  if (balance) {
+    return {
+      ok: false,
+      code: "optional_component_is_balance",
+      message: `${balance.componentName} is the balance line, so it cannot be optional.`,
+    };
+  }
+  const dropped = new Set(
+    lines
+      .filter((line) => optionalIds.has(line.componentId) && !chosenIds.has(line.componentId))
+      .map((line) => line.componentId),
+  );
+  const kept = lines.filter((line) => !dropped.has(line.componentId));
+  const resolve = lineRefResolver(lines);
+  for (const line of kept) {
+    const refs = [
+      ...(line.referenceComponentId ? [line.referenceComponentId] : []),
+      ...(line.calculationMethod === "custom_formula" && line.formula
+        ? formulaReferences(line.formula).map(resolve)
+        : []),
+    ];
+    const missing = refs.find((ref) => ref && dropped.has(ref));
+    if (missing) {
+      const name = lines.find((l) => l.componentId === missing)?.componentName ?? "It";
+      return {
+        ok: false,
+        code: "optional_component_referenced",
+        message: `${name} is needed by ${line.componentName}, so it cannot be left out.`,
+      };
+    }
+  }
+  return { ok: true, lines: kept };
+};
+
 /**
  * Resolve annual component amounts from CTC + template lines.
  * Allocation (CTC check) uses earnings + employer contributions; deductions are excluded.
@@ -164,27 +235,7 @@ export const calculateCompensation = (annualCtc: number, lines: CalcLineInput[])
     };
   }
 
-  const byCode = new Map<string, string>();
-  const byNameKey = new Map<string, string>();
-  for (const line of lines) {
-    if (line.code) byCode.set(line.code.toLowerCase(), line.componentId);
-    byNameKey.set(
-      line.componentName
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "_")
-        .replace(/^_|_$/g, ""),
-      line.componentId,
-    );
-  }
-
-  const resolveRefToId = (ref: string): string | null => {
-    if (byId.has(ref)) return ref;
-    const lower = ref.toLowerCase();
-    if (byCode.has(lower)) return byCode.get(lower)!;
-    const nameKey = lower.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-    if (byNameKey.has(nameKey)) return byNameKey.get(nameKey)!;
-    return null;
-  };
+  const resolveRefToId = lineRefResolver(lines);
 
   const remainingLines = lines.filter((l) => isRemaining(l.calculationMethod));
   if (remainingLines.length > 1) {
@@ -238,6 +289,13 @@ export const calculateCompensation = (annualCtc: number, lines: CalcLineInput[])
       }
       for (const ref of formulaReferences(line.formula)) {
         if (ref.toLowerCase() === "ctc" || ref.toLowerCase() === "gross") continue;
+        if (resolveRefToId(ref) === line.componentId) {
+          return {
+            ok: false,
+            code: "template_circular_reference",
+            message: `${line.componentName} cannot use itself in its formula.`,
+          };
+        }
         if (balanceId && resolveRefToId(ref) === balanceId) {
           return {
             ok: false,

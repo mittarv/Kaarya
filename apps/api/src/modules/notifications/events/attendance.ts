@@ -43,10 +43,25 @@ export const notifyRegularizationSubmitted = (reg: RegularizationNotice) =>
       entityId: reg.id,
     };
     const body = withNote(`Attendance correction for ${workDay(reg)}.`, "Reason", reg.reason);
+    const mail = {
+      emailTemplate: "requestPending" as const,
+      emailVars: {
+        badge: "ATTENDANCE",
+        heading: "Attendance Regularisation Request",
+        employeeName,
+        workDate: workDay(reg),
+      },
+    };
     await notifySafely({
       ...base,
       linkPath: "leave?tab=approvals",
       recipients: canReview,
+      emailTemplate: mail.emailTemplate,
+      emailVars: {
+        ...mail.emailVars,
+        description: `${employeeName} has asked to correct their attendance. Please review the request.`,
+        footnote: "This notification has been sent to you for review and necessary action.",
+      },
       content: () => ({
         title: `${employeeName} asked to correct attendance`,
         body,
@@ -57,7 +72,77 @@ export const notifyRegularizationSubmitted = (reg: RegularizationNotice) =>
       ...base,
       linkPath: null,
       recipients: fyi,
+      emailTemplate: mail.emailTemplate,
+      emailVars: {
+        ...mail.emailVars,
+        description: `${employeeName} has asked to correct their attendance. This is for your information.`,
+        ctaUrl: "",
+      },
       content: () => ({ title: `${employeeName} asked to correct attendance`, body }),
+    });
+  });
+
+const clockIn = (value: Date, timeZone: string) => {
+  try {
+    return value.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone });
+  } catch {
+    return value.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+  }
+};
+
+/** A missed check-out saves without approval, so the reporting manager and the admins (or, failing both, attendance approvers) get a heads-up to review it. */
+export const notifyMissedCheckoutSubmitted = (args: {
+  organizationId: string;
+  membershipId: string;
+  attendanceRecordId: string;
+  workDate: string;
+  checkOut: Date;
+  timeZone: string;
+  reason: string | null;
+  actorName: string;
+}) =>
+  notifyAfter("attendance.missed_checkout", async () => {
+    const audience = await resolveSubjectAudience(prisma, {
+      organizationId: args.organizationId,
+      subjectMembershipId: args.membershipId,
+      permissions: ["attendance.approve"],
+      includeDepartmentHead: false,
+    });
+    const informed = audience.filter(
+      (recipient) => recipient.reason === "manager" || recipient.reason === "admin",
+    );
+    const recipients = informed.length
+      ? informed
+      : audience.filter((recipient) => recipient.permissions.length > 0);
+    if (!recipients.length) return;
+    await notifySafely({
+      organizationId: args.organizationId,
+      type: "attendance.missed_checkout",
+      eventKey: `attendance.missed_checkout:${args.attendanceRecordId}`,
+      actorMembershipId: args.membershipId,
+      entityType: "attendance_record",
+      entityId: args.attendanceRecordId,
+      // FYI only: a manager may not have access to the team attendance page.
+      linkPath: null,
+      recipients,
+      emailTemplate: "attendanceNotice",
+      emailVars: {
+        badge: "ATTENDANCE",
+        heading: "Missed Check-out Entered",
+        description: `${args.actorName} entered a check-out time they had missed. It is already saved, so you only need to act if it looks wrong.`,
+        employeeName: args.actorName,
+        workDate: formatDay(args.workDate),
+        checkOutTime: clockIn(args.checkOut, args.timeZone),
+        ctaUrl: "",
+      },
+      content: () => ({
+        title: `${args.actorName} entered a missed check-out`,
+        body: withNote(
+          `Check-out for ${formatDay(args.workDate)} entered as ${clockIn(args.checkOut, args.timeZone)}.`,
+          "Reason",
+          args.reason,
+        ),
+      }),
     });
   });
 
@@ -79,6 +164,16 @@ export const notifyRegularizationDecision = (
       entityId: reg.id,
       linkPath: "time-leave?pane=attendance",
       recipients: [employee],
+      emailTemplate: reg.status === "approved" ? "requestApproved" : "requestRejected",
+      emailVars: {
+        badge: "ATTENDANCE",
+        heading: `Attendance Correction ${reg.status === "approved" ? "Approved" : "Rejected"}`,
+        description: `Your attendance correction for ${workDay(reg)} was ${reg.status}.`,
+        workDate: workDay(reg),
+        ...(reg.status === "approved"
+          ? { approvedBy: actor.name ?? "" }
+          : { rejectedBy: actor.name ?? "", reasonForRejection: note?.trim() ?? "" }),
+      },
       content: () => ({
         title: `Your attendance correction was ${reg.status}`,
         body: withNote(

@@ -36,6 +36,11 @@ import {
   memberInDirectoryScope,
   wouldCreateReportsToCycle,
 } from "../../lib/employee-access.js";
+import {
+  EMPLOYEE_NUMBER_TAKEN_MESSAGE,
+  employeeNumberTaken,
+  setEmployeeNumber,
+} from "../../lib/employee-number.js";
 import { loadPendingInvitePage } from "../../lib/pending-invite-page.js";
 import {
   directoryOrderBy,
@@ -78,7 +83,10 @@ import {
 } from "../../lib/employee-documents.js";
 import { ACCESS_MESSAGES } from "../organization/access.validation.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
+import { loadMovedTo } from "../../lib/employment-history.js";
 import { prisma, Prisma } from "../../lib/prisma.js";
+import { loadCustomFieldLayout, normalizeCustomValue } from "../../lib/custom-field-placement.js";
+import { HttpError } from "../../lib/http.js";
 import {
   requireAuth,
   requireAnyPermission,
@@ -103,9 +111,13 @@ import identityDocumentsRouter from "./identity-documents.routes.js";
 import assignmentRouter from "../centers/assignment.routes.js";
 import legalEntityAssignmentRouter from "../statutory/legal-entity-assignment.routes.js";
 import { bulkOnboardRouter } from "./bulk-onboard.routes.js";
+import moveRouter from "./move.routes.js";
+import typeChangeRouter from "./type-change.routes.js";
+import { replacesType, TYPE_LOCKED_MESSAGE } from "./type-change.rules.js";
 import { loadCurrentMemberCenters } from "../centers/member-centers.js";
 import { loadCurrentLegalEntity } from "../statutory/statutory.shared.js";
 import {
+  applyPendingCustomFieldOverlay,
   applyPendingProfileOverlay,
   buildReviewSectionProfile,
   emptyProfile,
@@ -203,6 +215,8 @@ const sensitivityForViewer = (
 employeesRouter.use(assignmentRouter);
 employeesRouter.use(legalEntityAssignmentRouter);
 employeesRouter.use("/bulk-onboard", bulkOnboardRouter);
+employeesRouter.use(moveRouter);
+employeesRouter.use(typeChangeRouter);
 const optionalText = z.string().trim().max(191).optional().nullable();
 
 /** Empty stays unset. A provided type must be one configured for this entity. */
@@ -282,6 +296,8 @@ const updateSchema = z.object({
   departmentId: z.string().optional().nullable(),
   designationId: z.string().optional().nullable(),
   salaryGradeId: z.string().optional().nullable(),
+  businessUnitId: z.string().trim().optional().nullable(),
+  businessUnitCustom: z.string().trim().max(191).optional().nullable(),
   shiftTypeId: z.string().optional().nullable(),
   reportsToMembershipId: z.string().optional().nullable(),
   employmentType: optionalText,
@@ -670,6 +686,7 @@ employeesRouter.get(
         })
       : [];
     const pendingByMember = groupPendingChangesByMembership(pendingRows);
+    const movedTo = await loadMovedTo(prisma, req.organizationId!, members);
 
     const directoryMembers = members.map((membership) => {
       const openExit =
@@ -713,6 +730,7 @@ employeesRouter.get(
         openExitCase: openExit
           ? { id: openExit.id, exitType: openExit.exitType, status: openExit.status }
           : null,
+        movedTo: movedTo.get(membership.id) ?? null,
         profileCompletion: calculateProfileCompletionPercent({
           employeeNumber: membership.employeeNumber,
           departmentId: membership.departmentId,
@@ -881,7 +899,12 @@ const employeeDepartments = (organizationId: string) =>
 
 const employeeJobTitles = (organizationId: string) =>
   prisma.designation.findMany({
-    where: { organizationId, deletedAt: null, isActive: true },
+    where: {
+      organizationId,
+      deletedAt: null,
+      isActive: true,
+      department: { status: "active" },
+    },
     select: {
       id: true,
       name: true,
@@ -939,6 +962,7 @@ employeesRouter.get(
       revenueCenters,
       legalEntities,
       shiftTypes,
+      businessUnits,
       eligibleManagerIds,
     ] = await Promise.all([
       employeeDepartments(req.organizationId!),
@@ -990,6 +1014,11 @@ employeesRouter.get(
         select: { id: true, name: true, code: true, startTime: true, endTime: true },
         orderBy: { createdAt: "asc" },
       }),
+      prisma.businessUnit.findMany({
+        where: { organizationId: req.organizationId, status: "active" },
+        select: { id: true, name: true },
+        orderBy: { name: "asc" },
+      }),
       eligibleReportingManagerIds(req.organizationId!),
     ]);
     res.json({
@@ -1004,6 +1033,7 @@ employeesRouter.get(
         costCenters,
         revenueCenters,
         legalEntities,
+        businessUnits,
         managers: managers
           .filter((row) => eligibleManagerIds.has(row.id))
           .map((row) => ({
@@ -1034,6 +1064,8 @@ employeesRouter.post(
         designationId: z.string().trim().min(1),
         employmentType: z.string().trim().optional().nullable(),
         salaryGradeId: z.string().trim().optional().nullable(),
+        businessUnitId: z.string().trim().optional().nullable(),
+        businessUnitCustom: z.string().trim().max(191).optional().nullable(),
         shiftTypeId: z.string().trim().optional().nullable(),
         reportsToMembershipId: z.string().trim().optional().nullable(),
         joinedOn: z.string().trim().refine(isValidIsoDate),
@@ -1041,15 +1073,56 @@ employeesRouter.post(
       .safeParse(req.body);
 
     if (!parsed.success) {
+      const hasBusinessUnitCustomError = parsed.error.issues.some(
+        (issue) => issue.path[0] === "businessUnitCustom",
+      );
       res.status(400).json({
         success: false,
         message: parsed.error.issues.some((issue) => issue.path[0] === "joinedOn")
           ? JOINING_DATE_REQUIRED_MESSAGE
-          : "Email, first name, employee ID, department, and job title are required.",
+          : hasBusinessUnitCustomError
+            ? "Custom business unit name must be 191 characters or fewer."
+            : "Email, first name, employee ID, department, and job title are required.",
       });
       return;
     }
     const joinedOn = parsed.data.joinedOn;
+
+    const rawBusinessUnitId = parsed.data.businessUnitId?.trim() || "";
+    const hasCustomField =
+      parsed.data.businessUnitCustom !== undefined && parsed.data.businessUnitCustom !== null;
+    const rawBusinessUnitCustom = parsed.data.businessUnitCustom?.trim() || "";
+    if (hasCustomField && !rawBusinessUnitCustom && !rawBusinessUnitId) {
+      res.status(400).json({ success: false, message: "Enter a custom business unit name." });
+      return;
+    }
+    if (!rawBusinessUnitId && !rawBusinessUnitCustom) {
+      res.status(400).json({ success: false, message: "Business unit is required." });
+      return;
+    }
+    if (rawBusinessUnitId && rawBusinessUnitCustom) {
+      res.status(400).json({
+        success: false,
+        message: "Select a business unit or enter a custom one, not both.",
+      });
+      return;
+    }
+
+    let businessUnitId: string | null = null;
+    let businessUnitCustom: string | null = null;
+    if (rawBusinessUnitId) {
+      const unit = await prisma.businessUnit.findFirst({
+        where: { id: rawBusinessUnitId, organizationId: req.organizationId, status: "active" },
+        select: { id: true },
+      });
+      if (!unit) {
+        res.status(400).json({ success: false, message: "Select a valid active business unit." });
+        return;
+      }
+      businessUnitId = unit.id;
+    } else {
+      businessUnitCustom = rawBusinessUnitCustom;
+    }
 
     const shiftTypeId = parsed.data.shiftTypeId?.trim() || null;
     if (shiftTypeId) {
@@ -1078,7 +1151,7 @@ employeesRouter.post(
     }
 
     const department = await prisma.department.findFirst({
-      where: { id: departmentId, organizationId: req.organizationId },
+      where: { id: departmentId, organizationId: req.organizationId, status: "active" },
     });
     if (!department) {
       res.status(400).json({ success: false, message: "Select a valid department." });
@@ -1110,15 +1183,15 @@ employeesRouter.post(
       return;
     }
 
-    const numberClash = await prisma.membership.findFirst({
-      where: {
-        organizationId: req.organizationId,
+    if (
+      await employeeNumberTaken(
+        prisma,
+        req.organizationId!,
         employeeNumber,
-        ...(existingMember ? { id: { not: existingMember.id } } : {}),
-      },
-    });
-    if (numberClash) {
-      res.status(409).json({ success: false, message: "That employee ID is already in use." });
+        existingMember?.id ?? null,
+      )
+    ) {
+      res.status(409).json({ success: false, message: EMPLOYEE_NUMBER_TAKEN_MESSAGE });
       return;
     }
 
@@ -1189,6 +1262,8 @@ employeesRouter.post(
             departmentId,
             designationId: structure.designationId,
             salaryGradeId: structure.salaryGradeId ?? null,
+            businessUnitId,
+            businessUnitCustom,
             employmentType,
             employeeNumber,
             reportsToMembershipId,
@@ -1236,7 +1311,7 @@ employeesRouter.post(
           err instanceof Error
             ? err.message
             : "Could not onboard this administrator as an employee.";
-        res.status(400).json({ success: false, message });
+        res.status(err instanceof HttpError ? err.status : 400).json({ success: false, message });
       }
       return;
     }
@@ -1259,6 +1334,8 @@ employeesRouter.post(
       designationId,
       employmentType,
       salaryGradeId: structure.salaryGradeId ?? null,
+      businessUnitId,
+      businessUnitCustom,
       reportsToMembershipId,
       shiftTypeId,
       joinedOn,
@@ -1431,7 +1508,10 @@ employeesRouter.patch(
       salaryGradeId:
         parsed.data.salaryGradeId === undefined ? current.salaryGradeId : parsed.data.salaryGradeId,
     };
-    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, structureInput);
+    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, structureInput, {
+      departmentId: current.departmentId,
+      designationId: current.designationId,
+    });
     if (!structure.ok) {
       res.status(400).json({ success: false, message: structure.message });
       return;
@@ -1787,6 +1867,22 @@ employeesRouter.post(
     if (!access) {
       return;
     }
+    // Someone who moved away and still works there would be paid by both entities.
+    const movedAway = await prisma.membership.findFirst({
+      where: {
+        userId: membership.userId,
+        employmentStatus: { not: DEACTIVATED_EMPLOYMENT_STATUS },
+        movesIn: { some: { effectiveOn: { gt: membership.lastWorkingDay! } } },
+      },
+      select: { id: true },
+    });
+    if (movedAway) {
+      res.status(409).json({
+        success: false,
+        message: "They moved to another entity and still work there. Move them back from there.",
+      });
+      return;
+    }
 
     const before = {
       employmentStatus: membership.employmentStatus,
@@ -2133,8 +2229,10 @@ employeesRouter.get(
       customFields,
       centers,
       currentLegalEntity,
+      customFieldLayout,
       pendingRows,
       profileChangeStatuses,
+      movedTo,
     ] = await Promise.all([
       prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
       loadDepartmentTools(membership.departmentId),
@@ -2142,6 +2240,7 @@ employeesRouter.get(
       loadCustomFieldValues(membership.id),
       loadCurrentMemberCenters(req.organizationId!, membership.id),
       loadCurrentLegalEntity(req.organizationId!, membership.id),
+      loadCustomFieldLayout(req.organizationId!),
       prisma.profileChangeRequest.findMany({
         where: {
           organizationId: req.organizationId!,
@@ -2152,6 +2251,7 @@ employeesRouter.get(
         orderBy: { createdAt: "asc" },
       }),
       loadProfileSectionStatuses(prisma, req.organizationId!, membership.id),
+      loadMovedTo(prisma, req.organizationId!, [membership]),
     ]);
     const overlaid = applyPendingProfileOverlay(
       {
@@ -2216,15 +2316,18 @@ employeesRouter.get(
           modules,
           departmentTools,
           plain ? undefined : { policies },
-          customFields,
+          applyPendingCustomFieldOverlay(customFields, pendingRows),
         ),
         ...(plain ? { maskedFields: [] as string[] } : {}),
         pendingProfileChanges,
         profileChangeStatuses,
         ...centers,
         currentLegalEntity,
+        customFieldLayout,
         canRevealSensitive,
         canEdit: canEditRecord,
+        movedTo: movedTo.get(membership.id) ?? null,
+        /** Entities they moved here from, whose records are part of their history. */
       },
     });
   },
@@ -2320,6 +2423,11 @@ employeesRouter.patch(
       return;
     }
 
+    if (replacesType(membership.employmentType, parsed.data.employmentType)) {
+      res.status(409).json({ success: false, message: TYPE_LOCKED_MESSAGE });
+      return;
+    }
+
     let nextRole = membership.roleSlug;
     if (parsed.data.roleSlug && parsed.data.roleSlug !== membership.roleSlug) {
       const resolved = await resolveAssignableRole(
@@ -2347,7 +2455,10 @@ employeesRouter.patch(
           ? membership.salaryGradeId
           : parsed.data.salaryGradeId,
     };
-    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, structureInput);
+    const structure = await resolveOrgStructureIds(prisma, req.organizationId!, structureInput, {
+      departmentId: membership.departmentId,
+      designationId: membership.designationId,
+    });
     if (!structure.ok) {
       res.status(400).json({ success: false, message: structure.message });
       return;
@@ -2358,6 +2469,11 @@ employeesRouter.patch(
         success: false,
         message: "Select a job role so access can be applied.",
       });
+      return;
+    }
+    // Only the job section sends departmentId; other sections must not be blocked by it.
+    if (parsed.data.departmentId !== undefined && !structure.departmentId) {
+      res.status(400).json({ success: false, message: "Select a department." });
       return;
     }
 
@@ -2396,6 +2512,12 @@ employeesRouter.patch(
     if (nextIsEmployed) {
       if (!employeeNumber) {
         employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
+      } else if (
+        employeeNumber !== membership.employeeNumber &&
+        (await employeeNumberTaken(prisma, req.organizationId!, employeeNumber, membership.id))
+      ) {
+        res.status(409).json({ success: false, message: EMPLOYEE_NUMBER_TAKEN_MESSAGE });
+        return;
       }
     } else {
       employeeNumber = null;
@@ -2459,6 +2581,57 @@ employeesRouter.patch(
       }
     }
 
+    let nextBusinessUnitId: string | null | undefined;
+    let nextBusinessUnitCustom: string | null | undefined;
+    const buFieldTouched =
+      parsed.data.businessUnitId !== undefined || parsed.data.businessUnitCustom !== undefined;
+    if (buFieldTouched) {
+      const rawBuId = parsed.data.businessUnitId?.trim() || "";
+      const rawBuCustom = parsed.data.businessUnitCustom?.trim() || "";
+      const customExplicitlyBlank =
+        parsed.data.businessUnitCustom !== undefined &&
+        parsed.data.businessUnitCustom !== null &&
+        !rawBuCustom;
+
+      if (rawBuId && rawBuCustom) {
+        res.status(400).json({
+          success: false,
+          message: "Select a business unit or enter a custom one, not both.",
+        });
+        return;
+      }
+      if (customExplicitlyBlank && !rawBuId) {
+        res.status(400).json({ success: false, message: "Enter a custom business unit name." });
+        return;
+      }
+      if (rawBuId) {
+        if (rawBuId !== membership.businessUnitId) {
+          const unit = await prisma.businessUnit.findFirst({
+            where: { id: rawBuId, organizationId: req.organizationId, status: "active" },
+            select: { id: true },
+          });
+          if (!unit) {
+            res.status(400).json({
+              success: false,
+              message: "Select a valid active business unit.",
+            });
+            return;
+          }
+        }
+        nextBusinessUnitId = rawBuId;
+        nextBusinessUnitCustom = null;
+      } else if (rawBuCustom) {
+        nextBusinessUnitId = null;
+        nextBusinessUnitCustom = rawBuCustom;
+      } else if (membership.businessUnitId || membership.businessUnitCustom) {
+        res.status(400).json({ success: false, message: "Business unit is required." });
+        return;
+      } else {
+        nextBusinessUnitId = null;
+        nextBusinessUnitCustom = null;
+      }
+    }
+
     try {
       const before = {
         roleSlug: membership.roleSlug,
@@ -2466,12 +2639,21 @@ employeesRouter.patch(
         departmentId: membership.departmentId,
         designationId: membership.designationId,
         salaryGradeId: membership.salaryGradeId,
+        businessUnitId: membership.businessUnitId,
+        businessUnitCustom: membership.businessUnitCustom,
         shiftTypeId: membership.shiftTypeId,
         reportsToMembershipId: membership.reportsToMembershipId,
         employmentType: membership.employmentType,
         employmentStatus: membership.employmentStatus,
         workLocation: membership.workLocation,
         confirmedOn: membership.confirmedOn,
+      };
+      const customBefore = parsed.data.customFields
+        ? await loadCustomFieldValues(membership.id)
+        : {};
+      const customAudit: { before: Record<string, unknown>; after: Record<string, unknown> } = {
+        before: {},
+        after: {},
       };
       await prisma.$transaction(async (tx) => {
         await tx.user.update({
@@ -2482,15 +2664,22 @@ employeesRouter.patch(
             phone: parsed.data.phone === undefined ? undefined : parsed.data.phone,
           },
         });
+        // Left out when this edit does not change it, so it cannot undo someone else's change.
+        if (employeeNumber !== membership.employeeNumber) {
+          await setEmployeeNumber(tx, membership, employeeNumber);
+        }
         await tx.membership.update({
           where: { id: membership.id },
           data: {
             roleSlug: nextRole,
             isEmployed: nextIsEmployed,
-            employeeNumber,
             departmentId: structure.departmentId,
             designationId: structure.designationId,
             salaryGradeId: structure.salaryGradeId,
+            ...(nextBusinessUnitId !== undefined ? { businessUnitId: nextBusinessUnitId } : {}),
+            ...(nextBusinessUnitCustom !== undefined
+              ? { businessUnitCustom: nextBusinessUnitCustom }
+              : {}),
             shiftTypeId: nextShiftTypeId,
             reportsToMembershipId: nextReportsToMembershipId,
             employmentType:
@@ -2544,10 +2733,19 @@ employeesRouter.patch(
           const definitions = await tx.employeeCustomFieldDefinition.findMany({
             where: { organizationId: req.organizationId! },
           });
-          for (const [fieldKey, value] of Object.entries(parsed.data.customFields)) {
+          for (const [fieldKey, raw] of Object.entries(parsed.data.customFields)) {
             const definition = definitions.find((row) => row.fieldKey === fieldKey);
             if (!definition) {
               continue;
+            }
+            const checked = normalizeCustomValue(definition, raw);
+            if ("error" in checked) {
+              throw new HttpError(400, checked.error);
+            }
+            const value = checked.value;
+            if ((customBefore[fieldKey] ?? "") !== value) {
+              customAudit.before[`custom.${fieldKey}`] = customBefore[fieldKey] ?? null;
+              customAudit.after[`custom.${fieldKey}`] = value || null;
             }
             await tx.employeeCustomFieldValue.upsert({
               where: {
@@ -2591,6 +2789,12 @@ employeesRouter.patch(
           departmentId: structure.departmentId ?? membership.departmentId,
           designationId: structure.designationId ?? membership.designationId,
           salaryGradeId: structure.salaryGradeId ?? membership.salaryGradeId,
+          businessUnitId:
+            nextBusinessUnitId !== undefined ? nextBusinessUnitId : membership.businessUnitId,
+          businessUnitCustom:
+            nextBusinessUnitCustom !== undefined
+              ? nextBusinessUnitCustom
+              : membership.businessUnitCustom,
           reportsToMembershipId: nextReportsToMembershipId,
           employmentType:
             parsed.data.employmentType === undefined
@@ -2616,17 +2820,19 @@ employeesRouter.patch(
           module: "operations",
           feature: "employee_records",
           description: "Updated the employee record.",
-          ...snapshotDiff(before, after),
+          ...snapshotDiff({ ...before, ...customAudit.before }, { ...after, ...customAudit.after }),
         });
       });
     } catch (error) {
       const duplicate =
         typeof error === "object" && error && "code" in error && error.code === "P2002";
-      res.status(duplicate ? 409 : 400).json({
+      res.status(duplicate ? 409 : error instanceof HttpError ? error.status : 400).json({
         success: false,
         message: duplicate
-          ? "That employee ID is already in use."
-          : "Could not save employee details.",
+          ? EMPLOYEE_NUMBER_TAKEN_MESSAGE
+          : error instanceof HttpError
+            ? error.message
+            : "Could not save employee details.",
       });
       return;
     }
@@ -2827,6 +3033,15 @@ employeesRouter.post(
         }
       }
     }
+    const customData = Object.entries(payload ?? {})
+      .filter(
+        ([key, value]) =>
+          key.startsWith("custom.") && (typeof value === "string" || value === null),
+      )
+      .map(([key, value]) => ({
+        fieldKey: key.slice("custom.".length),
+        value: (value as string | null) ?? "",
+      }));
     const phone =
       payload && fields?.phone && typeof payload.phone === "string" ? payload.phone : undefined;
     const userData: Record<string, string> = {};
@@ -2910,6 +3125,29 @@ employeesRouter.post(
           update: profileData,
         });
       }
+      if (customData.length > 0) {
+        const definitions = await tx.employeeCustomFieldDefinition.findMany({
+          where: {
+            organizationId: req.organizationId!,
+            fieldKey: { in: customData.map((row) => row.fieldKey) },
+          },
+        });
+        for (const row of customData) {
+          const definition = definitions.find((item) => item.fieldKey === row.fieldKey);
+          // A field deleted while the request was pending is skipped.
+          if (!definition) continue;
+          await tx.employeeCustomFieldValue.upsert({
+            where: {
+              membershipId_definitionId: {
+                membershipId: membership.id,
+                definitionId: definition.id,
+              },
+            },
+            create: { membershipId: membership.id, definitionId: definition.id, value: row.value },
+            update: { value: row.value },
+          });
+        }
+      }
       if (decision === "approved") {
         const [profileRow, userRow, identityCount] = await Promise.all([
           tx.employeeProfile.findUnique({ where: { membershipId: membership.id } }),
@@ -2959,6 +3197,7 @@ employeesRouter.post(
       changedFields: Object.keys(profileData).concat(
         phone !== undefined ? ["phone"] : [],
         Object.keys(userData),
+        customData.map((row) => `custom.${row.fieldKey}`),
       ),
       metadata: { membershipId: membership.id, section: request.section, decision, reason },
     });

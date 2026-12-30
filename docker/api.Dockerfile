@@ -27,6 +27,7 @@ COPY apps/superadmin/package.json ./apps/superadmin/
 COPY packages/types/package.json ./packages/types/
 COPY packages/services/package.json ./packages/services/
 COPY packages/snackbar/package.json ./packages/snackbar/
+COPY packages/ui/package.json ./packages/ui/
 COPY packages/config ./packages/config
 RUN pnpm install --frozen-lockfile
 
@@ -59,5 +60,5 @@ RUN apt-get update \
   && chown -R node:node /app
 COPY --from=build --chown=node:node /out/ ./
 USER node
-EXPOSE 4000 2525
+EXPOSE 4000
 CMD ["node", "dist/main.js"]

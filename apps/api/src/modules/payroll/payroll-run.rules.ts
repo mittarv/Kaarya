@@ -1,4 +1,5 @@
 import { describeLeaveDays, parseUnits } from "../leave/leave-units.js";
+import { toDateOnly } from "./payroll.helpers.js";
 
 export const PAYSLIP_STATUSES = ["draft", "finalized", "published", "skipped"] as const;
 export type PayslipStatus = (typeof PAYSLIP_STATUSES)[number];
@@ -46,6 +47,15 @@ export const payStartDate = (member: { joinedOn: Date | null; rejoinedOn: Date |
   return rejoined && rejoined > joined ? rejoined : joined;
 };
 
+export const currentStint = (member: {
+  joinedOn: Date | null;
+  rejoinedOn: Date | null;
+  lastWorkingDay: Date | null;
+}) => ({
+  joinedOn: payStartDate(member),
+  lastWorkingDay: member.lastWorkingDay?.toISOString().slice(0, 10) ?? null,
+});
+
 /** Stints before the current one, oldest first, as the payslip calculation takes them. */
 export const earlierStints = (rows: Array<{ startedOn: Date | null; endedOn: Date }>) =>
   rows
@@ -67,8 +77,60 @@ export const stintForPeriod = (
         (!stint.from || stint.from <= period.end) && (!stint.to || stint.to >= period.start),
     ) ?? null;
 
+type DateSpan = { from: string | null; to: string | null };
+
+/** Whether any day of the month falls inside both a stint and a salary. */
+export const hasPaidDay = (
+  stints: DateSpan[],
+  salaries: DateSpan[],
+  period: { start: string; end: string },
+) =>
+  stints.some((stint) =>
+    salaries.some((salary) => {
+      const from = [period.start, stint.from ?? "", salary.from ?? ""].sort().at(-1)!;
+      const to = [period.end, stint.to ?? period.end, salary.to ?? period.end].sort()[0]!;
+      return from <= to;
+    }),
+  );
+
+/**
+ * The payslip for the month someone leaves in is their full and final settlement, unless they
+ * left because they moved to another entity.
+ */
+export const isFinalSettlement = (
+  lastWorkingDay: string | null,
+  period: { start: string; end: string },
+  moved = false,
+) =>
+  Boolean(
+    !moved && lastWorkingDay && lastWorkingDay >= period.start && lastWorkingDay <= period.end,
+  );
+
 export const payrollClosedMessage = (year: number, month: number) =>
-  `${periodLabel(year, month)} payroll is closed and its period is locked. Unlock the period in Attendance under Payroll locks to make changes.`;
+  `${periodLabel(year, month)} payroll is closed and its period is locked. Unlock it on the payroll page to make changes.`;
+
+type LockRow = { id: string; periodName: string; startDate: Date; endDate: Date };
+
+/**
+ * The lock on a payroll month. `coversMonth` is false when it also covers days of another
+ * month or only part of this one, so unlocking it is not a decision about this month alone.
+ */
+export const periodLockFor = (locks: LockRow[], period: { start: string; end: string }) => {
+  const found = locks
+    .map((lock) => {
+      const startDate = toDateOnly(lock.startDate);
+      const endDate = toDateOnly(lock.endDate);
+      return {
+        id: lock.id,
+        periodName: lock.periodName,
+        startDate,
+        endDate,
+        coversMonth: startDate === period.start && endDate === period.end,
+      };
+    })
+    .filter((lock) => lock.startDate <= period.end && lock.endDate >= period.start);
+  return found.find((lock) => lock.coversMonth) ?? found[0] ?? null;
+};
 
 export const periodKey = (year: number, month: number) =>
   `${year}-${String(month).padStart(2, "0")}`;
@@ -148,3 +210,16 @@ const csvCell = (value: string | number | null | undefined) => {
 
 export const toCsv = (rows: Array<Array<string | number | null | undefined>>) =>
   rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+
+/** Notes that stop a payslip from being finalized until payroll fixes the cause. */
+export const BLOCKING_NOTE_CODES = [
+  "negative_net_pay",
+  "payroll_deduction_failed",
+  "professional_tax_state_missing",
+  "arrears_outdated",
+] as const;
+
+export const blockingNotes = (notes: ReadonlyArray<{ code: string }>): string[] =>
+  notes
+    .map((note) => note.code)
+    .filter((code) => (BLOCKING_NOTE_CODES as readonly string[]).includes(code));

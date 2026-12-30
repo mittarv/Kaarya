@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ExitPipeline from "../ui/ExitPipeline";
 import type { ExitCase } from "./types";
-import { exitStageState } from "./exit-pipeline";
+import { exitStageState, matchesExitFilters } from "./exit-pipeline";
 
 test("recognizes older notice statuses even if the stored notice flag is false", () => {
   for (const status of ["notice_period", "NOTICE_PERIOD"]) {
@@ -72,4 +72,20 @@ test("the pipeline enables review of skipped earlier notice and disables future 
   assert.doesNotMatch(notice, /\bdisabled=/);
   assert.match(findButton(clearance, "Settlement"), /\bdisabled=/);
   assert.match(findButton(render("acknowledged"), "Notice Period"), /\bdisabled=/);
+});
+
+test("In progress lists every case that is not closed, and filters combine", () => {
+  const cases = [
+    { status: "draft", exitType: "voluntary", department: "Design" },
+    { status: "clearance", exitType: "offboarding", department: "Sales" },
+    { status: "closed", exitType: "offboarding", department: "Sales" },
+  ];
+  const all = { progress: "all", stage: "all", exitType: "all", department: "all" } as const;
+  const statuses = (filters: Partial<Parameters<typeof matchesExitFilters>[1]>) =>
+    cases.filter((c) => matchesExitFilters(c, { ...all, ...filters })).map((c) => c.status);
+  assert.deepEqual(statuses({ progress: "open" }), ["draft", "clearance"]);
+  assert.deepEqual(statuses({ progress: "closed" }), ["closed"]);
+  assert.deepEqual(statuses({}), ["draft", "clearance", "closed"]);
+  assert.deepEqual(statuses({ progress: "open", department: "Sales" }), ["clearance"]);
+  assert.deepEqual(statuses({ stage: "clearance", exitType: "voluntary" }), []);
 });

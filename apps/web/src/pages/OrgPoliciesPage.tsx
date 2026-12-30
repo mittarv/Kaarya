@@ -1,3 +1,4 @@
+import TimeField from "@hrms/ui/time-field";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "react-router-dom";
 import {
@@ -21,8 +22,10 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import { formatShiftTime, validateShiftFormInput } from "../lib/shift-time";
 import type { LeaveType, ShiftType } from "../lib/types";
 import Button from "../ui/Button";
+import LeaveEmailScheduleCard from "../ui/LeaveEmailScheduleCard";
 import PagedTable from "../ui/PagedTable";
 import ConfirmDialog from "../ui/ConfirmDialog";
+import EmployeeTypeShifts from "../ui/EmployeeTypeShifts";
 import FormModal from "../ui/FormModal";
 import Select from "../ui/Select";
 import SearchField from "../ui/SearchField";
@@ -413,12 +416,14 @@ export default function OrgPoliciesPage({
   view = "leaves",
   employeeHolidaysOnly = false,
   embedded = false,
+  leaveByEmailEnabled = false,
 }: {
   permissions: string[];
   view?: PoliciesView;
   employeeHolidaysOnly?: boolean;
   /** Hide page hero when nested under another screen (e.g. Leave & Attendance Overview). */
   embedded?: boolean;
+  leaveByEmailEnabled?: boolean;
 }) {
   const location = useLocation();
   const entityName =
@@ -961,6 +966,10 @@ export default function OrgPoliciesPage({
         </header>
       ) : null}
 
+      {embedded && view === "configuration" && leaveByEmailEnabled ? (
+        <LeaveEmailScheduleCard canEdit={canEdit} />
+      ) : null}
+
       {employeeHolidaysOnly ? null : embedded && view === "configuration" ? (
         <div className="la-config-toolbar">
           <div className="policies-tabs" role="tablist" aria-label="Configuration sections">
@@ -1416,6 +1425,10 @@ export default function OrgPoliciesPage({
             </div>
           )}
         </section>
+      ) : null}
+
+      {tab === "shifts" && shifts.length ? (
+        <EmployeeTypeShifts shifts={shifts} canEdit={canEditShifts} />
       ) : null}
 
       {tab === "shifts" ? (
@@ -1902,28 +1915,32 @@ export default function OrgPoliciesPage({
           </label>
         </div>
         <div className="grid-2">
-          <label>
-            Start time
-            <input
-              type="time"
-              value={shiftForm.startTime}
-              onChange={(event) =>
-                setShiftForm((current) => ({ ...current, startTime: event.target.value }))
-              }
-              required
-            />
-          </label>
-          <label>
-            End time
-            <input
-              type="time"
-              value={shiftForm.endTime}
-              onChange={(event) =>
-                setShiftForm((current) => ({ ...current, endTime: event.target.value }))
-              }
-              required
-            />
-          </label>
+          <TimeField
+            label={
+              <>
+                Start time{" "}
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              </>
+            }
+            value={shiftForm.startTime}
+            onChange={(startTime) => setShiftForm((current) => ({ ...current, startTime }))}
+            required
+          />
+          <TimeField
+            label={
+              <>
+                End time{" "}
+                <span className="req" aria-hidden="true">
+                  *
+                </span>
+              </>
+            }
+            value={shiftForm.endTime}
+            onChange={(endTime) => setShiftForm((current) => ({ ...current, endTime }))}
+            required
+          />
         </div>
         {shiftForm.endTime && shiftForm.startTime && shiftForm.endTime < shiftForm.startTime ? (
           <p className="muted">Overnight shift — end time is on the next calendar day.</p>

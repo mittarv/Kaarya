@@ -1,12 +1,14 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
-import { getToken, loadMe, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
+import { SESSION_EXPIRED_EVENT } from "@/lib/api";
+import { getToken, loadMe, logout, orgSlugFromUser, readUser, saveSession } from "@/lib/auth";
 import { needsOrganizationName } from "@/lib/organization-name";
 import { applyColorScheme } from "@/lib/colors";
 import { applyPublicBranding } from "@/lib/branding";
 import { orgPath } from "@/lib/paths";
 import PlatformLayout from "@/modules/admin/PlatformLayout";
 import EmailSettingsPage from "@/modules/email/EmailSettingsPage";
+import BillablesSettingsPage from "@/pages/BillablesSettingsPage";
 import AuthenticationSettingsPage from "@/modules/authentication/AuthenticationSettingsPage";
 import CalendarSettingsPage from "@/modules/calendars/CalendarSettingsPage";
 import HandbookPoliciesPage from "@/modules/policies/HandbookPoliciesPage";
@@ -18,8 +20,10 @@ import UamPage from "@/modules/uam/UamPage";
 import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import OrganizationNamePage from "@/pages/OrganizationNamePage";
+import ServerUnavailablePage from "@/pages/ServerUnavailablePage";
 import SetupPage from "@/pages/SetupPage";
 import GoogleCallbackPage from "@/pages/GoogleCallbackPage";
+import BillablesCallbackPage from "@/pages/BillablesCallbackPage";
 import AuthCompletePage from "@/pages/AuthCompletePage";
 import TypingLoader from "@/ui/TypingLoader";
 
@@ -32,34 +36,43 @@ const firstPanelPath = () => {
 export default function App() {
   const [ready, setReady] = useState(false);
   const [setupDone, setSetupDone] = useState(true);
+  const [serverReady, setServerReady] = useState(true);
   const [, setAuthTick] = useState(0);
 
   useEffect(() => {
     const onAuthChange = () => setAuthTick((value) => value + 1);
     window.addEventListener("hrms-auth-change", onAuthChange);
+    window.addEventListener(SESSION_EXPIRED_EVENT, logout);
     const boot = async () => {
       try {
         const statusPromise = fetch("/api/setup/status", {
           signal: AbortSignal.timeout(8_000),
-        }).then((res) => res.json());
+        })
+          .then((res) => res.json())
+          .catch(() => null);
         const token = getToken();
         const mePromise = token ? loadMe() : Promise.resolve(null);
         const status = await statusPromise;
-        setSetupDone(Boolean(status.data?.completed));
-        await applyPublicBranding(status.data?.colorScheme ?? null);
+        setServerReady(Boolean(status?.data));
+        /* A failed status call is not first-run, so keep the last known setup state. */
+        if (status?.data) setSetupDone(Boolean(status.data.completed));
+        await applyPublicBranding(status?.data?.colorScheme ?? null);
         const me = await mePromise;
         if (token && me) {
           saveSession(token, me);
-          applyColorScheme(status.data?.colorScheme ?? me.colorScheme);
+          applyColorScheme(status?.data?.colorScheme ?? me.colorScheme);
         }
       } catch {
-        /* Keep the last known setup state. A failed status call is not first-run. */
+        /* A failed session check leaves the visitor signed out. */
       } finally {
         setReady(true);
       }
     };
     void boot();
-    return () => window.removeEventListener("hrms-auth-change", onAuthChange);
+    return () => {
+      window.removeEventListener("hrms-auth-change", onAuthChange);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, logout);
+    };
   }, []);
 
   if (!ready) {
@@ -93,9 +106,12 @@ export default function App() {
   const sessionUser = readUser();
   const isSuperadmin = Boolean(sessionUser?.isPlatformSuperadmin);
 
+  if (!serverReady && !sessionUser) return <ServerUnavailablePage />;
+
   return (
     <BrowserRouter basename="/superadmin">
       <Routes>
+        <Route path="/integrations/billables/callback" element={<BillablesCallbackPage />} />
         <Route
           path="/"
           element={
@@ -133,7 +149,7 @@ export default function App() {
           }
         />
         <Route path="/login/google/callback" element={<GoogleCallbackPage />} />
-        <Route path="/auth/complete" element={<AuthCompletePage />} />
+        <Route path="/auth/complete" element={<AuthCompletePage setupDone={setupDone} />} />
         <Route
           path="/organization"
           element={
@@ -158,6 +174,7 @@ export default function App() {
           <Route path="overview" element={<PanelRoute panel="overview" />} />
           <Route path="general" element={<Navigate to="overview" replace />} />
           <Route path="email" element={<PanelRoute panel="email" />} />
+          <Route path="billables" element={<PanelRoute panel="billables" />} />
           <Route path="authentication" element={<PanelRoute panel="authentication" />} />
           <Route path="branding" element={<PanelRoute panel="branding" />} />
           <Route path="calendars" element={<PanelRoute panel="calendars" />} />
@@ -179,6 +196,7 @@ function PanelRoute({
     | "overview"
     | "email"
     | "authentication"
+    | "billables"
     | "branding"
     | "calendars"
     | "policies"
@@ -187,7 +205,9 @@ function PanelRoute({
     | "uam";
 }) {
   const user = readUser();
-  const allowed = user?.isInstanceOwner || user?.instancePanels?.includes(panel);
+  const allowed =
+    user?.isInstanceOwner ||
+    user?.instancePanels?.includes(panel === "billables" ? "organizations" : panel);
   if (!allowed) {
     const fallback = firstPanelPath();
     const current = `/platform/${panel}`;
@@ -198,6 +218,7 @@ function PanelRoute({
   }
   if (panel === "overview") return <PlatformOverviewPage />;
   if (panel === "email") return <EmailSettingsPage />;
+  if (panel === "billables") return <BillablesSettingsPage />;
   if (panel === "authentication") return <AuthenticationSettingsPage />;
   if (panel === "branding") return <BrandingSettingsPage />;
   if (panel === "calendars") return <CalendarSettingsPage />;

@@ -1,3 +1,5 @@
+import { formatDmy } from "./dates";
+
 export const IDENTICAL_SHIFT_TIMES_MESSAGE = "Start time and end time cannot be the same.";
 export const DUPLICATE_SHIFT_TIMINGS_MESSAGE =
   "A shift with these timings already exists. Please choose different shift timings.";
@@ -15,6 +17,17 @@ export const formatShiftTime = (value: string) => {
   const period = hours24 >= 12 ? "PM" : "AM";
   const hours12 = hours24 % 12 || 12;
   return `${String(hours12).padStart(2, "0")}:${minutes} ${period}`;
+};
+
+/** "28 Dec 2026, 06:30 PM", whatever the computer's own clock format is. */
+export const formatDateTime12 = (value: string | Date, seconds = false) => {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return `${formatDmy(date)}, ${date.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    ...(seconds ? { second: "2-digit" as const } : {}),
+  })}`;
 };
 
 export const hasDuplicateShiftTiming = (

@@ -6,6 +6,7 @@ import {
   hasPayrollAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
+  payrollTabs,
 } from "./finance-access";
 
 describe("finance access", () => {
@@ -36,7 +37,7 @@ describe("finance access", () => {
     assert.equal(hasSalaryAccess(["reimbursement.claims.review"]), false);
   });
 
-  it("opens Form 16 for view or manage, but not for an employee's own copy", () => {
+  it("opens Form 130 for view or manage, but not for an employee's own copy", () => {
     assert.equal(hasForm16Access(["form16.view"]), true);
     assert.equal(hasForm16Access(["form16.manage"]), true);
     assert.equal(hasForm16Access(["form16.self.view"]), false);
@@ -49,5 +50,12 @@ describe("finance access", () => {
     assert.equal(hasPayrollAccess(["payroll.export"]), true);
     assert.equal(hasFinanceAccess(["payroll.view"]), true);
     assert.equal(hasSalaryAccess(["payroll.view"]), false);
+  });
+
+  it("shows someone who only manages locks the locks, without payroll", () => {
+    assert.deepEqual(payrollTabs(["payroll.view"]), ["runs"]);
+    assert.deepEqual(payrollTabs(["policies.configure"]), ["locks"]);
+    assert.deepEqual(payrollTabs(["payroll.edit"]), ["runs", "locks"]);
+    assert.deepEqual(payrollTabs(["payslip.self.view"]), []);
   });
 });

@@ -10,6 +10,7 @@ import {
 } from "react-router-dom";
 import {
   getToken,
+  hasInstanceSession,
   homePath,
   isEntitySignInRequired,
   loadMe,
@@ -23,7 +24,7 @@ import {
   userOrgPath,
   workspaceScheme,
 } from "@/lib/auth";
-import { api, MEMBERSHIP_ENDED_EVENT } from "@/lib/api";
+import { api, MEMBERSHIP_ENDED_EVENT, SESSION_EXPIRED_EVENT } from "@/lib/api";
 import { applyColorScheme } from "@/lib/colors";
 import { applyPublicBranding } from "@/lib/branding";
 import { AppSnackbarProvider } from "@/lib/app-snackbar";
@@ -39,6 +40,7 @@ import LoginPage from "@/pages/LoginPage";
 import NotFoundPage from "@/pages/NotFoundPage";
 import OrgHomePage from "@/pages/OrgHomePage";
 import SelectEntityPage from "@/pages/SelectEntityPage";
+import ServerUnavailablePage from "@/pages/ServerUnavailablePage";
 import TypingLoader from "@/ui/TypingLoader";
 
 class AppErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
@@ -142,16 +144,18 @@ function RootRoute() {
 export default function App() {
   const [ready, setReady] = useState(false);
   const [setupDone, setSetupDone] = useState(true);
+  const [serverReady, setServerReady] = useState(true);
   const [, setAuthTick] = useState(0);
 
   useEffect(() => {
     initTheme();
     const onAuthChange = () => setAuthTick((value) => value + 1);
-    const onMembershipEnded = (event: Event) => {
+    const signOutWithNotice = (event: Event) => {
       logoutWithNotice(String((event as CustomEvent<string>).detail || ""));
     };
     window.addEventListener("hrms-auth-change", onAuthChange);
-    window.addEventListener(MEMBERSHIP_ENDED_EVENT, onMembershipEnded);
+    window.addEventListener(MEMBERSHIP_ENDED_EVENT, signOutWithNotice);
+    window.addEventListener(SESSION_EXPIRED_EVENT, signOutWithNotice);
     const boot = async () => {
       try {
         const params = new URLSearchParams(window.location.search);
@@ -174,6 +178,7 @@ export default function App() {
         const token = isPlatformEnter ? null : getToken();
         const mePromise = token ? loadMe() : Promise.resolve(null);
         const status = await statusPromise;
+        setServerReady(Boolean(status?.data));
         if (status?.data) {
           setSetupDone(Boolean(status.data.completed));
           await applyPublicBranding(status.data.colorScheme ?? null);
@@ -190,7 +195,8 @@ export default function App() {
     void boot();
     return () => {
       window.removeEventListener("hrms-auth-change", onAuthChange);
-      window.removeEventListener(MEMBERSHIP_ENDED_EVENT, onMembershipEnded);
+      window.removeEventListener(MEMBERSHIP_ENDED_EVENT, signOutWithNotice);
+      window.removeEventListener(SESSION_EXPIRED_EVENT, signOutWithNotice);
     };
   }, []);
 
@@ -207,10 +213,12 @@ export default function App() {
   if (
     shouldRedirectFirstVisitToSuperadmin({
       pathname: window.location.pathname,
-      setupCompleted: setupDone,
+      setupCompleted: setupDone && serverReady,
       hasSession: Boolean(sessionUser),
+      hasOwnerSession: hasInstanceSession(),
     })
   ) {
+    if (!serverReady) return <ServerUnavailablePage />;
     window.location.replace("/superadmin/");
     return (
       <div className="boot-screen is-loading" role="status" aria-live="polite" aria-busy="true">

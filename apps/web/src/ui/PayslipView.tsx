@@ -1,19 +1,25 @@
 import type { ReactNode } from "react";
-import { Info, X } from "lucide-react";
+import { Info, Plus, X } from "lucide-react";
 import downloadIcon from "../assets/payslip-download.svg";
 import {
   formatDays,
-  formatMoney,
+  formatPayslipMoney as formatMoney,
   formatShortDate,
   STATUS_LABEL,
+  withLeftOutLines,
   type PayslipDetail,
   type PayslipItem,
+  type PayslipLineChange,
 } from "../lib/payroll";
+import TdsSteps from "./TdsSteps";
 
 type Props = {
   slip: PayslipDetail;
   reviewer?: boolean;
   rowAction?: (item: PayslipItem) => ReactNode;
+  /** Replaces the amount while someone is typing a new one. */
+  rowAmount?: (item: PayslipItem) => ReactNode;
+  onAdd?: (section: "earning" | "deduction") => void;
   onClose: () => void;
 };
 
@@ -64,15 +70,25 @@ function SheetLines({
   total,
   withRate,
   rowAction,
+  rowAmount,
+  changes = [],
+  addLabel,
+  onAdd,
 }: {
   title: string;
-  items: PayslipItem[];
+  items: Array<PayslipItem & { leftOut?: boolean }>;
   currency: string;
   totalLabel: string;
   total: number;
   withRate?: boolean;
   rowAction?: (item: PayslipItem) => ReactNode;
+  rowAmount?: (item: PayslipItem) => ReactNode;
+  changes?: PayslipLineChange[];
+  addLabel?: string;
+  onAdd?: () => void;
 }) {
+  const typed = (item: PayslipItem) =>
+    changes.find((change) => change.componentId === item.componentId && change.amount !== null);
   return (
     <section className="payslip-sheet-block">
       <h3>{title}</h3>
@@ -82,7 +98,7 @@ function SheetLines({
             <tr>
               <th scope="col">Description</th>
               {withRate ? (
-                <th className="num" scope="col">
+                <th className="num payslip-rate" scope="col">
                   Full month
                 </th>
               ) : null}
@@ -100,23 +116,47 @@ function SheetLines({
               </tr>
             ) : (
               items.map((item) => (
-                <tr key={item.id}>
+                <tr key={item.id} className={item.leftOut ? "is-left-out" : undefined}>
                   <td>
-                    {item.label}
+                    <span className="payslip-line-label">{item.label}</span>
                     {item.payFrequency && FREQUENCY_TAG[item.payFrequency] ? (
                       <span className="payslip-tag">{FREQUENCY_TAG[item.payFrequency]}</span>
+                    ) : null}
+                    {item.leftOut ? <span className="payslip-tag">Not this month</span> : null}
+                    {typed(item) ? (
+                      <span className="payslip-tag">
+                        Edited · was{" "}
+                        <span className="payslip-line-was">
+                          {formatMoney(typed(item)!.calculated, currency)}
+                        </span>
+                      </span>
                     ) : null}
                     {rowAction?.(item)}
                   </td>
                   {withRate ? (
-                    <td className="num muted">
+                    <td className="num muted payslip-rate">
                       {item.monthlyRate === null ? "—" : formatMoney(item.monthlyRate, currency)}
                     </td>
                   ) : null}
-                  <td className="num">{formatMoney(item.amount, currency)}</td>
+                  <td className="num">
+                    {rowAmount?.(item) ?? (
+                      <span className="payslip-line-amount">
+                        {formatMoney(item.amount, currency)}
+                      </span>
+                    )}
+                  </td>
                 </tr>
               ))
             )}
+            {onAdd ? (
+              <tr className="payslip-add-row">
+                <td colSpan={withRate ? 3 : 2}>
+                  <button type="button" className="payslip-add" onClick={onAdd}>
+                    <Plus size={14} aria-hidden /> {addLabel}
+                  </button>
+                </td>
+              </tr>
+            ) : null}
           </tbody>
           <tfoot>
             <tr>
@@ -148,10 +188,18 @@ function Facts({ rows }: { rows: Array<[string, string | null]> }) {
   );
 }
 
-export default function PayslipView({ slip, reviewer = false, rowAction, onClose }: Props) {
+export default function PayslipView({
+  slip,
+  reviewer = false,
+  rowAction,
+  rowAmount,
+  onAdd,
+  onClose,
+}: Props) {
   const isContractor = slip.documentKind === "payment_advice";
+  const changes = reviewer ? slip.lineChanges : undefined;
   const bySection = (section: PayslipItem["section"]) =>
-    slip.items.filter((item) => item.section === section);
+    withLeftOutLines(slip.items, section, changes);
   const money = (value: number) => formatMoney(value, slip.currency);
   const facts: Array<[string, string | null]> = [
     [isContractor ? "Name" : "Employee Name", slip.employee.name],
@@ -159,6 +207,9 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
     ...(!isContractor ? [["Department", slip.employee.department] as [string, string | null]] : []),
     ["Designation", slip.employee.designation],
     ["Date of Joining", formatShortDate(slip.employee.joinedOn)],
+    ...(slip.finalSettlement
+      ? [["Last Working Day", formatShortDate(slip.employee.lastWorkingDay)] as [string, string]]
+      : []),
   ];
   const formula = [
     { name: "Net Pay", value: slip.netPay, style: "net" },
@@ -183,6 +234,10 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
       totalLabel: "Total Earnings",
       withRate: reviewer && !!rowAction,
       rowAction,
+      rowAmount,
+      changes,
+      addLabel: "Add earning",
+      onAdd: onAdd && (() => onAdd("earning")),
     },
     {
       title: "Deductions",
@@ -190,6 +245,10 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
       total: slip.totalDeductions,
       totalLabel: "Total Deductions",
       rowAction,
+      rowAmount,
+      changes,
+      addLabel: "Add deduction",
+      onAdd: onAdd && (() => onAdd("deduction")),
     },
     {
       title: "Reimbursements",
@@ -197,6 +256,7 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
       total: slip.reimbursementTotal,
       totalLabel: "Total Reimbursements",
       optional: true,
+      rowAction,
     },
     {
       title: "Employer contributions (part of CTC)",
@@ -216,6 +276,7 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
         <div>
           <strong>{slip.period.label}</strong>
           <span>{slip.documentTitle}</span>
+          {slip.finalSettlement ? <strong>Full and Final Settlement</strong> : null}
           {reviewer ? (
             <span className={`payrun-status is-${slip.status}`}>{STATUS_LABEL[slip.status]}</span>
           ) : null}
@@ -245,6 +306,13 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
         .map((section) => (
           <SheetLines key={section.title} currency={slip.currency} {...section} />
         ))}
+
+      {slip.tds ? (
+        <section className="payslip-sheet-block">
+          <h3>How TDS was worked out</h3>
+          <TdsSteps working={slip.tds} />
+        </section>
+      ) : null}
 
       <div className="payslip-sheet-net">
         <span>Net Pay</span>
@@ -277,7 +345,14 @@ export default function PayslipView({ slip, reviewer = false, rowAction, onClose
       {reviewer && slip.notes.length ? (
         <ul className="payslip-notes">
           {slip.notes.map((note) => (
-            <li key={note.code} className={note.code === "negative_net_pay" ? "is-danger" : ""}>
+            <li
+              key={note.message}
+              className={
+                note.code === "negative_net_pay" || note.code === "arrears_outdated"
+                  ? "is-danger"
+                  : ""
+              }
+            >
               <Info size={14} aria-hidden />
               {note.message}
             </li>

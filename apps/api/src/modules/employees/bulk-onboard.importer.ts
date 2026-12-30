@@ -21,12 +21,14 @@ export const loadEntityReferenceData = async (
   const [
     departments,
     designations,
+    businessUnits,
     salaryGrades,
     employeeTypes,
     shiftTypes,
     costCenters,
     revenueCenters,
     memberships,
+    earlierNumbers,
   ] = await Promise.all([
     db.department.findMany({
       where: { organizationId, status: "active" },
@@ -35,6 +37,11 @@ export const loadEntityReferenceData = async (
     db.designation.findMany({
       where: { organizationId, isActive: true, deletedAt: null },
       select: { id: true, name: true, departmentId: true, isActive: true },
+    }),
+    db.businessUnit.findMany({
+      where: { organizationId, status: "active" },
+      select: { id: true, name: true },
+      orderBy: { name: "asc" },
     }),
     db.salaryGrade.findMany({
       where: { organizationId, status: "active" },
@@ -66,9 +73,14 @@ export const loadEntityReferenceData = async (
         user: { select: { email: true } },
       },
     }),
+    db.employeeNumberHistory.findMany({
+      where: { organizationId },
+      select: { employeeNumber: true },
+    }),
   ]);
 
   return {
+    earlierEmployeeNumbers: earlierNumbers.map((row) => row.employeeNumber),
     organizationId,
     organizationName: org?.name ?? "",
     departments: departments.map((d) => ({ id: d.id, name: d.name, code: d.code, isActive: true })),
@@ -78,6 +90,7 @@ export const loadEntityReferenceData = async (
       departmentId: d.departmentId,
       isActive: d.isActive,
     })),
+    businessUnits,
     salaryGrades: salaryGrades.map((g) => ({
       id: g.id,
       grade: g.code,
@@ -389,6 +402,8 @@ export const executeBulkImport = async (
               employeeNumber: row.employeeNumber,
               departmentId: row.departmentId,
               designationId: row.designationId,
+              businessUnitId: row.businessUnitId,
+              businessUnitCustom: row.businessUnitCustom,
               salaryGradeId: row.salaryGradeId,
               employmentType: row.employmentType,
               employmentStatus: row.employmentStatus || "active",
@@ -617,10 +632,8 @@ export const sendWelcomeEmailsToMemberships = async (input: {
   organizationId: string;
   membershipIds: string[];
   batchId?: string;
-  actorUserId: string;
-  actorName: string;
 }): Promise<{ sentCount: number }> => {
-  const { organizationId, membershipIds, batchId, actorUserId, actorName } = input;
+  const { organizationId, membershipIds, batchId } = input;
   if (!membershipIds || membershipIds.length === 0) {
     return { sentCount: 0 };
   }
@@ -701,23 +714,6 @@ export const sendWelcomeEmailsToMemberships = async (input: {
       }
     }
   }
-
-  await writeAuditLog(prisma, {
-    organizationId,
-    actorUserId,
-    actorName,
-    action: "UPDATE",
-    entityType: "membership",
-    entityId: organizationId,
-    module: "people_structure",
-    feature: "people_directory",
-    source: "Bulk Import",
-    metadata: {
-      membershipIds,
-      sentCount,
-    },
-    description: `Sent welcome emails to ${sentCount} employee(s).`,
-  });
 
   return { sentCount };
 };

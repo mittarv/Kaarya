@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { writeAuditLog } from "../../lib/audit.js";
 import { todayInTimeZone } from "../../lib/date-only.js";
+import {
+  FIRST_DAY_SELECT,
+  firstDayHere,
+  historyOwner,
+  listScope,
+  type EmploymentPeriod,
+} from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/http.js";
 import { logger } from "../../lib/logger.js";
 import {
@@ -22,6 +29,7 @@ import {
   LEAVE_MESSAGES,
   LEAVE_SOURCE_ADJUSTMENT,
   LEAVE_SOURCE_LEAVE_REQUEST,
+  LEAVE_SOURCE_MOVE,
   LEAVE_SOURCE_OPENING,
   adjustFloorMessage,
 } from "./leave.constants.js";
@@ -45,14 +53,16 @@ import {
   formatUnits,
   parseUnits,
   rangesOverlap,
+  splitLeaveAroundDay,
 } from "./leave-units.js";
 import type { AdjustBalanceInput } from "./leave.validation.js";
 import {
   consumeCompOffCredits,
   expireCompOffCredits,
+  handOverCompOffCredits,
   restoreCompOffCredits,
 } from "./comp-off.service.js";
-import { withRequestIndex } from "../employees/request-index.js";
+import { reindexRequestSources, withRequestIndex } from "../employees/request-index.js";
 import { hasAvailableLeaveType, resolveAllowanceOverrides } from "./leave-allowance.js";
 
 type Db = Prisma.TransactionClient | typeof prisma;
@@ -265,7 +275,10 @@ export type BalanceLeaveType = {
 
 /** What a member's leave years hang on: joining date, exit date and today in the org's timezone. */
 export type CycleContext = {
+  membershipId: string;
   joinedOn: string | null;
+  /** Later than joinedOn when they moved here from another entity. */
+  firstDayHere: string | null;
   lastWorkingDay: string | null;
   today: string;
   designationId: string | null;
@@ -282,7 +295,7 @@ export const loadCycleContext = async (
   const membership = await db.membership.findFirst({
     where: { id: membershipId, organizationId },
     select: {
-      joinedOn: true,
+      ...FIRST_DAY_SELECT,
       lastWorkingDay: true,
       designationId: true,
       employmentType: true,
@@ -292,8 +305,11 @@ export const loadCycleContext = async (
   if (!membership) {
     throw new HttpError(404, LEAVE_MESSAGES.membershipRequired);
   }
+  const firstDay = firstDayHere(membership);
   return {
+    membershipId,
     joinedOn: membership.joinedOn ? dateKey(membership.joinedOn) : null,
+    firstDayHere: firstDay ? dateKey(firstDay) : null,
     lastWorkingDay: membership.lastWorkingDay ? dateKey(membership.lastWorkingDay) : null,
     today: todayInTimeZone(membership.organization.timezone?.trim() || DEFAULT_TIMEZONE),
     designationId: membership.designationId,
@@ -301,11 +317,14 @@ export const loadCycleContext = async (
   };
 };
 
-/** Only explicitly assigned types are available; job title wins over employee type. */
-const effectiveAllowances = async (
+/**
+ * Only explicitly assigned types are available; job title wins over employee type. Days carried
+ * from another entity stay usable even when the type is not assigned here, with no yearly days.
+ */
+export const effectiveAllowances = async (
   db: Db,
   organizationId: string,
-  context: CycleContext,
+  context: Pick<CycleContext, "membershipId" | "designationId" | "employmentType">,
   leaveTypeIds: string[],
 ) => {
   const employeeType = context.employmentType
@@ -318,12 +337,30 @@ const effectiveAllowances = async (
     ...(context.designationId ? [{ scopeKind: "job-title", scopeId: context.designationId }] : []),
     ...(employeeType ? [{ scopeKind: "employee-type", scopeId: employeeType.id }] : []),
   ];
-  if (!scopes.length || !leaveTypeIds.length) return new Map<string, number>();
-  const rows = await db.leaveAllowanceOverride.findMany({
-    where: { organizationId, leaveTypeId: { in: leaveTypeIds }, OR: scopes },
-    select: { leaveTypeId: true, scopeKind: true, days: true },
-  });
-  return resolveAllowanceOverrides(rows);
+  if (!leaveTypeIds.length) return new Map<string, number>();
+  const [rows, carried] = await Promise.all([
+    scopes.length
+      ? db.leaveAllowanceOverride.findMany({
+          where: { organizationId, leaveTypeId: { in: leaveTypeIds }, OR: scopes },
+          select: { leaveTypeId: true, scopeKind: true, days: true },
+        })
+      : [],
+    db.leaveBalanceLedger.findMany({
+      where: {
+        organizationId,
+        membershipId: context.membershipId,
+        leaveTypeId: { in: leaveTypeIds },
+        sourceType: LEAVE_SOURCE_MOVE,
+        NOT: { amount: { startsWith: "-" } },
+      },
+      select: { leaveTypeId: true },
+    }),
+  ]);
+  const allowances = resolveAllowanceOverrides(rows);
+  for (const { leaveTypeId } of carried) {
+    if (!allowances.has(leaveTypeId)) allowances.set(leaveTypeId, 0);
+  }
+  return allowances;
 };
 
 /** Leavers keep the leave year they left in, so final settlement reads what they actually had. */
@@ -332,7 +369,7 @@ const balanceDate = (context: CycleContext) =>
     ? context.lastWorkingDay
     : context.today;
 
-type LedgerRow = CycleLedgerRow & {
+export type LedgerRow = CycleLedgerRow & {
   leaveTypeId: string;
   sourceType: string | null;
   sourceId: string | null;
@@ -520,6 +557,8 @@ export const balanceSummary = async (
     date?: string;
     context?: CycleContext;
     excludeRequestId?: string;
+    /** Ledger rows that are not saved yet, counted as if they were. */
+    extraRows?: LedgerRow[];
   },
 ): Promise<LeaveBalanceSummary> => {
   const context =
@@ -539,7 +578,7 @@ export const balanceSummary = async (
     },
     context,
     date: args.date ?? balanceDate(context),
-    rows,
+    rows: args.extraRows ? [...rows, ...args.extraRows] : rows,
     pending,
   });
 };
@@ -677,6 +716,8 @@ export const createRequest = withRequestIndex(
     skipNoticeCheck?: boolean;
     /** Internal Leave-by-Email fallback may record unpaid leave without an assignment. */
     allowUnassignedUnpaid?: boolean;
+    /** Leave-by-email counts a holiday weekday. The platform form still refuses a holiday-only range. */
+    countHolidays?: boolean;
     skipAutoApproval?: boolean;
     forceAutoApproveSelf?: boolean;
     notify?: boolean;
@@ -687,7 +728,7 @@ export const createRequest = withRequestIndex(
     }
     await assertActiveMembership(prisma, args.organizationId, args.membershipId);
     const context = await loadCycleContext(prisma, args.organizationId, args.membershipId);
-    if (context.joinedOn && args.startDate < context.joinedOn) {
+    if (context.firstDayHere && args.startDate < context.firstDayHere) {
       throw new HttpError(400, LEAVE_MESSAGES.beforeJoining);
     }
     let overlapsPayrollLock = false;
@@ -757,10 +798,11 @@ export const createRequest = withRequestIndex(
       endHalfDay: args.endHalfDay,
     });
 
-    const [excludeDates, workingDays] = await Promise.all([
+    const [holidayDates, workingDays] = await Promise.all([
       holidayDatesInRange(prisma, args.organizationId, args.startDate, args.endDate),
       workingDaysForMember(prisma, args.organizationId, args.membershipId),
     ]);
+    const excludeDates = args.countHolidays ? new Set<string>() : holidayDates;
     const dayCount = computeDayCount(
       {
         startDate: args.startDate,
@@ -1218,6 +1260,89 @@ export const rejectRequest = withRequestIndex(
   },
 );
 
+/**
+ * Splits an approved leave so only `date` is cancelled. The other days become approved
+ * leaves of their own, and the original record shrinks to the cancelled date. Returns the
+ * new shape of the original and the ids of the leaves that stay.
+ */
+const keepOtherDays = async (
+  tx: Prisma.TransactionClient,
+  leave: Prisma.LeaveRequestGetPayload<object>,
+  date: string,
+) => {
+  const range = {
+    startDate: dateKey(leave.startDate),
+    endDate: dateKey(leave.endDate),
+    startHalfDay: leave.startHalfDay as "am" | "pm" | null,
+    endHalfDay: leave.endHalfDay as "am" | "pm" | null,
+  };
+  const { organizationId, membershipId, leaveTypeId } = leave;
+  const [holidays, workingDays] = await Promise.all([
+    holidayDatesInRange(tx, organizationId, range.startDate, range.endDate),
+    workingDaysForMember(tx, organizationId, membershipId),
+  ]);
+  const days = describeLeaveDays(range, {
+    holidays: new Map([...holidays].map((day) => [day, ""])),
+    workingDays,
+  });
+  const split = splitLeaveAroundDay({ ...range, dayCount: leave.dayCount }, days, date);
+  if (!split) throw new HttpError(409, LEAVE_MESSAGES.dateNotOnLeave);
+
+  const keptIds: string[] = [];
+  for (const part of split.kept) {
+    const dates = { startDate: toDate(part.startDate), endDate: toDate(part.endDate) };
+    const kept = await tx.leaveRequest.create({
+      data: {
+        organizationId,
+        membershipId,
+        leaveTypeId,
+        ...part,
+        ...dates,
+        status: "approved",
+        balanceAtSubmit: leave.balanceAtSubmit,
+        reason: leave.reason,
+        approvedByMembershipId: leave.approvedByMembershipId,
+        approvedAt: leave.approvedAt,
+        decisionNote: leave.decisionNote,
+        createdAt: leave.createdAt,
+      },
+    });
+    await tx.leaveBalanceLedger.create({
+      data: {
+        organizationId,
+        membershipId,
+        leaveTypeId,
+        amount: formatUnits(-parseUnits(part.dayCount)),
+        entryType: "request_debit",
+        sourceType: LEAVE_SOURCE_LEAVE_REQUEST,
+        sourceId: kept.id,
+        note: `Days kept after ${date} was cancelled`,
+        effectiveFrom: dates.startDate,
+        effectiveTo: dates.endDate,
+      },
+    });
+    await handOverCompOffCredits(tx, {
+      organizationId,
+      fromLeaveRequestId: leave.id,
+      toLeaveRequestId: kept.id,
+      dayCount: part.dayCount,
+    });
+    await tx.attendanceRecord.updateMany({
+      where: {
+        organizationId,
+        leaveRequestId: leave.id,
+        workDate: { gte: dates.startDate, lte: dates.endDate },
+      },
+      data: { leaveRequestId: kept.id },
+    });
+    keptIds.push(kept.id);
+  }
+  return {
+    keptIds,
+    cancelled: { ...split.cancelled, startDate: toDate(date), endDate: toDate(date) },
+  };
+};
+
 export const cancelRequest = withRequestIndex(
   "leave",
   async (args: {
@@ -1227,12 +1352,18 @@ export const cancelRequest = withRequestIndex(
     actorUserId: string;
     actorName: string | null;
     cancelReason?: string | null;
+    /** Cancel only this date; the other days stay approved. */
+    date?: string;
     /** HR/admin may cancel someone else's leave after it has ended. */
     allowCancelStarted?: boolean;
     payroll?: PayrollWriteContext;
   }) => {
     return prisma
       .$transaction(async (tx) => {
+        if (args.date) {
+          // Two dates of one leave cancelled together must not both split the same record.
+          await tx.$queryRaw`SELECT id FROM hrms_ce_leave_requests WHERE id = ${args.requestId} FOR UPDATE`;
+        }
         const existing = await tx.leaveRequest.findFirst({
           where: { id: args.requestId, organizationId: args.organizationId },
         });
@@ -1241,6 +1372,13 @@ export const cancelRequest = withRequestIndex(
         }
         if (existing.status === "cancelled" || existing.status === "rejected") {
           throw new HttpError(409, LEAVE_MESSAGES.notCancellable);
+        }
+        const { date } = args;
+        if (date && existing.status !== "approved") {
+          throw new HttpError(409, LEAVE_MESSAGES.notCancellable);
+        }
+        if (date && (date < dateKey(existing.startDate) || date > dateKey(existing.endDate))) {
+          throw new HttpError(409, LEAVE_MESSAGES.dateNotOnLeave);
         }
 
         if (!args.allowCancelStarted) {
@@ -1266,10 +1404,13 @@ export const cancelRequest = withRequestIndex(
         await assertPayrollUnlocked(
           tx,
           args.organizationId,
-          dateKey(existing.startDate),
-          dateKey(existing.endDate),
+          date ?? dateKey(existing.startDate),
+          date ?? dateKey(existing.endDate),
           args.payroll,
         );
+
+        const split = date ? await keepOtherDays(tx, existing, date) : null;
+        const keptIds = split?.keptIds ?? [];
 
         if (existing.status === "approved") {
           await tx.leaveBalanceLedger.create({
@@ -1299,6 +1440,7 @@ export const cancelRequest = withRequestIndex(
             cancelledAt: new Date(),
             cancelledByMembershipId: args.actorMembershipId,
             cancelReason: args.cancelReason ?? null,
+            ...(keptIds.length ? split?.cancelled : {}),
           },
           include: requestInclude,
         });
@@ -1311,16 +1453,29 @@ export const cancelRequest = withRequestIndex(
           entityType: "leave_request",
           entityId: existing.id,
           feature: "leave",
-          description: "Cancelled leave request.",
+          description: keptIds.length
+            ? `Cancelled ${date} of a leave request.`
+            : "Cancelled leave request.",
           metadata: {
             previousStatus: existing.status,
             cancelReason: args.cancelReason ?? null,
+            ...(keptIds.length
+              ? {
+                  originalStartDate: dateKey(existing.startDate),
+                  originalEndDate: dateKey(existing.endDate),
+                  originalDayCount: existing.dayCount,
+                  keptRequestIds: keptIds,
+                }
+              : {}),
           },
         });
 
-        return { updated, previousStatus: existing.status };
+        return { updated, previousStatus: existing.status, keptIds };
       })
-      .then(async ({ updated, previousStatus }) => {
+      .then(async ({ updated, previousStatus, keptIds }) => {
+        if (keptIds.length) {
+          void reindexRequestSources(args.organizationId, "leave", keptIds);
+        }
         await recomputeAttendanceForLeave({
           organizationId: args.organizationId,
           membershipId: updated.membershipId,
@@ -1431,11 +1586,11 @@ export const adjustBalance = async (args: {
   return { entry, balance };
 };
 
-const isMaternityLeaveType = (leaveType: { name?: string | null; code?: string | null }) =>
+export const isMaternityLeaveType = (leaveType: { name?: string | null; code?: string | null }) =>
   /\bmaternity\b/i.test(leaveType.name ?? "") ||
   (leaveType.code ?? "").trim().toLowerCase() === "maternity";
 
-const isFemaleGender = (gender: string | null | undefined) =>
+export const isFemaleGender = (gender: string | null | undefined) =>
   (gender ?? "").trim().toLowerCase() === "female";
 
 /** Assigned leave types' balances for the current leave year, plus earned comp off. */
@@ -1538,7 +1693,7 @@ export const previewRequest = async (args: {
   }
 
   const context = await loadCycleContext(prisma, args.organizationId, args.membershipId);
-  const beforeJoining = context.joinedOn !== null && args.startDate < context.joinedOn;
+  const beforeJoining = context.firstDayHere !== null && args.startDate < context.firstDayHere;
   const issues: string[] = [];
   if (leaveType.status !== "active") issues.push(LEAVE_MESSAGES.leaveTypeInactive);
   if (!leaveType.compOff) {
@@ -1648,36 +1803,76 @@ export const getRequest = (organizationId: string, requestId: string) =>
     include: requestInclude,
   });
 
-export const listRequests = (args: {
+/** A request from an earlier entity, when it belongs to the history of a member here. Read only. */
+export const getEarlierRequest = async (organizationId: string, requestId: string) => {
+  const row = await prisma.leaveRequest.findUnique({
+    where: { id: requestId },
+    include: requestInclude,
+  });
+  const owner =
+    row &&
+    (await historyOwner(prisma, organizationId, {
+      organizationId: row.organizationId,
+      membershipId: row.membershipId,
+      on: row.startDate,
+    }));
+  return owner ? { row, ...owner } : null;
+};
+
+type RequestListFilter = {
   organizationId: string;
   membershipIds?: string[];
   status?: string;
   leaveTypeId?: string;
   from?: string;
   to?: string;
-  limit?: number;
-}) =>
+  /** Earlier employments of the one person listed. */
+  earlier?: EmploymentPeriod[];
+};
+
+const requestListWhere = (args: RequestListFilter) => ({
+  ...listScope(args, (before) => ({ startDate: { lt: before } })),
+  ...(args.status
+    ? { status: args.status as "pending" | "approved" | "rejected" | "cancelled" }
+    : {}),
+  ...(args.leaveTypeId ? { leaveTypeId: args.leaveTypeId } : {}),
+  ...(args.from || args.to
+    ? {
+        AND: [
+          ...(args.to ? [{ startDate: { lte: toDate(args.to) } }] : []),
+          ...(args.from ? [{ endDate: { gte: toDate(args.from) } }] : []),
+        ],
+      }
+    : {}),
+});
+
+/** A page of requests: newest submitted first, or newest leave first when `byStartDate`. */
+export const listRequests = (
+  args: RequestListFilter & { limit?: number; skip?: number; byStartDate?: boolean },
+) =>
   prisma.leaveRequest.findMany({
-    where: {
-      organizationId: args.organizationId,
-      ...(args.membershipIds ? { membershipId: { in: args.membershipIds } } : {}),
-      ...(args.status
-        ? { status: args.status as "pending" | "approved" | "rejected" | "cancelled" }
-        : {}),
-      ...(args.leaveTypeId ? { leaveTypeId: args.leaveTypeId } : {}),
-      ...(args.from || args.to
-        ? {
-            AND: [
-              ...(args.to ? [{ startDate: { lte: toDate(args.to) } }] : []),
-              ...(args.from ? [{ endDate: { gte: toDate(args.from) } }] : []),
-            ],
-          }
-        : {}),
-    },
+    where: requestListWhere(args),
     include: requestInclude,
-    orderBy: [{ createdAt: "desc" }],
+    orderBy: args.byStartDate ? [{ startDate: "desc" }, { id: "desc" }] : [{ createdAt: "desc" }],
+    ...(args.skip ? { skip: args.skip } : {}),
     take: args.limit ?? 200,
   });
+
+/** Totals across every matching request, not only one page. `dayCount` is text, so it is summed here. */
+export const summarizeRequests = async (args: RequestListFilter) => {
+  const where = requestListWhere(args);
+  const [total, approved] = await Promise.all([
+    prisma.leaveRequest.count({ where }),
+    prisma.leaveRequest.findMany({
+      where: { AND: [where, { status: "approved" as const }] },
+      select: { dayCount: true },
+    }),
+  ]);
+  return {
+    total,
+    approvedDays: approved.reduce((sum, row) => sum + (Number(row.dayCount) || 0), 0),
+  };
+};
 
 export const listPendingApprovals = (args: {
   organizationId: string;

@@ -48,6 +48,9 @@ vi.mock("../../../lib/prisma.js", () => ({
     leaveRequest: {
       findFirst: vi.fn(),
     },
+    shiftType: {
+      findFirst: vi.fn().mockResolvedValue(null),
+    },
     $transaction: vi.fn(async (cb: (tx: any) => Promise<any>) => {
       const tx = {
         $queryRaw: vi.fn(),
@@ -87,12 +90,16 @@ vi.mock("../../../lib/payroll-lock.js", () => ({
   assertPayrollUnlockedForDates: vi.fn().mockResolvedValue(undefined),
 }));
 
-vi.mock("../attendance-day-engine.js", () => ({
+vi.mock("../attendance-day-engine.js", async () => ({
+  ...(await vi.importActual<typeof import("../attendance-day-engine.js")>(
+    "../attendance-day-engine.js",
+  )),
   recomputeAttendanceRange: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { prisma } from "../../../lib/prisma.js";
 import { assertPayrollUnlockedForDates } from "../../../lib/payroll-lock.js";
+import { recomputeAttendanceRange } from "../attendance-day-engine.js";
 import { HttpError } from "../../../lib/http.js";
 import { startOfDayInTimeZone, endOfDayInTimeZone } from "../../../lib/date-only.js";
 import {
@@ -114,11 +121,38 @@ describe("biometric.service", () => {
   });
 
   describe("applyBiometricPunches", () => {
-    const at = (clock: string) => new Date("2026-11-02T" + clock + ":00Z");
-    const scan = (id: string, clock: string, inOutMode: number) => ({
+    const at = (clock: string, seconds = 0) =>
+      new Date(Date.parse("2026-11-02T" + clock + ":00Z") + seconds * 1000);
+    const scan = (id: string, clock: string, inOutMode: number, seconds = 0) => ({
       id,
-      punchedAt: at(clock),
+      punchedAt: at(clock, seconds),
       inOutMode,
+    });
+
+    it("ignores repeated arrivals and allows immediate re-entry after a toggle checkout", () => {
+      const result = applyBiometricPunches(
+        [
+          scan("arrival", "09:00", 1),
+          scan("repeat", "09:00", 1, 2),
+          scan("departure", "18:00", 1),
+          scan("return", "18:00", 1, 1),
+          scan("repeat-return", "18:00", 1, 15),
+          scan("final-departure", "18:00", 1, 16),
+        ],
+        [],
+        "toggle",
+      );
+
+      expect(result.ignored).toEqual(
+        new Map([
+          ["repeat", "Duplicate device punch."],
+          ["repeat-return", "Duplicate device punch."],
+        ]),
+      );
+      expect(result.segments).toEqual([
+        { checkIn: at("09:00"), checkOut: at("18:00"), source: "biometric" },
+        { checkIn: at("18:00", 1), checkOut: at("18:00", 16), source: "biometric" },
+      ]);
     });
 
     it.each(["device", "toggle"] as const)(
@@ -760,7 +794,7 @@ describe("biometric.service", () => {
       );
     });
 
-    it("keeps a toggle re-check-in ~1 minute after checkout (outside the 15s bounce floor)", async () => {
+    it("opens a new toggle interval one second after checkout", async () => {
       (prisma.biometricSettings.findUnique as any).mockResolvedValue({
         pairingMode: "toggle",
         duplicateWindowMinutes: 2,
@@ -769,7 +803,7 @@ describe("biometric.service", () => {
         {
           id: "punch-re-in",
           deviceUserId: "183TBP",
-          punchedAt: new Date("2026-11-23T07:17:35Z"),
+          punchedAt: new Date("2026-11-23T07:16:35Z"),
           inOutMode: 1,
           membershipId: null,
           device: { timezone: "Asia/Kolkata" },
@@ -827,7 +861,7 @@ describe("biometric.service", () => {
               },
               {
                 id: "punch-re-in",
-                punchedAt: new Date("2026-11-23T07:17:35Z"),
+                punchedAt: new Date("2026-11-23T07:16:35Z"),
                 inOutMode: 1,
                 membershipId: "mem-183",
               },
@@ -844,7 +878,7 @@ describe("biometric.service", () => {
         expect.objectContaining({
           data: [
             expect.objectContaining({
-              checkIn: new Date("2026-11-23T07:17:35Z"),
+              checkIn: new Date("2026-11-23T07:16:35Z"),
               checkOut: null,
             }),
           ],
@@ -860,9 +894,9 @@ describe("biometric.service", () => {
       );
     });
 
-    it("drops a toggle double-tap within 15s so it does not close the session", async () => {
+    it("suppresses repeated same-direction device punches within the configured window", async () => {
       (prisma.biometricSettings.findUnique as any).mockResolvedValue({
-        pairingMode: "toggle",
+        pairingMode: "device",
         duplicateWindowMinutes: 2,
       });
       (prisma.biometricPunch.findMany as any).mockResolvedValueOnce([]).mockResolvedValueOnce([
@@ -1334,6 +1368,184 @@ describe("biometric.service", () => {
           where: expect.objectContaining({ deviceId: { in: ["dev-1", "dev-2"] } }),
         }),
       );
+    });
+  });
+
+  describe("processPendingPunches overnight shifts", () => {
+    const nightShift = { id: "night", name: "Night", startTime: "21:00", endTime: "06:00" };
+
+    /** One pending punch for mem-7 and a transaction whose day already holds `segments`. */
+    const runOne = async (args: {
+      punchedAt: Date;
+      memberShift: typeof nightShift | null;
+      defaultShift?: typeof nightShift | null;
+      segments: Array<{ id: string; checkIn: Date; checkOut: Date | null; source: string }>;
+      dayPunches: Array<{ id: string; punchedAt: Date; status: string }>;
+    }) => {
+      const pending = {
+        id: "p-new",
+        deviceUserId: "7",
+        membershipId: "mem-7",
+        status: "pending",
+        punchedAt: args.punchedAt,
+        inOutMode: 1,
+      };
+      (prisma.biometricSettings.findUnique as any).mockResolvedValue({
+        pairingMode: "toggle",
+        autoMatchOnEmployeeNumber: false,
+      });
+      (prisma.biometricPunch.findMany as any).mockResolvedValueOnce([pending]);
+      (prisma.biometricUserMapping.findMany as any).mockResolvedValue([]);
+      (prisma.membership.findMany as any).mockResolvedValue([
+        { id: "mem-7", employeeNumber: "7", biometricId: null, shiftType: args.memberShift },
+      ]);
+      (prisma.shiftType.findFirst as any).mockResolvedValue(args.defaultShift ?? null);
+      const tx = {
+        $queryRaw: vi.fn(),
+        attendanceRecord: {
+          findUnique: vi.fn().mockResolvedValue({
+            id: "rec-7",
+            organizationId: "org-1",
+            locked: false,
+            leaveRequestId: null,
+            checkIn: args.segments[0]?.checkIn ?? null,
+            segments: args.segments,
+            regularizations: [],
+          }),
+          create: vi.fn().mockImplementation(({ data }: any) => ({ id: "rec-new", ...data })),
+          update: vi.fn().mockResolvedValue({}),
+        },
+        attendanceSegment: {
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+          createMany: vi.fn().mockResolvedValue({ count: 1 }),
+        },
+        biometricPunch: {
+          findMany: vi.fn().mockResolvedValue([
+            ...args.dayPunches.map((punch) => ({
+              ...punch,
+              inOutMode: 1,
+              membershipId: "mem-7",
+            })),
+            { ...pending },
+          ]),
+          updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+        },
+        leaveRequest: { findFirst: vi.fn().mockResolvedValue(null) },
+      };
+      (prisma.$transaction as any).mockImplementationOnce((cb: any) => cb(tx));
+      const result = await processPendingPunches("org-1");
+      return { tx, result };
+    };
+
+    it("closes last night's check-in with an after-midnight punch instead of opening a new day", async () => {
+      const checkIn = new Date("2026-11-20T15:32:00Z"); // 21:02 IST on 2026-11-20
+      const { tx } = await runOne({
+        punchedAt: new Date("2026-11-21T00:35:00Z"), // 06:05 IST on 2026-11-21
+        memberShift: nightShift,
+        segments: [{ id: "seg-night", checkIn, checkOut: null, source: "biometric" }],
+        dayPunches: [{ id: "p-in", punchedAt: checkIn, status: "processed" }],
+      });
+
+      expect(tx.attendanceRecord.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: {
+            membershipId_workDate: {
+              membershipId: "mem-7",
+              workDate: new Date("2026-11-20T00:00:00.000Z"),
+            },
+          },
+        }),
+      );
+      expect(tx.attendanceSegment.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: "seg-night",
+          organizationId: "org-1",
+          attendanceRecordId: "rec-7",
+          checkOut: null,
+        },
+        data: { checkOut: new Date("2026-11-21T00:35:00Z") },
+      });
+      expect(tx.attendanceSegment.createMany).not.toHaveBeenCalled();
+      expect(recomputeAttendanceRange).toHaveBeenCalledWith(expect.anything(), {
+        organizationId: "org-1",
+        membershipId: "mem-7",
+        startDate: "2026-11-20",
+        endDate: "2026-11-20",
+      });
+    });
+
+    it("reads the night's punches across both calendar days and leaves out the night before's", async () => {
+      const checkIn = new Date("2026-11-20T15:32:00Z"); // 21:02 IST on 2026-11-20
+      const { tx } = await runOne({
+        punchedAt: new Date("2026-11-21T00:35:00Z"), // 06:05 IST on 2026-11-21
+        memberShift: nightShift,
+        segments: [{ id: "seg-night", checkIn, checkOut: null, source: "biometric" }],
+        dayPunches: [
+          // 06:10 IST on 2026-11-20 closed the night of 2026-11-19, so it is not this night's.
+          { id: "p-prev-night", punchedAt: new Date("2026-11-20T00:40:00Z"), status: "processed" },
+          { id: "p-in", punchedAt: checkIn, status: "processed" },
+        ],
+      });
+
+      expect(tx.biometricPunch.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            punchedAt: {
+              gte: new Date("2026-11-19T18:30:00.000Z"), // 00:00 IST on 2026-11-20
+              lte: new Date("2026-11-21T18:29:59.999Z"), // 23:59:59.999 IST on 2026-11-21
+            },
+          }),
+        }),
+      );
+      // Closing still works: the night before's punch did not count toward this night.
+      expect(tx.attendanceSegment.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({ data: { checkOut: new Date("2026-11-21T00:35:00Z") } }),
+      );
+    });
+
+    it("uses the organization's default shift when the employee has none", async () => {
+      const checkIn = new Date("2026-11-20T15:32:00Z");
+      const { tx } = await runOne({
+        punchedAt: new Date("2026-11-21T00:35:00Z"),
+        memberShift: null,
+        defaultShift: nightShift,
+        segments: [{ id: "seg-night", checkIn, checkOut: null, source: "biometric" }],
+        dayPunches: [{ id: "p-in", punchedAt: checkIn, status: "processed" }],
+      });
+
+      expect(
+        tx.attendanceRecord.findUnique.mock.calls[0]![0].where.membershipId_workDate.workDate,
+      ).toEqual(new Date("2026-11-20T00:00:00.000Z"));
+    });
+
+    it("starts a new day for a night-shift punch after shift end + 4 hours", async () => {
+      const { tx } = await runOne({
+        punchedAt: new Date("2026-11-21T15:30:00Z"), // 21:00 IST on 2026-11-21
+        memberShift: nightShift,
+        segments: [],
+        dayPunches: [],
+      });
+
+      expect(
+        tx.attendanceRecord.findUnique.mock.calls[0]![0].where.membershipId_workDate.workDate,
+      ).toEqual(new Date("2026-11-21T00:00:00.000Z"));
+    });
+
+    it("keeps a day shift on the calendar date of the punch", async () => {
+      const { tx } = await runOne({
+        punchedAt: new Date("2026-11-21T00:35:00Z"), // 06:05 IST on 2026-11-21
+        memberShift: { id: "day", name: "Day", startTime: "09:00", endTime: "18:00" },
+        segments: [],
+        dayPunches: [],
+      });
+
+      expect(
+        tx.attendanceRecord.findUnique.mock.calls[0]![0].where.membershipId_workDate.workDate,
+      ).toEqual(new Date("2026-11-21T00:00:00.000Z"));
+      expect(tx.biometricPunch.findMany.mock.calls[0]![0].where.punchedAt).toEqual({
+        gte: new Date("2026-11-20T18:30:00.000Z"), // 00:00 IST on 2026-11-21
+        lte: new Date("2026-11-21T18:29:59.999Z"),
+      });
     });
   });
 });

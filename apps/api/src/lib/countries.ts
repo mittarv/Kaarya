@@ -21,7 +21,7 @@ export type CountrySeed = CountryDef;
 
 const s = (code: string, name: string): StateOption => ({ code, name });
 
-const IN_STATES: StateOption[] = [
+export const IN_STATES: StateOption[] = [
   s("AP", "Andhra Pradesh"),
   s("AR", "Arunachal Pradesh"),
   s("AS", "Assam"),

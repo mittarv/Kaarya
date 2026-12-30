@@ -1,6 +1,7 @@
 import { Router, type NextFunction, type Response } from "express";
 import {
   catalogNameKey,
+  syncBusinessUnitReplicas,
   syncCostCenterReplicas,
   syncEmployeeTypeReplicas,
   syncJobTitleReplicas,
@@ -138,6 +139,25 @@ router.patch(
       });
       if (!department) {
         res.status(400).json({ success: false, message: "Select a department." });
+        return;
+      }
+    }
+    if (
+      existing.status === "active" &&
+      req.body?.status !== undefined &&
+      statusOf(req.body.status) === "inactive"
+    ) {
+      const holders = await prisma.membership.count({
+        where: {
+          designation: { instanceJobTitleId: existing.id, deletedAt: null },
+          employmentStatus: { not: "exited" },
+        },
+      });
+      if (holders > 0) {
+        res.status(409).json({
+          success: false,
+          message: `${holders} employee${holders === 1 ? " holds" : "s hold"} this job title. Reassign them before marking it inactive.`,
+        });
         return;
       }
     }
@@ -660,5 +680,168 @@ const centerRoutes = (kind: "cost" | "revenue") => {
 
 centerRoutes("cost");
 centerRoutes("revenue");
+
+const serializeBusinessUnit = (row: {
+  id: string;
+  name: string;
+  status: string;
+  createdAt: Date;
+  updatedAt: Date;
+  _count?: { replicas: number };
+}) => ({
+  id: row.id,
+  name: row.name,
+  status: row.status,
+  ...(row._count !== undefined ? { entityCount: row._count.replicas } : {}),
+  createdAt: row.createdAt.toISOString(),
+  updatedAt: row.updatedAt.toISOString(),
+});
+
+router.get(
+  "/business-units",
+  ...guards,
+  runAsync(async (_req, res) => {
+    const rows = await prisma.instanceBusinessUnit.findMany({
+      orderBy: { name: "asc" },
+      include: { _count: { select: { replicas: true } } },
+    });
+    res.json({ success: true, data: rows.map(serializeBusinessUnit) });
+  }),
+);
+
+router.post(
+  "/business-units",
+  ...guards,
+  runAsync(async (req, res) => {
+    const name = text(req.body?.name);
+    if (name.length < 2 || name.length > 191) {
+      res.status(400).json({
+        success: false,
+        message: "Business unit name must be between 2 and 191 characters.",
+      });
+      return;
+    }
+    if (
+      req.body?.status !== undefined &&
+      req.body.status !== "active" &&
+      req.body.status !== "inactive"
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Status must be either 'active' or 'inactive'.",
+      });
+      return;
+    }
+    const nameKey = normalizeNameKey(name);
+    const existing = await prisma.instanceBusinessUnit.findUnique({
+      where: { nameKey },
+      select: { id: true },
+    });
+    if (existing) {
+      duplicate(res, "A business unit with that name already exists.");
+      return;
+    }
+    try {
+      const row = await prisma.$transaction(
+        async (tx) => {
+          const created = await tx.instanceBusinessUnit.create({
+            data: {
+              name,
+              nameKey,
+              status: statusOf(req.body?.status),
+              createdByUserId: req.user!.id,
+              updatedByUserId: req.user!.id,
+            },
+          });
+          await syncBusinessUnitReplicas(tx, created.id, req.user!.id);
+          return created;
+        },
+        { timeout: 30000 },
+      );
+      res.status(201).json({
+        success: true,
+        message: "Business unit added to every entity.",
+        data: serializeBusinessUnit(row),
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        duplicate(res, "A business unit with that name already exists.");
+        return;
+      }
+      throw error;
+    }
+  }),
+);
+
+router.patch(
+  "/business-units/:id",
+  ...guards,
+  runAsync(async (req, res) => {
+    const id = String(req.params.id);
+    const existing = await prisma.instanceBusinessUnit.findUnique({ where: { id } });
+    if (!existing) {
+      res.status(404).json({ success: false, message: "Business unit not found." });
+      return;
+    }
+    const nameProvided = req.body?.name !== undefined;
+    const name = nameProvided ? text(req.body.name) : existing.name;
+    if (name.length < 2 || name.length > 191) {
+      res.status(400).json({
+        success: false,
+        message: "Business unit name must be between 2 and 191 characters.",
+      });
+      return;
+    }
+    if (
+      req.body?.status !== undefined &&
+      req.body.status !== "active" &&
+      req.body.status !== "inactive"
+    ) {
+      res.status(400).json({
+        success: false,
+        message: "Status must be either 'active' or 'inactive'.",
+      });
+      return;
+    }
+    const nameKey = normalizeNameKey(name);
+    const conflict = await prisma.instanceBusinessUnit.findFirst({
+      where: { nameKey, id: { not: id } },
+      select: { id: true },
+    });
+    if (conflict) {
+      duplicate(res, "A business unit with that name already exists.");
+      return;
+    }
+    try {
+      const row = await prisma.$transaction(
+        async (tx) => {
+          const updated = await tx.instanceBusinessUnit.update({
+            where: { id },
+            data: {
+              name,
+              nameKey,
+              status: req.body?.status === undefined ? existing.status : statusOf(req.body.status),
+              updatedByUserId: req.user!.id,
+            },
+          });
+          await syncBusinessUnitReplicas(tx, updated.id, req.user!.id);
+          return updated;
+        },
+        { timeout: 30000 },
+      );
+      res.json({
+        success: true,
+        message: "Business unit updated on every entity.",
+        data: serializeBusinessUnit(row),
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        duplicate(res, "A business unit with that name already exists.");
+        return;
+      }
+      throw error;
+    }
+  }),
+);
 
 export default router;

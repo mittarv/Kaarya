@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
   Ban,
@@ -7,6 +7,8 @@ import {
   CircleCheck,
   Ellipsis,
   Eye,
+  FileSpreadsheet,
+  FileText,
   PencilLine,
   Shield,
   Trash2,
@@ -23,6 +25,8 @@ const actions = {
   reject: { label: "Reject", Icon: X, tone: "danger" },
   cancel: { label: "Cancel", Icon: Ban, tone: "danger" },
   access: { label: "Access", Icon: Shield, tone: "primary" },
+  payslips: { label: "Payslips (PDF)", Icon: FileText, tone: "neutral" },
+  sheet: { label: "Payroll sheet (CSV)", Icon: FileSpreadsheet, tone: "neutral" },
   leave: { label: "Leave days", Icon: CalendarDays, tone: "primary" },
 };
 
@@ -31,7 +35,15 @@ export type RowAction = {
   label?: string;
 } & ({ onSelect: () => void; href?: never } | { href: string; onSelect?: () => void });
 
-export default function RowActions({ items, subject }: { items: RowAction[]; subject: string }) {
+type Props = {
+  items: RowAction[];
+  subject: string;
+  /** Page toolbars: a full-size button with this content that always opens a menu. */
+  trigger?: ReactNode;
+  disabled?: boolean;
+};
+
+export default function RowActions({ items, subject, trigger: triggerContent, disabled }: Props) {
   const menuId = useId();
   const trigger = useRef<HTMLButtonElement>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -144,16 +156,17 @@ export default function RowActions({ items, subject }: { items: RowAction[]; sub
   if (!items.length) return null;
   return (
     <span className="row-actions" onClick={(event) => event.stopPropagation()}>
-      {items.length === 1 ? (
+      {items.length === 1 && !triggerContent ? (
         renderItem(items[0], false)
       ) : (
         <>
           <button
             ref={trigger}
             type="button"
-            className="row-action-button"
-            aria-label={`Actions for ${subject}`}
-            title="Actions"
+            className={triggerContent ? "btn ghost" : "row-action-button"}
+            disabled={disabled}
+            aria-label={triggerContent ? subject : `Actions for ${subject}`}
+            title={triggerContent ? undefined : "Actions"}
             aria-haspopup="menu"
             aria-expanded={Boolean(position)}
             aria-controls={position ? menuId : undefined}
@@ -164,7 +177,7 @@ export default function RowActions({ items, subject }: { items: RowAction[]; sub
               if (!position) toggle(event.key === "ArrowUp");
             }}
           >
-            <Ellipsis size={18} aria-hidden />
+            {triggerContent ?? <Ellipsis size={18} aria-hidden />}
           </button>
           {position &&
             createPortal(

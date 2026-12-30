@@ -2,14 +2,15 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { api } from "../lib/api";
-import { activeMembership, readUser } from "../lib/auth";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   addDays,
+  canShowLeaveDecisionActions,
   formatDay,
   formatDays,
   fromIso,
   halfNote,
+  leaveToCancelOn,
   monthRange,
   personName,
   personSub,
@@ -55,6 +56,7 @@ type LeaveDecisionDialogProps = {
   open: boolean;
   title: string;
   confirmLabel: string;
+  closeLabel?: string;
   confirmTone?: "primary" | "danger";
   busy?: boolean;
   onClose: () => void;
@@ -67,6 +69,7 @@ export function LeaveDecisionDialog({
   open,
   title,
   confirmLabel,
+  closeLabel = "Cancel",
   confirmTone = "primary",
   busy = false,
   onClose,
@@ -134,7 +137,7 @@ export function LeaveDecisionDialog({
         <div className="lt-decision-body">{children}</div>
         <div className="lt-decision-actions">
           <Button type="button" variant="ghost" disabled={busy} onClick={onClose}>
-            Cancel
+            {closeLabel}
           </Button>
           <Button
             type="button"
@@ -148,6 +151,40 @@ export function LeaveDecisionDialog({
       </div>
     </div>,
     document.body,
+  );
+}
+
+function ReasonField({
+  label,
+  placeholder,
+  value,
+  error,
+  onChange,
+}: {
+  label: string;
+  placeholder: string;
+  value: string;
+  error: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="lt-reject-reason-field">
+      <span>
+        {label}{" "}
+        <span className="req" aria-hidden="true">
+          *
+        </span>
+      </span>
+      <textarea
+        rows={5}
+        maxLength={500}
+        value={value}
+        placeholder={placeholder}
+        aria-invalid={error ? true : undefined}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      {error ? <span className="field-error">{error}</span> : null}
+    </label>
   );
 }
 
@@ -323,8 +360,10 @@ export default function LeaveRequestModal({
   const [recordOpen, setRecordOpen] = useState(false);
   const [note, setNote] = useState("");
   const [noteError, setNoteError] = useState("");
-  const [deciding, setDeciding] = useState<"reject" | null>(null);
+  const [deciding, setDeciding] = useState<"reject" | "cancel" | null>(null);
   const [rejectModalOpen, setRejectModalOpen] = useState(false);
+  const [cancelling, setCancelling] = useState<{ leave: LeaveRequest; day: string } | null>(null);
+  const dialogOpen = rejectModalOpen || Boolean(cancelling);
   const [reloadKey, setReloadKey] = useState(0);
   const bodyRef = useRef<HTMLDivElement>(null);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -349,7 +388,7 @@ export default function LeaveRequestModal({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (rejectModalOpen || confirmingApproval || recordOpen) return;
+      if (dialogOpen || confirmingApproval || recordOpen) return;
       if (event.key === "Escape" && !deciding) onClose();
       if (event.key === "Tab") keepFocusInside(event, dialogRef.current);
     };
@@ -360,12 +399,13 @@ export default function LeaveRequestModal({
       window.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
     };
-  }, [onClose, deciding, recordOpen, rejectModalOpen, confirmingApproval]);
+  }, [onClose, deciding, recordOpen, dialogOpen, confirmingApproval]);
 
   useEffect(() => {
     setNote("");
     setNoteError("");
     setRejectModalOpen(false);
+    setCancelling(null);
     bodyRef.current?.scrollTo({ top: 0 });
     let cancelled = false;
     void api<{ success: true; data: LeaveRequest }>(`/api/org/leave/requests/${request.id}`)
@@ -397,11 +437,7 @@ export default function LeaveRequestModal({
     };
   }, [membershipId, reloadKey]);
 
-  const currentMembershipId = activeMembership(readUser())?.membershipId ?? null;
-  const isOwnRequest = Boolean(currentMembershipId && row.membershipId === currentMembershipId);
-  const pendingForMe = mode === "review" && canApprove && row.status === "pending" && !isOwnRequest;
-  const selfDecisionBlocked =
-    mode === "review" && canApprove && row.status === "pending" && isOwnRequest;
+  const canDecide = canShowLeaveDecisionActions({ mode, canApprove, status: row.status });
 
   const decideReject = async () => {
     const trimmed = note.trim();
@@ -428,6 +464,40 @@ export default function LeaveRequestModal({
     }
   };
 
+  const changeNote = (value: string) => {
+    setNote(value);
+    setNoteError("");
+  };
+
+  const cancelable = leaveToCancelOn(history ?? [], picked, row.id);
+  const cancelsHalfDay =
+    cancelling &&
+    ((cancelling.day === cancelling.leave.startDate && cancelling.leave.startHalfDay) ||
+      (cancelling.day === cancelling.leave.endDate && cancelling.leave.endHalfDay));
+
+  const cancelDay = async () => {
+    if (!cancelling) return;
+    const cancelReason = note.trim();
+    if (!cancelReason) {
+      setNoteError("Reason for cancelling is required.");
+      return;
+    }
+    setDeciding("cancel");
+    try {
+      await api(`/api/org/leave/requests/${cancelling.leave.id}/cancel`, {
+        method: "POST",
+        body: JSON.stringify({ date: cancelling.day, cancelReason }),
+      });
+      showSuccess(`Leave on ${formatDay(cancelling.day)} cancelled.`);
+      setCancelling(null);
+      onDecided();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not cancel this leave.");
+    } finally {
+      setDeciding(null);
+    }
+  };
+
   const department = row.membership?.departmentName;
   const submittedOn = formatDay(toIso(new Date(row.createdAt)));
   const dateRangeText =
@@ -440,7 +510,7 @@ export default function LeaveRequestModal({
       className="guide-overlay is-pinned lt-modal-overlay"
       role="presentation"
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !deciding && !rejectModalOpen && !recordOpen)
+        if (event.target === event.currentTarget && !deciding && !dialogOpen && !recordOpen)
           onClose();
       }}
     >
@@ -538,48 +608,55 @@ export default function LeaveRequestModal({
             {history && history.length >= HISTORY_LIMIT ? (
               <p className="muted lt-note">Showing the latest {HISTORY_LIMIT} requests.</p>
             ) : null}
-            {canRecord ? (
+            {canRecord || cancelable ? (
               <div className="lt-calendar-actions">
-                <Button type="button" onClick={() => setRecordOpen(true)}>
-                  Record leave
-                </Button>
+                {cancelable && picked ? (
+                  <Button
+                    type="button"
+                    className="btn-danger"
+                    onClick={() => {
+                      changeNote("");
+                      setCancelling({ leave: cancelable, day: picked });
+                    }}
+                  >
+                    Cancel leave
+                  </Button>
+                ) : null}
+                {canRecord ? (
+                  <Button type="button" onClick={() => setRecordOpen(true)}>
+                    Record leave
+                  </Button>
+                ) : null}
               </div>
             ) : null}
           </section>
         </div>
 
-        {mode === "review" && (pendingForMe || selfDecisionBlocked) ? (
+        {canDecide ? (
           <footer className="lt-modal-foot">
             <div className="lt-modal-foot-content">
-              {pendingForMe ? (
-                <div className="lt-decide-actions">
-                  <button
-                    type="button"
-                    className="lt-review-btn is-reject"
-                    disabled={Boolean(deciding)}
-                    onClick={() => {
-                      setNote("");
-                      setNoteError("");
-                      setRejectModalOpen(true);
-                    }}
-                  >
-                    Reject
-                  </button>
-                  <button
-                    type="button"
-                    className="lt-review-btn is-approve"
-                    disabled={Boolean(deciding)}
-                    onClick={onApprove}
-                  >
-                    Approve
-                  </button>
-                </div>
-              ) : selfDecisionBlocked ? (
-                <p className="muted lt-note" role="status">
-                  You cannot approve or reject your own leave request. This request must be reviewed
-                  by the Super Admin or another authorized approver.
-                </p>
-              ) : null}
+              <div className="lt-decide-actions">
+                <button
+                  type="button"
+                  className="lt-review-btn is-reject"
+                  disabled={Boolean(deciding)}
+                  onClick={() => {
+                    setNote("");
+                    setNoteError("");
+                    setRejectModalOpen(true);
+                  }}
+                >
+                  Reject
+                </button>
+                <button
+                  type="button"
+                  className="lt-review-btn is-approve"
+                  disabled={Boolean(deciding)}
+                  onClick={onApprove}
+                >
+                  Approve
+                </button>
+              </div>
             </div>
           </footer>
         ) : null}
@@ -597,26 +674,39 @@ export default function LeaveRequestModal({
         <p className="lt-reject-confirm-copy">
           Are you sure you want to reject this Leave Request?
         </p>
-        <label className="lt-reject-reason-field">
-          <span>
-            Reason for rejection{" "}
-            <span className="req" aria-hidden="true">
-              *
-            </span>
-          </span>
-          <textarea
-            rows={5}
-            maxLength={500}
-            value={note}
-            placeholder="Enter the reason for rejecting this request..."
-            aria-invalid={noteError ? true : undefined}
-            onChange={(event) => {
-              setNote(event.target.value);
-              if (noteError) setNoteError("");
-            }}
-          />
-          {noteError ? <span className="field-error">{noteError}</span> : null}
-        </label>
+        <ReasonField
+          label="Reason for rejection"
+          placeholder="Enter the reason for rejecting this request..."
+          value={note}
+          error={noteError}
+          onChange={changeNote}
+        />
+      </LeaveDecisionDialog>
+
+      <LeaveDecisionDialog
+        open={Boolean(cancelling)}
+        title={cancelling ? `Cancel leave on ${formatDay(cancelling.day)}?` : ""}
+        confirmLabel={deciding === "cancel" ? "Cancelling…" : "Cancel leave"}
+        closeLabel="Keep leave"
+        confirmTone="danger"
+        busy={deciding === "cancel"}
+        onClose={() => setCancelling(null)}
+        onConfirm={() => void cancelDay()}
+      >
+        <p className="lt-reject-confirm-copy">
+          {cancelsHalfDay ? "Half a day" : "1 day"} of{" "}
+          {cancelling?.leave.leaveType?.name ?? "leave"} goes back to {personName(row)}.
+          {cancelling && cancelling.leave.startDate !== cancelling.leave.endDate
+            ? " The other days of this leave stay approved."
+            : ""}
+        </p>
+        <ReasonField
+          label="Reason for cancelling"
+          placeholder="Enter the reason for cancelling this leave..."
+          value={note}
+          error={noteError}
+          onChange={changeNote}
+        />
       </LeaveDecisionDialog>
 
       <RecordLeaveModal

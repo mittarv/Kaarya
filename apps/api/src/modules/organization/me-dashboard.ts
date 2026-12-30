@@ -1,6 +1,11 @@
+import { toDate, todayInTimeZone } from "../../lib/date-only.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { audienceApplies } from "../knowledge/applicability.js";
+import {
+  activePublishedAnnouncementWhere,
+  promoteDueAnnouncements,
+} from "../knowledge/knowledge.service.js";
 
 const isDisallowedEmploymentType = (name?: string | null) => {
   if (!name) return true;
@@ -38,7 +43,6 @@ const weekOf = (today: Date) => {
       const date = addUtcDays(monday, index);
       return { name, date: isoDate(date) };
     }),
-    monday,
     sunday,
   };
 };
@@ -72,6 +76,7 @@ type DatedPerson = {
   id: string;
   firstName: string;
   lastName: string;
+  avatarUrl: string | null;
   month: number;
   day: number;
 };
@@ -81,8 +86,26 @@ export const buildMeDashboard = async (
   userId: string,
   options?: { anniversaryMonth?: number; permissions?: readonly string[] },
 ) => {
-  const today = new Date();
-  const todayUtc = utcDate(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  const now = new Date();
+  const [organization, viewer] = await Promise.all([
+    prisma.organization.findUnique({
+      where: { id: organizationId },
+      select: { timezone: true },
+    }),
+    prisma.membership.findFirst({
+      where: { organizationId, userId },
+      select: {
+        id: true,
+        roleSlug: true,
+        departmentId: true,
+        designationId: true,
+        workLocation: true,
+        isEmployed: true,
+        employmentStatus: true,
+      },
+    }),
+  ]);
+  const todayUtc = toDate(todayInTimeZone(organization?.timezone?.trim() || "Asia/Kolkata", now));
   const week = weekOf(todayUtc);
   const monthName = todayUtc.toLocaleDateString("en-US", { month: "long", timeZone: "UTC" });
   const birthdayMonth = todayUtc.getUTCMonth() + 1;
@@ -91,16 +114,7 @@ export const buildMeDashboard = async (
       ? options.anniversaryMonth
       : birthdayMonth;
 
-  const viewer = await prisma.membership.findFirst({
-    where: { organizationId, userId },
-    select: {
-      id: true,
-      roleSlug: true,
-      departmentId: true,
-      designationId: true,
-      workLocation: true,
-    },
-  });
+  await promoteDueAnnouncements(organizationId, now);
 
   const canReadPeople = (options?.permissions ?? []).includes("people.read");
   const leaveMembership: Prisma.MembershipWhereInput = await (async () => {
@@ -129,7 +143,7 @@ export const buildMeDashboard = async (
         take: 8,
       }),
       prisma.announcement.findMany({
-        where: { organizationId, status: "published" },
+        where: activePublishedAnnouncementWhere(organizationId, now),
         include: { targets: true },
         orderBy: { publishedAt: "desc" },
         take: 20,
@@ -157,18 +171,20 @@ export const buildMeDashboard = async (
           organizationId,
           status: "approved",
           startDate: { lte: week.sunday },
-          endDate: { gte: week.monday },
+          endDate: { gte: todayUtc },
           membership: { organizationId, ...leaveMembership },
         },
         select: {
           startDate: true,
           endDate: true,
           membershipId: true,
-          membership: { select: { user: { select: { firstName: true, lastName: true } } } },
+          membership: {
+            select: { user: { select: { firstName: true, lastName: true, avatarUrl: true } } },
+          },
         },
       }),
       prisma.$queryRaw<DatedPerson[]>`
-      SELECT m.id AS id, u.firstName AS firstName, u.lastName AS lastName,
+      SELECT m.id AS id, u.firstName AS firstName, u.lastName AS lastName, u.avatarUrl AS avatarUrl,
              MONTH(p.dateOfBirth) AS month, DAY(p.dateOfBirth) AS day
       FROM hrms_ce_memberships m
       INNER JOIN hrms_ce_users u ON u.id = m.userId
@@ -180,7 +196,7 @@ export const buildMeDashboard = async (
         AND MONTH(p.dateOfBirth) = ${birthdayMonth}
     `,
       prisma.$queryRaw<DatedPerson[]>`
-      SELECT m.id AS id, u.firstName AS firstName, u.lastName AS lastName,
+      SELECT m.id AS id, u.firstName AS firstName, u.lastName AS lastName, u.avatarUrl AS avatarUrl,
              MONTH(m.joinedOn) AS month, DAY(m.joinedOn) AS day
       FROM hrms_ce_memberships m
       INNER JOIN hrms_ce_users u ON u.id = m.userId
@@ -193,20 +209,28 @@ export const buildMeDashboard = async (
     `,
     ]);
 
+  const viewerIsActiveEmployee =
+    Boolean(viewer?.isEmployed) && viewer?.employmentStatus !== "exited";
   const subject = {
     departmentId: viewer?.departmentId ?? null,
     designationId: viewer?.designationId ?? null,
     workLocation: viewer?.workLocation ?? null,
   };
 
-  const onLeave: Array<{ date: string; name: string; membershipId: string }> = [];
+  const onLeave: Array<{
+    date: string;
+    name: string;
+    avatarUrl: string | null;
+    membershipId: string;
+  }> = [];
   for (const row of leaveRows) {
-    const start = row.startDate.getTime() < week.monday.getTime() ? week.monday : row.startDate;
+    const start = row.startDate < todayUtc ? todayUtc : row.startDate;
     const end = row.endDate.getTime() > week.sunday.getTime() ? week.sunday : row.endDate;
     for (const day of eachDate(start, end)) {
       onLeave.push({
         date: isoDate(day),
         name: personName(row.membership.user),
+        avatarUrl: row.membership.user.avatarUrl,
         membershipId: row.membershipId,
       });
     }
@@ -231,10 +255,12 @@ export const buildMeDashboard = async (
         "Complete your profile to finish setup.",
       ),
     })),
-    organizationalUpdates: announcements
-      .filter((row) => audienceApplies(row.targets, subject))
-      .slice(0, 8)
-      .map((row) => ({ id: row.id, text: row.title })),
+    organizationalUpdates: viewerIsActiveEmployee
+      ? announcements
+          .filter((row) => audienceApplies(row.targets, subject))
+          .slice(0, 8)
+          .map((row) => ({ id: row.id, text: row.title }))
+      : [],
     birthdaysTitle: `Birthdays - ${monthName} ${todayUtc.getUTCFullYear()}`,
     birthdays: birthdayRows
       .map((person) => {
@@ -242,12 +268,18 @@ export const buildMeDashboard = async (
         return {
           membershipId: person.id,
           name: personName(person),
+          avatarUrl: person.avatarUrl,
           label: dayLabel(Number(person.month), day),
           day,
         };
       })
       .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name))
-      .map(({ membershipId, name, label }) => ({ membershipId, name, label })),
+      .map(({ membershipId, name, avatarUrl, label }) => ({
+        membershipId,
+        name,
+        avatarUrl,
+        label,
+      })),
     anniversaries: anniversaryRows
       .map((person) => {
         const month = Number(person.month);
@@ -255,13 +287,20 @@ export const buildMeDashboard = async (
         return {
           membershipId: person.id,
           name: personName(person),
+          avatarUrl: person.avatarUrl,
           label: dayLabel(month, day),
           month,
           day,
         };
       })
       .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name))
-      .map(({ membershipId, name, label, month }) => ({ membershipId, name, label, month })),
+      .map(({ membershipId, name, avatarUrl, label, month }) => ({
+        membershipId,
+        name,
+        avatarUrl,
+        label,
+        month,
+      })),
     week: {
       title: week.title,
       range: week.range,

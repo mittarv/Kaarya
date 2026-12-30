@@ -163,7 +163,7 @@ model SmtpSettings {
   host      String
   port      Int
   username  String
-  password  String
+  password  String   @db.Text
   fromEmail String
   fromName  String   @default("Kaarya HRMS")
   secure    Boolean  @default(false)
@@ -217,6 +217,10 @@ model User {
   departmentsUpdated              Department[]                        @relation("DepartmentUpdater")
   instanceDepartmentsCreated      InstanceDepartment[]                @relation("InstanceDepartmentCreator")
   instanceDepartmentsUpdated      InstanceDepartment[]                @relation("InstanceDepartmentUpdater")
+  businessUnitsCreated            BusinessUnit[]                      @relation("BusinessUnitCreator")
+  businessUnitsUpdated            BusinessUnit[]                      @relation("BusinessUnitUpdater")
+  instanceBusinessUnitsCreated    InstanceBusinessUnit[]              @relation("InstanceBusinessUnitCreator")
+  instanceBusinessUnitsUpdated    InstanceBusinessUnit[]              @relation("InstanceBusinessUnitUpdater")
   jobRolesCreated                 Designation[]                       @relation("JobRoleCreator")
   jobRolesUpdated                 Designation[]                       @relation("JobRoleUpdater")
   jobRolesDeleted                 Designation[]                       @relation("JobRoleDeleter")
@@ -232,6 +236,7 @@ model User {
   employeeRequestComments         EmployeeRequestComment[]            @relation("EmployeeRequestCommentAuthor")
   employeeRequestAttachments      EmployeeRequestAttachment[]         @relation("EmployeeRequestAttachmentUploader")
   employeeRequestEvents           EmployeeRequestEvent[]              @relation("EmployeeRequestEventActor")
+  employeeMoves                   EmployeeMove[]
 
   @@map("hrms_ce_users")
 }
@@ -266,37 +271,39 @@ model InstanceStaffPanel {
 }
 
 model Organization {
-  id                    String    @id @default(uuid())
-  name                  String    @unique
-  slug                  String    @unique
-  subdomain             String    @unique
-  status                OrgStatus @default(ACTIVE)
-  googleLoginEnabled    Boolean   @default(false)
-  googleClientId        String?
-  googleClientSecret    String?   @db.Text
-  legalName             String?
-  logoUrl               String?
-  industry              String?
-  website               String?
-  phone                 String?
-  timezone              String?   @default("Asia/Kolkata")
-  currency              String?   @default("INR")
-  country               String?
-  operatingCountry      String?
-  city                  String?
-  addressLine1          String?
-  addressLine2          String?
-  postalCode            String?
-  taxId                 String?
-  registrationNumber    String?
-  cin                   String?
-  fiscalYearStartMonth  Int?
-  onboardingComplete    Boolean   @default(false)
-  setupAccessReviewedAt DateTime?
-  auditRetentionYears   Int       @default(1)
-  createdByUserId       String?
-  createdAt             DateTime  @default(now())
-  updatedAt             DateTime  @updatedAt
+  id                     String    @id @default(uuid())
+  name                   String    @unique
+  slug                   String    @unique
+  subdomain              String    @unique
+  status                 OrgStatus @default(ACTIVE)
+  googleLoginEnabled     Boolean   @default(false)
+  googleClientId         String?
+  googleClientSecret     String?   @db.Text
+  legalName              String?
+  logoUrl                String?
+  industry               String?
+  website                String?
+  phone                  String?
+  timezone               String?   @default("Asia/Kolkata")
+  currency               String?   @default("INR")
+  country                String?
+  operatingCountry       String?
+  city                   String?
+  addressLine1           String?
+  addressLine2           String?
+  postalCode             String?
+  taxId                  String?
+  registrationNumber     String?
+  cin                    String?
+  fiscalYearStartMonth   Int?
+  /// Months of service Finance is reminded about in payroll; null means [12].
+  anniversaryAlertMonths Json?
+  onboardingComplete     Boolean   @default(false)
+  setupAccessReviewedAt  DateTime?
+  auditRetentionYears    Int       @default(1)
+  createdByUserId        String?
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
 
   createdBy                          User?                               @relation("OrganizationCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
   memberships                        Membership[]
@@ -307,8 +314,11 @@ model Organization {
   salaryComponents                   SalaryComponent[]
   salaryTemplates                    SalaryTemplate[]
   employeeCompensations              EmployeeCompensation[]
+  employeeTds                        EmployeeTds[]
   reimbursementCategories            ReimbursementCategory[]
   reimbursementClaims                ReimbursementClaim[]
+  billablesGrants                    BillablesGrant[]
+  billablesConnections               BillablesConnection[]
   reimbursementSettings              ReimbursementSettings?
   externalReimbursementImports       ExternalReimbursementClaimImport[]
   designations                       Designation[]
@@ -335,6 +345,7 @@ model Organization {
   payrollPeriodLocks                 PayrollPeriodLock[]
   payrollRuns                        PayrollRun[]
   payslips                           Payslip[]
+  importedPayslips                   ImportedPayslip[]
   compOffCredits                     CompOffCredit[]
   compOffRequests                    CompOffRequest[]
   holidayCalendars                   OrganizationHolidayCalendar[]
@@ -347,8 +358,10 @@ model Organization {
   companyPolicyVersions              CompanyPolicyVersion[]
   companyPolicyAcknowledgements      CompanyPolicyAcknowledgement[]
   announcements                      Announcement[]
+  announcementExposures              AnnouncementExposure[]
   costCenters                        CostCenter[]
   revenueCenters                     RevenueCenter[]
+  businessUnits                      BusinessUnit[]
   membershipCostCenterAssignments    MembershipCostCenterAssignment[]
   membershipRevenueCenterAssignments MembershipRevenueCenterAssignment[]
   legalEntities                      LegalEntity[]
@@ -377,6 +390,12 @@ model Organization {
   biometricPunches                   BiometricPunch[]
   biometricSettings                  BiometricSettings?
   biometricDeviceCommands            BiometricDeviceCommand[]
+  employeeMovesOut EmployeeMove[] @relation("MoveFromOrganization")
+  employeeMovesIn EmployeeMove[] @relation("MoveToOrganization")
+  scheduledMovesOut ScheduledMove[] @relation("ScheduledFromOrganization")
+  scheduledMovesIn ScheduledMove[] @relation("ScheduledToOrganization")
+  employmentChanges                  EmploymentChange[]
+  employeeNumberHistory              EmployeeNumberHistory[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -421,6 +440,8 @@ model Membership {
   departmentId          String?
   designationId         String?
   salaryGradeId         String?
+  businessUnitId        String?
+  businessUnitCustom    String?   @db.VarChar(191)
   employmentType        String?
   employmentStatus      String    @default("active")
   joinedOn              DateTime? @db.Date
@@ -448,6 +469,7 @@ model Membership {
   department                    Department?                         @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   designation                   Designation?                        @relation(fields: [designationId], references: [id], onDelete: Restrict)
   salaryGrade                   SalaryGrade?                        @relation(fields: [salaryGradeId], references: [id], onDelete: SetNull)
+  businessUnit                  BusinessUnit?                       @relation(fields: [businessUnitId], references: [id], onDelete: SetNull)
   shiftType                     ShiftType?                          @relation(fields: [shiftTypeId], references: [id], onDelete: SetNull)
   reportsTo                     Membership?                         @relation("ReportsTo", fields: [reportsToMembershipId], references: [id], onDelete: SetNull)
   directReports                 Membership[]                        @relation("ReportsTo")
@@ -458,6 +480,7 @@ model Membership {
   identityDocuments             EmployeeIdentityDocument[]
   customFieldValues             EmployeeCustomFieldValue[]
   compensations                 EmployeeCompensation[]
+  employeeTds                   EmployeeTds[]
   leaveRequests                 LeaveRequest[]
   leaveLedgerRows               LeaveBalanceLedger[]
   attendanceRecords             AttendanceRecord[]
@@ -478,8 +501,10 @@ model Membership {
   exitCasesClosed               ExitCase[]                          @relation("ExitCaseCloser")
   companyPolicyAcknowledgements CompanyPolicyAcknowledgement[]
   announcementReads             AnnouncementRead[]
+  announcementExposures         AnnouncementExposure[]
   reimbursementClaims           ReimbursementClaim[]
   payslips                      Payslip[]
+  importedPayslips              ImportedPayslip[]
   employmentStints              EmploymentStint[]
   ownedCostCenters              CostCenter[]                        @relation("CostCenterOwner")
   ownedRevenueCenters           RevenueCenter[]                     @relation("RevenueCenterOwner")
@@ -506,12 +531,18 @@ model Membership {
   requestIndexes                RequestIndex[]
   biometricUserMappings         BiometricUserMapping[]
   biometricPunches              BiometricPunch[]
+  movesOut                      EmployeeMove[]                      @relation("MoveFromMembership")
+  movesIn                       EmployeeMove[]                      @relation("MoveToMembership")
+  scheduledMoves                ScheduledMove[]
+  employmentChanges             EmploymentChange[]
+  employeeNumberHistory         EmployeeNumberHistory[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
   @@index([organizationId, roleSlug])
   @@index([organizationId, employmentStatus, departmentId])
   @@index([organizationId, designationId])
+  @@index([organizationId, businessUnitId])
   @@index([organizationId, isEmployed])
   @@index([reportsToMembershipId])
   @@index([shiftTypeId])
@@ -533,6 +564,116 @@ model EmploymentStint {
 
   @@index([membershipId], map: "hrms_ce_employment_stints_member_idx")
   @@map("hrms_ce_employment_stints")
+}
+
+/// An employee ID someone had before theirs changed. It is never given to anyone else.
+model EmployeeNumberHistory {
+  id             String   @id @default(uuid(7)) @db.Char(36)
+  organizationId String
+  membershipId   String
+  employeeNumber String
+  replacedAt     DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, employeeNumber], map: "hrms_ce_employee_number_history_org_number_key")
+  @@index([membershipId])
+  @@map("hrms_ce_employee_number_history")
+}
+
+/// Links the two memberships of one person when they move between entities.
+/// Rows are never edited or deleted: they decide which earlier records an entity may read.
+model EmployeeMove {
+  id                 String   @id @default(uuid(7)) @db.Char(36)
+  userId             String
+  fromMembershipId   String
+  fromOrganizationId String
+  toMembershipId     String
+  toOrganizationId   String
+  /// First day in the new entity.
+  effectiveOn        DateTime @db.Date
+  createdByUserId    String
+  createdAt          DateTime @default(now())
+
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  fromMembership   Membership   @relation("MoveFromMembership", fields: [fromMembershipId], references: [id], onDelete: Cascade)
+  fromOrganization Organization @relation("MoveFromOrganization", fields: [fromOrganizationId], references: [id], onDelete: Cascade)
+  toMembership     Membership   @relation("MoveToMembership", fields: [toMembershipId], references: [id], onDelete: Cascade)
+  toOrganization   Organization @relation("MoveToOrganization", fields: [toOrganizationId], references: [id], onDelete: Cascade)
+
+  @@unique([fromMembershipId, effectiveOn], map: "hrms_ce_employee_moves_from_date_key")
+  @@index([userId], map: "hrms_ce_employee_moves_userId_fkey")
+  @@index([toMembershipId])
+  @@index([fromOrganizationId, effectiveOn], map: "hrms_ce_employee_moves_from_org_idx")
+  @@index([toOrganizationId, effectiveOn], map: "hrms_ce_employee_moves_to_org_idx")
+  @@map("hrms_ce_employee_moves")
+}
+
+/// A move whose first day is still ahead. History only ever reads EmployeeMove.
+model ScheduledMove {
+  id               String   @id @default(uuid(7)) @db.Char(36)
+  organizationId   String
+  membershipId     String
+  toOrganizationId String
+  /// First day in the new entity.
+  effectiveOn      DateTime @db.Date
+  /// What was chosen in the form. Checked again on the day.
+  request          Json
+  /// scheduled | done | cancelled
+  status           String   @default("scheduled") @db.VarChar(16)
+  /// The membership id while scheduled, null afterwards: one waiting move per person.
+  pendingKey       String?  @unique(map: "hrms_ce_scheduled_moves_pendingKey_key")
+  /// What stopped it on the day. It is tried again until it goes through or is cancelled.
+  failure          String?  @db.VarChar(500)
+  createdByUserId  String
+  createdAt        DateTime @default(now())
+
+  organization   Organization @relation("ScheduledFromOrganization", fields: [organizationId], references: [id], onDelete: Cascade)
+  membership     Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  toOrganization Organization @relation("ScheduledToOrganization", fields: [toOrganizationId], references: [id], onDelete: Cascade)
+
+  @@index([status, effectiveOn], map: "hrms_ce_scheduled_moves_due_idx")
+  @@index([organizationId])
+  @@index([membershipId])
+  @@index([toOrganizationId])
+  @@map("hrms_ce_scheduled_moves")
+}
+
+/// One change of someone's employee type. Never deleted: the applied ones are the history.
+model EmploymentChange {
+  id              String    @id @default(uuid(7)) @db.Char(36)
+  organizationId  String
+  membershipId    String
+  effectiveOn     DateTime  @db.Date
+  /// scheduled | applied | cancelled
+  status          String    @default("scheduled") @db.VarChar(16)
+  /// The membership id while scheduled, null afterwards: one waiting change per person.
+  pendingKey      String?   @unique(map: "hrms_ce_employment_changes_pendingKey_key")
+  /// Name of the new type, as on the membership.
+  employmentType  String
+  /// Null keeps the job title they have on the day.
+  designationId   String?
+  /// carry | reset
+  leaveTreatment  String    @db.VarChar(16)
+  leaveTargets    Json
+  reason          String    @db.VarChar(500)
+  /// Names of type, department, job title and shift. Set when applied.
+  before          Json?
+  after           Json?
+  /// What stopped it on the day. It is tried again until it goes through or is cancelled.
+  failure         String?   @db.VarChar(500)
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  appliedAt       DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([status, effectiveOn], map: "hrms_ce_employment_changes_due_idx")
+  @@index([organizationId])
+  @@index([membershipId, effectiveOn], map: "hrms_ce_employment_changes_member_idx")
+  @@map("hrms_ce_employment_changes")
 }
 
 model EmployeeProfile {
@@ -742,6 +883,48 @@ model InstanceRevenueCenter {
   @@map("hrms_ce_instance_revenue_centers")
 }
 
+model InstanceBusinessUnit {
+  id              String   @id @default(uuid())
+  name            String   @db.VarChar(191)
+  nameKey         String   @unique @db.VarChar(191)
+  status          String   @default("active") @db.VarChar(32)
+  createdByUserId String?
+  updatedByUserId String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  replicas  BusinessUnit[]
+  createdBy User?          @relation("InstanceBusinessUnitCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy User?          @relation("InstanceBusinessUnitUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("hrms_ce_instance_business_units")
+}
+
+model BusinessUnit {
+  id                     String   @id @default(uuid())
+  organizationId         String
+  instanceBusinessUnitId String?
+  name                   String   @db.VarChar(191)
+  nameKey                String   @db.VarChar(191)
+  status                 String   @default("active") @db.VarChar(32)
+  createdByUserId        String?
+  updatedByUserId        String?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  instanceBusinessUnit InstanceBusinessUnit? @relation(fields: [instanceBusinessUnitId], references: [id], onDelete: Restrict)
+  createdBy            User?                 @relation("BusinessUnitCreator", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  updatedBy            User?                 @relation("BusinessUnitUpdater", fields: [updatedByUserId], references: [id], onDelete: SetNull)
+  memberships          Membership[]
+
+  @@unique([organizationId, nameKey])
+  @@index([organizationId])
+  @@index([organizationId, status])
+  @@index([instanceBusinessUnitId])
+  @@map("hrms_ce_business_units")
+}
+
 model Department {
   id                   String   @id @default(uuid())
   organizationId       String
@@ -830,29 +1013,44 @@ model SalaryGrade {
 }
 
 model SalaryComponent {
-  id                String   @id @default(uuid())
-  entityId          String
-  name              String   @db.VarChar(120)
-  nameKey           String   @db.VarChar(120)
-  code              String?  @db.VarChar(64)
-  codeKey           String?  @db.VarChar(64)
-  componentType     String   @db.VarChar(32)
-  calculationMethod String   @db.VarChar(32)
-  defaultPercent    Decimal? @db.Decimal(9, 4)
-  defaultAmount     Decimal? @db.Decimal(18, 2)
+  id                   String    @id @default(uuid())
+  entityId             String
+  name                 String    @db.VarChar(120)
+  nameKey              String    @db.VarChar(120)
+  code                 String?   @db.VarChar(64)
+  codeKey              String?   @db.VarChar(64)
+  componentType        String    @db.VarChar(32)
+  calculationMethod    String    @db.VarChar(32)
+  defaultPercent       Decimal?  @db.Decimal(9, 4)
+  defaultAmount        Decimal?  @db.Decimal(18, 2)
   /// Safe expression for custom_formula defaults, e.g. min(BASIC * 0.12, 36000).
-  defaultFormula    String?  @db.VarChar(500)
+  defaultFormula       String?   @db.VarChar(500)
   /// structure = CTC templates; payroll = PT/TDS-style deductions applied only on payslips.
-  appliesIn         String   @default("structure") @db.VarChar(16)
-  taxable           Boolean  @default(true)
-  payFrequency      String   @default("monthly") @db.VarChar(16)
-  status            String   @default("active") @db.VarChar(16)
-  sortOrder         Int      @default(0)
-  description       String?  @db.VarChar(500)
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @updatedAt
+  appliesIn            String    @default("structure") @db.VarChar(16)
+  taxable              Boolean   @default(true)
+  payFrequency         String    @default("monthly") @db.VarChar(16)
+  status               String    @default("active") @db.VarChar(16)
+  sortOrder            Int       @default(0)
+  description          String?   @db.VarChar(500)
+  /// false = optional: only employees whose salary includes it get it.
+  appliesToAll         Boolean   @default(true)
+  /// Earnings only: loss of pay is not taken from it.
+  variablePay          Boolean   @default(false)
+  /// Payroll-only items: false pays the full month amount (PT, TDS) instead of splitting by paid days.
+  prorate              Boolean   @default(true)
+  /// Base for percent_of_component defaults and payroll-only items.
+  referenceComponentId String?
+  /// Built-in rows only. TDS: slabs, standard deduction and cess by tax year, e.g. {"2026": {...}}.
+  /// Professional Tax: {"slabs": [...]} on the month's gross.
+  tdsSettings          Json?
+  deletedAt            DateTime?
+  deletedByUserId      String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   entity                     Organization               @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  referenceComponent         SalaryComponent?           @relation("ComponentReference", fields: [referenceComponentId], references: [id], onDelete: SetNull)
+  referencedBy               SalaryComponent[]          @relation("ComponentReference")
   templateLines              SalaryTemplateLine[]       @relation("TemplateLineComponent")
   templateLineReferences     SalaryTemplateLine[]       @relation("TemplateLineReference")
   compensationLines          EmployeeCompensationLine[] @relation("CompensationLineComponent")
@@ -861,6 +1059,8 @@ model SalaryComponent {
   @@unique([entityId, nameKey])
   @@index([entityId, status, sortOrder])
   @@index([entityId, componentType])
+  @@index([entityId, deletedAt])
+  @@index([referenceComponentId])
   @@map("hrms_ce_salary_components")
 }
 
@@ -919,6 +1119,8 @@ model EmployeeCompensation {
   templateSnapshot     Json
   annualCtc            Decimal   @db.Decimal(18, 2)
   currency             String    @db.Char(3)
+  /// Optional payroll-only deductions this person has. Those on a template are lines instead.
+  optionalPayrollIds   Json?
   effectiveFrom        DateTime  @db.Date
   effectiveTo          DateTime? @db.Date
   status               String    @db.VarChar(16)
@@ -941,11 +1143,33 @@ model EmployeeCompensation {
   @@map("hrms_ce_employee_compensations")
 }
 
+/// Salary TDS details per person and tax year. Append-only: the newest row counts, older rows are history.
+model EmployeeTds {
+  id              String   @id @default(uuid(7)) @db.Char(36)
+  entityId        String
+  membershipId    String
+  /// Year the tax year starts in: 2026 is April 2026 to March 2027.
+  taxYear         Int
+  details         Json
+  createdByUserId String
+  createdByName   String
+  createdAt       DateTime @default(now())
+
+  entity     Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
+  membership Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([entityId, membershipId, taxYear, createdAt], map: "hrms_ce_employee_tds_member_year_idx")
+  @@index([membershipId], map: "hrms_ce_employee_tds_membershipId_fkey")
+  @@map("hrms_ce_employee_tds")
+}
+
 model EmployeeCompensationLine {
   id                    String   @id @default(uuid())
   compensationId        String
   componentId           String
   componentNameSnapshot String   @db.VarChar(120)
+  /// Catalog code at assignment, so payroll formulas keep working after a rename.
+  componentCode         String?  @db.VarChar(64)
   componentType         String   @db.VarChar(32)
   calculationMethod     String   @db.VarChar(32)
   percent               Decimal? @db.Decimal(9, 4)
@@ -1211,6 +1435,13 @@ model EmployeeCustomFieldDefinition {
   sensitivityLevel String   @default("sensitive")
   maskPattern      String   @default("full")
   maskFirstN       Int?
+  /// Profile section the field renders in; null keeps it hidden until an admin places it.
+  section          String?  @db.VarChar(32)
+  fieldType        String   @default("text") @db.VarChar(16)
+  /// Dropdown choices as a JSON array of strings.
+  options          Json?
+  employeeEditable Boolean  @default(true)
+  requiresApproval Boolean  @default(true)
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -1316,11 +1547,11 @@ model LeaveType {
   createdAt              DateTime  @default(now())
   updatedAt              DateTime  @updatedAt
 
-  organization      Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  leaveRequests     LeaveRequest[]
-  balanceLedgerRows LeaveBalanceLedger[]
-  compOffCredits    CompOffCredit[]
-  compOffRequests   CompOffRequest[]
+  organization       Organization             @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  leaveRequests      LeaveRequest[]
+  balanceLedgerRows  LeaveBalanceLedger[]
+  compOffCredits     CompOffCredit[]
+  compOffRequests    CompOffRequest[]
   allowanceOverrides LeaveAllowanceOverride[]
 
   @@unique([organizationId, code])
@@ -1467,6 +1698,7 @@ model ShiftType {
   organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   attendanceRecords AttendanceRecord[]
   memberships       Membership[]
+  employeeTypes     EmployeeType[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, nameKey])
@@ -1697,6 +1929,12 @@ model Payslip {
   employedDays          Decimal   @db.Decimal(6, 2)
   unpaidLeaveDays       Decimal   @db.Decimal(6, 2)
   manualLopDays         Decimal   @default(0) @db.Decimal(6, 2)
+  /// Extra days worked, paid at the monthly earnings rate.
+  extraDays             Decimal   @default(0) @db.Decimal(6, 2)
+  /// Components switched off for this month only.
+  excludedComponentIds  Json?
+  /// Lines changed or left out on this payslip only, with the amount payroll worked out.
+  lineChanges           Json?
   unassignedDays        Decimal   @default(0) @db.Decimal(6, 2)
   paidDays              Decimal   @db.Decimal(6, 2)
   monthlyCtc            Decimal   @db.Decimal(18, 2)
@@ -1713,6 +1951,8 @@ model Payslip {
   /// YYYY-MM-DD → unpaid leave counted on that day, as of the last calculation.
   /// Arrears reuse it so leave changed after publishing does not move them.
   unpaidLeaveDates      Json?
+  /// How TDS (India) was worked out, as of the last calculation.
+  tds                   Json?
   skipReason            String?   @db.VarChar(500)
   calculatedAt          DateTime
   finalizedAt           DateTime?
@@ -1732,6 +1972,32 @@ model Payslip {
   @@index([entityId, membershipId, status], map: "hrms_ce_payslips_member_status_idx")
   @@index([runId, status], map: "hrms_ce_payslips_run_status_idx")
   @@map("hrms_ce_payslips")
+}
+
+/// Original payslip PDF from a previous payroll system. Shown with the Kaarya payslips.
+/// These files are stored as uploaded; they are not recalculated by a Kaarya payroll run.
+model ImportedPayslip {
+  id               String   @id @default(uuid(7)) @db.Char(36)
+  organizationId   String
+  membershipId     String
+  periodYear       Int
+  periodMonth      Int
+  /// Previous payroll system that issued the file, e.g. razorpay.
+  source           String   @default("razorpay") @db.VarChar(32)
+  fileName         String   @db.VarChar(255)
+  mimeType         String   @db.VarChar(64)
+  fileSize         Int
+  storageKey       String   @db.VarChar(191)
+  uploadedByUserId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, periodYear, periodMonth], map: "hrms_ce_imported_payslips_member_period_key")
+  @@index([organizationId, membershipId], map: "hrms_ce_imported_payslips_org_member_idx")
+  @@map("hrms_ce_imported_payslips")
 }
 
 /// Calculated lines. Rebuilt on every recalculation of a draft payslip.
@@ -1766,13 +2032,45 @@ model PayslipAdjustment {
   note            String?  @db.VarChar(500)
   /// YYYY-MM of the published month this pays the difference for, after a backdated salary change.
   arrearsFor      String?  @db.Char(7)
+  /// What payroll worked out for an arrears line (negative recovers). A different amount was edited.
+  autoAmount      Decimal? @db.Decimal(18, 2)
+  /// The plan this line repeats, and which of its instalments it covers.
+  recurringId     String?  @db.Char(36)
+  instalment      Int?
+  instalments     Int?
   createdByUserId String
   createdAt       DateTime @default(now())
 
-  payslip Payslip @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+  payslip   Payslip                     @relation(fields: [payslipId], references: [id], onDelete: Cascade)
+  recurring PayrollRecurringAdjustment? @relation(fields: [recurringId], references: [id], onDelete: SetNull)
 
   @@index([payslipId], map: "hrms_ce_payslip_adjustments_slip_idx")
+  @@index([recurringId], map: "hrms_ce_payslip_adjustments_recurring_idx")
   @@map("hrms_ce_payslip_adjustments")
+}
+
+/// A payslip line Finance asked to repeat for a number of months. Each payroll
+/// calculation adds the next instalment to the person's draft until all are paid.
+model PayrollRecurringAdjustment {
+  id              String    @id @default(uuid(7)) @db.Char(36)
+  entityId        String
+  membershipId    String
+  kind            String    @db.VarChar(16)
+  label           String    @db.VarChar(120)
+  amount          Decimal   @db.Decimal(18, 2)
+  taxable         Boolean   @default(true)
+  totalMonths     Int
+  /// YYYY-MM of the first payslip it belongs on.
+  startsFrom      String    @db.Char(7)
+  stoppedAt       DateTime?
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  adjustments PayslipAdjustment[]
+
+  @@index([entityId, membershipId], map: "hrms_ce_payroll_recurring_adj_member_idx")
+  @@map("hrms_ce_payroll_recurring_adjustments")
 }
 
 model CompOffCredit {
@@ -1810,15 +2108,19 @@ model EmployeeType {
   description            String?
   isDefault              Boolean  @default(false)
   instanceEmployeeTypeId String?
+  /// Set in the entity. A change to this type puts the person on this shift.
+  defaultShiftTypeId     String?
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 
   organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  defaultShiftType     ShiftType?            @relation(fields: [defaultShiftTypeId], references: [id], onDelete: SetNull)
   instanceEmployeeType InstanceEmployeeType? @relation(fields: [instanceEmployeeTypeId], references: [id], onDelete: Restrict)
 
   @@unique([organizationId, name])
   @@index([organizationId])
   @@index([instanceEmployeeTypeId])
+  @@index([defaultShiftTypeId])
   @@map("hrms_ce_employee_types")
 }
 
@@ -2142,19 +2444,27 @@ model Announcement {
   organizationId  String
   title           String    @db.VarChar(191)
   content         String    @db.Text
+  imageFileName   String?   @db.VarChar(255)
+  imageMimeType   String?   @db.VarChar(128)
+  imageFileSize   Int?
+  imageStorageKey String?   @db.VarChar(191)
   status          String    @default("draft")
   publishedAt     DateTime?
   scheduledFor    DateTime?
+  expiresAt       DateTime?
+  expiryDuration  String?   @db.VarChar(16)
   createdByUserId String?
   updatedByUserId String?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
-  organization Organization         @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  organization Organization           @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   targets      AnnouncementTarget[]
   reads        AnnouncementRead[]
+  exposures    AnnouncementExposure[]
 
   @@index([organizationId, status], map: "hrms_ce_announcements_org_status_idx")
+  @@index([organizationId, status, expiresAt], map: "hrms_ce_announcements_org_exp_idx")
   @@map("hrms_ce_announcements")
 }
 
@@ -2185,6 +2495,23 @@ model AnnouncementRead {
   @@unique([announcementId, membershipId], map: "hrms_ce_ann_reads_unique")
   @@index([membershipId], map: "hrms_ce_ann_reads_member_idx")
   @@map("hrms_ce_announcement_reads")
+}
+
+model AnnouncementExposure {
+  id             String    @id @default(uuid())
+  organizationId String
+  announcementId String
+  membershipId   String
+  firstShownAt   DateTime  @default(now())
+  dismissedAt    DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  announcement Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, membershipId], map: "hrms_ce_ann_exposures_unique")
+  @@index([organizationId, membershipId, firstShownAt], map: "hrms_ce_ann_exposures_member_idx")
+  @@map("hrms_ce_announcement_exposures")
 }
 
 /// One row per recipient per event. `linkPath` is relative to the entity root (`/:orgSlug/`).
@@ -2261,16 +2588,14 @@ model LeaveSettings {
   @@map("hrms_ce_leave_settings")
 }
 
-/// Direct SMTP leave address per entity. Legacy IMAP fields remain for safe data migration.
+/// Encrypted IMAP configuration used to create leave requests from an entity mailbox, alias, or group-member inbox.
 model LeaveByEmailSettings {
   entityId           String    @id @map("entity_id")
-  sourceMode         String    @default("group") @map("source_mode") @db.VarChar(16)
-  inboundTokenHash   String?   @map("inbound_token_hash") @db.Char(64)
-  inboundAddress     String?   @unique(map: "hrms_ce_leave_by_email_settings_inbound_address_key") @map("inbound_address") @db.VarChar(191)
   aliasAddress       String    @map("alias_address") @db.VarChar(191)
   imapHost           String    @map("imap_host") @db.VarChar(253)
   imapPort           Int       @default(993) @map("imap_port")
   imapUsername       String    @map("imap_username") @db.VarChar(191)
+  imapFolder         String    @default("INBOX") @map("imap_folder") @db.VarChar(191)
   imapPasswordCipher String    @map("imap_password_cipher") @db.Text
   imapUidValidity    Int?      @map("imap_uid_validity") @db.UnsignedInt
   imapLastUid        Int       @default(0) @map("imap_last_uid") @db.UnsignedInt
@@ -2279,12 +2604,13 @@ model LeaveByEmailSettings {
   lastSyncAt         DateTime? @map("last_sync_at")
   lastSyncStatus     String    @default("never") @map("last_sync_status") @db.VarChar(16)
   lastSyncError      String?   @map("last_sync_error") @db.VarChar(500)
+  /// One or two "HH:mm" checks in the entity timezone. Null uses 11:00 and 23:00.
+  pollTimes          Json?     @map("poll_times")
   createdAt          DateTime  @default(now()) @map("created_at")
   updatedAt          DateTime  @updatedAt @map("updated_at")
 
   entity Organization @relation(fields: [entityId], references: [id], onDelete: Cascade)
 
-  @@index([sourceMode, aliasAddress], map: "hrms_ce_leave_by_email_settings_source_mode_alias_address_idx")
   @@map("hrms_ce_leave_by_email_settings")
 }
 
@@ -2369,6 +2695,7 @@ model ReimbursementClaim {
   receiptFileSize   Int?
   reviewerComment   String?   @db.VarChar(1000)
   resubmittedFromId String?
+  billablesPayoutKey String?  @unique(map: "hrms_ce_reimb_claim_billables_payout_key") @db.VarChar(73)
   payrollCycleId    String?
   payrollRecordId   String?
   paidAt            DateTime?
@@ -2880,7 +3207,7 @@ model AttendancePunch {
   @@map("hrms_ce_attendance_punches")
 }
 
-/// Employer-issued tax certificates (Form 16 today). draft → published → superseded,
+/// Employer-issued tax certificates (Form 130 today). draft → published → superseded,
 /// or withdrawn. Employees only ever see published rows.
 model TaxDocument {
   id                String    @id @default(uuid(7)) @db.Char(36)
@@ -2977,7 +3304,7 @@ model TaxDocumentUploadFile {
   @@map("hrms_ce_tax_document_upload_files")
 }
 
-/// An employee asking Finance for a Form 16 that has not been published yet.
+/// An employee asking Finance for a Form 130 that has not been published yet.
 model TaxDocumentRequest {
   id             String    @id @default(uuid(7)) @db.Char(36)
   organizationId String
@@ -3263,4 +3590,47 @@ model BiometricSettings {
   organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
 
   @@map("hrms_ce_biometric_settings")
+}
+
+model BillablesGrant {
+  organizationId String        @id
+  legacyEntityId String?
+  stateHash      String        @unique @db.Char(64)
+  sessionHash    String        @db.Char(64)
+  verifierCipher String        @db.Text
+  expiresAt      DateTime
+  organization   Organization? @relation(fields: [legacyEntityId], references: [id], onDelete: Cascade)
+
+  @@map("hrms_ce_billables_grants")
+}
+
+model BillablesConnection {
+  organizationId  String           @id
+  legacyEntityId  String?
+  partnerEntityId String?          @db.VarChar(100)
+  providerOrgId   String           @db.Char(36)
+  providerOrgName String?          @db.VarChar(191)
+  clientId        String           @unique @db.Char(36)
+  apiKeyCipher    String           @db.Text
+  cursor          String           @default("0") @db.VarChar(19)
+  nextPoll        DateTime         @default(now())
+  lastSync        DateTime?
+  failures        Int              @default(0)
+  organization    Organization?    @relation(fields: [legacyEntityId], references: [id], onDelete: Cascade)
+  claims          BillablesClaim[]
+
+  @@map("hrms_ce_billables_connections")
+}
+
+model BillablesClaim {
+  organizationId String
+  externalId     String              @db.Char(36)
+  employeeEmail  String?             @db.VarChar(320)
+  expenseDate    String              @db.Char(10)
+  details        Json
+  connection     BillablesConnection @relation(fields: [organizationId], references: [organizationId], onDelete: Cascade)
+
+  @@id([organizationId, externalId])
+  @@index([organizationId, employeeEmail, expenseDate])
+  @@map("hrms_ce_billables_claims")
 }

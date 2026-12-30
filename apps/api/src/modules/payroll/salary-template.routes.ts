@@ -21,6 +21,7 @@ import {
   toDateOnly,
 } from "./payroll.helpers.js";
 import { serializeSalaryTemplate } from "./serialize-payroll.js";
+import { salaryTdsId } from "./salary-tds.js";
 import { validateTemplateLines } from "./template-validation.js";
 import type { CalculationMethod, ComponentType } from "./calculation-engine.js";
 
@@ -96,7 +97,7 @@ const loadValidationLines = async (entityId: string, lines: z.infer<typeof lineS
     ...new Set(lines.map((l) => l.referenceComponentId).filter((id): id is string => Boolean(id))),
   ];
   const components = await prisma.salaryComponent.findMany({
-    where: { entityId, id: { in: [...ids, ...refIds] } },
+    where: { entityId, id: { in: [...ids, ...refIds] }, deletedAt: null },
   });
   const byId = new Map(components.map((c) => [c.id, c]));
   return lines.map((line, index) => {
@@ -171,7 +172,7 @@ router.post("/", ...manage, async (req: AuthedRequest, res) => {
     // ensure all component ids exist
     for (const line of lines) {
       const found = await prisma.salaryComponent.findFirst({
-        where: { id: line.componentId, entityId: req.organizationId! },
+        where: { id: line.componentId, entityId: req.organizationId!, deletedAt: null },
       });
       if (!found) {
         res
@@ -284,7 +285,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
   if (lines) {
     for (const line of lines) {
       const found = await prisma.salaryComponent.findFirst({
-        where: { id: line.componentId, entityId: req.organizationId! },
+        where: { id: line.componentId, entityId: req.organizationId!, deletedAt: null },
       });
       if (!found) {
         res
@@ -319,6 +320,7 @@ router.put("/:id", ...manage, async (req: AuthedRequest, res) => {
     }
     const validationLines = await loadValidationLines(req.organizationId!, lines);
     const result = validateTemplateLines(validationLines, {
+      tdsId: salaryTdsId(req.organizationId!),
       sampleCtc,
       requireActiveComponents: true,
     });
@@ -427,6 +429,7 @@ router.post("/:id/validate", ...manage, async (req: AuthedRequest, res) => {
   }));
   const validationLines = await loadValidationLines(req.organizationId!, lines);
   const result = validateTemplateLines(validationLines, {
+    tdsId: salaryTdsId(req.organizationId!),
     sampleCtc,
     requireActiveComponents: true,
   });
@@ -485,6 +488,7 @@ router.post("/:id/activate", ...manage, async (req: AuthedRequest, res) => {
   }));
   const validationLines = await loadValidationLines(req.organizationId!, lines);
   const result = validateTemplateLines(validationLines, {
+    tdsId: salaryTdsId(req.organizationId!),
     sampleCtc,
     requireActiveComponents: true,
   });

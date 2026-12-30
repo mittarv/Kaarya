@@ -18,6 +18,9 @@ export const parseListQuery = (query: Record<string, unknown>) => {
     // Legacy absent records remain filterable, but cannot be proposed in writes.
     status: statusSchema.or(z.literal("absent")).optional(),
     shiftTypeId: z.string().trim().min(1).optional(),
+    search: z.string().trim().max(100).optional(),
+    includeStatusCounts: z.enum(["true", "false"]).optional(),
+    sortBy: z.literal("first_check_in").optional(),
     page: z.coerce.number().int().min(1).default(1),
     perPage: z.coerce.number().int().min(1).max(100).default(20),
   });

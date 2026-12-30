@@ -5,7 +5,7 @@ import { notifyAfter, notifySafely } from "../notification.service.js";
 
 type Target = { targetType: string; targetValue: string };
 
-const ANNOUNCEMENTS_LINK = "announcements";
+const ANNOUNCEMENTS_LINK = "?announcements=1";
 const POLICIES_LINK = "knowledge?tab=policies";
 
 const audienceRecipients = async (
@@ -36,7 +36,7 @@ const excerpt = (text: string, max = 240) => {
   return plain.length > max ? `${plain.slice(0, max - 1)}…` : plain;
 };
 
-/** Everyone in the announcement's audience hears about it in-app; no email blast. */
+/** Everyone in the announcement's audience receives an in-app notification and email. */
 export const notifyAnnouncementPublished = (
   organizationId: string,
   announcementId: string,
@@ -56,15 +56,45 @@ export const notifyAnnouncementPublished = (
       actorMembershipId,
       entityType: "announcement",
       entityId: announcement.id,
-      linkPath: ANNOUNCEMENTS_LINK,
+      linkPath: `${ANNOUNCEMENTS_LINK}&announcementId=${encodeURIComponent(announcement.id)}`,
       recipients,
-      email: () => false,
+      email: () => true,
+      emailTemplate: "announcement",
       content: () => ({
-        title: `New announcement: ${announcement.title}`,
+        title: announcement.title,
         body: excerpt(announcement.content),
+        ctaLabel: "View More Details",
       }),
     });
   });
+
+const formatPolicyVersion = (versionLabel: string) => {
+  const trimmed = versionLabel.trim();
+  if (!trimmed) return "Version 1.0";
+  return /^version\b/i.test(trimmed) ? trimmed : `Version ${trimmed}`;
+};
+
+const policyAcknowledgementEmailVars = (version: {
+  id: string;
+  policyId: string;
+  versionLabel: string;
+  policy: { title: string };
+}) => {
+  const policyVersion = formatPolicyVersion(version.versionLabel);
+  return {
+    heading: "Acknowledge New Policy",
+    description: `${version.policy.title} is waiting for your acknowledgement.`,
+    mobileDescription: `${policyVersion} waiting for your acknowledgement.`,
+    policyName: version.policy.title,
+    policyVersion,
+    actionRequired: "Acknowledge to confirm you’ve read it.",
+    policyId: version.policyId,
+    policyVersionId: version.id,
+    ctaLabel: "Review Policy",
+    mobileCtaLabel: "View More Details",
+    footnote: "This notification is a reminder to review and acknowledge the assigned policies.",
+  };
+};
 
 /**
  * A newly published policy version. Versions that need acknowledgement also email,
@@ -93,6 +123,12 @@ export const notifyPolicyPublished = (
       linkPath: POLICIES_LINK,
       recipients,
       email: () => needsAck,
+      ...(needsAck
+        ? {
+            emailTemplate: "policyAcknowledgement" as const,
+            emailVars: policyAcknowledgementEmailVars(version),
+          }
+        : {}),
       content: () => ({
         title: needsAck
           ? `Please review and acknowledge: ${version.policy.title}`
@@ -131,6 +167,8 @@ export const remindPolicyAcknowledgement = async (args: {
     linkPath: POLICIES_LINK,
     recipients,
     email: () => true,
+    emailTemplate: "policyAcknowledgement",
+    emailVars: policyAcknowledgementEmailVars(version),
     content: () => ({
       title: `Reminder: acknowledge ${version.policy.title}`,
       body: `Version ${version.versionLabel} is waiting for your acknowledgement.`,

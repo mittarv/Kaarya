@@ -1,11 +1,11 @@
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
+import { FIRST_DAY_SELECT, firstDayHere } from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/errors.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { personName } from "../notifications/events/format.js";
 import { deleteStagedFiles, type StagedForm16File } from "./form16-upload.js";
 import {
   FORM16_DOCUMENT_TYPES,
-  FORM16_TYPE_LABEL,
   buildForm16MatchIndex,
   classifyAssignedFile,
   classifyUploadFiles,
@@ -13,6 +13,9 @@ import {
   draftSlotKey,
   employedDuringFinancialYear,
   financialYearLabel,
+  financialYearOf,
+  form16Name,
+  form16TypeLabel,
   normalizePan,
   publishedSlotKey,
   retiredSlotKey,
@@ -31,6 +34,7 @@ export type Form16Employee = {
   departmentId: string | null;
   departmentName: string | null;
   pan: string | null;
+  /** First day in this entity. */
   joinedOn: Date | null;
   lastWorkingDay: Date | null;
   exited: boolean;
@@ -55,7 +59,7 @@ export const loadForm16Employees = async (
       id: true,
       employeeNumber: true,
       departmentId: true,
-      joinedOn: true,
+      ...FIRST_DAY_SELECT,
       lastWorkingDay: true,
       employmentStatus: true,
       department: { select: { name: true } },
@@ -71,7 +75,7 @@ export const loadForm16Employees = async (
       departmentId: row.departmentId,
       departmentName: row.department?.name ?? null,
       pan: normalizePan(row.profile?.taxIdentifier) || null,
-      joinedOn: row.joinedOn,
+      joinedOn: firstDayHere(row),
       lastWorkingDay: row.lastWorkingDay,
       exited: row.employmentStatus === DEACTIVATED_EMPLOYMENT_STATUS,
     }))
@@ -117,6 +121,8 @@ export const listForm16Overview = async (
   const requestByMember = new Map(requests.map((row) => [row.membershipId, row]));
 
   const rows = employees
+    // Bulk upload and a person's own history still include people who have left.
+    .filter((employee) => !employee.exited)
     .map((employee) => {
       const own = docsByMember.get(employee.membershipId) ?? [];
       const eligible = employedDuringFinancialYear(employee, financialYear);
@@ -140,7 +146,6 @@ export const listForm16Overview = async (
         employeeNumber: employee.employeeNumber,
         departmentId: employee.departmentId,
         department: employee.departmentName,
-        exited: employee.exited,
         hasPan: Boolean(employee.pan),
         eligible,
         status,
@@ -150,6 +155,19 @@ export const listForm16Overview = async (
       };
     })
     .filter((row) => row.eligible || row.status !== "not_uploaded");
+
+  // People who left are not in the rows, so drafts uploaded before they left are listed apart.
+  const formerDrafts = employees
+    .filter((employee) => employee.exited)
+    .map((employee) => ({
+      membershipId: employee.membershipId,
+      name: employee.name,
+      employeeNumber: employee.employeeNumber,
+      documentIds: (docsByMember.get(employee.membershipId) ?? [])
+        .filter((doc) => doc.status === "draft")
+        .map((doc) => doc.id),
+    }))
+    .filter((row) => row.documentIds.length > 0);
 
   const eligibleRows = rows.filter((row) => row.eligible);
   const summary = {
@@ -181,7 +199,7 @@ export const listForm16Overview = async (
     ).values(),
   ].toSorted((a, b) => a.name.localeCompare(b.name));
 
-  return { summary, departments, rows: visible };
+  return { summary, departments, rows: visible, formerDrafts };
 };
 
 const userNames = async (ids: Array<string | null | undefined>) => {
@@ -198,7 +216,7 @@ export const serializeTaxDocument = (doc: DocRow, names: ReadonlyMap<string, str
   id: doc.id,
   membershipId: doc.membershipId,
   documentType: doc.documentType,
-  documentLabel: FORM16_TYPE_LABEL[doc.documentType as Form16DocumentType] ?? doc.documentType,
+  documentLabel: form16TypeLabel(doc.documentType, doc.financialYear),
   financialYear: doc.financialYear,
   version: doc.version,
   status: doc.status,
@@ -213,6 +231,23 @@ export const serializeTaxDocument = (doc: DocRow, names: ReadonlyMap<string, str
   withdrawnReason: doc.withdrawnReason,
   withdrawnBy: doc.withdrawnByUserId ? (names.get(doc.withdrawnByUserId) ?? null) : null,
   withdrawnAt: doc.withdrawnAt,
+});
+
+/**
+ * What someone reads of their own tax forms. Each company issues its own, so from an earlier
+ * entity only the published ones for years they worked there are read.
+ */
+export const issuedToPerson = (
+  ids: { organizationId: string; membershipId: string },
+  before: Date | null,
+) => ({
+  ...ids,
+  ...(before
+    ? {
+        status: "published",
+        financialYear: { lte: financialYearOf(new Date(before.getTime() - 86_400_000)) },
+      }
+    : {}),
 });
 
 /** Every version for one employee and year, including superseded and withdrawn ones. */
@@ -268,7 +303,7 @@ export type DraftInput = {
  */
 export const createForm16Draft = async (tx: Db, input: DraftInput) => {
   const { organizationId, membershipId, financialYear, documentType } = input;
-  const label = FORM16_TYPE_LABEL[documentType];
+  const label = form16TypeLabel(documentType, financialYear);
   const fy = financialYearLabel(financialYear);
   const conflict = await tx.taxDocument.findFirst({
     where: {
@@ -285,8 +320,8 @@ export const createForm16Draft = async (tx: Db, input: DraftInput) => {
       409,
       "form16_layout_conflict",
       documentType === "form16_combined"
-        ? `This employee already has Part A / Part B for ${fy}. Withdraw or discard them before uploading a combined Form 16.`
-        : `This employee already has a combined Form 16 for ${fy}. Withdraw or discard it before uploading Part A / Part B.`,
+        ? `This employee already has Part A / Part B for ${fy}. Withdraw or discard them before uploading a combined ${form16Name(financialYear)}.`
+        : `This employee already has a combined ${form16Name(financialYear)} for ${fy}. Withdraw or discard it before uploading Part A / Part B.`,
     );
   }
 
@@ -406,7 +441,7 @@ export const publishForm16Drafts = async (
           throw new HttpError(
             409,
             "form16_layout_conflict",
-            "The employee already has a published Form 16 in the other layout. Withdraw it first.",
+            `The employee already has a published ${form16Name(doc.financialYear)} in the other layout. Withdraw it first.`,
           );
         }
         const now = new Date();
@@ -698,8 +733,7 @@ export const serializeForm16Batch = async (
     id: batch.id,
     financialYear: batch.financialYear,
     documentType: batch.documentType,
-    documentLabel:
-      FORM16_TYPE_LABEL[batch.documentType as Form16DocumentType] ?? batch.documentType,
+    documentLabel: form16TypeLabel(batch.documentType, batch.financialYear),
     status: batch.status,
     totalFiles: batch.totalFiles,
     matchedFiles: batch.matchedFiles,
@@ -889,7 +923,7 @@ export const confirmForm16Batch = async (input: {
       failed.push({
         fileId: file.id,
         fileName: file.fileName,
-        message: "The employee has a Form 16 in the other layout for this year.",
+        message: `The employee has a ${form16Name(batch.financialYear)} in the other layout for this year.`,
       });
       removedKeys.push(file.storageKey!);
       continue;
@@ -906,7 +940,7 @@ export const confirmForm16Batch = async (input: {
           fileSize: file.fileSize,
           uploadBatchId: batch.id,
           uploadedByUserId: input.actorUserId,
-          reissueReason: "Revised Form 16 uploaded in bulk.",
+          reissueReason: `Revised ${form16Name(batch.financialYear)} uploaded in bulk.`,
           replaceDraft: file.result === "exists",
         }),
       );

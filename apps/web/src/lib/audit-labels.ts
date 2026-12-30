@@ -1,4 +1,4 @@
-import { formatDmy } from "./dates";
+import { formatDateTime12 } from "./shift-time";
 
 const titleCase = (value: string) =>
   value
@@ -74,11 +74,19 @@ const FIELD_LABELS: Record<string, string> = {
   lastName: "Last name",
   employeeNumber: "Employee ID",
   isActive: "Active",
+  governmentId: "Government ID",
+  uan: "UAN",
+  pfNumber: "PF number",
+  esicNumber: "ESIC number",
+  annualCtc: "Annual CTC",
 };
 
 const formatValue = (value: unknown) => {
   if (value === null || value === undefined || value === "") {
     return "—";
+  }
+  if (value === "[redacted]") {
+    return "Hidden";
   }
   if (typeof value === "boolean") {
     return value ? "Yes" : "No";
@@ -93,6 +101,8 @@ const formatValue = (value: unknown) => {
   }
 };
 
+export const formatAuditValue = formatValue;
+
 export const labelAuditAction = (action: string) =>
   ACTION_LABELS[action] || titleCase(action.replace(/_/g, " "));
 
@@ -105,23 +115,17 @@ export const labelAuditModule = (module: string) =>
 export const labelAuditEntity = (entityType: string) =>
   ENTITY_LABELS[entityType] || titleCase(entityType.replace(/_/g, " "));
 
-export const labelAuditField = (field: string) =>
-  FIELD_LABELS[field] || titleCase(field.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/_/g, " "));
+export const labelAuditField = (field: string) => {
+  // Sensitive-field keys look like profile.addressLine1 or custom.passport_number.
+  const leaf = field.split(".").pop() || field;
+  const known = FIELD_LABELS[field] || FIELD_LABELS[leaf];
+  if (known) return known;
+  const label = titleCase(leaf.replace(/([a-z])([A-Z0-9])/g, "$1 $2").replace(/_/g, " "));
+  return label.charAt(0) + label.slice(1).toLowerCase();
+};
 
 export const labelAuditStatus = (status: string) => titleCase(status.replace(/_/g, " "));
 
-export const formatAuditChange = (previous: unknown, next: unknown) =>
-  `${formatValue(previous)} → ${formatValue(next)}`;
-
-/** Product timestamps are 30 Sep 2026, 16:50:51. */
-export const formatAuditTimestamp = (iso: string) => {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "";
-  const time = date.toLocaleTimeString("en-GB", {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  });
-  return `${formatDmy(date)}, ${time}`;
-};
+/** Product timestamps are 30 Sep 2026, 04:50:51 PM. */
+export const formatAuditTimestamp = (iso: string) =>
+  Number.isNaN(new Date(iso).getTime()) ? "" : formatDateTime12(iso, true);

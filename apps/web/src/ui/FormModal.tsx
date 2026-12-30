@@ -17,17 +17,25 @@ type Props = {
   icon?: React.ReactNode;
   /** Extra control rendered beside the title, such as a hint. */
   titleAside?: React.ReactNode;
+  /** Optional actions placed between Cancel and the primary submit action. */
+  footerActions?: React.ReactNode;
   /** Slide in from the right, matching the apply-leave panel. */
   drawer?: boolean;
   /** Hide secondary or header close controls when the primary action is the only close control. */
   hideCancel?: boolean;
   hideCloseButton?: boolean;
+  /** Hide the footer submit button when the form supplies its own action. */
+  hideSubmit?: boolean;
   /** Extra action buttons rendered beside the submit action. */
   extraActions?: React.ReactNode;
+  /** Hide the default primary action when the footer provides its own controls. */
+  hideSubmitButton?: boolean;
   /** Stay fixed in the viewport with no inner scrollbar. */
   pinned?: boolean;
   /** Render outside a scrolling page so a tall dialog can use the viewport. */
   portal?: boolean;
+  /** Name of the current step. Each new step opens scrolled to its top. */
+  step?: string;
   onClose: () => void;
   onSubmit: () => void | Promise<void>;
   children: React.ReactNode;
@@ -44,12 +52,16 @@ export default function FormModal({
   className,
   icon,
   titleAside,
+  footerActions,
   drawer = false,
   hideCancel = false,
   hideCloseButton = false,
+  hideSubmit = false,
   extraActions,
+  hideSubmitButton = false,
   pinned = false,
   portal = false,
+  step,
   onClose,
   onSubmit,
   children,
@@ -57,6 +69,11 @@ export default function FormModal({
   const titleId = useId();
   const isTopLayer = useModalLayer(open);
   const submitLock = useRef(false);
+  const scroller = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = 0;
+  }, [step]);
 
   useEffect(() => {
     if (!open) {
@@ -158,7 +175,7 @@ export default function FormModal({
             </button>
           )}
         </div>
-        <div className="policy-form-scroll">
+        <div className="policy-form-scroll" ref={scroller}>
           <fieldset className="policy-form-fields" disabled={busy}>
             {children}
           </fieldset>
@@ -173,8 +190,9 @@ export default function FormModal({
               Cancel
             </Button>
           )}
+          {footerActions}
           {extraActions}
-          {submitDanger ? (
+          {hideSubmit || hideSubmitButton ? null : submitDanger ? (
             <button
               type="submit"
               className={`btn-secondary is-danger${busy ? " is-busy" : ""}`}

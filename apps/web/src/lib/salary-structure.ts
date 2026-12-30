@@ -1,6 +1,7 @@
 import { formatFinanceMoney, roundFinanceAmount } from "./finance-money";
 import { isReferenceOnlyBase, type PreviewLineInput } from "./salary-structure-preview";
 import { formatDmy } from "./dates";
+import type { TdsYear } from "./salary-tds";
 
 export type ComponentType = "earning" | "deduction" | "employer_contribution";
 export type CalcMethod =
@@ -13,7 +14,18 @@ export type CalcMethod =
 export type ComponentAppliesIn = "structure" | "payroll";
 export type PayFrequency = "monthly" | "quarterly" | "half_yearly" | "yearly" | "once";
 
+export type ProfessionalTaxSlab = { upTo: number | null; amount: number };
+
+export const professionalTaxOn = (slabs: ProfessionalTaxSlab[], monthlyGross: number) =>
+  slabs.find((slab) => slab.upTo === null || monthlyGross <= slab.upTo)?.amount ?? 0;
+
 export type SalaryComponent = {
+  isSalaryTds?: boolean;
+  /** Built-in TDS row only: this tax year and the next. */
+  tdsYears?: TdsYear[];
+  /** Built-in Professional Tax row only. */
+  professionalTaxSlabs?: ProfessionalTaxSlab[];
+  professionalTaxState?: string | null;
   id: string;
   name: string;
   code: string | null;
@@ -23,11 +35,26 @@ export type SalaryComponent = {
   defaultAmount: string | null;
   defaultFormula?: string | null;
   appliesIn?: ComponentAppliesIn;
+  /** False: optional, only for employees whose salary includes it. */
+  appliesToAll?: boolean;
+  /** Earnings only: loss of pay is not taken from it. */
+  variablePay?: boolean;
+  /** Payroll-only items: false deducts the full month (PT, TDS). */
+  prorate?: boolean;
+  referenceComponentId?: string | null;
   taxable: boolean;
   payFrequency: PayFrequency;
   status: string;
   sortOrder: number;
   description: string | null;
+};
+
+/** What still uses a component, returned when it cannot be deleted yet. */
+export type ComponentUsage = {
+  templates: Array<{ id: string; name: string }>;
+  employees: Array<{ membershipId: string; compensationId: string; name: string }>;
+  formulas: Array<{ kind: "template" | "component"; id: string; name: string }>;
+  runs: Array<{ id: string; periodYear: number; periodMonth: number }>;
 };
 
 export type TemplateLine = {
@@ -86,6 +113,8 @@ export type Compensation = {
   effectiveTo: string | null;
   status: string;
   changeReason: string | null;
+  /** Optional payroll-only deductions switched on for this person. */
+  optionalPayrollIds?: string[];
   employee?: { name: string | null; email: string | null; employeeNumber: string | null };
   lines?: CompensationLine[];
 };
@@ -201,16 +230,16 @@ export const METHOD_INFO: Record<CalcMethod, { label: string; hint: string }> = 
 
 export const FORMULA_PRESETS = [
   {
-    id: "pf_12_cap_3000",
-    label: "PF: 12% of Basic, max ₹3,000/month",
-    formula: "min(BASIC * 0.12, 36000)",
-    hint: "Annual = min(12% of Basic, ₹36,000). Rename BASIC to your Basic code/name.",
+    id: "pf_12_cap_1800",
+    label: "PF: 12% of Basic, max ₹1,800/month",
+    formula: "min(BASIC * 0.12, 21600)",
+    hint: "Yearly = min(12% of Basic, ₹21,600), the ₹15,000 wage ceiling. Rename BASIC to your Basic code/name.",
   },
   {
     id: "gratuity_15_26",
-    label: "Gratuity: Basic × 15/26",
-    formula: "BASIC * 15 / 26",
-    hint: "Standard monthly gratuity provision, stored as an annual amount.",
+    label: "Gratuity: Basic × 15/26 a year",
+    formula: "BASIC * 15 / 26 / 12",
+    hint: "Yearly provision ≈ 4.81% of Basic (15 days' Basic for each year of service).",
   },
 ] as const;
 
@@ -382,6 +411,37 @@ const pad = (n: number) => String(n).padStart(2, "0");
 
 export const localIsoDate = (date: Date) =>
   `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+
+/** Revising starts on the current CTC's own date, so saving corrects it. */
+export const ctcStartDate = (
+  compensations: Array<Pick<Compensation, "membershipId" | "status" | "effectiveFrom">>,
+  membershipId: string,
+  today: string,
+) =>
+  compensations.find((row) => row.membershipId === membershipId && row.status === "current")
+    ?.effectiveFrom ?? today;
+
+/** Components on the salary being reassigned, or on the person's current one. */
+export const optionalIdsOf = <
+  T extends {
+    membershipId: string;
+    status: string;
+    lines?: Array<{ componentId?: string | null }>;
+    optionalPayrollIds?: string[];
+  },
+>(
+  compensations: T[],
+  membershipId: string,
+  reassignment?: T,
+) => {
+  const salary =
+    reassignment ??
+    compensations.find((row) => row.membershipId === membershipId && row.status === "current");
+  return [
+    ...(salary?.lines ?? []).flatMap((line) => (line.componentId ? [line.componentId] : [])),
+    ...(salary?.optionalPayrollIds ?? []),
+  ];
+};
 
 export const firstOfNextMonthIso = (from: Date = new Date()) =>
   localIsoDate(new Date(from.getFullYear(), from.getMonth() + 1, 1));

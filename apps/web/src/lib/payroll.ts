@@ -1,5 +1,9 @@
+import type { TdsWorking } from "./salary-tds";
 import { getToken } from "./api";
-import { formatFinanceMoney as formatMoney } from "./finance-money";
+import {
+  formatFinanceMoney as formatMoney,
+  formatFinanceMoneyExact as formatPayslipMoney,
+} from "./finance-money";
 import { readRequestOrganizationId } from "./org-routes";
 
 export type PayslipStatus = "draft" | "finalized" | "published" | "skipped";
@@ -20,7 +24,19 @@ export type PayslipEmployee = {
 
 export type PayslipNote = { code: string; message: string };
 
+/** A payslip PDF from a previous payroll system. It has no amounts, only the file. */
+export type UploadedPayslip = {
+  id: string;
+  /** Set when an entity the person moved here from uploaded it. */
+  fromEntity?: string | null;
+  fileName: string;
+  publishedAt: string;
+  period: { year: number; month: number; label: string };
+};
+
 export type PayslipSummary = {
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   id: string;
   runId: string;
   membershipId: string;
@@ -28,10 +44,16 @@ export type PayslipSummary = {
   currency: string;
   employee: PayslipEmployee;
   documentKind: "payslip" | "payment_advice";
+  /** The employee's last working day falls in this payroll month. */
+  finalSettlement?: boolean;
   daysInPeriod: number;
   employedDays: number;
   unpaidLeaveDays: number;
   manualLopDays: number;
+  /** Extra days worked this month, paid at the day rate. */
+  extraDays: number;
+  /** Optional components switched off for this month. */
+  excludedComponentIds?: string[];
   unassignedDays: number;
   paidDays: number;
   monthlyCtc: number;
@@ -51,7 +73,7 @@ export type PayslipSummary = {
 export type PayslipItem = {
   id: string;
   section: "earning" | "deduction" | "employer_contribution" | "reimbursement";
-  source: "structure" | "adjustment" | "reimbursement";
+  source: "structure" | "adjustment" | "reimbursement" | "payroll" | "extra_days";
   label: string;
   componentId: string | null;
   sourceId: string | null;
@@ -61,25 +83,144 @@ export type PayslipItem = {
   taxable: boolean;
 };
 
+export type PayslipLineChange = {
+  componentId: string;
+  section: "earning" | "deduction";
+  label: string;
+  /** What payroll works out without the change. */
+  calculated: number;
+  /** Null when the line is left out this month. */
+  amount: number | null;
+};
+
+/** An unsaved change to one payslip line. */
+export type LineDraft = { excluded: boolean } | { amount: string };
+
+/** A line's own amount, or why it cannot be saved. */
+export const parseLineAmount = (text: string): number | null => {
+  const value = text.trim();
+  return /^\d{1,9}(\.\d{1,2})?$/.test(value) && Number(value) > 0 && Number(value) <= 100_000_000
+    ? Number(value)
+    : null;
+};
+
+/** A payslip section's lines, with the ones left out this month listed after them. */
+export const withLeftOutLines = (
+  items: PayslipItem[],
+  section: PayslipItem["section"],
+  changes: PayslipLineChange[] = [],
+): Array<PayslipItem & { leftOut?: boolean }> => [
+  ...items.filter((item) => item.section === section),
+  ...changes
+    .filter((change) => change.section === section && change.amount === null)
+    .map((change) => ({
+      id: `left-out-${change.componentId}`,
+      section: change.section,
+      source: "structure" as const,
+      label: change.label,
+      componentId: change.componentId,
+      sourceId: null,
+      payFrequency: null,
+      monthlyRate: null,
+      amount: change.calculated,
+      taxable: false,
+      leftOut: true,
+    })),
+];
+
+/** What to know before changing a deduction the law sets. */
+export const lawfulDeductionHint = (label: string) =>
+  /\btds\b|tax deducted at source/i.test(label)
+    ? "TDS is worked out for the whole year. Later months, up to March, make up the difference."
+    : /profession(al)?\s*tax|\bpt\b|provident|\bpf\b|\besic?\b/i.test(label)
+      ? "This deduction is set by law. Check with your accountant before changing it."
+      : null;
+
 export type PayslipAdjustment = {
   id: string;
-  kind: "earning" | "deduction";
+  kind: "earning" | "deduction" | "reimbursement";
   label: string;
   amount: number;
   taxable: boolean;
   note: string | null;
-  /** YYYY-MM of the published month this corrects, for arrears added automatically. */
+  /** YYYY-MM of the finalized month this corrects, for arrears added automatically. */
   arrearsFor: string | null;
+  /** Set when the line repeats over several payslips. */
+  repeat?: PayslipRepeat | null;
   createdAt: string | null;
   employeePf?: boolean;
 };
 
+export type PayslipRepeat = { instalment: number; instalments: number; totalMonths: number };
+
+/** "2 of 6", or "3–6 of 6" when a leaver's remaining instalments are taken together. */
+export const repeatLabel = ({ instalment, instalments, totalMonths }: PayslipRepeat) => {
+  const last = instalment + instalments - 1;
+  return `${last > instalment ? `${instalment}–${last}` : instalment} of ${totalMonths}`;
+};
+
+/** What one month takes; at exit a repeating line shows every remaining month together. */
+export const monthlyAmount = ({ amount, repeat }: Pick<PayslipAdjustment, "amount" | "repeat">) =>
+  repeat ? Math.round((amount / repeat.instalments) * 100) / 100 : amount;
+
+/** How a repeating line reads once an unsaved edit is applied. */
+export const editedRepeat = (
+  repeat: PayslipRepeat,
+  edit: { kind: PayslipAdjustment["kind"]; amount: number; months?: number },
+  finalSettlement: boolean,
+) => {
+  const totalMonths = edit.months ?? repeat.totalMonths;
+  const instalments =
+    finalSettlement && edit.kind === "deduction" ? totalMonths - repeat.instalment + 1 : 1;
+  return {
+    amount: Math.round(edit.amount * instalments * 100) / 100,
+    repeat: { instalment: repeat.instalment, instalments, totalMonths },
+  };
+};
+
+/** A saved item with its unsaved edit applied, as Adjust payslip shows it. */
+export const withStagedEdit = <T extends Pick<PayslipAdjustment, "kind" | "amount" | "repeat">>(
+  saved: T,
+  edit: (Pick<PayslipAdjustment, "kind" | "label" | "amount"> & { months?: number }) | undefined,
+  finalSettlement: boolean,
+): T =>
+  edit
+    ? {
+        ...saved,
+        ...edit,
+        ...(saved.repeat ? editedRepeat(saved.repeat, edit, finalSettlement) : {}),
+      }
+    : saved;
+
+/** Someone on the run whose months of service reach an alert month during it. */
+export type RunAnniversary = { membershipId: string; name: string; months: number; on: string };
+
+export const anniversaryLine = ({ name, months, on }: RunAnniversary) =>
+  `${name} · ${months} months on ${new Date(`${on}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })}`;
+
+export const MAX_ALERT_MONTHS = 600;
+
+/** "12, 24" → [12, 24]; null when any part is not a whole month from 1 to 600. */
+export const parseAlertMonths = (text: string): number[] | null => {
+  const parts = text
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const months = parts.map(Number);
+  if (months.some((value) => !Number.isInteger(value) || value < 1 || value > MAX_ALERT_MONTHS))
+    return null;
+  return [...new Set(months)].sort((a, b) => a - b);
+};
+
 export type PayslipDetail = PayslipSummary & {
+  tds?: TdsWorking | null;
   documentTitle: string;
   period: { year: number; month: number; label: string; start: string; end: string };
   items: PayslipItem[];
   adjustments: PayslipAdjustment[];
   automaticEmployeePf?: boolean;
+  /** Lines changed or left out on this payslip only. Empty in the employee's own view. */
+  lineChanges?: PayslipLineChange[];
   identity: {
     taxIdentifier: string | null;
     uan: string | null;
@@ -122,8 +263,8 @@ export const totalsByCurrency = (
   fallbackCurrency: string,
 ): string[] =>
   totals.byCurrency.length === 0
-    ? [formatMoney(0, fallbackCurrency)]
-    : totals.byCurrency.map((row) => formatMoney(row[key], row.currency));
+    ? [formatPayslipMoney(0, fallbackCurrency)]
+    : totals.byCurrency.map((row) => formatPayslipMoney(row[key], row.currency));
 
 export type ExcludedMember = {
   membershipId: string;
@@ -146,14 +287,37 @@ export type PayrollRun = {
   excluded: ExcludedMember[];
   calculatedAt: string | null;
   createdAt: string | null;
+  /** Leave and attendance are locked for at least part of the month. */
+  periodLocked: boolean;
+};
+
+export type PeriodLock = {
+  id: string;
+  periodName: string;
+  startDate: string;
+  endDate: string;
+  /** Its dates are exactly this payroll month. */
+  coversMonth: boolean;
 };
 
 export type PayrollRunDetail = PayrollRun & {
-  periodLocked: boolean;
+  anniversaries: RunAnniversary[];
+  periodLock: PeriodLock | null;
   /** Settled and locked on publish; read-only until the period is unlocked. */
   closed: boolean;
   closedMessage: string | null;
+  /** They have a salary for this month but no payslip on this payroll. */
+  missingPeople: Array<{ membershipId: string; name: string }>;
   payslips: PayslipSummary[];
+};
+
+/** A payroll someone has a salary for but no payslip on. */
+export type MissingMonth = {
+  /** YYYY-MM */
+  month: string;
+  label: string;
+  /** Adding them reopens this payroll. */
+  closed: boolean;
 };
 
 export const MONTH_NAMES = [
@@ -170,6 +334,56 @@ export const MONTH_NAMES = [
   "November",
   "December",
 ];
+
+/** YYYY-MM keys, oldest first, as "April to June, September and November 2026". */
+export const describeMonths = (keys: string[]) => {
+  const index = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7)) - 1;
+  const runs: Array<{ first: number; last: number }> = [];
+  for (const value of keys.map(index)) {
+    const run = runs.at(-1);
+    if (run && value === run.last + 1) run.last = value;
+    else runs.push({ first: value, last: value });
+  }
+  // Two months read better as "April and May" than as "April to May".
+  const parts = runs.flatMap(({ first, last }) =>
+    last === first + 1 ? [[first], [last]] : first === last ? [[first]] : [[first, last]],
+  );
+  const flat = parts.flat();
+  let position = 0;
+  const words = parts.map((part) =>
+    part
+      .map((value) => {
+        const next = flat[(position += 1)];
+        const year = Math.floor(value / 12);
+        const name = MONTH_NAMES[value % 12]!;
+        return next !== undefined && Math.floor(next / 12) === year ? name : `${name} ${year}`;
+      })
+      .join(" to "),
+  );
+  return [words.slice(0, -1).join(", "), words.at(-1)].filter(Boolean).join(" and ");
+};
+
+/** What to tell someone who saved a salary that reaches back over existing payrolls. */
+export const missingMonthsText = (name: string, months: MissingMonth[]) => {
+  const closed = months.filter((row) => row.closed).map((row) => row.month);
+  const one = closed.length === 1;
+  return {
+    title: `${name} has no payslip for ${describeMonths(months.map((row) => row.month))}.`,
+    reopens: closed.length
+      ? `${describeMonths(closed)} ${one ? "is" : "are"} closed. Adding them reopens ${one ? "that payroll" : "those payrolls"} for their payslip only; attendance and leave stay locked.`
+      : null,
+  };
+};
+
+/** Earlier payrolls still in draft: finalizing those first lets each month's tax count them. */
+export const earlierDraftMonths = (
+  runs: Array<{ year: number; month: number; counts: Pick<RunCounts, "draft"> }>,
+  run: { year: number; month: number },
+) =>
+  runs
+    .filter((row) => row.counts.draft > 0 && row.year * 12 + row.month < run.year * 12 + run.month)
+    .map((row) => `${row.year}-${String(row.month).padStart(2, "0")}`)
+    .sort();
 
 export const STATUS_LABEL: Record<PayslipStatus, string> = {
   draft: "Draft",
@@ -210,11 +424,38 @@ export const actionsForSelection = (statuses: PayslipStatus[]): PayslipAction[] 
   );
 };
 
-/** Months that can still get a payroll: up to the current month, newest first. */
+/** The main button of a payroll month: finalize, then publish, then lock. */
+export const runNextStep = ({
+  counts,
+  staleDrafts,
+  periodLocked,
+  monthEnded,
+}: {
+  counts: RunCounts;
+  /** Drafts whose pay is out of date; recalculating comes first. */
+  staleDrafts: number;
+  periodLocked: boolean;
+  monthEnded: boolean;
+}): "finalize" | "publish" | "lock" | null => {
+  if (counts.draft > 0) return staleDrafts > 0 ? null : "finalize";
+  if (counts.finalized > 0) return "publish";
+  return monthEnded && !periodLocked && counts.published + counts.skipped > 0 ? "lock" : null;
+};
+
+/** A draft whose pay would change if it were recalculated now. */
+export type StaleDraft = { payslipId: string; name: string; reasons: string[] };
+
+export const staleAmong = (stale: StaleDraft[], ids: string[]) =>
+  stale.filter((row) => ids.includes(row.payslipId));
+
+export const staleTitle = (count: number) =>
+  count === 1 ? "1 draft is out of date" : `${count} drafts are out of date`;
+
 /** A month can be locked once its last day has passed; `today` is the entity's date. */
 export const monthHasEnded = (year: number, month: number, today: string) =>
   Boolean(today) && `${year}-${String(month).padStart(2, "0")}` < today.slice(0, 7);
 
+/** Months that can still get a payroll: up to the current month, newest first. */
 export const openPayrollMonths = (
   today: string,
   taken: Array<{ year: number; month: number }>,
@@ -278,7 +519,7 @@ export const hasPayslipRangeChanged = (
   defaultRange: { from: string; to: string },
 ) => fromMonth !== defaultRange.from || toMonth !== defaultRange.to;
 
-export { formatMoney };
+export { formatMoney, formatPayslipMoney };
 
 export const formatDays = (value: number) =>
   Number.isInteger(value) ? String(value) : value.toFixed(1);
@@ -306,8 +547,8 @@ const fileNameFrom = (header: string | null, fallback: string) => {
   }
 };
 
-/** Download a file from an authenticated API route (PDF payslip, CSV export, ZIP archive). */
-export const downloadFromApi = async (path: string, fallbackName: string, init?: RequestInit) => {
+/** Fetch a file from an authenticated API route. */
+export const fetchFromApi = async (path: string, init?: RequestInit) => {
   const headers = new Headers(init?.headers);
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
@@ -328,6 +569,12 @@ export const downloadFromApi = async (path: string, fallbackName: string, init?:
     }
     throw new Error(message);
   }
+  return res;
+};
+
+/** Download a file from an authenticated API route (PDF payslip, CSV export, ZIP archive). */
+export const downloadFromApi = async (path: string, fallbackName: string, init?: RequestInit) => {
+  const res = await fetchFromApi(path, init);
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");

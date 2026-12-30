@@ -39,6 +39,13 @@ const amount = (currency: string, value: Money) => {
 const summary = (claim: ClaimNotice) =>
   `${claim.category?.name ?? "Expense"} · ${amount(claim.currency, claim.amountClaimed)} · ${formatDay(claim.expenseDate)}`;
 
+const claimVars = (claim: ClaimNotice) => ({
+  badge: "REIMBURSEMENT",
+  expenseCategory: claim.category?.name ?? "Expense",
+  expenseDate: formatDay(claim.expenseDate),
+  amountClaimed: amount(claim.currency, claim.amountClaimed),
+});
+
 const OPS_LINK = "reimbursement";
 const MY_LINK = "my-reimbursement";
 
@@ -63,6 +70,14 @@ export const notifyClaimSubmitted = (claim: ClaimNotice, actor: Actor) =>
       entityId: claim.id,
       linkPath: OPS_LINK,
       recipients: reviewers,
+      emailTemplate: "requestPending",
+      emailVars: {
+        ...claimVars(claim),
+        heading: "Reimbursement Request",
+        description: `${employeeName} has submitted a reimbursement request for your review.`,
+        employeeName,
+        footnote: "This notification has been sent to you for review and necessary action.",
+      },
       content: () => ({
         title: `${employeeName} submitted an expense claim`,
         body: `${summary(claim)}. Awaiting review.`,
@@ -131,6 +146,21 @@ const notifyNextQueue = async (claim: ClaimNotice, actor: Actor) => {
     entityId: claim.id,
     linkPath: OPS_LINK,
     recipients: holders,
+    emailTemplate: "requestPending",
+    emailVars: {
+      ...claimVars(claim),
+      heading:
+        claim.status === "ready_for_payout"
+          ? "Reimbursement Ready for Payout"
+          : "Reimbursement Needs Finance Approval",
+      description:
+        claim.status === "ready_for_payout"
+          ? "A reimbursement is approved and waiting to be paid."
+          : "A reimbursement was approved by its reviewer and now needs finance approval.",
+      employeeName: personName(claim.membership?.user),
+      amountApproved: amount(claim.currency, claim.amountApproved ?? claim.amountClaimed),
+      footnote: "This notification has been sent to you for review and necessary action.",
+    },
     content: () => ({
       title: next.title,
       body: `${personName(claim.membership?.user)} · ${claim.category?.name ?? "Expense"} · ${amount(claim.currency, claim.amountApproved ?? claim.amountClaimed)} approved.`,
@@ -149,6 +179,15 @@ const EMPLOYEE_MESSAGES: Partial<Record<string, (claim: ClaimNotice) => string>>
   payment_failed: () => "Payment for your expense claim failed",
 };
 
+const EMPLOYEE_HEADINGS: Partial<Record<string, string>> = {
+  rejected: "Reimbursement Rejected",
+  approved: "Reimbursement Approved",
+  partially_approved: "Reimbursement Partly Approved",
+  ready_for_payout: "Reimbursement Approved for Payout",
+  paid: "Reimbursement Paid",
+  payment_failed: "Reimbursement Payment Failed",
+};
+
 /** Tells the employee where their claim stands and hands it to whoever acts next. */
 export const notifyClaimProgress = (
   claim: ClaimNotice,
@@ -159,6 +198,8 @@ export const notifyClaimProgress = (
     const message = EMPLOYEE_MESSAGES[claim.status];
     const eventStamp = Date.now();
     if (message) {
+      const declined = claim.status === "rejected";
+      const failed = declined || claim.status === "payment_failed";
       const employee = await loadMemberRecipient(prisma, claim.entityId, claim.membershipId);
       if (employee) {
         await notifySafely({
@@ -171,6 +212,22 @@ export const notifyClaimProgress = (
           linkPath: MY_LINK,
           recipients: [employee],
           email: () => options.emailEmployee !== false,
+          emailTemplate: failed ? "requestRejected" : "requestApproved",
+          emailVars: {
+            ...claimVars(claim),
+            heading: EMPLOYEE_HEADINGS[claim.status] ?? "",
+            description: `${message(claim)}. View the details below.`,
+            amountApproved:
+              failed || claim.amountApproved === null || claim.amountApproved === undefined
+                ? ""
+                : amount(claim.currency, claim.amountApproved),
+            ...(declined
+              ? {
+                  rejectedBy: actor.name ?? "",
+                  reasonForRejection: options.comment?.trim() ?? "",
+                }
+              : {}),
+          },
           content: () => ({
             title: message(claim),
             body: withNote(

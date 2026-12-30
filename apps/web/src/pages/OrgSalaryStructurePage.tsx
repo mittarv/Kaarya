@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   Ban,
   Check,
@@ -24,6 +25,8 @@ import LoadingMark from "../ui/LoadingMark";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import AssignCtcModal from "../ui/AssignCtcModal";
 import Select from "../ui/Select";
+import ProfessionalTaxModal from "../ui/ProfessionalTaxModal";
+import TdsSettingsModal from "../ui/TdsSettingsModal";
 import PagedTable from "../ui/PagedTable";
 import SalaryTemplateModal from "../ui/SalaryTemplateModal";
 import {
@@ -44,20 +47,35 @@ import {
   type Compensation,
   type ComponentType,
   type EmployeeOption,
+  type ComponentUsage,
   type SalaryComponent,
   type SalaryTemplate,
 } from "../lib/salary-structure";
+import type { TdsHistoryRow } from "../lib/salary-tds";
 import SearchField from "../ui/SearchField";
 
 function SalaryEditDeleteActions({
   onEdit,
   onDelete,
+  status,
 }: {
   onEdit: () => void;
   onDelete: () => void;
+  /** For a row whose edit form has no on/off control of its own. */
+  status?: { active: boolean; onToggle: () => void };
 }) {
   return (
     <div className="salary-actions-wrap">
+      {status ? (
+        <>
+          <button type="button" className="salary-action-edit" onClick={status.onToggle}>
+            {status.active ? "Deactivate" : "Activate"}
+          </button>
+          <span className="salary-action-divider" aria-hidden>
+            |
+          </span>
+        </>
+      ) : null}
       <button type="button" className="salary-action-edit" onClick={onEdit}>
         <Pencil size={14} aria-hidden /> Edit
       </button>
@@ -75,6 +93,8 @@ function SalaryEditDeleteActions({
 const COMPONENT_TAB_ORDER: ComponentType[] = ["earning", "deduction", "employer_contribution"];
 
 const describeComponentRule = (c: SalaryComponent, currency: string) => {
+  if (c.isSalaryTds) return "Income tax slabs + cess";
+  if (c.professionalTaxSlabs) return "Slabs on monthly gross";
   switch (c.calculationMethod) {
     case "percent_of_ctc":
       return c.defaultPercent ? `${Number(c.defaultPercent)}% of CTC` : "Percentage of CTC";
@@ -93,6 +113,21 @@ const describeComponentRule = (c: SalaryComponent, currency: string) => {
     case "custom_formula":
       return c.defaultFormula?.trim() ? `Formula: ${c.defaultFormula.trim()}` : "Custom formula";
   }
+};
+
+const describeTds = (row: TdsHistoryRow) => {
+  const { details } = row;
+  if (!details) return "Amounts hidden";
+  const money = (value: number) => formatAmount(value, "INR");
+  const parts = [
+    details.ownPay
+      ? `Paid before Kaarya ${money(details.ownPay)}, TDS ${money(details.ownTax)}`
+      : null,
+    details.previousCompany
+      ? `${details.previousCompany} paid ${money(details.previousPay)}, TDS ${money(details.previousTax)}`
+      : null,
+  ].filter(Boolean);
+  return parts.join(" · ") || "No other pay";
 };
 
 const isPercentMethod = (method: CalcMethod) =>
@@ -130,10 +165,21 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     defaultAmount: "",
     defaultFormula: "",
     appliesIn: "structure" as ComponentAppliesIn,
+    appliesToAll: true,
+    variablePay: false,
+    prorate: true,
+    referenceComponentId: "",
     taxable: true,
     payFrequency: "monthly" as PayFrequency,
     description: "",
   });
+  const [formulaCheck, setFormulaCheck] = useState<
+    { state: "idle" } | { state: "ok"; sample: number } | { state: "error"; message: string }
+  >({ state: "idle" });
+  const [componentUsage, setComponentUsage] = useState<{
+    component: SalaryComponent;
+    usage: ComponentUsage;
+  } | null>(null);
   const [componentBusy, setComponentBusy] = useState(false);
   const [componentTypeTab, setComponentTypeTab] = useState<string>("earning");
   const [deleteComponentFor, setDeleteComponentFor] = useState<SalaryComponent | null>(null);
@@ -158,6 +204,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
   const [ctcSearch, setCtcSearch] = useState("");
   const [historyFor, setHistoryFor] = useState<Compensation | null>(null);
   const [history, setHistory] = useState<Compensation[] | null>(null);
+  const [tdsHistory, setTdsHistory] = useState<TdsHistoryRow[]>([]);
+  const [editTds, setEditTds] = useState(false);
+  const [editProfessionalTax, setEditProfessionalTax] = useState(false);
   const [showGuide, setShowGuide] = useState(false);
 
   const [componentSearch, setComponentSearch] = useState("");
@@ -351,11 +400,81 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     })();
   }, [canView]);
 
+  // Payroll links here with ?assign=<membershipId> for people who got no payslip.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const assignParam = searchParams.get("assign");
+  const navigate = useNavigate();
+  // Where to go back to once the Assign CTC form opened from payroll closes.
+  const assignReturnTo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!assignParam) return;
+    const returnTo = searchParams.get("returnTo");
+    // Same-app paths only, so the link cannot send people to another site.
+    assignReturnTo.current =
+      returnTo && returnTo.startsWith("/") && !returnTo.startsWith("//") ? returnTo : null;
+    setSearchParams(
+      (params) => {
+        params.delete("assign");
+        params.delete("returnTo");
+        return params;
+      },
+      { replace: true },
+    );
+    if (!canAssign) return;
+    setTab("assignments");
+    // Same as openAssign, which is declared after this page's early returns.
+    if (!employeesRequested.current) {
+      employeesRequested.current = true;
+      void loadEmployees();
+    }
+    setAssignFor({ membershipId: assignParam });
+  }, [assignParam]);
+
   useEffect(() => {
     if (tab !== "assignments" || !canAssign || employeesRequested.current) return;
     employeesRequested.current = true;
     void loadEmployees();
   }, [tab, canAssign]);
+
+  const payrollOnlyForm =
+    componentForm.componentType === "deduction" && componentForm.appliesIn === "payroll";
+  const formulaToCheck =
+    componentModal && componentForm.calculationMethod === "custom_formula"
+      ? componentForm.defaultFormula.trim()
+      : "";
+  const editingComponentId =
+    componentModal && componentModal !== "create" ? componentModal.id : null;
+  useEffect(() => {
+    if (!formulaToCheck) {
+      setFormulaCheck({ state: "idle" });
+      return;
+    }
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      void api<{
+        success: true;
+        data: { ok: true; sample: number } | { ok: false; message: string };
+      }>("/api/org/payroll/salary-components/validate-formula", {
+        method: "POST",
+        body: JSON.stringify({ formula: formulaToCheck, componentId: editingComponentId }),
+      })
+        .then((res) => {
+          if (cancelled) return;
+          setFormulaCheck(
+            res.data.ok
+              ? { state: "ok", sample: res.data.sample }
+              : { state: "error", message: res.data.message },
+          );
+        })
+        .catch(() => {
+          if (!cancelled) setFormulaCheck({ state: "idle" });
+        });
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [formulaToCheck, editingComponentId]);
 
   if (!canView) {
     return <p className="muted">You do not have permission to view salary structure.</p>;
@@ -381,6 +500,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       defaultAmount: "",
       defaultFormula: "",
       appliesIn: "structure",
+      appliesToAll: true,
+      variablePay: false,
+      prorate: true,
+      referenceComponentId: "",
       taxable: type === "earning",
       payFrequency: "monthly",
       description: "",
@@ -398,6 +521,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       defaultAmount: row.defaultAmount ?? "",
       defaultFormula: row.defaultFormula ?? "",
       appliesIn: row.appliesIn ?? "structure",
+      appliesToAll: row.appliesToAll ?? true,
+      variablePay: row.variablePay ?? false,
+      prorate: row.prorate ?? true,
+      referenceComponentId: row.referenceComponentId ?? "",
       taxable: row.taxable,
       payFrequency: row.payFrequency ?? "monthly",
       description: row.description ?? "",
@@ -427,6 +554,14 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           method === "custom_formula" ? componentForm.defaultFormula.trim() || null : null,
         appliesIn:
           componentForm.componentType === "deduction" ? componentForm.appliesIn : "structure",
+        appliesToAll:
+          componentForm.appliesToAll || isRemainingMethod(componentForm.calculationMethod),
+        variablePay: componentForm.componentType === "earning" && componentForm.variablePay,
+        prorate: payrollOnlyForm ? componentForm.prorate : true,
+        referenceComponentId:
+          method === "percent_of_component" && componentForm.referenceComponentId
+            ? componentForm.referenceComponentId
+            : null,
         taxable: componentForm.taxable,
         payFrequency: componentForm.payFrequency,
         description: componentForm.description.trim() || null,
@@ -468,6 +603,17 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
+  const addBuiltIn = async (path: "tds" | "professional-tax", name: string) => {
+    try {
+      await api(`/api/org/payroll/salary-components/${path}`, { method: "POST" });
+      showSuccess(`Added ${name}. Activate it when you are ready.`);
+      setComponentTypeTab("deduction");
+      await loadComponents();
+    } catch (err) {
+      showError(err instanceof ApiError ? err.message : `Could not add ${name}.`);
+    }
+  };
+
   const deleteComponent = async () => {
     if (!deleteComponentFor) return;
     setDeleteComponentBusy(true);
@@ -480,7 +626,12 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       setComponentModal(null);
       await loadComponents();
     } catch (err) {
-      showError(err instanceof ApiError ? err.message : "Could not delete component.");
+      if (err instanceof ApiError && err.code === "component_in_use" && err.data) {
+        setComponentUsage({ component: deleteComponentFor, usage: err.data as ComponentUsage });
+        setDeleteComponentFor(null);
+      } else {
+        showError(err instanceof ApiError ? err.message : "Could not delete component.");
+      }
     } finally {
       setDeleteComponentBusy(false);
     }
@@ -525,6 +676,18 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     }
   };
 
+  const reassignFromUsage = async (compensationId: string) => {
+    try {
+      const res = await api<{ success: true; data: Compensation }>(
+        `/api/org/payroll/compensations/${encodeURIComponent(compensationId)}`,
+      );
+      setComponentUsage(null);
+      openAssign(res.data.membershipId, res.data);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not open this salary.");
+    }
+  };
+
   const openAssign = (membershipId?: string, reassignment?: Compensation) => {
     if (!employeesRequested.current) {
       employeesRequested.current = true;
@@ -537,9 +700,10 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
     setHistoryFor(row);
     setHistory(null);
     try {
-      const res = await api<{ success: true; data: Compensation[] }>(
+      const res = await api<{ success: true; data: Compensation[]; tdsHistory: TdsHistoryRow[] }>(
         `/api/org/payroll/compensations/members/${row.membershipId}`,
       );
+      setTdsHistory(res.tdsHistory);
       setHistory(res.data);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not load history.");
@@ -568,7 +732,15 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
       </header>
 
       <div className="salary-stat-grid" aria-label="Salary Structure Overview">
-        <div className="salary-stat-card">
+        <button
+          type="button"
+          className="salary-stat-card"
+          title="Show all components"
+          onClick={() => {
+            setTab("components");
+            setStatusFilter("all");
+          }}
+        >
           <div className="salary-stat-icon is-primary">
             <Wallet size={20} aria-hidden />
           </div>
@@ -577,9 +749,17 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             <span className="salary-stat-label">Total Components</span>
             <span className="salary-stat-sub">{activeComponents.length} active</span>
           </div>
-        </div>
+        </button>
 
-        <div className="salary-stat-card">
+        <button
+          type="button"
+          className="salary-stat-card"
+          title="Show earning components"
+          onClick={() => {
+            setTab("components");
+            setComponentTypeTab("earning");
+          }}
+        >
           <div className="salary-stat-icon is-success">
             <Plus size={20} aria-hidden />
           </div>
@@ -590,9 +770,17 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             <span className="salary-stat-label">Earnings</span>
             <span className="salary-stat-sub">Additions to pay</span>
           </div>
-        </div>
+        </button>
 
-        <div className="salary-stat-card">
+        <button
+          type="button"
+          className="salary-stat-card"
+          title="Show deduction components"
+          onClick={() => {
+            setTab("components");
+            setComponentTypeTab("deduction");
+          }}
+        >
           <div className="salary-stat-icon is-warning">
             <Filter size={20} aria-hidden />
           </div>
@@ -603,9 +791,16 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             <span className="salary-stat-label">Deductions</span>
             <span className="salary-stat-sub">Statutory & other cuts</span>
           </div>
-        </div>
+        </button>
 
-        <div className="salary-stat-card">
+        <button
+          type="button"
+          className="salary-stat-card"
+          title="Show salary templates"
+          onClick={() => {
+            setTab("templates");
+          }}
+        >
           <div className="salary-stat-icon is-info">
             <Layers size={20} aria-hidden />
           </div>
@@ -614,7 +809,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
             <span className="salary-stat-label">Active Structures</span>
             <span className="salary-stat-sub">{templates.length} total templates</span>
           </div>
-        </div>
+        </button>
       </div>
 
       <div className="salary-tabs-bar" role="tablist">
@@ -730,6 +925,28 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   </button>
                 ))}
               </div>
+              {canComponents &&
+              activeTypeTab === "deduction" &&
+              !components.some((row) => row.isSalaryTds) ? (
+                <button
+                  type="button"
+                  className="sal-btn-secondary tds-add"
+                  onClick={() => void addBuiltIn("tds", "TDS (India)")}
+                >
+                  <Plus size={15} aria-hidden /> Add TDS (India)
+                </button>
+              ) : null}
+              {canComponents &&
+              activeTypeTab === "deduction" &&
+              !components.some((row) => row.professionalTaxSlabs) ? (
+                <button
+                  type="button"
+                  className="sal-btn-secondary tds-add"
+                  onClick={() => void addBuiltIn("professional-tax", "Professional Tax (India)")}
+                >
+                  <Plus size={15} aria-hidden /> Add Professional Tax (India)
+                </button>
+              ) : null}
               {typeInfo.hint ? (
                 <p className="sal-type-hint">
                   {typeInfo.hint} <span>Examples: {typeInfo.examples}.</span>
@@ -777,8 +994,16 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                             <td className="salary-td-name">
                               <div className="salary-td-template-name">
                                 <span className="salary-template-title">{row.name}</span>
-                                {row.code ? (
-                                  <span className="salary-template-desc">{row.code}</span>
+                                {row.code || row.appliesToAll === false || row.variablePay ? (
+                                  <span className="salary-template-desc">
+                                    {[
+                                      row.code,
+                                      row.appliesToAll === false ? "Optional" : null,
+                                      row.variablePay ? "Variable pay" : null,
+                                    ]
+                                      .filter(Boolean)
+                                      .join(" · ")}
+                                  </span>
                                 ) : null}
                               </div>
                             </td>
@@ -799,8 +1024,22 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                             {canComponents ? (
                               <td className="salary-td-actions">
                                 <SalaryEditDeleteActions
-                                  onEdit={() => openEditComponent(row)}
+                                  onEdit={() =>
+                                    row.isSalaryTds
+                                      ? setEditTds(true)
+                                      : row.professionalTaxSlabs
+                                        ? setEditProfessionalTax(true)
+                                        : openEditComponent(row)
+                                  }
                                   onDelete={() => setDeleteComponentFor(row)}
+                                  status={
+                                    row.isSalaryTds || row.professionalTaxSlabs
+                                      ? {
+                                          active: row.status === "active",
+                                          onToggle: () => void toggleComponentStatus(row),
+                                        }
+                                      : undefined
+                                  }
                                 />
                               </td>
                             ) : null}
@@ -1310,6 +1549,27 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                   <span className="sal-field-note">
                     Pre-filled when you add this component to a template.
                   </span>
+                  {payrollOnlyForm && componentForm.calculationMethod === "percent_of_component" ? (
+                    <span className="sal-field">
+                      <span className="sal-label">Percentage of</span>
+                      <Select
+                        value={componentForm.referenceComponentId}
+                        aria-label="Percentage of component"
+                        placeholder="Choose a component"
+                        options={(components ?? [])
+                          .filter(
+                            (c) =>
+                              c.status === "active" &&
+                              c.appliesIn !== "payroll" &&
+                              (componentModal === "create" || c.id !== componentModal?.id),
+                          )
+                          .map((c) => ({ value: c.id, label: c.name }))}
+                        onChange={(value) =>
+                          setComponentForm((f) => ({ ...f, referenceComponentId: value }))
+                        }
+                      />
+                    </span>
+                  ) : null}
                 </label>
               ) : componentForm.calculationMethod === "fixed" ? (
                 <label className="sal-field">
@@ -1333,7 +1593,7 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 </label>
               ) : componentForm.calculationMethod === "custom_formula" ? (
                 <div className="sal-field">
-                  <span className="sal-label">Default formula (optional)</span>
+                  <span className="sal-label">Default formula, yearly amount (optional)</span>
                   <input
                     type="text"
                     className="salary-form-input"
@@ -1344,9 +1604,19 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     }
                   />
                   <span className="sal-field-note">
-                    Pre-filled when you add this component to a template. Use CTC, GROSS, or a
-                    component code/name.
+                    Gives the yearly amount. Pre-filled when you add this component to a template.
+                    Use CTC, GROSS, or a component code/name.
                   </span>
+                  {formulaCheck.state === "error" ? (
+                    <span className="field-error" role="alert">
+                      {formulaCheck.message}
+                    </span>
+                  ) : formulaCheck.state === "ok" ? (
+                    <span className="sal-field-note">
+                      Looks right. With every component at ₹1,000/year it gives ₹
+                      {formatFinanceNumber(formulaCheck.sample)}/year.
+                    </span>
+                  ) : null}
                   <div className="sal-formula-presets">
                     {FORMULA_PRESETS.map((preset) => (
                       <button
@@ -1390,10 +1660,80 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                     }
                   />
                   <p className="sal-field-note">
-                    Payroll-only components (e.g. PT, TDS) are not shown in the template builder.
+                    Payroll-only components (e.g. PT, TDS) are deducted on the payslip and are not
+                    shown in the template builder. PF is deducted only from salaries that have
+                    Employer PF.
                   </p>
                 </div>
               ) : null}
+
+              {payrollOnlyForm ? (
+                <div className="salary-toggle-field">
+                  <label className="salary-toggle-switch" htmlFor="comp-prorate">
+                    <input
+                      id="comp-prorate"
+                      type="checkbox"
+                      checked={componentForm.prorate}
+                      onChange={(e) =>
+                        setComponentForm((f) => ({ ...f, prorate: e.target.checked }))
+                      }
+                    />
+                    <span className="salary-toggle-slider" />
+                  </label>
+                  <div className="salary-toggle-meta">
+                    <span className="salary-toggle-title">Split by paid days</span>
+                    <span className="salary-toggle-desc">
+                      Off deducts the full monthly amount even with leave without pay (usual for
+                      Professional Tax).
+                    </span>
+                  </div>
+                </div>
+              ) : null}
+
+              {componentForm.componentType === "earning" ? (
+                <div className="salary-toggle-field">
+                  <label className="salary-toggle-switch" htmlFor="comp-variable-pay">
+                    <input
+                      id="comp-variable-pay"
+                      type="checkbox"
+                      checked={componentForm.variablePay}
+                      onChange={(e) =>
+                        setComponentForm((f) => ({ ...f, variablePay: e.target.checked }))
+                      }
+                    />
+                    <span className="salary-toggle-slider" />
+                  </label>
+                  <div className="salary-toggle-meta">
+                    <span className="salary-toggle-title">Variable pay</span>
+                    <span className="salary-toggle-desc">
+                      Loss of pay is not taken from it, only from the other earnings.
+                    </span>
+                  </div>
+                </div>
+              ) : null}
+
+              <div className="salary-toggle-field">
+                <label className="salary-toggle-switch" htmlFor="comp-applies-to-all">
+                  <input
+                    id="comp-applies-to-all"
+                    type="checkbox"
+                    checked={componentForm.appliesToAll}
+                    disabled={isRemainingMethod(componentForm.calculationMethod)}
+                    onChange={(e) =>
+                      setComponentForm((f) => ({ ...f, appliesToAll: e.target.checked }))
+                    }
+                  />
+                  <span className="salary-toggle-slider" />
+                </label>
+                <div className="salary-toggle-meta">
+                  <span className="salary-toggle-title">Applies to every employee</span>
+                  <span className="salary-toggle-desc">
+                    {payrollOnlyForm
+                      ? "Turn off if only some people have it, like lunch. Nobody has it until you tick it for them in Assign CTC or Revise, and you can switch it off for a month on the payslip."
+                      : "Turn off if only some people have it, like lunch allowance. You choose who when assigning salary, and can switch it off for a month on the payslip."}
+                  </span>
+                </div>
+              </div>
 
               <div className="salary-toggle-field">
                 <label className="salary-toggle-switch" htmlFor="comp-taxable">
@@ -1454,8 +1794,9 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         description={
           deleteComponentFor ? (
             <>
-              This permanently removes <strong>{deleteComponentFor.name}</strong>. Components used
-              in salary templates, calculations, or employee CTC history can be deactivated.
+              <strong>{deleteComponentFor.name}</strong> will no longer be offered. Past salaries
+              and payslips keep it. If a template, a current salary or a formula still uses it, you
+              will see where so you can change those first.
             </>
           ) : null
         }
@@ -1486,6 +1827,106 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
         onClose={() => {
           if (!deleteTemplateBusy) setDeleteTemplateFor(null);
         }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(componentUsage)}
+        title="Component still in use"
+        confirmLabel="Try delete again"
+        cancelLabel="Close"
+        onClose={() => setComponentUsage(null)}
+        onConfirm={() => {
+          if (!componentUsage) return;
+          setDeleteComponentFor(componentUsage.component);
+          setComponentUsage(null);
+        }}
+        description={
+          componentUsage ? (
+            <>
+              <p>
+                <strong>{componentUsage.component.name}</strong> is still used below. Change these,
+                then delete again.
+              </p>
+              <ul className="sal-reassign-list">
+                {componentUsage.usage.templates.map((row) => {
+                  const template = templates?.find((t) => t.id === row.id);
+                  return (
+                    <li key={`t-${row.id}`}>
+                      <span>
+                        <strong>{row.name}</strong>
+                        <small>Salary template</small>
+                      </span>
+                      <Button
+                        variant="ghost"
+                        disabled={!template}
+                        onClick={() => {
+                          if (!template) return;
+                          setComponentUsage(null);
+                          void openEditTemplate(template);
+                        }}
+                      >
+                        Open template
+                      </Button>
+                    </li>
+                  );
+                })}
+                {componentUsage.usage.employees.map((row) => (
+                  <li key={`e-${row.compensationId}`}>
+                    <span>
+                      <strong>{row.name}</strong>
+                      <small>Current or scheduled salary</small>
+                    </span>
+                    <Button
+                      variant="ghost"
+                      disabled={!canAssign}
+                      onClick={() => void reassignFromUsage(row.compensationId)}
+                    >
+                      Reassign
+                    </Button>
+                  </li>
+                ))}
+                {componentUsage.usage.formulas.map((row) => {
+                  const component =
+                    row.kind === "component" ? components?.find((c) => c.id === row.id) : undefined;
+                  const template =
+                    row.kind === "template" ? templates?.find((t) => t.id === row.id) : undefined;
+                  return (
+                    <li key={`f-${row.kind}-${row.id}-${row.name}`}>
+                      <span>
+                        <strong>{row.name}</strong>
+                        <small>Formula or percentage base</small>
+                      </span>
+                      <Button
+                        variant="ghost"
+                        disabled={!component && !template}
+                        onClick={() => {
+                          setComponentUsage(null);
+                          if (component) openEditComponent(component);
+                          else if (template) void openEditTemplate(template);
+                        }}
+                      >
+                        Edit
+                      </Button>
+                    </li>
+                  );
+                })}
+                {componentUsage.usage.runs.map((row) => (
+                  <li key={`r-${row.id}`}>
+                    <span>
+                      <strong>
+                        {new Date(row.periodYear, row.periodMonth - 1).toLocaleString("en-IN", {
+                          month: "long",
+                          year: "numeric",
+                        })}
+                      </strong>
+                      <small>Draft payroll run: finalize or delete it first</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null
+        }
       />
 
       <ConfirmDialog
@@ -1579,8 +2020,31 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
           compensations={compensations}
           initialMembershipId={assignFor.membershipId}
           reassignment={assignFor.reassignment}
-          onClose={() => setAssignFor(null)}
+          canAddToPayroll={permissions.includes("payroll.edit")}
+          onClose={() => {
+            setAssignFor(null);
+            const returnTo = assignReturnTo.current;
+            assignReturnTo.current = null;
+            if (returnTo) navigate(returnTo);
+          }}
           onAssigned={loadCompensations}
+        />
+      ) : null}
+
+      {editTds && components.find((row) => row.isSalaryTds)?.tdsYears ? (
+        <TdsSettingsModal
+          years={components.find((row) => row.isSalaryTds)!.tdsYears!}
+          onClose={() => setEditTds(false)}
+          onSaved={loadComponents}
+        />
+      ) : null}
+
+      {editProfessionalTax && components.find((row) => row.professionalTaxSlabs) ? (
+        <ProfessionalTaxModal
+          slabs={components.find((row) => row.professionalTaxSlabs)!.professionalTaxSlabs!}
+          state={components.find((row) => row.professionalTaxSlabs)!.professionalTaxState ?? null}
+          onClose={() => setEditProfessionalTax(false)}
+          onSaved={loadComponents}
         />
       ) : null}
 
@@ -1655,6 +2119,40 @@ export default function OrgSalaryStructurePage({ permissions }: { permissions: s
                 )}
               </PagedTable>
             )}
+            {history && tdsHistory.length ? (
+              <>
+                <h3 className="tds-history-title">TDS details</h3>
+                <PagedTable
+                  items={tdsHistory}
+                  resetKey={historyFor.membershipId}
+                  itemLabel="records"
+                  className="salary-table-wrap"
+                >
+                  {(rows) => (
+                    <table className="salary-table">
+                      <thead>
+                        <tr>
+                          <th>Saved</th>
+                          <th>Tax year</th>
+                          <th>Details</th>
+                          <th>Saved by</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {rows.map((row) => (
+                          <tr key={row.id}>
+                            <td>{new Date(row.savedAt).toLocaleString("en-IN")}</td>
+                            <td>{row.yearLabel}</td>
+                            <td>{describeTds(row)}</td>
+                            <td>{row.savedBy}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </PagedTable>
+              </>
+            ) : null}
           </div>
         </div>
       ) : null}

@@ -1,13 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowRight, CheckCircle2, Eye, X } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, X } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
+import { describeMonths, missingMonthsText, type MissingMonth } from "../lib/payroll";
+import Callout from "./Callout";
 import ConfirmDialog from "./ConfirmDialog";
 import {
   amountInWords,
   breakupTotals,
   COMPONENT_TYPE_INFO,
   COMPONENT_TYPE_ORDER,
+  ctcStartDate,
+  optionalIdsOf,
   currencySymbol,
   firstOfNextMonthIso,
   formatAmount,
@@ -23,9 +27,20 @@ import {
   type CompensationLine,
   type EmployeeOption,
   type SalaryTemplate,
+  professionalTaxOn,
+  type ProfessionalTaxSlab,
 } from "../lib/salary-structure";
 import { fixedTemplateCtc } from "../lib/salary-structure-preview";
+import {
+  parseTdsForm,
+  tdsForm,
+  type TdsEstimate,
+  type TdsForm,
+  type TdsInfo,
+} from "../lib/salary-tds";
 import Select from "./Select";
+import TdsFields from "./TdsFields";
+import TdsSteps from "./TdsSteps";
 
 const HIKE_SUGGESTIONS = [5, 10, 15, 20];
 const REASON_SUGGESTIONS = ["New joiner", "Annual appraisal", "Promotion", "Correction"];
@@ -39,8 +54,25 @@ type PreviewState =
       lines: CompensationLine[];
       currency: string;
       replacement?: { id: string } | null;
+      tds?: TdsEstimate | null;
+      professionalTaxSlabs?: ProfessionalTaxSlab[] | null;
+      payrollDeductions?: PayrollDeduction[];
+      nextRaiseOn?: string | null;
+      beforeJoining?: boolean;
+      optionalComponents?: OptionalChoice[];
     }
   | { status: "error"; message: string };
+
+/** Taken by payroll although the template does not list it. */
+type PayrollDeduction = { name: string; monthlyAmount: number };
+
+type OptionalChoice = {
+  componentId: string;
+  name: string;
+  chosen: boolean;
+  locked: boolean;
+  reason?: string;
+};
 
 type Props = {
   employees: EmployeeOption[];
@@ -48,6 +80,8 @@ type Props = {
   compensations: Compensation[];
   initialMembershipId?: string;
   reassignment?: Compensation;
+  /** May add people to payrolls, closed ones included (payroll.edit). */
+  canAddToPayroll: boolean;
   onClose: () => void;
   onAssigned: () => Promise<void>;
 };
@@ -60,11 +94,14 @@ export default function AssignCtcModal({
   compensations,
   initialMembershipId,
   reassignment,
+  canAddToPayroll,
   onClose,
   onAssigned,
 }: Props) {
   const { showError, showSuccess } = useAppSnackbar();
   const today = localIsoDate(new Date());
+  /** A reassignment is checked against the server's date, which is in UTC. */
+  const serverToday = new Date().toISOString().slice(0, 10);
 
   const currentFor = (membershipId: string) =>
     compensations.find((c) => c.membershipId === membershipId && c.status === "current");
@@ -81,21 +118,52 @@ export default function AssignCtcModal({
   const [amount, setAmount] = useState(() =>
     reassignment && Number.isFinite(Number(reassignment.annualCtc)) ? reassignment.annualCtc : "",
   );
-  const [showPreview, setShowPreview] = useState(false);
   const [effectiveFrom, setEffectiveFrom] = useState(
     reassignment?.status === "scheduled"
       ? reassignment.effectiveFrom
       : reassignment
-        ? new Date().toISOString().slice(0, 10)
-        : today,
+        ? serverToday
+        : ctcStartDate(compensations, initialMembershipId ?? "", today),
   );
+  /** For a date before the current CTC: use the new one from then on, or only until then. */
+  const [onwards, setOnwards] = useState(true);
+  const [tdsInfo, setTdsInfo] = useState<TdsInfo | null>(null);
+  /** Null until edited, so untouched details are left as they are saved. */
+  const [tdsEdit, setTdsEdit] = useState<TdsForm | null>(null);
   const [reason, setReason] = useState(reassignment ? "Template reassignment" : "");
   const [preview, setPreview] = useState<PreviewState>({ status: "idle" });
   const [busy, setBusy] = useState(false);
   const [confirmReplacement, setConfirmReplacement] = useState(false);
+  /** Set once the salary is saved, when payrolls exist that have no payslip for this person. */
+  const [missingMonths, setMissingMonths] = useState<MissingMonth[] | null>(null);
   const [previewAttempt, setPreviewAttempt] = useState(0);
+  // Optional components (e.g. lunch allowance) this person gets.
+  const [optionalIds, setOptionalIds] = useState<string[]>(() =>
+    optionalIdsOf(compensations, initialMembershipId ?? "", reassignment),
+  );
   const [fixedCtcByTemplate, setFixedCtcByTemplate] = useState<Record<string, number | null>>({});
   const requestId = useRef(0);
+  const [movedFrom, setMovedFrom] = useState<string | null>(null);
+
+  // The first salary of someone who moved here starts on their first day here.
+  const firstSalaryFor = membershipId && !currentFor(membershipId) ? membershipId : "";
+  useEffect(() => {
+    setMovedFrom(null);
+    if (!firstSalaryFor) return;
+    let cancelled = false;
+    void api<{ data: { fromEntity: string; firstDay: string } | null }>(
+      `/api/org/payroll/compensations/moved-here?${new URLSearchParams({ membershipId: firstSalaryFor })}`,
+    )
+      .then(({ data }) => {
+        if (cancelled || !data) return;
+        setEffectiveFrom(data.firstDay);
+        setMovedFrom(data.fromEntity);
+      })
+      .catch(() => undefined); // Only a suggestion; the form works without it.
+    return () => {
+      cancelled = true;
+    };
+  }, [firstSalaryFor]);
 
   useEffect(() => {
     let cancelled = false;
@@ -119,7 +187,31 @@ export default function AssignCtcModal({
     };
   }, [templates]);
 
+  useEffect(() => {
+    if (!membershipId || !effectiveFrom) return;
+    let cancelled = false;
+    void api<{ success: true; data: TdsInfo | null }>(
+      `/api/org/payroll/compensations/tds-details?${new URLSearchParams({ membershipId, from: effectiveFrom })}`,
+    )
+      .then((res) => {
+        if (cancelled) return;
+        setTdsInfo((known) => {
+          // Amounts belong to one tax year, so they do not follow the date into another.
+          if (known && known.yearLabel !== res.data?.yearLabel) setTdsEdit(null);
+          return res.data;
+        });
+      })
+      .catch((err: unknown) => {
+        if (!cancelled)
+          showError(err instanceof ApiError ? err.message : "Could not load the TDS details.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [membershipId, effectiveFrom]);
+
   const employee = employees.find((e) => e.membershipId === membershipId);
+  const personName = employee?.name ?? reassignment?.employee?.name ?? "The employee";
   const personLocked = Boolean(initialMembershipId);
   const current = membershipId ? currentFor(membershipId) : undefined;
   const currentCtc = Number((reassignment ?? current)?.annualCtc);
@@ -132,8 +224,35 @@ export default function AssignCtcModal({
   const annualCtc =
     fixedCtc ??
     (amount.trim() !== "" && Number.isFinite(typed) && typed > 0 ? roundMoney(typed) : 0);
-  const canPreview = Boolean(membershipId && templateId && annualCtc > 0 && effectiveFrom);
-  const previewKey = JSON.stringify([membershipId, templateId, annualCtc, effectiveFrom]);
+  const showTds = Boolean(tdsInfo && template?.currency === "INR");
+  const tdsHidden = Boolean(tdsInfo?.saved && !tdsInfo.details && !tdsEdit);
+  const tdsShown = tdsEdit ?? tdsForm(tdsInfo?.details ?? null);
+  const tdsParsed = showTds && tdsEdit ? parseTdsForm(tdsEdit) : null;
+  const tdsError = tdsParsed && "error" in tdsParsed ? tdsParsed.error : null;
+  const salaryTds = tdsParsed && "details" in tdsParsed ? tdsParsed.details : undefined;
+  const canMoveDate = reassignment?.status !== "scheduled";
+  const dateError =
+    reassignment &&
+    canMoveDate &&
+    (effectiveFrom < reassignment.effectiveFrom || effectiveFrom > serverToday)
+      ? `Choose a date from ${formatDisplayDate(reassignment.effectiveFrom)} to today.`
+      : null;
+  const backdated = Boolean(
+    !reassignment && current && effectiveFrom && effectiveFrom < current.effectiveFrom,
+  );
+  const replaceLater = backdated && onwards;
+  const canPreview = Boolean(
+    membershipId && templateId && annualCtc > 0 && effectiveFrom && !dateError && !tdsError,
+  );
+  const previewKey = JSON.stringify([
+    membershipId,
+    templateId,
+    annualCtc,
+    effectiveFrom,
+    replaceLater,
+    optionalIds,
+    salaryTds,
+  ]);
   const readyPreview = preview.status === "ok" && preview.key === previewKey ? preview : null;
   const replacement = readyPreview?.replacement;
 
@@ -151,20 +270,39 @@ export default function AssignCtcModal({
   );
 
   useEffect(() => {
-    if (!showPreview || !canPreview) {
+    if (!canPreview) {
       requestId.current += 1;
       setPreview({ status: "idle" });
       return;
     }
     const id = ++requestId.current;
-    setPreview({ status: "loading" });
+    // Keep the last breakup on screen while a new one loads, so the panel does not jump.
+    setPreview((shown) => (shown.status === "ok" ? shown : { status: "loading" }));
     const timer = window.setTimeout(() => {
       void api<{
         success: true;
-        data: { currency: string; lines: CompensationLine[]; replacement?: { id: string } | null };
+        data: {
+          currency: string;
+          lines: CompensationLine[];
+          replacement?: { id: string } | null;
+          tds?: TdsEstimate | null;
+          professionalTaxSlabs?: ProfessionalTaxSlab[] | null;
+          payrollDeductions?: PayrollDeduction[];
+          nextRaiseOn?: string | null;
+          beforeJoining?: boolean;
+          optionalComponents?: OptionalChoice[];
+        };
       }>("/api/org/payroll/compensations/preview", {
         method: "POST",
-        body: JSON.stringify({ membershipId, templateId, annualCtc, effectiveFrom }),
+        body: JSON.stringify({
+          membershipId,
+          templateId,
+          annualCtc,
+          effectiveFrom,
+          replaceLater,
+          optionalComponentIds: optionalIds,
+          salaryTds,
+        }),
       })
         .then((res) => {
           if (id !== requestId.current) return;
@@ -179,19 +317,15 @@ export default function AssignCtcModal({
         });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [
-    showPreview,
-    canPreview,
-    membershipId,
-    templateId,
-    annualCtc,
-    effectiveFrom,
-    previewKey,
-    previewAttempt,
-  ]);
+  }, [canPreview, membershipId, templateId, annualCtc, effectiveFrom, previewKey, previewAttempt]);
 
   const pickEmployee = (value: string) => {
+    setPreview({ status: "idle" });
+    setTdsInfo(null);
+    setTdsEdit(null);
+    setEffectiveFrom(ctcStartDate(compensations, value, today));
     setMembershipId(value);
+    setOptionalIds(optionalIdsOf(compensations, value));
     setTemplateId(defaultTemplateFor(value));
     setReason((r) => r || (currentFor(value) ? "" : "New joiner"));
   };
@@ -208,6 +342,7 @@ export default function AssignCtcModal({
         success: true;
         data: { status: "current" | "historical" | "scheduled" };
         warning?: { message: string };
+        missingMonths: MissingMonth[];
       }>("/api/org/payroll/compensations", {
         method: "POST",
         body: JSON.stringify({
@@ -217,8 +352,11 @@ export default function AssignCtcModal({
           effectiveFrom,
           changeReason: reason.trim() || null,
           confirm: true,
+          salaryTds,
+          optionalComponentIds: optionalIds,
           replaceVersionId: replacement?.id,
           reassignVersionId: reassignment?.id,
+          replaceLater,
         }),
       });
       const saved = replacement
@@ -227,10 +365,15 @@ export default function AssignCtcModal({
           ? `Backdated CTC saved for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}. Later CTC versions remain unchanged.`
           : res.data.status === "scheduled"
             ? `CTC scheduled for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}.`
-            : `CTC saved for ${employee?.name ?? "the employee"}.`;
+            : `CTC saved for ${employee?.name ?? "the employee"} from ${formatDisplayDate(effectiveFrom)}.`;
       showSuccess(res.warning ? `${saved} ${res.warning.message}` : saved);
       await onAssigned();
-      onClose();
+      if (res.missingMonths.length === 0) {
+        onClose();
+        return;
+      }
+      setConfirmReplacement(false);
+      setMissingMonths(res.missingMonths);
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "Could not save CTC.");
       if (
@@ -246,11 +389,90 @@ export default function AssignCtcModal({
     }
   };
 
-  const totals = readyPreview ? breakupTotals(readyPreview.lines) : null;
-  const money = (value: number) => formatAmount(value, readyPreview?.currency ?? currency);
+  const addToPayroll = async () => {
+    setBusy(true);
+    try {
+      const res = await api<{ success: true; data: { added: MissingMonth[] } }>(
+        "/api/org/payroll/runs/add-missing",
+        { method: "POST", body: JSON.stringify({ membershipId }) },
+      );
+      const added = describeMonths(res.data.added.map((row) => row.month));
+      showSuccess(
+        added
+          ? `${personName} added to ${added}. Review the new drafts in Payroll, oldest month first.`
+          : `${personName} is already in every payroll.`,
+      );
+      onClose();
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not add them to payroll.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const shownPreview = preview.status === "ok" ? preview : null;
+  const monthlyTds = shownPreview?.tds?.working?.amount ?? 0;
+  const totals = shownPreview ? breakupTotals(shownPreview.lines) : null;
+  const taxSlabs = shownPreview?.professionalTaxSlabs;
+  const monthlyPt = taxSlabs && totals ? professionalTaxOn(taxSlabs, totals.monthly.earnings) : 0;
+  const payrollDeductions = shownPreview?.payrollDeductions ?? [];
+  const monthlyPayrollOnly = payrollDeductions.reduce((sum, item) => sum + item.monthlyAmount, 0);
+  const employerCosts = shownPreview
+    ? shownPreview.lines.filter(
+        (line) => line.componentType === "employer_contribution" && Number(line.annualAmount) > 0,
+      )
+    : [];
+  const money = (value: number) => formatAmount(value, shownPreview?.currency ?? currency);
   const change = currentKnown && annualCtc > 0 ? annualCtc - currentCtc : null;
   const words = annualCtc > 0 ? amountInWords(annualCtc, currency) : "";
   const nextMonth = firstOfNextMonthIso();
+
+  if (missingMonths) {
+    const { title, reopens } = missingMonthsText(personName, missingMonths);
+    return (
+      <div className="salary-modal-overlay" role="presentation">
+        <div
+          className="salary-modal-dialog"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="sal-missing-title"
+        >
+          <div className="salary-modal-header">
+            <h2 id="sal-missing-title">CTC saved</h2>
+          </div>
+          <Callout title={title} dismissible={false}>
+            {canAddToPayroll ? reopens : "Ask Finance to add them in Payroll."}
+          </Callout>
+          <div className="salary-modal-actions">
+            <button
+              type="button"
+              className="salary-modal-cancel-btn"
+              disabled={busy}
+              autoFocus={!canAddToPayroll}
+              onClick={onClose}
+            >
+              {canAddToPayroll ? "Not now" : "Close"}
+            </button>
+            {canAddToPayroll ? (
+              <button
+                type="button"
+                className="salary-modal-save-btn"
+                disabled={busy}
+                autoFocus
+                onClick={() => void addToPayroll()}
+              >
+                {busy
+                  ? "Adding…"
+                  : missingMonths.length === 1
+                    ? "Add to this month"
+                    : "Add to these months"}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="salary-modal-overlay" role="presentation">
@@ -269,7 +491,7 @@ export default function AssignCtcModal({
               {personLocked
                 ? "Choose the template, the new yearly CTC and when it starts."
                 : "Pick the person, a salary template and their yearly CTC."}{" "}
-              Preview the salary breakup before you save.
+              Check the salary breakup before you save.
             </p>
           </div>
           <button type="button" className="salary-modal-close" onClick={onClose} aria-label="Close">
@@ -417,6 +639,11 @@ export default function AssignCtcModal({
                   <span className="sal-money-suffix">per year</span>
                 </label>
               </div>
+              {movedFrom ? (
+                <p className="sal-field-note">
+                  Moved here from {movedFrom}. The start date is their first day here.
+                </p>
+              ) : null}
               {annualCtc > 0 && fixedCtc === null ? (
                 <p className="sal-field-note">
                   {formatAmount(annualCtc, currency)} a year
@@ -434,6 +661,30 @@ export default function AssignCtcModal({
                     </span>
                   ) : null}
                 </p>
+              ) : null}
+              {totals && shownPreview ? (
+                <div className="sal-gross">
+                  <span className="sal-label" id="annual-gross-label">
+                    Annual gross earnings
+                  </span>
+                  <output className="sal-money-field" aria-labelledby="annual-gross-label">
+                    <strong>{formatAmount(totals.earnings, shownPreview.currency)}</strong>
+                    <span className="sal-money-suffix">
+                      {readyPreview ? "calculated" : "updating…"}
+                    </span>
+                  </output>
+                  <p className="sal-field-note">
+                    {employerCosts.length
+                      ? `CTC minus ${employerCosts
+                          .map(
+                            (line) =>
+                              `${line.componentName} ${formatAmount(line.annualAmount, shownPreview.currency)}`,
+                          )
+                          .join(", ")}.`
+                      : "Same as the CTC, because this salary has no employer contributions."}
+                    {shownPreview.tds ? " TDS is worked out on gross earnings." : ""}
+                  </p>
+                </div>
               ) : null}
               {currentKnown && fixedCtc === null ? (
                 <div className="sal-chip-row" aria-label="Suggested raises">
@@ -463,7 +714,7 @@ export default function AssignCtcModal({
                   <h3>Starting from</h3>
                   <p>
                     Payroll uses this CTC from this date.
-                    {current ? " Existing CTC versions remain in the salary timeline." : ""}
+                    {current ? " Past CTCs stay in History." : ""}
                   </p>
                 </div>
               </div>
@@ -472,7 +723,9 @@ export default function AssignCtcModal({
                   type="date"
                   className="salary-form-input sal-date"
                   value={effectiveFrom}
-                  readOnly={Boolean(reassignment)}
+                  readOnly={!canMoveDate}
+                  min={reassignment?.effectiveFrom}
+                  max={reassignment ? serverToday : undefined}
                   onChange={(e) => setEffectiveFrom(e.target.value)}
                   aria-label="Effective from"
                 />
@@ -495,26 +748,88 @@ export default function AssignCtcModal({
                   </div>
                 ) : null}
               </div>
-              {replacement ? (
+              {backdated && current ? (
+                <>
+                  <p className="sal-field-note" id="sal-backdated">
+                    The current CTC starts later, on {formatDisplayDate(current.effectiveFrom)}. Use
+                    the new CTC:
+                  </p>
+                  <div className="sal-chip-row" role="group" aria-labelledby="sal-backdated">
+                    <button
+                      type="button"
+                      className={`sal-chip${onwards ? " is-selected" : ""}`}
+                      aria-pressed={onwards}
+                      onClick={() => setOnwards(true)}
+                    >
+                      From this date onwards
+                    </button>
+                    <button
+                      type="button"
+                      className={`sal-chip${onwards ? "" : " is-selected"}`}
+                      aria-pressed={!onwards}
+                      onClick={() => setOnwards(false)}
+                    >
+                      Only until the next CTC starts
+                    </button>
+                  </div>
+                </>
+              ) : null}
+              {dateError ? (
+                <p className="sal-field-note" role="alert">
+                  {dateError}
+                </p>
+              ) : replacement ? (
                 <p className="sal-field-note">
-                  A CTC version starts on this date. Confirm the replacement after reviewing the
-                  breakup.
+                  This corrects the CTC that already starts on this date. For a raise, choose the
+                  date the raise starts.
                 </p>
               ) : effectiveFrom > today ? (
                 <p className="sal-field-note">
                   Scheduled: it starts on {formatDisplayDate(effectiveFrom)}.
                 </p>
-              ) : current && effectiveFrom < current.effectiveFrom ? (
+              ) : null}
+              {readyPreview?.beforeJoining ? (
                 <p className="sal-field-note">
-                  This backdated CTC fills salary history until the next existing version. Later CTC
-                  versions stay in place.
+                  This is before the joining date. Days before joining are not paid.
+                </p>
+              ) : null}
+              {readyPreview?.nextRaiseOn ? (
+                <p className="sal-field-note">
+                  The CTC planned from {formatDisplayDate(readyPreview.nextRaiseOn)} stays. This one
+                  ends the day before.
                 </p>
               ) : null}
             </section>
 
+            {showTds && tdsInfo ? (
+              <section className="sal-step">
+                <div className="sal-step-head">
+                  <span className="sal-step-num">5</span>
+                  <div>
+                    <h3>TDS (India)</h3>
+                    <p>
+                      Deducted automatically from the tax slabs. Fill this in only if some pay is
+                      not in Kaarya.
+                    </p>
+                  </div>
+                </div>
+                <TdsFields
+                  info={tdsInfo}
+                  form={tdsShown}
+                  hidden={tdsHidden}
+                  onChange={setTdsEdit}
+                />
+                {tdsError ? (
+                  <p className="sal-foot-hints sal-foot-error" role="status">
+                    {tdsError}
+                  </p>
+                ) : null}
+              </section>
+            ) : null}
+
             <section className="sal-step">
               <div className="sal-step-head">
-                <span className="sal-step-num">5</span>
+                <span className="sal-step-num">{showTds ? 6 : 5}</span>
                 <div>
                   <h3>Reason (optional)</h3>
                 </div>
@@ -552,24 +867,14 @@ export default function AssignCtcModal({
                 </p>
               </div>
 
-              {!showPreview || preview.status === "idle" ? (
+              {preview.status === "idle" ? (
                 <>
                   <ol className="sal-todo">
                     <li className={membershipId ? "is-done" : ""}>Select the employee</li>
                     <li className={templateId ? "is-done" : ""}>Choose a salary template</li>
                     <li className={annualCtc > 0 ? "is-done" : ""}>Enter the annual CTC</li>
                   </ol>
-                  <button
-                    type="button"
-                    className="sal-preview-btn"
-                    disabled={!canPreview}
-                    onClick={() => setShowPreview(true)}
-                  >
-                    <Eye size={15} aria-hidden /> Preview breakup
-                  </button>
-                  {!canPreview ? (
-                    <p className="sal-field-note">Complete the steps above to preview.</p>
-                  ) : null}
+                  <p className="sal-field-note">The breakup and TDS appear here by themselves.</p>
                 </>
               ) : preview.status === "loading" ? (
                 <p className="sal-check-empty">Calculating…</p>
@@ -582,8 +887,43 @@ export default function AssignCtcModal({
                 <>
                   <div className="sal-status is-ok" role="status">
                     <CheckCircle2 size={16} aria-hidden />
-                    <span>Breakup adds up to {formatAmount(annualCtc, currency)}.</span>
+                    <span>
+                      {readyPreview
+                        ? `Breakup adds up to ${formatAmount(annualCtc, currency)}.`
+                        : "Updating…"}
+                    </span>
                   </div>
+                  {preview.optionalComponents?.length ? (
+                    <fieldset className="sal-breakup-group">
+                      <h4>Optional components</h4>
+                      <p className="sal-field-note">
+                        Tick the ones this employee has. Earnings change the balance line;
+                        deductions come off take-home pay.
+                      </p>
+                      {preview.optionalComponents.map((choice) => (
+                        <label key={choice.componentId} className="check">
+                          <input
+                            type="checkbox"
+                            checked={choice.chosen}
+                            disabled={choice.locked || !readyPreview}
+                            onChange={(e) =>
+                              setOptionalIds((ids) =>
+                                e.target.checked
+                                  ? [...ids, choice.componentId]
+                                  : ids.filter((id) => id !== choice.componentId),
+                              )
+                            }
+                          />
+                          <span>
+                            {choice.name}
+                            {choice.reason ? (
+                              <small className="sal-field-note"> {choice.reason}</small>
+                            ) : null}
+                          </span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  ) : null}
                   {COMPONENT_TYPE_ORDER.map((type) => {
                     const group = preview.lines.filter((l) => l.componentType === type);
                     if (!group.length) return null;
@@ -619,13 +959,47 @@ export default function AssignCtcModal({
                           <strong>− {money(totals.monthly.deductions)}</strong>
                         </div>
                       ) : null}
+                      {payrollDeductions.map((item) => (
+                        <div key={item.name}>
+                          <span>{item.name} (payroll only)</span>
+                          <strong>− {money(item.monthlyAmount)}</strong>
+                        </div>
+                      ))}
+                      {taxSlabs ? (
+                        <div>
+                          <span>Professional Tax</span>
+                          <strong>− {money(monthlyPt)}</strong>
+                        </div>
+                      ) : null}
+                      {preview.tds?.working ? (
+                        <div>
+                          <span>TDS (India)</span>
+                          <strong>− {money(monthlyTds)}</strong>
+                        </div>
+                      ) : null}
                       <div className="is-net">
                         <span>
                           Est. take-home <ArrowRight size={13} aria-hidden />
                         </span>
-                        <strong>{money(totals.monthly.takeHome)}</strong>
+                        <strong>
+                          {money(
+                            totals.monthly.takeHome - monthlyPayrollOnly - monthlyPt - monthlyTds,
+                          )}
+                        </strong>
                       </div>
-                      <p className="sal-field-note">Per month, before income tax.</p>
+                      <p className="sal-field-note">
+                        {preview.tds?.working
+                          ? `Per month, after TDS. TDS is estimated for ${preview.tds.month}.`
+                          : tdsHidden
+                            ? "Per month, before TDS. You can't see this person's TDS."
+                            : "Per month, before income tax."}
+                      </p>
+                    </div>
+                  ) : null}
+                  {preview.tds?.working ? (
+                    <div className="sal-breakup-group">
+                      <h4>How TDS is worked out</h4>
+                      <TdsSteps working={preview.tds.working} />
                     </div>
                   ) : null}
                   {totals?.periodic.length ? (
@@ -656,7 +1030,7 @@ export default function AssignCtcModal({
         <div className="sal-builder-foot">
           <div className="sal-foot-hints" aria-live="polite">
             {!readyPreview && canPreview ? (
-              <span>Preview the breakup to enable saving.</span>
+              <span>You can save once the breakup is ready.</span>
             ) : null}
           </div>
           <div className="salary-modal-actions">
@@ -668,7 +1042,7 @@ export default function AssignCtcModal({
               className="salary-modal-save-btn"
               disabled={busy || !readyPreview}
               onClick={() => {
-                if (replacement) setConfirmReplacement(true);
+                if (replacement || replaceLater) setConfirmReplacement(true);
                 else void submit();
               }}
             >
@@ -676,19 +1050,25 @@ export default function AssignCtcModal({
                 ? "Saving…"
                 : replacement
                   ? "Replace CTC for this date"
-                  : reassignment
-                    ? "Save reassignment"
-                    : current
-                      ? "Save new CTC"
-                      : "Assign CTC"}
+                  : replaceLater
+                    ? "Replace current CTC"
+                    : reassignment
+                      ? "Save reassignment"
+                      : current
+                        ? "Save new CTC"
+                        : "Assign CTC"}
             </button>
           </div>
         </div>
       </div>
       <ConfirmDialog
-        open={confirmReplacement && Boolean(replacement)}
-        title="Replace CTC for this date?"
-        description={`This correction applies from ${formatDisplayDate(effectiveFrom)} and will be recorded in the audit log. Any difference for a published month is handled through payroll arrears.`}
+        open={confirmReplacement && Boolean(replacement || replaceLater)}
+        title={replaceLater ? "Replace the current CTC?" : "Replace CTC for this date?"}
+        description={`${
+          replaceLater
+            ? `The new CTC is used from ${formatDisplayDate(effectiveFrom)} onwards and replaces every CTC that already started after that. Replaced CTCs stay in History.`
+            : `This correction applies from ${formatDisplayDate(effectiveFrom)} and will be recorded in the audit log.`
+        } Any difference for a finalized month is handled through payroll arrears.`}
         confirmLabel="Replace CTC"
         busy={busy}
         onClose={() => setConfirmReplacement(false)}

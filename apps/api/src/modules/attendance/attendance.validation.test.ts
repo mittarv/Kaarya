@@ -80,45 +80,37 @@ describe("parseSubmitMissedCheckout", () => {
     expect(result.ok).toBe(true);
   });
 
-  it("accepts omitted, empty, null, or whitespace-only reason and normalizes to null", () => {
-    const omitted = parseSubmitMissedCheckout({
-      attendanceRecordId: "rec-1",
-      checkOut: "2026-10-05T12:45:00.000Z",
-    });
-    expect(omitted).toEqual({
-      ok: true,
-      values: {
+  it("accepts an omitted, null, or whitespace-only reason as null", () => {
+    for (const reason of [undefined, null, "", "   "]) {
+      const result = parseSubmitMissedCheckout({
         attendanceRecordId: "rec-1",
         checkOut: "2026-10-05T12:45:00.000Z",
-        reason: null,
-      },
-    });
+        ...(reason === undefined ? {} : { reason }),
+      });
+      expect(result).toEqual({
+        ok: true,
+        values: {
+          attendanceRecordId: "rec-1",
+          checkOut: "2026-10-05T12:45:00.000Z",
+          reason: null,
+        },
+      });
+    }
+  });
 
-    const whitespace = parseSubmitMissedCheckout({
-      attendanceRecordId: "rec-1",
-      checkOut: "2026-10-05T12:45:00.000Z",
-      reason: "   ",
-    });
-    expect(whitespace).toEqual({
+  it("trims the reason it accepts", () => {
+    expect(
+      parseSubmitMissedCheckout({
+        attendanceRecordId: "rec-1",
+        checkOut: "2026-10-05T12:45:00.000Z",
+        reason: "  Left in a hurry  ",
+      }),
+    ).toEqual({
       ok: true,
       values: {
         attendanceRecordId: "rec-1",
         checkOut: "2026-10-05T12:45:00.000Z",
-        reason: null,
-      },
-    });
-
-    const nullable = parseSubmitMissedCheckout({
-      attendanceRecordId: "rec-1",
-      checkOut: "2026-10-05T12:45:00.000Z",
-      reason: null,
-    });
-    expect(nullable).toEqual({
-      ok: true,
-      values: {
-        attendanceRecordId: "rec-1",
-        checkOut: "2026-10-05T12:45:00.000Z",
-        reason: null,
+        reason: "Left in a hurry",
       },
     });
   });

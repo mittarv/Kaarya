@@ -18,8 +18,8 @@ import {
   Gauge,
   HandCoins,
   LayoutDashboard,
-  Lock,
   LogOut,
+  Megaphone,
   Menu,
   Network,
   // Moon,
@@ -36,10 +36,9 @@ import { EntityIcon } from "./EntityIcons";
 import { shortDisplayName } from "../lib/display-name";
 import {
   hasForm16Access,
-  hasPayrollAccess,
-  hasPayrollLockAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
+  payrollTabs,
 } from "../lib/finance-access";
 import { canParticipateInRewards, hasRewardsAdminAccess } from "../lib/rewards-access";
 import { isModuleEnabled, type ModuleLike } from "../lib/module-access";
@@ -53,6 +52,7 @@ import {
   switchableEntityMemberships,
 } from "../lib/org-routes";
 import NotificationBell from "./NotificationBell";
+import AnnouncementCenter from "./AnnouncementCenter";
 import { PersonAvatar } from "./PersonAvatar";
 import ConfirmDialog from "./ConfirmDialog";
 import Select from "./Select";
@@ -141,12 +141,12 @@ const ICON_BY_ID: Record<string, LucideIcon> = {
   salary: Banknote,
   reimbursement: Receipt,
   payroll_runs: HandCoins,
-  payroll_locks: Lock,
   form16: FileText,
   entity: EntityIcon as unknown as LucideIcon,
   access: Shield,
   audit: Fingerprint,
   settings: Settings,
+  announcements: Megaphone,
 };
 
 const iconFor = (id: string): LucideIcon => ICON_BY_ID[id] ?? LayoutDashboard;
@@ -219,6 +219,7 @@ const buildSidebar = (
     "people.invite",
     "people.bulk_onboard",
     "people.edit",
+    "people.move",
     "exit.view",
     "exit.create_offboarding",
   );
@@ -232,6 +233,7 @@ const buildSidebar = (
       "people.invite",
       "people.bulk_onboard",
       "people.edit",
+      "people.move",
       "people.reveal_sensitive",
     );
   const hasPolicies = isEmployed && knowledgeOn && allows(permissions, "knowledge.view");
@@ -334,7 +336,6 @@ const buildSidebar = (
       "knowledge.configure",
       "knowledge.archive",
       "knowledge.compliance",
-      "announcements.create",
     )
   ) {
     workforceChildren.push(
@@ -348,11 +349,8 @@ const buildSidebar = (
   if (workforce) management.push(workforce);
 
   const financeChildren: NavItem[] = [];
-  if (payrollOn && hasPayrollAccess(permissions)) {
+  if (payrollOn && payrollTabs(permissions).length > 0) {
     financeChildren.push(link("payroll_runs", "Payroll", path("payroll-runs")));
-  }
-  if (payrollOn && hasPayrollLockAccess(permissions)) {
-    financeChildren.push(link("payroll_locks", "Payroll Locks", path("payroll-locks")));
   }
   if (payrollOn && hasSalaryAccess(permissions)) {
     financeChildren.push(link("salary", "Salary Structure", path("payroll")));
@@ -361,7 +359,7 @@ const buildSidebar = (
     financeChildren.push(link("reimbursement", "Reimbursement", path("reimbursement")));
   }
   if (payrollOn && hasForm16Access(permissions)) {
-    financeChildren.push(link("form16", "Form 16", path("form16")));
+    financeChildren.push(link("form16", "Form 130", path("form16")));
   }
   if (allows(permissions, "cost_center.reports", "revenue_center.reports")) {
     financeChildren.push(link("center_reports", "Cost & Revenue Reports", path("center-reports")));
@@ -384,6 +382,13 @@ const buildSidebar = (
   }
   const admin = group("admin", "Admin", adminChildren);
   if (admin) management.push(admin);
+  if (
+    knowledgeOn &&
+    allows(permissions, "announcements.view") &&
+    allows(permissions, "announcements.create")
+  ) {
+    management.push(link("announcements", "Announcements", path("announcements")));
+  }
 
   const blocks: NavBlock[] = [];
   if (isEmployed) blocks.push({ id: "employee", items: mySpace });
@@ -561,12 +566,9 @@ export default function OrgShell({
 
   const entityMark =
     logoUrl && !logoFailed ? (
-      <img
-        className="workspace-org-logo is-lead"
-        src={logoUrl}
-        alt=""
-        onError={() => setLogoFailed(true)}
-      />
+      <span className="workspace-org-logo is-lead" aria-hidden>
+        <img src={logoUrl} alt="" onError={() => setLogoFailed(true)} />
+      </span>
     ) : (
       <span className="workspace-org-mark" aria-hidden title={orgName}>
         {orgName
@@ -828,7 +830,8 @@ export default function OrgShell({
                 description: roleLabelForMembership(row),
               }))}
               matchTrigger
-              menuMinWidth={sidebarCollapsed ? 248 : undefined}
+              // Wider than the sidebar so long legal names wrap to about two lines.
+              menuMinWidth={320}
               leadingIcon={entityMark}
               renderLabel={(option) => {
                 const selected = option.value === activeEntityId;
@@ -934,6 +937,11 @@ export default function OrgShell({
           </div>
 
           <div className="workspace-topbar-actions">
+            {isEmployed &&
+            permissions.includes("announcements.view") &&
+            (!modules || isModuleEnabled(modules, "knowledge")) ? (
+              <AnnouncementCenter />
+            ) : null}
             <NotificationBell orgBase={orgBase} onOpen={(to) => go(to, () => navigate(to))} />
             {/* Dark mode button commented out for now
             <button

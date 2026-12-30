@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertCircle, Download, FileText, RefreshCw, RotateCcw } from "lucide-react";
+import { AlertCircle, ChevronRight, Download, FileText, RefreshCw, RotateCcw } from "lucide-react";
 import { api } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
@@ -9,11 +9,13 @@ import {
   hasPayslipRangeChanged,
   STATUS_LABEL,
   type PayslipStatus,
+  type UploadedPayslip,
 } from "../lib/payroll";
 import Button from "./Button";
 import { isAbortError } from "./DocumentLoadError";
 import LoadingMark from "./LoadingMark";
 import PagedTable from "./PagedTable";
+import PayslipPdfDrawer, { type PayslipPdf } from "./PayslipPdfDrawer";
 
 type Props = {
   membershipId: string;
@@ -21,7 +23,8 @@ type Props = {
   employeeName: string;
 };
 
-type EmployeePayslipRow = {
+type PayrollPayslipRow = {
+  imported: false;
   id: string;
   runId: string;
   status: PayslipStatus;
@@ -36,11 +39,14 @@ type EmployeePayslipRow = {
   };
 };
 
-export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Props) {
+type EmployeePayslipRow = PayrollPayslipRow | (UploadedPayslip & { imported: true });
+
+export default function OrgEmployeePayslips({ membershipId, employeeNumber, employeeName }: Props) {
   const { showError, showSuccess } = useAppSnackbar();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [payslips, setPayslips] = useState<EmployeePayslipRow[]>([]);
+  const [preview, setPreview] = useState<PayslipPdf | null>(null);
   const [downloading, setDownloading] = useState<string | null>(null);
 
   const now = new Date();
@@ -99,6 +105,7 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
 
   useEffect(() => {
     rangeEditedRef.current = false;
+    setPreview(null);
     setDefaultRange({ from: defaultStartOfYear, to: defaultCurrentMonth });
     setFromMonth(defaultStartOfYear);
     setToMonth(defaultCurrentMonth);
@@ -107,16 +114,19 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
     return () => controller.abort();
   }, [defaultCurrentMonth, defaultStartOfYear, loadPayslips]);
 
+  const pdfFor = (slip: EmployeePayslipRow): PayslipPdf => ({
+    path: `/api/org/payroll/employees/${membershipId}/${slip.imported ? "imported-payslips" : "payslips"}/${slip.id}/pdf`,
+    title: employeeName,
+    period: slip.period.label,
+    fileName: `${employeeNumber || "EMP"}_${slip.period.year}-${String(slip.period.month).padStart(2, "0")}.pdf`,
+  });
+
   const downloadSingle = async (slip: EmployeePayslipRow) => {
     if (downloading) return;
     setDownloading(slip.id);
     try {
-      const code = employeeNumber || "EMP";
-      const monthStr = String(slip.period.month).padStart(2, "0");
-      await downloadFromApi(
-        `/api/org/payroll/runs/${slip.runId}/payslips/${slip.id}/pdf`,
-        `${code}_${slip.period.year}-${monthStr}.pdf`,
-      );
+      const pdf = pdfFor(slip);
+      await downloadFromApi(pdf.path, pdf.fileName);
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not download payslip.");
     } finally {
@@ -239,7 +249,7 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
             {invalidRange
               ? "'From' month cannot be later than 'To' month."
               : payslips.length === 0
-                ? "This employee does not have any finalized or published payslips yet."
+                ? "This employee does not have any payslips yet."
                 : "No payslips match the selected From and To period."}
           </p>
         </div>
@@ -272,25 +282,55 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
               </thead>
               <tbody>
                 {rows.map((slip) => (
-                  <tr key={slip.id}>
+                  <tr
+                    key={slip.id}
+                    className="is-clickable"
+                    onClick={() => setPreview(pdfFor(slip))}
+                  >
                     <td className="payrun-strong">{slip.period.label}</td>
                     <td>
-                      <span className={`payrun-status is-${slip.status}`}>
-                        {STATUS_LABEL[slip.status]}
-                      </span>
+                      {slip.imported ? (
+                        <span className="payrun-status is-finalized">Uploaded</span>
+                      ) : (
+                        <span className={`payrun-status is-${slip.status}`}>
+                          {STATUS_LABEL[slip.status]}
+                        </span>
+                      )}
                     </td>
-                    <td className="num">{formatMoney(slip.grossEarnings, slip.currency)}</td>
-                    <td className="num">{formatMoney(slip.totalDeductions, slip.currency)}</td>
-                    <td className="num payrun-strong">{formatMoney(slip.netPay, slip.currency)}</td>
-                    <td className="employee-payslips-col-action">
-                      <Button
-                        variant="ghost"
-                        onClick={() => void downloadSingle(slip)}
-                        disabled={downloading === slip.id}
-                        title={`Download PDF for ${slip.period.label}`}
-                      >
-                        <Download size={14} aria-hidden /> PDF
-                      </Button>
+                    <td className="num">
+                      {slip.imported ? "—" : formatMoney(slip.grossEarnings, slip.currency)}
+                    </td>
+                    <td className="num">
+                      {slip.imported ? "—" : formatMoney(slip.totalDeductions, slip.currency)}
+                    </td>
+                    <td className="num payrun-strong">
+                      {slip.imported ? "—" : formatMoney(slip.netPay, slip.currency)}
+                    </td>
+                    <td
+                      className="employee-payslips-col-action"
+                      onClick={(event) => event.stopPropagation()}
+                    >
+                      <span className="my-payslips-action-buttons">
+                        <button
+                          type="button"
+                          className="payrun-icon-btn"
+                          onClick={() => void downloadSingle(slip)}
+                          disabled={downloading === slip.id}
+                          aria-label={`Download ${slip.period.label} payslip`}
+                          title="Download PDF"
+                        >
+                          <Download size={18} aria-hidden />
+                        </button>
+                        <button
+                          type="button"
+                          className="payrun-icon-btn"
+                          onClick={() => setPreview(pdfFor(slip))}
+                          aria-label={`Open ${slip.period.label} payslip`}
+                          title="Open payslip"
+                        >
+                          <ChevronRight size={18} aria-hidden />
+                        </button>
+                      </span>
                     </td>
                   </tr>
                 ))}
@@ -299,6 +339,7 @@ export default function OrgEmployeePayslips({ membershipId, employeeNumber }: Pr
           )}
         </PagedTable>
       )}
+      {preview ? <PayslipPdfDrawer pdf={preview} onClose={() => setPreview(null)} /> : null}
     </div>
   );
 }

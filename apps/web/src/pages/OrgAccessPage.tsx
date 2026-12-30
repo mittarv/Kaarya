@@ -43,7 +43,7 @@ const FEATURE_LABELS: Record<string, string> = {
   salary_structure: "Salary Structure",
   reimbursement: "Reimbursement",
   payroll_admin: "Payroll Processing",
-  form16_admin: "Form 16",
+  form16_admin: "Form 130",
   company_profile: "Entity Profile",
   access_permissions: "Access & Permissions (UAM)",
   audit_trail: "Activity Log",
@@ -66,7 +66,7 @@ const FEATURE_DESCRIPTIONS: Record<string, string> = {
   salary_structure: "Configure salary grade templates, allowances, and CTC components.",
   reimbursement: "Review expense claims, policy spending limits, and payout approvals.",
   payroll_admin: "Run monthly payroll, review and publish payslips, and export pay registers.",
-  form16_admin: "Upload, publish, re-issue and withdraw employee Form 16 certificates.",
+  form16_admin: "Upload, publish, re-issue and withdraw employee Form 130 certificates.",
   company_profile: "Manage legal company details, registration, and office locations.",
   access_permissions: "Control administrative roles and security permissions across job titles.",
   audit_trail: "Search through system security audit logs and change histories.",
@@ -127,6 +127,14 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
   "people.bulk_onboard": {
     label: "Bulk Onboard Employees",
     description: "Download template, upload, validate and import employees in bulk",
+  },
+  "people.move": {
+    label: "Move to Another Entity",
+    description: "Move an employee to another entity and see who moved in or out",
+  },
+  "people.change_type": {
+    label: "Change Employee Type",
+    description: "Change someone's employee type and job role from a date, with their leave",
   },
   "people.import_history": {
     label: "View Import History",
@@ -322,12 +330,12 @@ const PERMISSION_FRIENDLY_META: Record<string, { label: string; description: str
     description: "Download the payroll register as a spreadsheet",
   },
   "form16.view": {
-    label: "View Form 16",
-    description: "See and download other employees' Form 16 documents",
+    label: "View Form 130",
+    description: "See and download other employees' Form 130 documents",
   },
   "form16.manage": {
-    label: "Manage Form 16",
-    description: "Upload, match, publish, replace and withdraw Form 16 documents",
+    label: "Manage Form 130",
+    description: "Upload, match, publish, replace and withdraw Form 130 documents",
   },
   "compensation.view": {
     label: "View Salary Slabs",
@@ -578,7 +586,8 @@ export default function OrgAccessPage({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [baseline, setBaseline] = useState("");
   const [saving, setSaving] = useState(false);
-  const [editing, setEditing] = useState(false);
+  // Admins edit in place; Save and Cancel appear once something changes.
+  const editing = canManage;
   const [pendingRoleId, setPendingRoleId] = useState<string | null>(null);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [openModules, setOpenModules] = useState<Set<string>>(new Set());
@@ -611,10 +620,6 @@ export default function OrgAccessPage({
     onDirtyChange?.(dirty);
     return () => onDirtyChange?.(false);
   }, [dirty, onDirtyChange]);
-
-  useEffect(() => {
-    setEditing(false);
-  }, [expandedId]);
 
   useEffect(() => {
     if (!dirty) {
@@ -728,7 +733,9 @@ export default function OrgAccessPage({
       }
       if (
         !turningOff &&
-        (permissionId === "people.invite" || permissionId === "people.bulk_onboard")
+        ["people.invite", "people.bulk_onboard", "people.move", "people.change_type"].includes(
+          permissionId,
+        )
       ) {
         selected.add("people.read");
       }
@@ -894,7 +901,6 @@ export default function OrgAccessPage({
       setConfigs((current) => ({ ...current, [expandedId]: body.data }));
       setDraft(next);
       setBaseline(snapshot(next));
-      setEditing(false);
       showSuccess(message);
     } catch (err) {
       if (err instanceof ApiError && err.fields) {
@@ -971,18 +977,6 @@ export default function OrgAccessPage({
       };
     }).filter((group) => group.features.length > 0);
   }, [catalog]);
-
-  useEffect(() => {
-    if (!capabilityGroups.length) {
-      return;
-    }
-    setOpenModules((current) => {
-      if (current.size) {
-        return current;
-      }
-      return new Set(capabilityGroups.map((group) => group.module.id));
-    });
-  }, [capabilityGroups]);
 
   const flatJobRoles = useMemo(() => {
     const rows: Array<{ id: string; name: string; departmentName: string }> = [];
@@ -1432,57 +1426,35 @@ export default function OrgAccessPage({
                 </div>
 
                 {canManage ? (
-                  <div className={`access-save-bar${editing && dirty ? " is-dirty" : ""}`}>
-                    {editing ? (
-                      <>
-                        <p className="access-save-status">
-                          {dirty ? (
-                            <>
-                              <span className="access-save-dot" aria-hidden />
-                              Unsaved changes
-                            </>
-                          ) : (
-                            <span>Editing access</span>
-                          )}
-                        </p>
-                        <div className="access-save-actions">
-                          <button
-                            type="button"
-                            className="access-btn-ghost"
-                            disabled={saving}
-                            onClick={() => {
-                              discardChanges();
-                              setEditing(false);
-                            }}
-                          >
-                            Cancel
-                          </button>
-                          <button
-                            type="button"
-                            className="access-btn-primary"
-                            disabled={!dirty || saving}
-                            onClick={() => void onSave()}
-                          >
-                            {saving ? "Saving…" : "Save changes"}
-                          </button>
-                        </div>
-                      </>
-                    ) : (
-                      <>
-                        <p className="access-save-status">
-                          <span>View only</span>
-                        </p>
-                        <div className="access-save-actions">
-                          <button
-                            type="button"
-                            className="access-btn-primary"
-                            onClick={() => setEditing(true)}
-                          >
-                            Edit
-                          </button>
-                        </div>
-                      </>
-                    )}
+                  <div className={`access-save-bar${dirty ? " is-dirty" : ""}`}>
+                    <p className="access-save-status">
+                      {dirty ? (
+                        <>
+                          <span className="access-save-dot" aria-hidden />
+                          Unsaved changes
+                        </>
+                      ) : (
+                        <span>All changes saved</span>
+                      )}
+                    </p>
+                    <div className="access-save-actions">
+                      <button
+                        type="button"
+                        className="access-btn-ghost"
+                        disabled={!dirty || saving}
+                        onClick={discardChanges}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        className="access-btn-primary"
+                        disabled={!dirty || saving}
+                        onClick={() => void onSave()}
+                      >
+                        {saving ? "Saving…" : "Save changes"}
+                      </button>
+                    </div>
                   </div>
                 ) : null}
               </>

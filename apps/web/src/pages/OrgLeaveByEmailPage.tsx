@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, CircleAlert, Mail, RefreshCw } from "lucide-react";
+import { CheckCircle2, CircleAlert, Info, RefreshCw } from "lucide-react";
 import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import Button from "../ui/Button";
+import GuideModal from "../ui/GuideModal";
+import LeaveEmailScheduleCard, { leaveEmailCheckLabel } from "../ui/LeaveEmailScheduleCard";
 
 type ActivityItem = {
   id: string;
@@ -17,12 +19,50 @@ type ActivityItem = {
 type SettingsResponse = {
   configured: boolean;
   aliasAddress?: string;
-  sourceMode?: "group" | "mailbox" | "smtp";
   lastSyncAt?: string | null;
   lastSyncStatus?: "never" | "success" | "error";
   lastSyncError?: string | null;
   activity: ActivityItem[];
+  pollTimes?: string[];
 };
+
+const LEAVE_EMAIL_FORMAT = `One day
+Date: 17 Dec
+Leave type: Sick Leave
+
+More than one day
+From: 17 Dec
+To: 21 Dec
+Leave type: Sick Leave`;
+
+function LeaveEmailFormats() {
+  const [copied, setCopied] = useState(false);
+
+  const copy = async () => {
+    await navigator.clipboard.writeText(LEAVE_EMAIL_FORMAT);
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 2000);
+  };
+
+  return (
+    <div className="leave-email-formats">
+      <div className="leave-email-format">
+        <div className="leave-email-format-head">
+          <span>Format</span>
+          <button
+            type="button"
+            className="leave-email-copy-btn"
+            aria-label="Copy the leave email format"
+            onClick={() => void copy()}
+          >
+            {copied ? "Copied" : "Copy"}
+          </button>
+        </div>
+        <pre>{LEAVE_EMAIL_FORMAT}</pre>
+      </div>
+    </div>
+  );
+}
 
 const activityResult = (result: ActivityItem["result"]) => {
   if (result === "processed") return "Leave request created";
@@ -35,6 +75,7 @@ export default function OrgLeaveByEmailPage() {
   const [data, setData] = useState<SettingsResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
+  const [guideOpen, setGuideOpen] = useState(false);
 
   const loadActivity = useCallback(async () => {
     setLoading(true);
@@ -71,14 +112,21 @@ export default function OrgLeaveByEmailPage() {
     <div className="leave-email-page">
       <section className="leave-email-card">
         <div className="leave-email-card-heading">
-          <div className="leave-email-icon" aria-hidden="true">
-            <Mail size={19} />
-          </div>
           <div>
-            <h2>Leave by email</h2>
+            <h2 className="att-info-title">
+              Leave by email
+              <button
+                type="button"
+                className="att-info-btn"
+                aria-label="How leave by email works"
+                onClick={() => setGuideOpen(true)}
+              >
+                <Info size={15} aria-hidden />
+              </button>
+            </h2>
             <p>
-              Employees email your group or mailbox; Kaarya turns matching messages into leave
-              requests.
+              Only mail sent to the leave address is read. Checked at{" "}
+              {leaveEmailCheckLabel(data?.pollTimes?.length ? data.pollTimes : ["11:00", "23:00"])}.
             </p>
           </div>
         </div>
@@ -86,16 +134,16 @@ export default function OrgLeaveByEmailPage() {
           <div className="leave-email-actions">
             <strong>{data.aliasAddress}</strong>
             <span className={`leave-email-sync-status is-${data.lastSyncStatus ?? "never"}`}>
-              {data.lastSyncStatus === "error" || data.lastSyncStatus === "never" ? (
+              {data.lastSyncStatus === "error" ? (
                 <CircleAlert size={15} />
               ) : (
                 <CheckCircle2 size={15} />
               )}
               {data.lastSyncStatus === "error"
-                ? `Latest email needs attention · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
+                ? `Last sync failed · ${data.lastSyncAt ? formatDmy(data.lastSyncAt) : ""}`
                 : data.lastSyncAt
-                  ? `Last received · ${formatDmy(data.lastSyncAt)}`
-                  : "Waiting for the first email"}
+                  ? `Last checked · ${formatDmy(data.lastSyncAt)}`
+                  : "Waiting for first mailbox check"}
             </span>
           </div>
         ) : (
@@ -107,45 +155,38 @@ export default function OrgLeaveByEmailPage() {
         {data?.lastSyncError ? (
           <p className="leave-email-error-note">{data.lastSyncError}</p>
         ) : null}
-        <div className="leave-email-guide" aria-labelledby="leave-email-org-guide-title">
-          <h3 id="leave-email-org-guide-title">How employees use Leave by email</h3>
-          <ol className="leave-email-guide-steps">
+      </section>
+      <LeaveEmailScheduleCard canEdit />
+      {guideOpen ? (
+        <GuideModal title="How leave by email works" onClose={() => setGuideOpen(false)}>
+          <ol className="guide-steps">
             <li>
-              <strong>Write to the leave address</strong>
-              <span>
-                Send or CC mail to{" "}
-                {data?.aliasAddress ? <code>{data.aliasAddress}</code> : "the configured address"}{" "}
-                from the work email on your Kaarya profile.
-              </span>
+              <h3>Mail the leave address</h3>
+              <p>
+                Send it from the work email on the Kaarya profile to{" "}
+                {data?.aliasAddress ? <code>{data.aliasAddress}</code> : "the leave address"}. Mail
+                that was not sent to that address is not read.
+              </p>
             </li>
             <li>
-              <strong>Mention the dates</strong>
-              <span>
-                Put the leave dates in the subject or body (today, tomorrow, or an explicit range).
-                If no date is found, Kaarya uses today.
-              </span>
+              <h3>Include the month and the leave type</h3>
+              <p>
+                Copy this, then keep only the format you need and delete the other before sending.
+                One day uses Date. More than one day uses From and To.
+              </p>
+              <LeaveEmailFormats />
             </li>
             <li>
-              <strong>Mention a leave type, if you want a specific one</strong>
-              <span>
-                Use a subject such as “Leave request” or “OOO”. In the body, write “Leave type:
-                Casual Leave” and “Dates: 01/12/2026 to 10/12/2026”. Today and tomorrow also work.
-                If no type is named, Kaarya uses Sick Leave. Nonworking days follow your assigned
-                shift. If a balance runs out, remaining working days become unpaid leave and admins
-                are alerted.
-              </span>
-            </li>
-            <li>
-              <strong>Approvals follow Leave settings</strong>
-              <span>
-                When auto-approval is on, email leave is approved and days show as on leave. When
-                off, requests wait for the normal approver.
-              </span>
+              <h3>What happens if something is missing</h3>
+              <p>
+                If the month or the leave type is missing, nothing is added and the employee gets an
+                email. Weekly offs and holidays are not counted. If that leave type runs out, the
+                remaining working days become unpaid and the employee is told.
+              </p>
             </li>
           </ol>
-          <p className="leave-email-notice">Only a Superadmin can change the email connection.</p>
-        </div>
-      </section>
+        </GuideModal>
+      ) : null}
 
       <section className="leave-email-card leave-email-activity">
         <div className="leave-email-activity-heading">

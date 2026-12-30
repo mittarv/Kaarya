@@ -44,6 +44,10 @@ export const postWithProgress = <T>(
     xhr.send(body);
   });
 
+/** The certificate is Form 16 up to FY 2025-26, and Form 130 from tax year 2026-27. */
+export const form16Name = (financialYear: string) =>
+  Number(financialYear.slice(0, 4)) >= 2026 ? "Form 130" : "Form 16";
+
 export const FORM16_TYPES: Form16DocumentType[] = [
   "form16_part_a",
   "form16_part_b",
@@ -70,7 +74,6 @@ export type Form16Row = {
   employeeNumber: string | null;
   departmentId: string | null;
   department: string | null;
-  exited: boolean;
   hasPan: boolean;
   eligible: boolean;
   status: Form16SlotStatus;
@@ -93,6 +96,12 @@ export type Form16Overview = {
   };
   departments: Array<{ id: string; name: string }>;
   rows: Form16Row[];
+  formerDrafts: Array<{
+    membershipId: string;
+    name: string;
+    employeeNumber: string | null;
+    documentIds: string[];
+  }>;
 };
 
 export type Form16DocumentStatus = "draft" | "published" | "superseded" | "withdrawn";
@@ -196,6 +205,8 @@ export const formatFileSize = (bytes: number) =>
 export type MyForm16Year = {
   financialYear: string;
   label: string;
+  /** False for a year known only from an earlier entity. */
+  employedHere: boolean;
   documents: Array<{
     id: string;
     documentType: Form16DocumentType;
@@ -204,6 +215,7 @@ export type MyForm16Year = {
     revised: boolean;
     publishedAt: string | null;
     fileSize: number;
+    fromEntity?: string | null;
   }>;
   request: { status: "open" | "fulfilled"; requestedAt: string } | null;
 };

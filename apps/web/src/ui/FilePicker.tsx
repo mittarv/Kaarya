@@ -9,6 +9,7 @@ export default function FilePicker({
   hint = "PDF, Word, JPG or PNG",
   id,
   disabled = false,
+  onFiles,
 }: {
   accept: string;
   file: File | null;
@@ -17,13 +18,19 @@ export default function FilePicker({
   hint?: string;
   id?: string;
   disabled?: boolean;
+  /** Lets the user pick several files. Called in place of `onChange`. */
+  onFiles?: (files: File[]) => void;
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
 
-  const pick = (next: File | null) => {
+  const pick = (next: FileList | null) => {
     if (disabled) return;
-    onChange(next);
+    if (onFiles) {
+      if (next?.length) onFiles(Array.from(next));
+    } else {
+      onChange(next?.[0] ?? null);
+    }
     if (inputRef.current) {
       inputRef.current.value = "";
     }
@@ -33,9 +40,8 @@ export default function FilePicker({
     event.preventDefault();
     setOver(false);
     if (disabled) return;
-    const next = event.dataTransfer.files?.[0] ?? null;
-    if (next) {
-      pick(next);
+    if (event.dataTransfer.files.length > 0) {
+      pick(event.dataTransfer.files);
     }
   };
 
@@ -47,9 +53,10 @@ export default function FilePicker({
         ref={inputRef}
         type="file"
         accept={accept}
+        multiple={Boolean(onFiles)}
         hidden
         disabled={disabled}
-        onChange={(event) => pick(event.target.files?.[0] ?? null)}
+        onChange={(event) => pick(event.target.files)}
       />
       <button
         id={id}

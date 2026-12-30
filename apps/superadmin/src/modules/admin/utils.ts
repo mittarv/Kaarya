@@ -27,6 +27,8 @@ export type GoogleForm = {
   isEditable: boolean;
   googleOAuthMode: "relay" | "own";
   relayConfigured: boolean;
+  fallbackActive: boolean;
+  fallbackReason: string | null;
 };
 
 export const emptyGoogle = (): GoogleForm => ({
@@ -36,6 +38,8 @@ export const emptyGoogle = (): GoogleForm => ({
   isEditable: true,
   googleOAuthMode: "relay",
   relayConfigured: false,
+  fallbackActive: false,
+  fallbackReason: null,
 });
 
 export const emptySmtp = (): SmtpForm => ({

@@ -1,7 +1,11 @@
 import { isDialCodeOnlyPhone, type CountryOption } from "./country-options";
 import { validateMobileNumber } from "./profile-contact";
 import { resolveIdentityDocumentTypeValue } from "./profile-display";
-import type { ProfileSectionChangeStatus } from "./types";
+import type {
+  CustomFieldLayoutItem,
+  CustomFieldSection,
+  ProfileSectionChangeStatus,
+} from "./types";
 
 export const PROFILE_INPUT_CLASS = "employee-profile-input";
 export const SENSITIVE_INSET_CLASS = "sensitive-reveal-btn is-inset";
@@ -18,6 +22,9 @@ export const PROFILE_SECTION_IDS = [
   "documents",
   "payslips",
   "custom",
+  "attendance",
+  "leave",
+  "exit",
 ] as const;
 
 export type ProfileSectionId = (typeof PROFILE_SECTION_IDS)[number];
@@ -25,7 +32,7 @@ export type ProfileSectionId = (typeof PROFILE_SECTION_IDS)[number];
 export type ProfileSection = {
   id: ProfileSectionId;
   label: string;
-  group: "Information" | "Additional";
+  group: "Information" | "Additional" | "History";
 };
 
 export const PROFILE_SECTIONS: readonly ProfileSection[] = [
@@ -36,13 +43,24 @@ export const PROFILE_SECTIONS: readonly ProfileSection[] = [
   { id: "documents", label: "Other Documents", group: "Additional" },
   { id: "payslips", label: "Payslips", group: "Additional" },
   { id: "custom", label: "Custom fields", group: "Additional" },
+  { id: "attendance", label: "Attendance", group: "History" },
+  { id: "leave", label: "Leave", group: "History" },
+  { id: "exit", label: "Exit case", group: "History" },
 ];
+
+/** Read-only history sections, shown only on an offboarded employee's record. */
+export const HISTORY_SECTION_IDS: ReadonlySet<ProfileSectionId> = new Set([
+  "attendance",
+  "leave",
+  "exit",
+]);
 
 const JOB_FIELDS = [
   "Employee ID",
   "Work email",
   "Job title",
   "Department",
+  "Business unit",
   "Level / Grade",
   "Shift",
   "Legal entity",
@@ -117,6 +135,8 @@ const JOB_KEYS_EMPLOYED = [
   "employeeNumber",
   "departmentId",
   "designationId",
+  "businessUnitId",
+  "businessUnitCustom",
   "salaryGradeId",
   "shiftTypeId",
   "legalEntityId",
@@ -220,9 +240,48 @@ export type ProfileSaveContext = {
   maskedFields?: string[];
   revealed: ReadonlySet<string>;
   expectedUpdatedAt?: string | null;
+  layout?: readonly CustomFieldLayoutItem[];
 };
 
-export const isSectionEditable = (id: ProfileSectionId) => id !== "documents" && id !== "payslips";
+/**
+ * Custom field values for one tab, skipping masked values the viewer has not revealed.
+ * `editableOnly` drops fields the employee may not change (self-service saves).
+ */
+export const customFieldPatch = (
+  id: ProfileSectionId,
+  form: Record<string, string>,
+  ctx: Pick<ProfileSaveContext, "maskedFields" | "revealed" | "layout">,
+  editableOnly = false,
+) => {
+  const customFields: Record<string, string> = {};
+  for (const row of customLayoutForTab(id, ctx.layout)) {
+    if (editableOnly && !row.employeeEditable) continue;
+    const maskedKey = `custom.${row.fieldKey}`;
+    if (isMasked(ctx.maskedFields, maskedKey) && !ctx.revealed.has(maskedKey)) continue;
+    customFields[row.fieldKey] = form[`custom:${row.fieldKey}`]?.trim() ?? "";
+  }
+  return Object.keys(customFields).length ? customFields : undefined;
+};
+
+/** Profile tab each custom field placement renders in. */
+const CUSTOM_PLACEMENT_TAB: Record<CustomFieldSection, ProfileSectionId> = {
+  personal_basic: "personal",
+  personal_address: "personal",
+  personal_permanent: "personal",
+  personal_emergency: "personal",
+  identity: "identity",
+  bank_account: "bank",
+  statutory: "bank",
+  job: "job",
+};
+
+export const customLayoutForTab = (
+  id: ProfileSectionId,
+  layout: readonly CustomFieldLayoutItem[] | undefined,
+) => (layout ?? []).filter((row) => CUSTOM_PLACEMENT_TAB[row.section] === id);
+
+export const isSectionEditable = (id: ProfileSectionId) =>
+  id !== "documents" && id !== "payslips" && !HISTORY_SECTION_IDS.has(id);
 
 export const isWorkEmailEditable = (pending: boolean) => pending;
 
@@ -236,9 +295,12 @@ export const visibleProfileSections = (input: {
   pending: boolean;
   hasCustomFields?: boolean;
   canViewPayslips?: boolean;
+  exited?: boolean;
 }) =>
   PROFILE_SECTIONS.filter((section) => {
     if (input.pending) return section.id === "job";
+    if (section.id === "exit") return Boolean(input.exited);
+    if (HISTORY_SECTION_IDS.has(section.id)) return Boolean(input.exited);
     if (section.id === "custom") return Boolean(input.hasCustomFields);
     if (section.id === "payslips") return Boolean(input.canViewPayslips);
     return true;
@@ -248,6 +310,7 @@ export const profileNavGroups = (input: {
   pending: boolean;
   hasCustomFields?: boolean;
   canViewPayslips?: boolean;
+  exited?: boolean;
 }) => {
   const groups: Array<{ label: string; items: Array<{ id: ProfileSectionId; label: string }> }> =
     [];
@@ -260,16 +323,22 @@ export const profileNavGroups = (input: {
   return groups;
 };
 
-/** Admin employee profile shows 5 horizontal sections (no Other Documents or Custom fields). */
-export const adminEmployeeNavGroups = (pending: boolean) =>
+/**
+ * Admin employee profile shows 5 horizontal sections (no Other Documents or Custom fields).
+ * An offboarded employee's record adds Other Documents and the History group.
+ */
+export const adminEmployeeNavGroups = (pending: boolean, exited = false) =>
   profileNavGroups({
     pending,
     hasCustomFields: false,
     canViewPayslips: !pending,
+    exited,
   })
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => item.id !== "documents" && item.id !== "custom"),
+      items: group.items.filter(
+        (item) => (exited || item.id !== "documents") && item.id !== "custom",
+      ),
     }))
     .filter((group) => group.items.length > 0);
 
@@ -291,12 +360,19 @@ export const sectionFieldLabels = (
 
 export const sectionFormKeys = (
   id: ProfileSectionId,
-  options: { pending?: boolean; form?: Record<string, string> } = {},
+  options: {
+    pending?: boolean;
+    form?: Record<string, string>;
+    layout?: readonly CustomFieldLayoutItem[];
+  } = {},
 ) => {
-  if (id === "job") return [...(options.pending ? JOB_KEYS_PENDING : JOB_KEYS_EMPLOYED)];
-  if (id === "personal") return [...PERSONAL_KEYS];
-  if (id === "identity") return [...IDENTITY_KEYS];
-  if (id === "bank") return [...BANK_KEYS, ...STATUTORY_KEYS];
+  const custom = options.pending
+    ? []
+    : customLayoutForTab(id, options.layout).map((row) => `custom:${row.fieldKey}`);
+  if (id === "job") return [...(options.pending ? JOB_KEYS_PENDING : JOB_KEYS_EMPLOYED), ...custom];
+  if (id === "personal") return [...PERSONAL_KEYS, ...custom];
+  if (id === "identity") return [...IDENTITY_KEYS, ...custom];
+  if (id === "bank") return [...BANK_KEYS, ...STATUTORY_KEYS, ...custom];
   if (id === "custom") {
     return Object.keys(options.form ?? {}).filter((key) => key.startsWith("custom:"));
   }
@@ -337,6 +413,10 @@ const sensitiveOrPlain = (
   return textOrNull(value);
 };
 
+/** True when a saved id is no longer among the active options (options loaded only). */
+export const isInactiveChoice = (id: string | undefined, active?: Array<{ id: string }>) =>
+  Boolean(id && active && !active.some((row) => row.id === id));
+
 export const validateProfileSection = (
   id: ProfileSectionId,
   form: Record<string, string>,
@@ -352,8 +432,17 @@ export const validateProfileSection = (
     if (!form.employeeNumber?.trim()) return "Employee ID is required.";
     if (ctx.pending && !form.email?.trim()) return "Work email is required.";
     if (ctx.pending && form.email && !form.email.includes("@")) return "Enter a valid work email.";
-    if (ctx.pending && !ctx.isAdmin && !form.designationId) return "Job title is required.";
-    if (ctx.pending && !form.departmentId) return "Department is required.";
+    if (!ctx.isAdmin && !form.designationId) return "Job title is required.";
+    if (!form.departmentId) return "Department is required.";
+    if (form.businessUnitId === "__other__" && !form.businessUnitCustom?.trim()) {
+      return "Enter a custom business unit name.";
+    }
+    if (form.businessUnitCustom && form.businessUnitCustom.trim().length > 191) {
+      return "Custom business unit name must be 191 characters or fewer.";
+    }
+    if ((snapshot.businessUnitId || snapshot.businessUnitCustom) && !form.businessUnitId) {
+      return "Business unit is required.";
+    }
     if (ctx.joiningDateRequired && !form.joinedOn?.trim()) return "Joining date is required.";
     if (!ctx.pending && !form.workType?.trim()) return "Work type is required.";
   }
@@ -427,6 +516,13 @@ export const buildSectionPatch = (
     body.employeeNumber = textOrNull(form.employeeNumber);
     body.departmentId = form.departmentId || null;
     body.designationId = form.designationId || null;
+    if (form.businessUnitId === "__other__") {
+      body.businessUnitId = null;
+      body.businessUnitCustom = form.businessUnitCustom?.trim() || null;
+    } else if (form.businessUnitId) {
+      body.businessUnitId = form.businessUnitId;
+      body.businessUnitCustom = null;
+    }
     if (ctx.pending) {
       body.firstName = form.firstName?.trim() ?? "";
       body.lastName = form.lastName?.trim() ?? "";
@@ -447,6 +543,8 @@ export const buildSectionPatch = (
     body.primaryWorkLocation = textOrNull(form.primaryWorkLocation);
     body.secondaryWorkLocation = textOrNull(form.secondaryWorkLocation);
     body.workLocation = textOrNull(form.primaryWorkLocation);
+    const jobCustom = customFieldPatch(id, form, ctx);
+    if (jobCustom) body.customFields = jobCustom;
     return body;
   }
 
@@ -498,6 +596,8 @@ export const buildSectionPatch = (
       }
     }
   }
+  const custom = customFieldPatch(id, form, ctx);
+  if (custom) body.customFields = custom;
 
   return body;
 };
@@ -694,6 +794,8 @@ export const fieldChangeHighlightStatus = (
       (formKey === "identityDocumentOtherType" &&
         form?.identityDocumentType === "other" &&
         fields.has("identityDocumentType")) ||
+      // Custom fields are keyed `custom:<key>` in the form and `custom.<key>` in change requests.
+      (formKey.startsWith("custom:") && fields.has(`custom.${formKey.slice("custom:".length)}`)) ||
       (formKey === "primaryWorkLocation" && fields.has("workLocation")) ||
       (formKey === "workLocation" && fields.has("primaryWorkLocation"));
     if (!directMatch && !mappedMatch) continue;

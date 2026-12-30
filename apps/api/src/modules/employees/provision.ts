@@ -1,3 +1,4 @@
+import { employeeNumberTaken, setEmployeeNumber } from "../../lib/employee-number.js";
 import { badRequest } from "../../lib/errors.js";
 import { MEMBER_ROLE_SLUG, permissionsForMember } from "../../lib/job-role-access.js";
 import { resolveIsEmployed } from "../../lib/membership-employment.js";
@@ -64,6 +65,8 @@ export type InviteDraft = {
   departmentId?: string | null;
   designationId?: string | null;
   salaryGradeId?: string | null;
+  businessUnitId?: string | null;
+  businessUnitCustom?: string | null;
   employmentType?: string | null;
   employmentStatus?: string | null;
   shiftTypeId?: string | null;
@@ -101,6 +104,9 @@ export const parseDraft = (raw: unknown): InviteDraft => {
     departmentId: text(raw.departmentId),
     designationId: text(raw.designationId),
     salaryGradeId: text(raw.salaryGradeId),
+    businessUnitId: raw.businessUnitId === undefined ? undefined : text(raw.businessUnitId),
+    businessUnitCustom:
+      raw.businessUnitCustom === undefined ? undefined : text(raw.businessUnitCustom),
     employmentType: text(raw.employmentType),
     employmentStatus: text(raw.employmentStatus),
     shiftTypeId: text(raw.shiftTypeId),
@@ -120,11 +126,17 @@ const toDate = (value: string | null | undefined) => {
 };
 
 export const nextEmployeeNumber = async (db: Db, organizationId: string) => {
-  const rows = await db.membership.findMany({
-    where: { organizationId, employeeNumber: { not: null } },
-    select: { employeeNumber: true },
-  });
-  const highest = rows.reduce((max, row) => {
+  const rows = await Promise.all([
+    db.membership.findMany({
+      where: { organizationId, employeeNumber: { not: null } },
+      select: { employeeNumber: true },
+    }),
+    db.employeeNumberHistory.findMany({
+      where: { organizationId },
+      select: { employeeNumber: true },
+    }),
+  ]);
+  const highest = rows.flat().reduce((max, row) => {
     const value = Number(/^EMP-(\d+)$/.exec(row.employeeNumber || "")?.[1] || 0);
     return Math.max(max, value);
   }, 0);
@@ -145,11 +157,18 @@ export const provisionMembership = async (
     },
   });
 
-  const structure = await resolveOrgStructureIds(db, input.organizationId, {
-    departmentId: draft.departmentId,
-    designationId: draft.designationId,
-    salaryGradeId: draft.salaryGradeId,
-  });
+  // The draft was checked when HR saved it. If its department or title was deactivated
+  // since, the invitee must still be able to join; the profile then tags it for HR.
+  const structure = await resolveOrgStructureIds(
+    db,
+    input.organizationId,
+    {
+      departmentId: draft.departmentId,
+      designationId: draft.designationId,
+      salaryGradeId: draft.salaryGradeId,
+    },
+    { departmentId: draft.departmentId, designationId: draft.designationId },
+  );
   if (!structure.ok) {
     throw badRequest(structure.message);
   }
@@ -179,15 +198,11 @@ export const provisionMembership = async (
   });
 
   if (isEmployed) {
-    if (employeeNumber) {
-      const clash = await db.membership.findFirst({
-        where: {
-          organizationId: input.organizationId,
-          employeeNumber,
-          ...(existing ? { id: { not: existing.id } } : {}),
-        },
-      });
-      if (clash) employeeNumber = null;
+    if (
+      employeeNumber &&
+      (await employeeNumberTaken(db, input.organizationId, employeeNumber, existing?.id ?? null))
+    ) {
+      employeeNumber = null;
     }
     if (!employeeNumber) {
       employeeNumber = await nextEmployeeNumber(db, input.organizationId);
@@ -198,16 +213,21 @@ export const provisionMembership = async (
 
   const joinedOnToSave = isEmployed ? joinedOn : null;
 
-  const membership = existing
+  const saved = existing
     ? await db.membership.update({
         where: { id: existing.id },
         data: {
           roleSlug: input.roleSlug,
           isEmployed,
-          employeeNumber,
           departmentId,
           designationId,
           salaryGradeId,
+          ...(draft.businessUnitId !== undefined
+            ? { businessUnitId: draft.businessUnitId || null }
+            : {}),
+          ...(draft.businessUnitCustom !== undefined
+            ? { businessUnitCustom: draft.businessUnitCustom || null }
+            : {}),
           employmentType,
           employmentStatus,
           shiftTypeId:
@@ -225,10 +245,11 @@ export const provisionMembership = async (
           organizationId: input.organizationId,
           roleSlug: input.roleSlug,
           isEmployed,
-          employeeNumber,
           departmentId,
           designationId,
           salaryGradeId,
+          businessUnitId: draft.businessUnitId || null,
+          businessUnitCustom: draft.businessUnitCustom || null,
           shiftTypeId: draft.shiftTypeId || null,
           reportsToMembershipId: draft.reportsToMembershipId || null,
           employmentType,
@@ -237,6 +258,9 @@ export const provisionMembership = async (
           workLocation: draft.workLocation || null,
         },
       });
+
+  await setEmployeeNumber(db, saved, employeeNumber);
+  const membership = { ...saved, employeeNumber };
 
   const profile = draft.profile || {};
   const profileCreate: Record<string, string | Date | null> = {};

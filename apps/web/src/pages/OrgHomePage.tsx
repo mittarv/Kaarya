@@ -12,11 +12,12 @@ import { api } from "../lib/api";
 import { formatDmy } from "../lib/dates";
 import {
   hasForm16Access,
-  hasPayrollAccess,
   hasPayrollLockAccess,
   hasReimbursementOpsAccess,
   hasSalaryAccess,
   payrollModuleEnabled,
+  hasPayrollAccess,
+  payrollTabs,
 } from "../lib/finance-access";
 import {
   canParticipateInRewards,
@@ -34,6 +35,7 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   membershipBySlug,
   readRequestOrganizationId,
+  readStoredOrganizationId,
   SELECT_ENTITY_PATH,
   writeStoredOrganizationId,
 } from "../lib/org-routes";
@@ -50,12 +52,12 @@ import Select from "../ui/Select";
 import { PersonAvatar } from "../ui/PersonAvatar";
 import OnboardAsEmployee from "../ui/OnboardAsEmployee";
 import OrgShell from "../ui/OrgShell";
+import EntityMovesPanel from "../ui/EntityMovesPanel";
 import MissedCheckoutModal from "../ui/MissedCheckoutModal";
 import AdjustLeaveBalanceModal from "../ui/AdjustLeaveBalanceModal";
 import BulkOnboardModal from "../ui/BulkOnboardModal";
 import RecordLeaveModal from "../ui/RecordLeaveModal";
 import OrgBulkCenterAssignModal from "../ui/OrgBulkCenterAssignModal";
-import EmployeeOffboardDialog from "../ui/EmployeeOffboardDialog";
 import BiometricAttendancePanel from "../ui/BiometricAttendancePanel";
 import OrgCenterReportsPage from "./OrgCenterReportsPage";
 import OrgAccessPage from "./OrgAccessPage";
@@ -71,7 +73,9 @@ import OrgPoliciesPage from "./OrgPoliciesPage";
 import CompOffTeamPanel from "./CompOffTeamPanel";
 import OrgLeaveOpsPage from "./OrgLeaveOpsPage";
 import OrgAttendancePage from "./OrgAttendancePage";
-import OrgLeaveTrackerPage from "./OrgLeaveTrackerPage";
+import OrgUnifiedTrackerPage from "./OrgUnifiedTrackerPage";
+import { useMoveOptions } from "../lib/useMoveOptions";
+import { resolveOrgTrackerRoute, withOrgTrackerView } from "../lib/org-tracker-routing";
 import OrgMyAttendancePage from "./OrgMyAttendancePage";
 import OrgMyLeavePage from "./OrgMyLeavePage";
 import OrgSettingsPage from "./OrgSettingsPage";
@@ -81,21 +85,26 @@ import LoadingMark from "../ui/LoadingMark";
 import TablePagination from "../ui/TablePagination";
 import TypingLoader from "../ui/TypingLoader";
 import { personDisplayName } from "../lib/display-name";
+import {
+  canAdjustLeaveBalance as hasLeaveBalanceAdjustmentAccess,
+  canRecordLeaveAction as hasRecordLeaveAccess,
+  isAuthorizedModalOpen,
+} from "../lib/org-tracker-lifecycle";
 import NotFoundPage from "./NotFoundPage";
-import OrgLeaveByEmailPage from "./OrgLeaveByEmailPage";
 
 // const OrgCompliancePage = lazy(() => import("./OrgCompliancePage"));
 const OrgExitManagementPage = lazy(() => import("./OrgExitManagementPage"));
 const OrgEntityStructurePage = lazy(() => import("./OrgEntityStructurePage"));
 const OrgSalaryStructurePage = lazy(() => import("./OrgSalaryStructurePage"));
 const OrgMyCompensationPage = lazy(() => import("./OrgMyCompensationPage"));
+const BillablesReimbursements = lazy(() => import("./BillablesReimbursements"));
 const OrgReimbursementPage = lazy(() => import("./OrgReimbursementPage"));
 const OrgExternalReimbursementFormatPage = lazy(
   () => import("./OrgExternalReimbursementFormatPage"),
 );
 const OrgMyReimbursementPage = lazy(() => import("./OrgMyReimbursementPage"));
-const OrgPayrollPage = lazy(() => import("./OrgPayrollPage"));
-const OrgPayrollLocksPage = lazy(() => import("./OrgPayrollLocksPage"));
+const OrgPayrollHomePage = lazy(() => import("./OrgPayrollHomePage"));
+const OrgUploadPayslipsPage = lazy(() => import("./OrgUploadPayslipsPage"));
 const OrgMyPayslipsPage = lazy(() => import("./OrgMyPayslipsPage"));
 const OrgForm16Page = lazy(() => import("./OrgForm16Page"));
 const OrgVoluntaryExitPage = lazy(() => import("./OrgVoluntaryExitPage"));
@@ -115,6 +124,7 @@ const KNOWN_SECTIONS = new Set([
   "reimbursement-provider-format",
   "payslips",
   "payroll-runs",
+  "upload-payslips",
   "payroll-locks",
   "form16",
   "complete-profile",
@@ -171,6 +181,7 @@ const canOpenPeopleDirectory = (permissions: string[] | undefined) =>
   can(permissions, "people.read") ||
   can(permissions, "people.invite") ||
   can(permissions, "people.edit") ||
+  can(permissions, "people.move") ||
   can(permissions, "people.reveal_sensitive");
 
 export default function OrgHomePage() {
@@ -228,6 +239,10 @@ function OrgWorkspacePage() {
       return;
     }
     writeStoredOrganizationId(orgId);
+    const pinOpenEntity = () => {
+      if (readStoredOrganizationId() !== orgId) writeStoredOrganizationId(orgId);
+    };
+    window.addEventListener("hrms-auth-change", pinOpenEntity);
     const current = readUser();
     const active = membershipBySlug(current, urlSlug);
     const scheme = active?.organization.colorScheme || workspaceScheme(current);
@@ -240,6 +255,7 @@ function OrgWorkspacePage() {
         showErrorRef.current(err instanceof Error ? err.message : "Could not load workspace."),
       )
       .finally(() => setWorkspaceLoading(false));
+    return () => window.removeEventListener("hrms-auth-change", pinOpenEntity);
   }, [orgId, urlSlug]);
 
   useEffect(() => {
@@ -265,6 +281,12 @@ function OrgWorkspacePage() {
       return;
     }
     void loadMissedCheckout();
+    // Re-check when the tab comes back, so a tab left open overnight still asks, and a late device sync clears it.
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void loadMissedCheckout();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
   }, [canPromptMissedCheckout, loadMissedCheckout, orgId]);
 
   const allowNav = useCallback(
@@ -329,6 +351,7 @@ function OrgWorkspacePage() {
     can(permissions, "announcements.view") ||
     can(permissions, "people.read");
   const canOpenAnnouncements = can(permissions, "announcements.view");
+  const canManageAnnouncements = can(permissions, "announcements.create");
   if (section === "knowledge" && !canOpenKnowledge) {
     return <Navigate to={navTo("")} replace />;
   }
@@ -341,6 +364,9 @@ function OrgWorkspacePage() {
   }
   if (section === "announcements" && !canOpenAnnouncements) {
     return <Navigate to={navTo("")} replace />;
+  }
+  if (section === "announcements" && !canManageAnnouncements) {
+    return <Navigate to={`${navTo("")}?announcements=1`} replace />;
   }
   const payrollOn = payrollModuleEnabled(workspace.modules);
   const reimbursementsOn = isModuleEnabled(workspace.modules, "reimbursements");
@@ -361,10 +387,13 @@ function OrgWorkspacePage() {
   if (section === "my-reimbursement" && !reimbursementsOn) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "payroll-locks" && (!payrollOn || !hasPayrollLockAccess(permissions))) {
+  if (section === "payroll-locks") {
+    return <Navigate to={`${navTo("payroll-runs")}?tab=locks`} replace />;
+  }
+  if (section === "payroll-runs" && (!payrollOn || payrollTabs(permissions).length === 0)) {
     return <Navigate to={navTo("")} replace />;
   }
-  if (section === "payroll-runs" && (!payrollOn || !hasPayrollAccess(permissions))) {
+  if (section === "upload-payslips" && (!payrollOn || !hasPayrollAccess(permissions))) {
     return <Navigate to={navTo("")} replace />;
   }
   if (section === "form16" && (!payrollOn || !hasForm16Access(permissions))) {
@@ -552,7 +581,9 @@ function OrgWorkspacePage() {
       {section === "my-reimbursement" ? (
         workspace.isEmployed !== false ? (
           <Suspense fallback={<LoadingMark label="Loading reimbursement" />}>
-            <OrgMyReimbursementPage />
+            <BillablesReimbursements key={slug}>
+              <OrgMyReimbursementPage />
+            </BillablesReimbursements>
           </Suspense>
         ) : (
           <OnboardAsEmployee
@@ -669,7 +700,9 @@ function OrgWorkspacePage() {
       ) : null}
       {section === "reimbursement" ? (
         <Suspense fallback={<LoadingMark label="Loading reimbursement" />}>
-          <OrgReimbursementPage permissions={permissions} payrollEnabled={payrollOn} />
+          <BillablesReimbursements key={slug} finance>
+            <OrgReimbursementPage permissions={permissions} payrollEnabled={payrollOn} />
+          </BillablesReimbursements>
         </Suspense>
       ) : null}
       {section === "reimbursement-provider-format" ? (
@@ -679,16 +712,16 @@ function OrgWorkspacePage() {
       ) : null}
       {section === "payroll-runs" ? (
         <Suspense fallback={<LoadingMark label="Loading payroll" />}>
-          <OrgPayrollPage permissions={permissions} />
+          <OrgPayrollHomePage permissions={permissions} />
         </Suspense>
       ) : null}
-      {section === "payroll-locks" ? (
-        <Suspense fallback={<LoadingMark label="Loading payroll locks" />}>
-          <OrgPayrollLocksPage />
+      {section === "upload-payslips" ? (
+        <Suspense fallback={<LoadingMark label="Loading payslips" />}>
+          <OrgUploadPayslipsPage permissions={permissions} />
         </Suspense>
       ) : null}
       {section === "form16" ? (
-        <Suspense fallback={<LoadingMark label="Loading Form 16" />}>
+        <Suspense fallback={<LoadingMark label="Loading Form 130" />}>
           <OrgForm16Page permissions={permissions} />
         </Suspense>
       ) : null}
@@ -714,6 +747,7 @@ function OrgWorkspacePage() {
         <OrgAttendancePage
           permissions={permissions}
           isEmployed={workspace.isEmployed !== false}
+          organizationContextKey={slug}
           initialTab="team"
           opsOnly
           modules={workspace.modules}
@@ -784,8 +818,15 @@ function OrgWorkspacePage() {
             permissions={permissions}
             readOnly={new URLSearchParams(location.search).get("view") === "directory"}
             onClose={() => {
-              const directory = new URLSearchParams(location.search).get("view") === "directory";
-              navigate(directory ? `${navTo("people")}?view=directory` : navTo("people"));
+              const params = new URLSearchParams(location.search);
+              const directory = params.get("view") === "directory";
+              navigate(
+                directory
+                  ? `${navTo("people")}?view=directory`
+                  : params.get("from") === "offboarded"
+                    ? `${navTo("people")}?tab=exit&roster=offboarded`
+                    : navTo("people"),
+              );
             }}
           />
         ) : (
@@ -898,7 +939,7 @@ function LeaveSection({
     (effectivePermissions.includes("attendance.biometric_manage") ||
       effectivePermissions.includes("attendance.view")) &&
     (modules ? biometricModuleEnabled(modules) : true);
-  const canAdjust = leaveEnabled && effectivePermissions.includes("leave.adjust");
+  const canAdjust = hasLeaveBalanceAdjustmentAccess(effectivePermissions, leaveEnabled);
   const canConfigure =
     (leaveEnabled && effectivePermissions.includes("leave.edit")) ||
     effectivePermissions.includes("policies.configure") ||
@@ -909,50 +950,108 @@ function LeaveSection({
       effectivePermissions.includes("leave.edit")) &&
     isModuleEnabled(modules, "leave_by_email");
   const canPersonal = Boolean(isEmployed);
-  const canRecordLeave =
-    effectivePermissions.includes("leave.edit") || effectivePermissions.includes("leave.approve");
+  const canRecordLeave = hasRecordLeaveAccess(effectivePermissions, leaveEnabled);
   const [recordOpen, setRecordOpen] = useState(false);
+  const [recordFromTracker, setRecordFromTracker] = useState(false);
+  const [recordContext, setRecordContext] = useState<{
+    membershipId: string;
+    label: string;
+    date: string;
+  } | null>(null);
   const [adjustOpen, setAdjustOpen] = useState(false);
+  const [adjustContext, setAdjustContext] = useState<{
+    membershipId: string;
+    label: string;
+  } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
-  type OpsTab =
-    | "leave-tracker"
-    | "attendance-tracker"
-    | "biometric"
-    | "comp-off"
-    | "configuration"
-    | "leave-by-email";
+  const [trackerRefreshSignal, setTrackerRefreshSignal] = useState(0);
+  useEffect(() => {
+    setRecordOpen(false);
+    setRecordFromTracker(false);
+    setRecordContext(null);
+    setAdjustOpen(false);
+    setAdjustContext(null);
+  }, [orgSlug]);
+  useEffect(() => {
+    if (!canRecordLeave) {
+      setRecordOpen(false);
+      setRecordFromTracker(false);
+      setRecordContext(null);
+    }
+    if (!canAdjust) {
+      setAdjustOpen(false);
+      setAdjustContext(null);
+    }
+  }, [canRecordLeave, canAdjust]);
+  type OpsTab = "unified-tracker" | "biometric" | "comp-off" | "configuration";
+  const canUnified = canTeamLeave || canAttendance;
   const tabs: Array<{ id: OpsTab; label: string; show: boolean }> = [
-    { id: "leave-tracker", label: "Leave Tracker", show: canTeamLeave },
     {
-      id: "attendance-tracker",
-      label: "Attendance Tracker",
-      show: canAttendance,
+      id: "unified-tracker",
+      label: "Leave & Attendance",
+      show: canUnified,
     },
     { id: "biometric", label: "Biometric (eSSL)", show: canBiometric },
     { id: "comp-off", label: "Comp Off", show: canTeamLeave },
     { id: "configuration", label: "Configuration", show: canConfigure },
-    { id: "leave-by-email", label: "Leave by email", show: canConfigureLeaveByEmail },
   ];
   const visible = tabs.filter((item) => item.show);
   const [searchParams, setSearchParams] = useSearchParams();
   const requestedTab = searchParams.get("tab");
+  const trackerRoute = resolveOrgTrackerRoute(requestedTab, searchParams.get("tracker"), {
+    attendance: canAttendance,
+    leave: canTeamLeave,
+  });
   if (requestedTab === "payroll-locks" && hasPayrollLockAccess(effectivePermissions)) {
-    return <Navigate to={orgPath(orgSlug, "payroll-locks")} replace />;
+    return <Navigate to={`${orgPath(orgSlug, "payroll-runs")}?tab=locks`} replace />;
   }
-  const defaultTab: OpsTab = canTeamLeave
-    ? "leave-tracker"
-    : canAttendance
-      ? "attendance-tracker"
-      : canBiometric
-        ? "biometric"
-        : "configuration";
+  const defaultTab: OpsTab = canUnified
+    ? "unified-tracker"
+    : canBiometric
+      ? "biometric"
+      : "configuration";
   const tab: OpsTab =
-    visible.find((item) => item.id === requestedTab)?.id ?? visible[0]?.id ?? defaultTab;
+    visible.find((item) => item.id === trackerRoute.tab)?.id ?? visible[0]?.id ?? defaultTab;
+  const trackerView = trackerRoute.tracker ?? (canAttendance ? "attendance" : "leave");
+  const trackerLocationRef = useRef(`${tab}|${trackerRoute.tracker ?? ""}`);
+  useEffect(() => {
+    const nextLocation = `${tab}|${trackerRoute.tracker ?? ""}`;
+    if (trackerLocationRef.current !== nextLocation) {
+      if (recordFromTracker) {
+        setRecordOpen(false);
+        setRecordFromTracker(false);
+        setRecordContext(null);
+      }
+      setAdjustOpen(false);
+      setAdjustContext(null);
+      trackerLocationRef.current = nextLocation;
+    }
+  }, [tab, trackerRoute.tracker, recordFromTracker]);
+  useEffect(() => {
+    if (tab !== "unified-tracker" || !trackerRoute.tracker) return;
+    if (
+      requestedTab === "attendance-tracker" ||
+      requestedTab === "leave-tracker" ||
+      searchParams.get("tab") !== "unified-tracker" ||
+      searchParams.get("tracker") !== trackerRoute.tracker
+    ) {
+      setSearchParams(
+        (current) => {
+          const params = new URLSearchParams(current);
+          params.set("tab", "unified-tracker");
+          params.set("tracker", trackerRoute.tracker!);
+          return params;
+        },
+        { replace: true },
+      );
+    }
+  }, [tab, requestedTab, searchParams, trackerRoute.tracker, setSearchParams]);
   const setTab = (next: OpsTab) =>
     setSearchParams(
       (current) => {
         const params = new URLSearchParams(current);
         params.set("tab", next);
+        if (next !== "unified-tracker") params.delete("tracker");
         return params;
       },
       { replace: true },
@@ -977,7 +1076,14 @@ function LeaveSection({
           <h1>Leave & Attendance</h1>
           {canRecordLeave ? (
             <div className="la-page-head-actions">
-              <Button type="button" onClick={() => setRecordOpen(true)}>
+              <Button
+                type="button"
+                onClick={() => {
+                  setRecordContext(null);
+                  setRecordFromTracker(false);
+                  setRecordOpen(true);
+                }}
+              >
                 <CalendarPlus size={16} strokeWidth={2.2} aria-hidden />
                 Record Leave
               </Button>
@@ -989,49 +1095,106 @@ function LeaveSection({
         </p>
       </header>
       <RecordLeaveModal
-        open={recordOpen}
-        onClose={() => setRecordOpen(false)}
-        onRecorded={() => setRefreshKey((current) => current + 1)}
+        open={isAuthorizedModalOpen(recordOpen, canRecordLeave)}
+        organizationContextKey={orgSlug}
+        onClose={() => {
+          setRecordOpen(false);
+          setRecordFromTracker(false);
+          setRecordContext(null);
+        }}
+        onRecorded={() => {
+          setRefreshKey((current) => current + 1);
+          setTrackerRefreshSignal((current) => current + 1);
+        }}
+        initialEmployee={
+          recordContext
+            ? { membershipId: recordContext.membershipId, label: recordContext.label }
+            : undefined
+        }
+        initialDate={recordContext?.date ?? ""}
+        lockEmployee={Boolean(recordContext)}
       />
       <AdjustLeaveBalanceModal
-        open={adjustOpen}
-        onClose={() => setAdjustOpen(false)}
-        onAdjusted={() => setRefreshKey((current) => current + 1)}
+        open={isAuthorizedModalOpen(adjustOpen, canAdjust)}
+        organizationContextKey={orgSlug}
+        onClose={() => {
+          setAdjustOpen(false);
+          setAdjustContext(null);
+        }}
+        onAdjusted={() => {
+          setRefreshKey((current) => current + 1);
+          setTrackerRefreshSignal((current) => current + 1);
+        }}
+        initialEmployee={adjustContext ?? undefined}
       />
-      <div className="la-subnav" role="tablist" aria-label="Leave and attendance">
-        {visible.map((item) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            aria-selected={tab === item.id}
-            className={`la-subnav-btn${tab === item.id ? " is-active" : ""}`}
-            onClick={() => setTab(item.id)}
+      <div className="leave-attendance-toolbar">
+        <div className="la-subnav" role="tablist" aria-label="Leave and attendance">
+          {visible.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === item.id}
+              className={`la-subnav-btn${tab === item.id ? " is-active" : ""}`}
+              onClick={() => setTab(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        {tab === "unified-tracker" && canAttendance && canTeamLeave ? (
+          <div
+            className="la-segment unified-tracker-toggle"
+            role="tablist"
+            aria-label="Attendance and Leave tracker view"
           >
-            {item.label}
-          </button>
-        ))}
+            {(
+              [
+                ["attendance", "Attendance Tracker"],
+                ["leave", "Leave Tracker"],
+              ] as const
+            ).map(([view, label]) => (
+              <button
+                key={view}
+                type="button"
+                role="tab"
+                aria-selected={trackerView === view}
+                className={`la-segment-btn${trackerView === view ? " is-active" : ""}`}
+                onClick={() => {
+                  if (view === trackerView) return;
+                  setSearchParams((current) => withOrgTrackerView(current, view));
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        ) : null}
       </div>
-      {tab === "leave-tracker" && canTeamLeave ? (
-        <OrgLeaveTrackerPage
-          key={refreshKey}
-          canApprove={effectivePermissions.includes("leave.approve")}
-          canEdit={effectivePermissions.includes("leave.edit")}
-          canCancel={effectivePermissions.includes("leave.delete")}
-          canExport={effectivePermissions.includes("leave.export")}
-          canRecord={canRecordLeave}
-          onAdjustBalance={canAdjust ? () => setAdjustOpen(true) : undefined}
-        />
-      ) : null}
-      {tab === "attendance-tracker" ? (
-        <OrgAttendancePage
-          key={refreshKey}
+      {tab === "unified-tracker" && canUnified ? (
+        <OrgUnifiedTrackerPage
           permissions={effectivePermissions}
           isEmployed={isEmployed}
-          initialTab="team"
-          opsOnly
-          hideSectionTabs
+          organizationContextKey={orgSlug}
           modules={modules}
+          recordLeaveOpen={recordOpen}
+          refreshSignal={trackerRefreshSignal}
+          trackerView={trackerView}
+          canViewLeave={canTeamLeave}
+          canAdjustLeaveBalance={canAdjust}
+          onAdjustLeaveBalance={(context) => {
+            setAdjustContext(context ?? null);
+            setAdjustOpen(true);
+          }}
+          onRecordLeave={
+            canRecordLeave
+              ? (context) => {
+                  setRecordFromTracker(true);
+                  setRecordContext(context);
+                  setRecordOpen(true);
+                }
+              : undefined
+          }
         />
       ) : null}
       {tab === "biometric" && canBiometric ? (
@@ -1045,15 +1208,19 @@ function LeaveSection({
         />
       ) : null}
       {tab === "configuration" && canConfigure ? (
-        <OrgPoliciesPage permissions={effectivePermissions} view="configuration" embedded />
+        <OrgPoliciesPage
+          permissions={effectivePermissions}
+          view="configuration"
+          embedded
+          leaveByEmailEnabled={canConfigureLeaveByEmail}
+        />
       ) : null}
-      {tab === "leave-by-email" && canConfigureLeaveByEmail ? <OrgLeaveByEmailPage /> : null}
     </div>
   );
 }
 
 type PeopleRoster = "onboarded" | "onboarding" | "offboarding" | "offboarded";
-type PeopleModuleTab = "employees" | "exit";
+type PeopleModuleTab = "employees" | "exit" | "move";
 const PEOPLE_PAGE_SIZE = 10;
 
 const parsePeopleRoster = (value: string | null): PeopleRoster => {
@@ -1075,12 +1242,12 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     canInvite ||
     canBulkOnboard ||
     permissions.includes("people.edit") ||
+    permissions.includes("people.move") ||
     permissions.includes("people.reveal_sensitive");
   const canViewEmployeeDetail = permissions.includes("people.read");
   const canAssignCenters = permissions.includes("centers.assign");
   const canViewExit = EXIT_UI_ENABLED && permissions.includes("exit.view");
   const canCreateOffboard = EXIT_UI_ENABLED && permissions.includes("exit.create_offboarding");
-  const canOffboardImmediately = permissions.includes("exit.bypass_offboarding");
   const canManageRoster = canInvite || canBulkOnboard || permissions.includes("people.edit");
   const [selectedMemberIds, setSelectedMemberIds] = useState<Set<string>>(() => new Set());
   const [bulkAssignOpen, setBulkAssignOpen] = useState(false);
@@ -1095,6 +1262,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [designationId, setDesignationId] = useState("");
   const [employmentType, setEmploymentType] = useState("");
   const [salaryGradeId, setSalaryGradeId] = useState("");
+  const [businessUnitId, setBusinessUnitId] = useState("");
+  const [businessUnitCustom, setBusinessUnitCustom] = useState("");
   const [reportsToMembershipId, setReportsToMembershipId] = useState("");
   const [joinedOn, setJoinedOn] = useState("");
   const [options, setOptions] = useState<PeopleOptions | null>(null);
@@ -1134,12 +1303,10 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       : parsePeopleRoster(searchParams.get("roster")),
   );
   const canOpenExit = canViewExit || canCreateOffboard || canManageRoster;
-  const showOffboardColumn = canCreateOffboard && !employeeDirectory && roster === "onboarded";
-  const [employeeToOffboard, setEmployeeToOffboard] = useState<{
-    membershipId: string;
-    name: string;
-  } | null>(null);
+  const canMovePeople = !employeeDirectory && permissions.includes("people.move");
+  const { options: moveOptions, reload: reloadMoveOptions } = useMoveOptions(canMovePeople);
   const [moduleTab, setModuleTab] = useState<PeopleModuleTab>(() => {
+    if (canMovePeople && searchParams.get("tab") === "move") return "move";
     if (employeeDirectory || !canOpenExit) return "employees";
     return searchParams.get("tab") === "exit" || searchParams.get("action") === "offboard"
       ? "exit"
@@ -1152,10 +1319,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   const [offboardMembershipId, setOffboardMembershipId] = useState(
     () => searchParams.get("membershipId") ?? "",
   );
-  const [exitRoster, setExitRoster] = useState<"cases" | "offboarding" | "offboarded">(() => {
+  const [exitRoster, setExitRoster] = useState<"cases" | "offboarded">(() => {
     const rosterParam = searchParams.get("roster");
     if (rosterParam === "offboarded" || rosterParam === "deactivated") return "offboarded";
-    if (rosterParam === "offboarding") return "offboarding";
     return "cases";
   });
   const [inviteEmails, setInviteEmails] = useState<Record<string, string>>({});
@@ -1199,7 +1365,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
   useEffect(() => {
     if (roster === "offboarding" || roster === "offboarded") {
       if (canViewExit) {
-        setExitRoster(roster);
+        setExitRoster(roster === "offboarded" ? "offboarded" : "cases");
         setModuleTab("exit");
       }
       setRoster("onboarded");
@@ -1307,9 +1473,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       if (exitCaseId) next.set("caseId", exitCaseId);
       if (offboardAction) next.set("action", "offboard");
       if (offboardMembershipId) next.set("membershipId", offboardMembershipId);
-      if (exitRoster === "offboarding" || exitRoster === "offboarded") {
-        next.set("roster", exitRoster);
-      }
+      if (exitRoster === "offboarded") next.set("roster", exitRoster);
+    } else if (moduleTab === "move" && !directoryView) {
+      next.set("tab", "move");
     } else {
       if (debouncedSearch) next.set("search", debouncedSearch);
       if (filterDepartmentId) next.set("departmentId", filterDepartmentId);
@@ -1344,6 +1510,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       return;
     }
     setInviteOpen(false);
+    setBusinessUnitId("");
+    setBusinessUnitCustom("");
   };
 
   const load = async () => {
@@ -1459,7 +1627,17 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
     highlightId,
   ]);
 
+  const OTHER_BUSINESS_UNIT = "__other__";
+
   const onSubmit = submitHandler(async () => {
+    if (!businessUnitId) {
+      throw new Error("Business unit is required.");
+    }
+    const isOtherBusinessUnit = businessUnitId === OTHER_BUSINESS_UNIT;
+    const trimmedCustomBusinessUnit = businessUnitCustom.trim();
+    if (isOtherBusinessUnit && !trimmedCustomBusinessUnit) {
+      throw new Error("Enter a custom business unit name.");
+    }
     setInviting(true);
     try {
       await api<{
@@ -1477,6 +1655,9 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           designationId,
           employmentType: employmentType.trim() || null,
           salaryGradeId: salaryGradeId || null,
+          ...(isOtherBusinessUnit
+            ? { businessUnitCustom: trimmedCustomBusinessUnit }
+            : { businessUnitId }),
           reportsToMembershipId: reportsToMembershipId || null,
           joinedOn,
         }),
@@ -1490,6 +1671,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
       setLastName("");
       setEmployeeNumber("");
       setSalaryGradeId("");
+      setBusinessUnitId("");
+      setBusinessUnitCustom("");
       setReportsToMembershipId("");
       setJoinedOn("");
       void load().catch(() => undefined);
@@ -1586,6 +1769,8 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
             <p className="lede">Loading employees…</p>
           ) : setupIncomplete || employeeDirectory ? null : moduleTab === "exit" ? (
             <p className="lede">Manage voluntary exits and company-initiated offboarding.</p>
+          ) : moduleTab === "move" ? (
+            <p className="lede">Move an employee between entities and see who has moved.</p>
           ) : (
             <p className="lede">Manage and view all employees across your organization.</p>
           )}
@@ -1644,7 +1829,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
         </section>
       ) : (
         <>
-          {!employeeDirectory && (canInvite || canOpenExit) ? (
+          {!employeeDirectory && (canInvite || canOpenExit || moveOptions) ? (
             <div className="people-tabs-bar" role="tablist" aria-label="Employee management">
               <button
                 type="button"
@@ -1689,6 +1874,21 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   Initiate Offboarding
                 </button>
               ) : null}
+              {moveOptions ? (
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={moduleTab === "move"}
+                  className={`people-tab-pill ${moduleTab === "move" ? "is-active" : ""}`}
+                  onClick={() => {
+                    setModuleTab("move");
+                    setExitCaseId("");
+                    setOffboardAction(false);
+                  }}
+                >
+                  Move to another entity
+                </button>
+              ) : null}
             </div>
           ) : null}
 
@@ -1709,8 +1909,22 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                     onPeopleRosterChange={(next) => setExitRoster(next ?? "cases")}
                     onOffboardHandled={() => setOffboardAction(false)}
                     onCaseClosed={() => setExitCaseId("")}
+                    onOpenPerson={(memberId) =>
+                      navigate(`${orgPath(orgSlug, `people/${memberId}`)}?from=offboarded`)
+                    }
                   />
                 </Suspense>
+              </div>
+            ) : moduleTab === "move" && moveOptions ? (
+              <div className="people-module-body">
+                <EntityMovesPanel
+                  orgSlug={orgSlug}
+                  options={moveOptions}
+                  onMoved={() => {
+                    void reloadMoveOptions();
+                    setDirectoryRetry((count) => count + 1);
+                  }}
+                />
               </div>
             ) : (
               <div
@@ -1902,7 +2116,7 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                   <>
                     {roster === "onboarding" && people?.pendingInvites.length ? (
                       <div className="people-group">
-                        <div className="data-table-wrap" data-paginated-table>
+                        <div className="data-table-wrap people-table-frame" data-paginated-table>
                           <table className="data-table employee-directory-table">
                             <thead>
                               <tr>
@@ -2054,8 +2268,16 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                             </Button>
                           </div>
                         ) : null}
-                        <div className="data-table-wrap" data-paginated-table>
-                          <table className="data-table employee-directory-table">
+                        <div className="data-table-wrap people-table-frame" data-paginated-table>
+                          <table
+                            className={`data-table employee-directory-table${employeeDirectory ? " is-directory-view" : ""}`}
+                          >
+                            {employeeDirectory ? (
+                              <colgroup>
+                                <col className="people-directory-employee-col" />
+                                <col span={3} />
+                              </colgroup>
+                            ) : null}
                             <thead>
                               <tr>
                                 {canAssignCenters &&
@@ -2081,13 +2303,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                 {canManagePeople && !employeeDirectory ? (
                                   <th className="people-manager-col">Reporting manager</th>
                                 ) : null}
-                                {showOffboardColumn ? (
-                                  <th
-                                    scope="col"
-                                    className="people-offboard-col"
-                                    aria-label="Offboarding"
-                                  />
-                                ) : null}
                               </tr>
                             </thead>
                             <tbody>
@@ -2096,12 +2311,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                   [member.firstName, member.lastName].filter(Boolean).join(" ") ||
                                   member.email;
                                 const canOpenProfile = canViewEmployeeDetail && !employeeDirectory;
-                                const membershipId = member.membershipId;
-                                const canOffboardEmployee =
-                                  membershipId &&
-                                  member.isEmployed !== false &&
-                                  member.employmentStatus !== "exited" &&
-                                  !member.openExitCase;
                                 const employeePath = `${orgPath(orgSlug, `people/${member.id}`)}?roster=${roster}`;
                                 return (
                                   <tr
@@ -2218,28 +2427,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                                         )}
                                       </td>
                                     ) : null}
-                                    {showOffboardColumn ? (
-                                      <td
-                                        className="people-offboard-col"
-                                        onClick={(event) => event.stopPropagation()}
-                                      >
-                                        {canOffboardEmployee ? (
-                                          <button
-                                            type="button"
-                                            className="btn-primary"
-                                            aria-label={"Offboard " + personName}
-                                            onClick={() =>
-                                              setEmployeeToOffboard({
-                                                membershipId,
-                                                name: personName,
-                                              })
-                                            }
-                                          >
-                                            Offboard
-                                          </button>
-                                        ) : null}
-                                      </td>
-                                    ) : null}
                                   </tr>
                                 );
                               })}
@@ -2264,26 +2451,6 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
           </section>
         </>
       )}
-
-      {showOffboardColumn && employeeToOffboard ? (
-        <EmployeeOffboardDialog
-          employee={employeeToOffboard}
-          canOffboardImmediately={canOffboardImmediately}
-          onClose={() => setEmployeeToOffboard(null)}
-          onOpenCase={() => {
-            const membershipId = employeeToOffboard.membershipId;
-            setEmployeeToOffboard(null);
-            openExitTab(undefined, true, membershipId);
-          }}
-          onOffboarded={(caseId, message) => {
-            setEmployeeToOffboard(null);
-            setDirectoryRetry((current) => current + 1);
-            showSuccess(message);
-            if (canViewExit || canInvite || permissions.includes("people.edit"))
-              openExitTab(caseId);
-          }}
-        />
-      ) : null}
 
       {inviteOpen && canOpenInvite ? (
         <div className="guide-overlay" role="presentation">
@@ -2368,6 +2535,50 @@ function PeopleTab({ orgSlug, permissions }: { orgSlug: string; permissions: str
                       onChange={(e) => setEmail(e.target.value)}
                       required
                     />
+                  </div>
+                </div>
+
+                <div className="people-form-group">
+                  <span className="people-field-label">
+                    Business Unit <span className="req">*</span>
+                  </span>
+                  <div
+                    className={
+                      businessUnitId === OTHER_BUSINESS_UNIT ? "people-form-row-2" : undefined
+                    }
+                  >
+                    <Select
+                      required
+                      value={businessUnitId}
+                      onChange={(value) => {
+                        setBusinessUnitId(value);
+                        if (value !== OTHER_BUSINESS_UNIT) {
+                          setBusinessUnitCustom("");
+                        }
+                      }}
+                      placeholder="Select business unit"
+                      options={[
+                        { value: "", label: "Select business unit" },
+                        ...(options?.businessUnits ?? []).map((bu) => ({
+                          value: bu.id,
+                          label: bu.name,
+                        })),
+                        { value: OTHER_BUSINESS_UNIT, label: "Other" },
+                      ]}
+                    />
+
+                    {businessUnitId === OTHER_BUSINESS_UNIT ? (
+                      <input
+                        id="invite-business-unit-custom"
+                        type="text"
+                        className="people-text-input"
+                        placeholder="Enter business unit *"
+                        maxLength={191}
+                        value={businessUnitCustom}
+                        onChange={(e) => setBusinessUnitCustom(e.target.value)}
+                        required
+                      />
+                    ) : null}
                   </div>
                 </div>
 

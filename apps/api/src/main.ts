@@ -7,12 +7,23 @@ import {
   startNotificationDispatcher,
   stopNotificationDispatcher,
 } from "./modules/notifications/dispatcher.js";
-import { startLeaveEmailSmtp, stopLeaveEmailSmtp } from "./modules/leave/leave-by-email.smtp.js";
+import {
+  startAnnouncementScheduler,
+  stopAnnouncementScheduler,
+} from "./modules/knowledge/knowledge.service.js";
 import {
   startLeaveByEmailPoller,
   stopLeaveByEmailPoller,
 } from "./modules/leave/leave-by-email.service.js";
 
+import { startMoveScheduler, stopMoveScheduler } from "./modules/employees/move.scheduler.js";
+import {
+  startTypeChangeScheduler,
+  stopTypeChangeScheduler,
+} from "./modules/employees/type-change.scheduler.js";
+import { startBillablesSync } from "./modules/payroll/billables-sync.js";
+
+const stopBillablesSync = startBillablesSync();
 const app = createApp();
 const server = app.listen(env.port, () => {
   logger.info({ port: env.port, env: env.NODE_ENV }, "HRMS API listening");
@@ -20,15 +31,20 @@ const server = app.listen(env.port, () => {
     logger.warn({ err: error }, "Inline logo migration failed");
   });
   startNotificationDispatcher();
-  startLeaveEmailSmtp();
+  startAnnouncementScheduler();
   startLeaveByEmailPoller();
+  startMoveScheduler();
+  startTypeChangeScheduler();
 });
 
 async function shutdown(signal: string): Promise<void> {
   logger.info({ signal }, "Shutting down");
+  stopBillablesSync();
   stopNotificationDispatcher();
-  stopLeaveEmailSmtp();
+  stopAnnouncementScheduler();
   stopLeaveByEmailPoller();
+  stopMoveScheduler();
+  stopTypeChangeScheduler();
   server.close();
   await prisma.$disconnect();
   process.exit(0);

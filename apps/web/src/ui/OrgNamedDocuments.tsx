@@ -26,6 +26,7 @@ import {
   namedDocumentsViewState,
 } from "./DocumentLoadError";
 import FilePicker from "./FilePicker";
+import FromEntityTag from "./FromEntityTag";
 
 export const resolveNamedDocumentTitle = (enteredName: string, fileName: string): string => {
   const trimmed = enteredName.trim();
@@ -366,10 +367,12 @@ const OrgNamedDocuments = forwardRef<
             className={`named-documents-row${rowStatusClass ? ` ${rowStatusClass}` : ""}`}
           >
             <span className="named-documents-row-copy">
-              <strong>{row.title}</strong>
+              <strong>
+                {row.title} <FromEntityTag name={row.fromEntity} />
+              </strong>
               <span>{row.fileName}</span>
             </span>
-            {allowView || allowDelete ? (
+            {allowView || (allowDelete && !row.fromEntity) ? (
               <div className="named-documents-row-actions">
                 {allowView ? (
                   <DocumentViewButton
@@ -377,7 +380,7 @@ const OrgNamedDocuments = forwardRef<
                     ariaLabel={`View ${row.title}`}
                   />
                 ) : null}
-                {allowDelete ? (
+                {allowDelete && !row.fromEntity ? (
                   <DocumentRemoveButton
                     onClick={() => void remove(row.id)}
                     ariaLabel={`Remove ${row.title}`}

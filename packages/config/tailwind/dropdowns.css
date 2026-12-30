@@ -1,7 +1,7 @@
 :root {
   --kaarya-dropdown-text: var(--text, #111827);
   --kaarya-dropdown-trigger: #fff;
-  --kaarya-dropdown-menu: rgb(255 255 255 / 90%);
+  --kaarya-dropdown-menu: #fff;
   --kaarya-dropdown-highlight: color-mix(in srgb, var(--primary, #4255cb) 12%, #fff);
   --kaarya-dropdown-shadow: 0 4px 16px rgb(0 0 0 / 16%);
 }
@@ -47,7 +47,6 @@ body
   border-radius: 2px !important;
   background: var(--kaarya-dropdown-menu) !important;
   box-shadow: var(--kaarya-dropdown-shadow) !important;
-  backdrop-filter: blur(8px);
 }
 
 body
@@ -93,7 +92,7 @@ body
   background-color: var(--kaarya-dropdown-highlight) !important;
 }
 
-:is(.custom-select-search-wrap, .calendar-dropdown-search-wrap) {
+.calendar-dropdown-search-wrap {
   flex: 0 0 auto;
   display: flex;
   align-items: center;
@@ -108,15 +107,15 @@ body
   color: var(--muted);
 }
 
-:is(.custom-select-search-wrap, .calendar-dropdown-search-wrap):focus-within {
+.calendar-dropdown-search-wrap:focus-within {
   border-color: var(--focus);
 }
 
-:is(.custom-select-search-wrap, .calendar-dropdown-search-wrap) > svg {
+.calendar-dropdown-search-wrap > svg {
   flex: 0 0 auto;
 }
 
-input:is(.custom-select-search, .calendar-dropdown-search-input) {
+input.calendar-dropdown-search-input {
   appearance: none;
   width: 100%;
   min-width: 0;
@@ -133,7 +132,7 @@ input:is(.custom-select-search, .calendar-dropdown-search-input) {
   outline: none;
 }
 
-input:is(.custom-select-search, .calendar-dropdown-search-input)::placeholder {
+input.calendar-dropdown-search-input::placeholder {
   color: var(--muted);
 }
 
@@ -161,7 +160,6 @@ input:is(.custom-select-search, .calendar-dropdown-search-input)::placeholder {
     background: var(--kaarya-dropdown-menu);
     color: var(--kaarya-dropdown-text);
     box-shadow: var(--kaarya-dropdown-shadow);
-    backdrop-filter: blur(8px);
   }
 
   body select:not([multiple], [size]:not([size="1"])) option {
@@ -180,5 +178,74 @@ input:is(.custom-select-search, .calendar-dropdown-search-input)::placeholder {
 
   body select:not([multiple], [size]:not([size="1"])) option::checkmark {
     display: none;
+  }
+}
+
+/* 12-hour time entry: hour, minutes and AM/PM. */
+.time-field {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+  min-width: 0;
+  /* The boxes inside take their text style from here. */
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.time-field-label {
+  color: var(--text);
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.time-field-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.2fr);
+  gap: 0.4rem;
+}
+
+.time-field-parts .custom-select {
+  min-width: 0;
+}
+
+/* Keeps the hidden validation input from adding height, and a scrollbar, in dialogs. */
+.time-field-parts .custom-select > .sr-only {
+  top: 0;
+}
+
+/* One message covers the three boxes; each box's own is kept for screen readers only. */
+.time-field-parts .custom-select-error {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.time-field-error {
+  display: none;
+  color: #b42318;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
+.time-field:has(.is-invalid) .time-field-error {
+  display: block;
+}
+
+.date-time-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 0.85rem;
+}
+
+@media (max-width: 560px) {
+  /* Two times side by side are too narrow to read on a phone. */
+  .time-field {
+    grid-column: 1 / -1;
+  }
+
+  .date-time-field {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

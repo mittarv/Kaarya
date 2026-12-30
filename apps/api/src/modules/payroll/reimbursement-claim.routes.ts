@@ -10,7 +10,7 @@ import {
   resolvePermissionScope,
 } from "../../lib/employee-access.js";
 import { prisma } from "../../lib/prisma.js";
-import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
+import { getBlobStorage, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
 import { reimbursementReceiptObjectKey } from "../../lib/storage/document-keys.js";
 import {
   requireAuth,
@@ -256,20 +256,19 @@ router.get("/:id", ...anyOpsRead, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: serializeReimbursementClaim(claim, { cycleNames }) });
 });
 
-router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
-  const row = await prisma.reimbursementClaim.findFirst({
-    where: { id: paramId(req.params.id), entityId: req.organizationId! },
+/** Claims an earlier entity handled stay with that entity and the employee. */
+const findClaimHere = (organizationId: string, id: string) =>
+  prisma.reimbursementClaim.findFirst({
+    where: { id, entityId: organizationId },
     include: {
       membership: {
-        select: {
-          id: true,
-          userId: true,
-          departmentId: true,
-          reportsToMembershipId: true,
-        },
+        select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
       },
     },
   });
+
+router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
+  const row = await findClaimHere(req.organizationId!, paramId(req.params.id));
   if (!row?.receiptStorageKey) {
     res.status(404).json({ success: false, message: "Receipt not found." });
     return;
@@ -277,31 +276,19 @@ router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
   if (!(await ensureOpsClaimAccessible(req, res, row.membership))) {
     return;
   }
-  const objectKey = reimbursementReceiptObjectKey(
-    req.organizationId!,
-    row.id,
-    row.receiptStorageKey,
-  );
+  const objectKey = reimbursementReceiptObjectKey(row.entityId, row.id, row.receiptStorageKey);
   try {
-    const blob = await getBlobStorage().getObject(objectKey);
+    const file = await getBlobStorage().openObject(objectKey);
     res.setHeader("Content-Type", row.receiptMimeType || "application/octet-stream");
     res.setHeader("Content-Disposition", inlineFileDisposition(row.receiptFileName || "receipt"));
-    res.send(blob);
+    await sendStoredFile(res, file);
   } catch {
     res.status(404).json({ success: false, message: "Receipt file missing." });
   }
 });
 
 router.get("/:id/receipts/:attachmentId", ...anyOpsRead, async (req: AuthedRequest, res) => {
-  const claim = await prisma.reimbursementClaim.findFirst({
-    where: { id: paramId(req.params.id), entityId: req.organizationId! },
-    select: {
-      id: true,
-      membership: {
-        select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
-      },
-    },
-  });
+  const claim = await findClaimHere(req.organizationId!, paramId(req.params.id));
   if (!claim) {
     res.status(404).json({ success: false, message: "Claim not found." });
     return;
@@ -315,12 +302,12 @@ router.get("/:id/receipts/:attachmentId", ...anyOpsRead, async (req: AuthedReque
     return;
   }
   try {
-    const blob = await getBlobStorage().getObject(
-      reimbursementReceiptObjectKey(req.organizationId!, claim.id, attachment.storageKey),
+    const file = await getBlobStorage().openObject(
+      reimbursementReceiptObjectKey(claim.entityId, claim.id, attachment.storageKey),
     );
     res.setHeader("Content-Type", attachment.mimeType);
     res.setHeader("Content-Disposition", inlineFileDisposition(attachment.fileName));
-    res.send(blob);
+    await sendStoredFile(res, file);
   } catch {
     res.status(404).json({ success: false, message: "Receipt file missing." });
   }

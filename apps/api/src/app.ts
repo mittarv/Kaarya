@@ -1,3 +1,4 @@
+import path from "node:path";
 import cookieParser from "cookie-parser";
 import cors from "cors";
 import express, { type Express, Router } from "express";
@@ -6,6 +7,9 @@ import { pinoHttp } from "pino-http";
 import { env } from "./config/env.js";
 import { logger } from "./lib/logger.js";
 import { getLogoStorage } from "./lib/storage/create-logo-storage.js";
+import { isMissingStorageObject, readStoredUpload } from "./lib/storage/create-blob-storage.js";
+import { BRAND_LOGO_ROUTE, isBrandLogoKey } from "./lib/storage/logo-keys.js";
+import { LOGO_MAX_BYTES } from "./lib/storage/logo-mime.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
 import catalogRouter from "./modules/catalog/catalog.routes.js";
 import employeesRouter from "./modules/employees/employees.routes.js";
@@ -23,6 +27,9 @@ import departmentRouter from "./modules/organization/department.routes.js";
 import platformDepartmentsRouter from "./modules/organization/platform-departments.routes.js";
 import platformStructureRouter from "./modules/organization/platform-structure.routes.js";
 import jobRoleRouter from "./modules/organization/job-role.routes.js";
+import { createBillablesRelay } from "./modules/payroll/billables-relay.routes.js";
+import { relayPath } from "./modules/payroll/billables-handoff.js";
+import billablesAdminRouter from "./modules/payroll/billables-admin.routes.js";
 import organizationRouter from "./modules/organization/organization.routes.js";
 import setupProgressRouter from "./modules/organization/setup-progress.routes.js";
 import fieldSensitivityRouter from "./modules/organization/field-sensitivity.routes.js";
@@ -58,6 +65,44 @@ import revenueCenterRouter from "./modules/centers/revenue-center.routes.js";
 import legalEntityRouter from "./modules/statutory/legal-entity.routes.js";
 import schemeRouter from "./modules/statutory/scheme.routes.js";
 import filingRouter from "./modules/statutory/filing.routes.js";
+import trackerRouter from "./modules/tracker/tracker.routes.js";
+
+const legacyPublicLogoObjectKey = (requestPath: string): string | null => {
+  let decodedPath: string;
+  try {
+    decodedPath = decodeURIComponent(requestPath);
+  } catch {
+    return null;
+  }
+
+  if (decodedPath.includes("\\")) return null;
+  const segments = decodedPath.split("/").filter(Boolean);
+  if (segments.some((segment) => segment === "." || segment === "..")) return null;
+
+  const imageFile = /^(?:logo|avatar)\.(?:png|jpg|webp|svg)$/i;
+  const isOrgLogo =
+    segments.length === 3 &&
+    segments[0] === "orgs" &&
+    segments[1].length > 0 &&
+    /^logo\.(?:png|jpg|webp|svg)$/i.test(segments[2]);
+  const isCompanyLogo =
+    segments.length === 5 &&
+    segments[0] === "orgs" &&
+    segments[1].length > 0 &&
+    segments[2] === "companies" &&
+    segments[3].length > 0 &&
+    /^logo\.(?:png|jpg|webp|svg)$/i.test(segments[4]);
+  const isUserAvatar =
+    segments.length === 3 &&
+    segments[0] === "users" &&
+    segments[1].length > 0 &&
+    /^avatar\.(?:png|jpg|webp|svg)$/i.test(segments[2]);
+
+  if (!imageFile.test(segments.at(-1) ?? "") || !(isOrgLogo || isCompanyLogo || isUserAvatar)) {
+    return null;
+  }
+  return segments.join("/");
+};
 
 export function createApp(): Express {
   const app = express();
@@ -92,9 +137,48 @@ export function createApp(): Express {
 
   app.use(express.json({ limit: "3mb" }));
   app.use(cookieParser());
+  // Callback URLs contain single-use provider codes. Keep relay traffic out of request logs.
+  if (process.env.BILLABLES_HOST_RELAY === "true") {
+    const secret = process.env.BILLABLES_PARTNER_SECRET;
+    if (secret) app.use(relayPath, createBillablesRelay(secret));
+    else
+      app.use(relayPath, (_req, res) =>
+        res
+          .set("Cache-Control", "no-store")
+          .status(503)
+          .send("Hosted Billables authorization is awaiting activation."),
+      );
+  }
   app.use(pinoHttp({ logger }));
+  // Branding images are public. Restrict this route to logo keys before reading storage.
+  app.get(`${BRAND_LOGO_ROUTE}/{*objectKey}`, async (req, res) => {
+    const key = req.params.objectKey?.join("/") ?? "";
+    if (!isBrandLogoKey(key)) {
+      res.sendStatus(404);
+      return;
+    }
+    try {
+      const buffer = await readStoredUpload(key);
+      if (buffer.length > LOGO_MAX_BYTES) {
+        res.sendStatus(404);
+        return;
+      }
+      res.set("Cache-Control", "public, max-age=300");
+      res.set("Content-Security-Policy", "default-src 'none'; sandbox");
+      res.type(path.posix.extname(key)).send(buffer);
+    } catch (error) {
+      if (!isMissingStorageObject(error)) throw error;
+      res.sendStatus(404);
+    }
+  });
+
+  const storageConfig = env.storage;
   const logoStorage = getLogoStorage();
-  if (logoStorage.servesUploadsLocally() && logoStorage.localUploadsRoot) {
+  if (
+    storageConfig.driver === "local" &&
+    logoStorage.servesUploadsLocally() &&
+    logoStorage.localUploadsRoot
+  ) {
     app.use(
       "/uploads",
       (req, res, next) => {
@@ -112,7 +196,8 @@ export function createApp(): Express {
           normalized.includes("/reimbursement/") ||
           normalized.includes("/employee-requests/") ||
           normalized.includes("/company-policies/") ||
-          normalized.includes("/handbook-policies/")
+          normalized.includes("/handbook-policies/") ||
+          normalized.includes("/announcements/")
         ) {
           res.status(404).end();
           return;
@@ -121,6 +206,26 @@ export function createApp(): Express {
       },
       express.static(logoStorage.localUploadsRoot),
     );
+  } else if (storageConfig.driver === "s3") {
+    // Older organization records can still contain local /uploads URLs. Keep
+    // those public logo/avatar URLs working when storage has moved to S3.
+    app.use("/uploads", (req, res) => {
+      const objectKey = legacyPublicLogoObjectKey(req.path);
+      if (!objectKey) {
+        res.status(404).end();
+        return;
+      }
+
+      const publicUrl = new URL(
+        objectKey.split("/").map(encodeURIComponent).join("/"),
+        `${storageConfig.publicUrlBase.replace(/\/+$/, "")}/`,
+      );
+      const query = req.originalUrl.includes("?")
+        ? req.originalUrl.slice(req.originalUrl.indexOf("?") + 1)
+        : "";
+      publicUrl.search = query;
+      res.redirect(302, publicUrl.toString());
+    });
   }
 
   const v1: Router = Router();
@@ -138,12 +243,14 @@ export function createApp(): Express {
   app.use("/api/invites", inviteRouter);
   app.use("/api/platform/staff", staffRouter);
   app.use("/api/platform", instanceRouter);
+  app.use("/api/platform/billables", billablesAdminRouter);
   app.use("/api/platform/organizations", organizationRouter);
   app.use("/api/platform/departments", platformDepartmentsRouter);
   app.use("/api/platform/structure", platformStructureRouter);
   app.use("/api/platform/holiday-calendars", holidayCalendarRouter);
   app.use("/api/platform/handbook-policies", handbookPolicyRouter);
   app.use("/api/org/employees", employeesRouter);
+  app.use("/api/org/tracker", trackerRouter);
   app.use("/api/org/companies", companyRouter);
   app.use("/api/org/departments", departmentRouter);
   app.use("/api/org/cost-centers", costCenterRouter);

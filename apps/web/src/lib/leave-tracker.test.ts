@@ -1,13 +1,16 @@
 import assert from "node:assert/strict";
+import type { LeaveRequest } from "./types";
 import { describe, it } from "node:test";
 import {
   addDays,
+  canShowLeaveDecisionActions,
   canRecordLeaveInRequestModal,
   csvCell,
   filterLeaveTypesByBalances,
   formatDays,
   halfNote,
   isLeaveTrackerVisibleStatus,
+  leaveToCancelOn,
   leaveTrackerRowAction,
   monthRange,
   periodRange,
@@ -109,31 +112,25 @@ describe("csvCell", () => {
 });
 
 describe("leaveTrackerRowAction", () => {
-  it("shows Review only for pending requests from other employees when approver has permission", () => {
+  it("shows Review only when the backend marks a pending request as approvable", () => {
     assert.equal(
       leaveTrackerRowAction({
-        canApprove: true,
+        canApprove: false,
         status: "pending",
-        membershipId: "emp-1",
-        currentMembershipId: "admin-1",
-      }),
-      "review",
-    );
-    assert.equal(
-      leaveTrackerRowAction({
-        canApprove: true,
-        status: "pending",
-        membershipId: "admin-1",
-        currentMembershipId: "admin-1",
       }),
       "view",
     );
     assert.equal(
       leaveTrackerRowAction({
         canApprove: true,
+        status: "pending",
+      }),
+      "review",
+    );
+    assert.equal(
+      leaveTrackerRowAction({
+        canApprove: true,
         status: "approved",
-        membershipId: "emp-1",
-        currentMembershipId: "admin-1",
       }),
       "view",
     );
@@ -141,10 +138,27 @@ describe("leaveTrackerRowAction", () => {
       leaveTrackerRowAction({
         canApprove: false,
         status: "pending",
-        membershipId: "emp-1",
-        currentMembershipId: "admin-1",
       }),
       "view",
+    );
+  });
+
+  it("shows modal decisions only for an authoritative approvable review row", () => {
+    assert.equal(
+      canShowLeaveDecisionActions({ mode: "review", canApprove: true, status: "pending" }),
+      true,
+    );
+    assert.equal(
+      canShowLeaveDecisionActions({ mode: "review", canApprove: false, status: "pending" }),
+      false,
+    );
+    assert.equal(
+      canShowLeaveDecisionActions({ mode: "view", canApprove: true, status: "pending" }),
+      false,
+    );
+    assert.equal(
+      canShowLeaveDecisionActions({ mode: "review", canApprove: true, status: "approved" }),
+      false,
     );
   });
 
@@ -161,6 +175,21 @@ describe("leaveTrackerRowAction", () => {
     assert.equal(canRecordLeaveInRequestModal(true, "pending"), true);
     assert.equal(canRecordLeaveInRequestModal(true, "cancelled"), false);
     assert.equal(canRecordLeaveInRequestModal(false, "approved"), false);
+  });
+
+  it("offers Cancel leave only on a date with approved leave the viewer may cancel", () => {
+    const row = (id: string, startDate: string, endDate: string, canCancel: boolean) =>
+      ({ id, startDate, endDate, canCancel }) as LeaveRequest;
+    const rows = [
+      row("morning", "2026-11-17", "2026-11-17", true),
+      row("trip", "2026-11-16", "2026-11-18", true),
+      row("rejected", "2026-11-20", "2026-11-20", false),
+    ];
+    assert.equal(leaveToCancelOn(rows, "2026-11-18", "rejected")?.id, "trip");
+    assert.equal(leaveToCancelOn(rows, "2026-11-17", "trip")?.id, "trip");
+    assert.equal(leaveToCancelOn(rows, "2026-11-19", "trip"), null);
+    assert.equal(leaveToCancelOn(rows, "2026-11-20", "trip"), null);
+    assert.equal(leaveToCancelOn(rows, null, "trip"), null);
   });
 
   it("filters leave types strictly by loaded balances and returns none when balances are loaded with length 0", () => {

@@ -187,7 +187,7 @@ export default function EntityModulesSelector({
       {pendingSelection ? (
         <AdminModal
           title="Before enabling Leave by email"
-          subtitle="After enabling, choose a group or mailbox and follow the setup steps."
+          subtitle="Next, connect the inbox that receives the leave address."
           onClose={() => setPendingSelection(null)}
           size="md"
           footer={
@@ -208,37 +208,12 @@ export default function EntityModulesSelector({
             </>
           }
         >
-          <div className="entity-modules-subtitle leave-email-guide">
+          <div className="entity-modules-subtitle">
             <p>
-              Employees email the group or mailbox you already use. Kaarya identifies the employee
-              from their work email and creates a leave request.
+              Employees mail the leave address. Kaarya reads only that mail, not the rest of the
+              inbox. After enabling, open Configure Leave by email. The info button there explains
+              the group mailbox and the email employees should send.
             </p>
-            <ol className="leave-email-guide-steps">
-              <li>
-                <strong>Choose how mail reaches Kaarya</strong>
-                <span>
-                  For a group, add Kaarya’s generated address as a member. For a mailbox or alias,
-                  connect the inbox with an app password.
-                </span>
-              </li>
-              <li>
-                <strong>Open Configure Leave by email</strong>
-                <span>
-                  The guide gives you the exact address to add to your group, or checks your mailbox
-                  connection before saving.
-                </span>
-              </li>
-              <li>
-                <strong>Leave type comes from the email</strong>
-                <span>
-                  Show employees this format: subject “Leave request”; body “Leave type: Casual
-                  Leave” and “Dates: 01/12/2026 to 10/12/2026”. “Dates: today” and “Dates: tomorrow”
-                  also work. The sender must match an employee’s work email. If no type is named,
-                  Kaarya uses an active Sick Leave type. Weekly offs follow each employee’s assigned
-                  shift.
-                </span>
-              </li>
-            </ol>
           </div>
         </AdminModal>
       ) : null}

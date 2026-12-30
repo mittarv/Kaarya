@@ -2,15 +2,19 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   Briefcase,
+  CalendarDays,
+  Clock,
   FileText,
   IdCard,
   Info,
   Landmark,
+  LogOut,
   Pencil,
   Receipt,
   Sliders,
   User,
   UserPlus,
+  Wallet,
   X,
 } from "lucide-react";
 import {
@@ -73,6 +77,10 @@ function SectionNavIcon({ id }: { id: string }) {
   if (id === "documents") return <FileText size={16} aria-hidden />;
   if (id === "payslips") return <Receipt size={16} aria-hidden />;
   if (id === "custom") return <Sliders size={16} aria-hidden />;
+  if (id === "attendance") return <Clock size={16} aria-hidden />;
+  if (id === "leave") return <CalendarDays size={16} aria-hidden />;
+  if (id === "claims") return <Wallet size={16} aria-hidden />;
+  if (id === "exit") return <LogOut size={16} aria-hidden />;
   return null;
 }
 
@@ -88,9 +96,7 @@ export function EmployeeProfileNav({
   variant?: "horizontal" | "vertical";
 }) {
   const isHorizontal = variant === "horizontal";
-  const items = groups
-    .flatMap((group) => group.items)
-    .filter((item) => !isHorizontal || item.id !== "documents");
+  const items = groups.flatMap((group) => group.items);
 
   return (
     <nav
@@ -190,6 +196,7 @@ export function ProfileCompletionSummary({
   const { totalCount, completedCount, remainingCount, percent, allCompleted, badgeLabel } =
     summarizeProfileCompletion(sections);
   const unitLabel = totalCount === 1 ? "section" : "sections";
+  if (!totalCount) return null;
 
   return (
     <div className="employee-hero-right">
@@ -479,7 +486,9 @@ export function ProfilePanelHead({
               ? "Custom fields"
               : activeSection === "payslips"
                 ? "Payslips"
-                : null;
+                : activeSection === "documents"
+                  ? "Other Documents"
+                  : null;
   if (!heading && !canEdit && !pendingBadges?.length) return null;
   return (
     <div className="employee-profile-panel-head">

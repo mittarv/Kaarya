@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { env } from "../../config/env.js";
+import { importantAuditWhere } from "../../lib/audit.js";
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import {
   monthStartInTimeZone,
@@ -10,7 +10,7 @@ import {
 import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { pendingVerificationWhere } from "../../lib/employee-documents.js";
 import { getOrgSetupProgress } from "../../lib/org-setup-progress.js";
-import { isInstanceGoogleConfigured } from "../../lib/google-oauth-config.js";
+import { googleSignInReady } from "../../lib/google-oauth-config.js";
 import { employedMembershipFilter } from "../../lib/membership-employment.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import {
@@ -26,6 +26,7 @@ import {
   applyPendingProfileOverlay,
   groupPendingChangesByMembership,
 } from "../employees/serialize-member.js";
+import { missingSmtpMessage } from "../notifications/mailer.js";
 import { REVIEWABLE_STATUSES } from "../payroll/reimbursement-policy.js";
 import {
   loadServiceRequestReviewer,
@@ -227,12 +228,12 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       : Promise.resolve(0),
     canActivity
       ? prisma.auditLog.count({
-          where: { organizationId, createdAt: { gte: todayStart } },
+          where: { ...importantAuditWhere, organizationId, createdAt: { gte: todayStart } },
         })
       : Promise.resolve(0),
     canActivity
       ? prisma.auditLog.findFirst({
-          where: { organizationId },
+          where: { ...importantAuditWhere, organizationId },
           orderBy: { createdAt: "desc" },
           select: {
             action: true,
@@ -247,16 +248,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
           where: { id: organizationId, googleClientSecret: { not: null } },
         })
       : Promise.resolve(0),
-    canIntegrations
-      ? prisma.smtpSettings.count({
-          where: {
-            id: 1,
-            host: { not: "" },
-            username: { not: "" },
-            password: { not: "" },
-          },
-        })
-      : Promise.resolve(0),
+    canIntegrations ? missingSmtpMessage().then((problem) => !problem) : Promise.resolve(false),
     canApproveLeave
       ? prisma.leaveRequest.count({
           where: {
@@ -410,6 +402,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
             OR: [
               { joinedOn: { gte: toDate(monthStart.date) } },
               { joinedOn: null, createdAt: { gte: monthStart.instant } },
+              { movesIn: { some: { effectiveOn: { gte: toDate(monthStart.date) } } } },
             ],
           },
         })
@@ -421,6 +414,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
             OR: [
               { joinedOn: { gte: toDate(monthStart.date) } },
               { joinedOn: null, createdAt: { gte: monthStart.instant } },
+              { movesIn: { some: { effectiveOn: { gte: toDate(monthStart.date) } } } },
             ],
           },
           orderBy: [{ joinedOn: "desc" }, { createdAt: "desc" }],
@@ -428,8 +422,9 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
             id: true,
             joinedOn: true,
             createdAt: true,
+            movesIn: { select: { effectiveOn: true }, orderBy: { effectiveOn: "desc" }, take: 1 },
             roleSlug: true,
-            user: { select: { id: true, firstName: true, lastName: true } },
+            user: { select: { id: true, firstName: true, lastName: true, avatarUrl: true } },
             designation: { select: { name: true } },
           },
         })
@@ -628,7 +623,7 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
   }> = [];
 
   if (canIntegrations) {
-    const instanceGoogleConfigured = await isInstanceGoogleConfigured();
+    const instanceGoogleConfigured = await googleSignInReady();
     if (org?.googleLoginEnabled) {
       const orgGoogleReady =
         Boolean(org.googleClientId && googleSecretReady > 0) || instanceGoogleConfigured;
@@ -647,12 +642,10 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
       });
     }
 
-    const envSmtpReady = Boolean(env.smtp.user && env.smtp.pass && env.smtp.host);
-    const dbSmtpReady = smtpReady > 0;
     integrationItems.push({
       id: "smtp",
       name: "Email (SMTP)",
-      status: envSmtpReady || dbSmtpReady ? "CONNECTED" : "DISCONNECTED",
+      status: smtpReady ? "CONNECTED" : "DISCONNECTED",
       href: "/app/tools",
     });
   }
@@ -739,8 +732,13 @@ dashboardRouter.get("/overview", ...dashboardView, async (req: AuthedRequest, re
               items: joinerRows.map((membership) => ({
                 id: membership.id,
                 name: personName(membership.user.firstName, membership.user.lastName),
+                avatarUrl: membership.user.avatarUrl,
                 title: membership.designation?.name || roleLabel(membership.roleSlug),
-                joinedOn: (membership.joinedOn ?? membership.createdAt).toISOString(),
+                joinedOn: (
+                  membership.movesIn?.[0]?.effectiveOn ??
+                  membership.joinedOn ??
+                  membership.createdAt
+                ).toISOString(),
                 href: `/app/people/${membership.user.id}`,
               })),
             }

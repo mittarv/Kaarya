@@ -1,4 +1,5 @@
 import type { Response } from "express";
+import { employmentScope, type EmploymentPeriod } from "../../lib/employment-history.js";
 import { loadFieldPolicies, seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { amountInWords } from "./amount-in-words.js";
@@ -15,7 +16,10 @@ import {
 const detailInclude = {
   run: { select: { periodYear: true, periodMonth: true, periodStart: true, periodEnd: true } },
   items: true,
-  adjustments: { orderBy: { createdAt: "asc" as const } },
+  adjustments: {
+    orderBy: { createdAt: "asc" as const },
+    include: { recurring: { select: { totalMonths: true } } },
+  },
   membership: {
     select: {
       profile: {
@@ -53,7 +57,30 @@ type Viewer = {
   reveal: boolean;
   membershipRole?: string | null;
   platformEntityAccess?: boolean;
+  /** Reads one person across the entities they moved from. Without it only this entity is read. */
+  person?: { membershipId: string; earlier: EmploymentPeriod[] };
 };
+
+/** One person's payslips here, and those an earlier entity issued before they moved. */
+export const personPayslips = (
+  organizationId: string,
+  membershipId: string,
+  earlier: EmploymentPeriod[],
+): Prisma.PayslipWhereInput =>
+  employmentScope({ organizationId, membershipId }, earlier, (ids, before) => ({
+    entityId: ids.organizationId,
+    membershipId: ids.membershipId,
+    ...(before ? { run: { periodStart: { lt: before } } } : {}),
+  }));
+
+const visibleTo = (where: Prisma.PayslipWhereInput, viewer: Viewer): Prisma.PayslipWhereInput =>
+  viewer.person
+    ? // The scope goes last, so nothing in `where` can widen it.
+      {
+        ...where,
+        ...personPayslips(viewer.organizationId, viewer.person.membershipId, viewer.person.earlier),
+      }
+    : { ...where, entityId: viewer.organizationId };
 
 const serializeDetails = async (rows: DetailRow[], viewer: Viewer) => {
   if (!rows.length) return [];
@@ -81,8 +108,8 @@ const serializeDetails = async (rows: DetailRow[], viewer: Viewer) => {
             firstName: true,
             lastName: true,
             memberships: {
-              where: { organizationId: viewer.organizationId },
-              select: { designation: { select: { name: true } } },
+              where: { organizationId: { in: [...new Set(rows.map((row) => row.entityId))] } },
+              select: { organizationId: true, designation: { select: { name: true } } },
             },
           },
         })
@@ -104,11 +131,18 @@ const serializeDetails = async (rows: DetailRow[], viewer: Viewer) => {
       identity: payslipIdentity(frozen?.identity ?? row.membership.profile, { policies, reveal }),
       company: { ...payslipCompany(row.entity), ...frozen?.company },
       authorizedBy: publisherName
-        ? { name: publisherName, designation: publisher?.memberships[0]?.designation?.name ?? null }
+        ? {
+            name: publisherName,
+            designation:
+              publisher?.memberships.find((member) => member.organizationId === row.entityId)
+                ?.designation?.name ?? null,
+          }
         : null,
     });
     return {
       ...detail,
+      // What payroll changed by hand is for Finance, not the employee.
+      lineChanges: viewer.self ? [] : detail.lineChanges,
       netPayInWords: amountInWords(roundPayrollAmount(detail.netPay), detail.currency),
     };
   });
@@ -128,7 +162,7 @@ export const loadPayslipDetails = async (
   },
 ) => {
   const rows = await prisma.payslip.findMany({
-    where: { ...where, entityId: viewer.organizationId },
+    where: visibleTo(where, viewer),
     include: detailInclude,
     skip: options?.skip,
     take: options?.take,
@@ -147,7 +181,7 @@ export const loadPayslipDetails = async (
  */
 export const loadPayslipDetail = async (where: Prisma.PayslipWhereInput, viewer: Viewer) => {
   const row = await prisma.payslip.findFirst({
-    where: { ...where, entityId: viewer.organizationId },
+    where: visibleTo(where, viewer),
     include: detailInclude,
   });
   if (!row) return null;

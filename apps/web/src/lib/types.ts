@@ -1,4 +1,5 @@
 import type { ColorScheme } from "./colors";
+import type { MovedTo } from "./employee-move";
 
 export type Organization = {
   id: string;
@@ -219,6 +220,8 @@ export type AuditOptions = {
 
 export type PersonSummary = {
   id: string;
+  /** Set when their time here ended by a move to another entity. */
+  movedTo?: MovedTo | null;
   membershipId?: string;
   email: string;
   firstName: string;
@@ -303,6 +306,8 @@ export type PersonTool = {
 export type PersonRecord = {
   id: string;
   membershipId: string;
+  /** Set when their time here ended by a move to another entity. */
+  movedTo?: MovedTo | null;
   pending?: boolean;
   isEmployed?: boolean;
   email: string;
@@ -316,6 +321,9 @@ export type PersonRecord = {
   departmentId: string | null;
   designationId: string | null;
   salaryGradeId: string | null;
+  businessUnitId?: string | null;
+  businessUnitCustom?: string | null;
+  businessUnit?: { id: string; name: string; status: string } | null;
   shiftTypeId?: string | null;
   reportsToMembershipId?: string | null;
   reportsTo?: {
@@ -398,6 +406,7 @@ export type PersonRecord = {
     phone?: string | null;
   };
   customFields?: Record<string, string>;
+  customFieldLayout?: CustomFieldLayoutItem[];
   tools: PersonTool[];
   profileComplete?: boolean;
   maskedFields?: string[];
@@ -419,6 +428,8 @@ export type ManagerOption = {
 };
 
 export type EmployeeDocument = {
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   id: string;
   documentType: string;
   documentTypeLabel: string;
@@ -526,6 +537,8 @@ export type ShiftType = {
 };
 
 export type LeaveRequest = {
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   id: string;
   membershipId: string;
   leaveTypeId: string;
@@ -556,6 +569,12 @@ export type LeaveRequest = {
   cancelledAt?: string | null;
   cancelledByName?: string | null;
   cancelReason?: string | null;
+  /** Read-list annotation preserving the pre-union client CSV membership scope. */
+  clientExportable?: boolean;
+  /** Backend-derived: the caller may cancel dates of this approved leave. */
+  canCancel?: boolean;
+  /** Backend-derived pending approval permission for this request's employee scope. */
+  canApprove?: boolean;
   /** Only on GET /api/org/leave/requests/:id. */
   days?: LeaveDayBreakdown[];
 };
@@ -671,6 +690,8 @@ export type AttendanceSegment = {
 };
 
 export type AttendanceRecord = {
+  /** The earlier entity that issued this. Such records are read only. */
+  fromEntity?: string | null;
   id: string;
   membershipId: string;
   workDate: string;
@@ -697,6 +718,10 @@ export type MissedCheckoutPrompt = {
   record: AttendanceRecord;
   openCheckIn: string;
   remainingCount: number;
+  /** Last day (YYYY-MM-DD) the missed check-out can still be fixed. */
+  fixBy?: string;
+  /** That day's raw biometric device punches, oldest first. */
+  punches?: Array<{ punchedAt: string; status: string }>;
   timeZone: string;
 };
 
@@ -739,6 +764,34 @@ export type EmployeeCustomFieldDefinition = {
   sensitivityLevel: string;
   maskPattern: string;
   maskFirstN: number | null;
+  section: CustomFieldSection | null;
+  fieldType: CustomFieldType;
+  options: string[] | null;
+  employeeEditable: boolean;
+  requiresApproval: boolean;
+};
+
+export type CustomFieldSection =
+  | "personal_basic"
+  | "personal_address"
+  | "personal_permanent"
+  | "personal_emergency"
+  | "identity"
+  | "bank_account"
+  | "statutory"
+  | "job";
+
+export type CustomFieldType = "text" | "number" | "date" | "dropdown" | "yes_no";
+
+/** A placed custom field as profile pages receive it (no values). */
+export type CustomFieldLayoutItem = {
+  fieldKey: string;
+  label: string;
+  section: CustomFieldSection;
+  fieldType: CustomFieldType;
+  options: string[];
+  employeeEditable: boolean;
+  requiresApproval: boolean;
 };
 
 export type EmployeeType = {
@@ -811,6 +864,7 @@ export type PeopleOptions = {
   managers?: ManagerOption[];
   costCenters?: CenterOption[];
   revenueCenters?: CenterOption[];
+  businessUnits?: Array<{ id: string; name: string }>;
   legalEntities?: Array<{
     id: string;
     name: string;
@@ -1044,6 +1098,7 @@ export type AdminOverview = {
           items: Array<{
             id: string;
             name: string;
+            avatarUrl?: string | null;
             title: string;
             joinedOn: string;
             href: string;
@@ -1133,6 +1188,7 @@ export type ExitClearanceRun = {
   status: "open" | "completed";
   items: ExitClearanceItem[];
   completedAt?: string | null;
+  completedByName?: string | null;
 };
 
 export type ExitClearanceTemplateItem = {
@@ -1166,6 +1222,8 @@ export type ExitSettlementCase = {
   notes?: string | null;
   amounts?: ExitSettlementAmounts | null;
   completedAt?: string | null;
+  completedByName?: string | null;
+  document?: { id: string; title: string; fileName: string } | null;
 };
 
 export type ExitCase = {
@@ -1218,6 +1276,7 @@ export type ExitCase = {
   } | null;
   acknowledgedBy?: {
     id: string;
+    name?: string | null;
     user?: {
       firstName?: string | null;
       lastName?: string | null;
@@ -1226,6 +1285,7 @@ export type ExitCase = {
   } | null;
   closedBy?: {
     id: string;
+    name?: string | null;
     user?: {
       firstName?: string | null;
       lastName?: string | null;

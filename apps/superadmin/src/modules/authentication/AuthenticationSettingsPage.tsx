@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { submitHandler } from "../../lib/catalog";
 import ConfirmModal from "../../ui/ConfirmModal";
+import GuideModal from "../../ui/GuideModal";
 import { IconCheck, IconCopy, IconEye, IconEyeOff, IconInfo } from "../admin/icons";
 import { usePlatform } from "../admin/PlatformContext";
 import type { GoogleForm } from "../admin/utils";
@@ -38,9 +39,9 @@ export default function AuthenticationSettingsPage() {
   const [isEditingSecret, setIsEditingSecret] = useState(false);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [editing, setEditing] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
+  const [dismissedFallback, setDismissedFallback] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft(google);
@@ -48,7 +49,7 @@ export default function AuthenticationSettingsPage() {
   }, [google]);
 
   const canEdit = google.isEditable !== false;
-  const fieldsLocked = !canEdit || !editing;
+  const fieldsLocked = !canEdit;
   const usingOwn = google.googleOAuthMode === "own" && google.secretSet;
 
   const dirty = useMemo(() => {
@@ -76,6 +77,8 @@ export default function AuthenticationSettingsPage() {
         isEditable: true,
         googleOAuthMode: "relay",
         relayConfigured: google.relayConfigured,
+        fallbackActive: false,
+        fallbackReason: null,
       });
       setDraft({
         clientId: "",
@@ -84,6 +87,8 @@ export default function AuthenticationSettingsPage() {
         isEditable: true,
         googleOAuthMode: "relay",
         relayConfigured: google.relayConfigured,
+        fallbackActive: false,
+        fallbackReason: null,
       });
       setIsEditingSecret(false);
       setShowSecret(false);
@@ -97,7 +102,7 @@ export default function AuthenticationSettingsPage() {
   };
 
   const onSave = submitHandler(async () => {
-    if (!canEdit || !editing || !dirty) return;
+    if (!canEdit || !dirty) return;
     if (draft.clientId.trim() && !draft.clientSecret.trim() && !google.secretSet) {
       setError("Client secret is required when setting up custom Google OAuth.");
       return;
@@ -118,16 +123,19 @@ export default function AuthenticationSettingsPage() {
         clientSecret: "",
         secretSet: true,
         googleOAuthMode: "own",
+        fallbackActive: false,
+        fallbackReason: null,
       });
       setDraft((current) => ({
         ...current,
         clientSecret: "",
         secretSet: true,
         googleOAuthMode: "own",
+        fallbackActive: false,
+        fallbackReason: null,
       }));
       setShowSecret(false);
       setIsEditingSecret(false);
-      setEditing(false);
       await reloadGoogle();
     } finally {
       setSaving(false);
@@ -160,8 +168,29 @@ export default function AuthenticationSettingsPage() {
 
   const requiresSecret = Boolean(draft.clientId.trim()) && !google.secretSet;
 
+  const showFallback =
+    Boolean(google.fallbackReason) && dismissedFallback !== google.fallbackReason;
+
   return (
     <div className="google-auth-page-container">
+      {showFallback ? (
+        <GuideModal
+          title={
+            google.fallbackActive
+              ? "Google sign-in fell back to the shared relay"
+              : "Saved Google sign-in could not be used"
+          }
+          onClose={() => setDismissedFallback(google.fallbackReason)}
+        >
+          <p>{google.fallbackReason}</p>
+          {google.fallbackActive ? (
+            <p>
+              People can still sign in with Google. Save the client secret again to use your own
+              Google client.
+            </p>
+          ) : null}
+        </GuideModal>
+      ) : null}
       {/* Header */}
       <div className="google-auth-header">
         <div>
@@ -170,16 +199,6 @@ export default function AuthenticationSettingsPage() {
             Control how people sign in to Organization admin and every entity workspace.
           </p>
         </div>
-        {canEdit ? (
-          <button
-            type="button"
-            className={`google-auth-save-btn${editing ? "" : " is-active"}`}
-            disabled={editing}
-            onClick={() => setEditing(true)}
-          >
-            Edit
-          </button>
-        ) : null}
       </div>
 
       {/* Main Card */}
@@ -262,7 +281,7 @@ export default function AuthenticationSettingsPage() {
                 className="google-auth-input google-auth-secret-input"
                 value={secretDisplayValue}
                 onFocus={() => {
-                  if (!editing) return;
+                  if (!canEdit) return;
                   if (google.secretSet && !isEditingSecret) {
                     setIsEditingSecret(true);
                     setField({ clientSecret: "" });
@@ -274,7 +293,7 @@ export default function AuthenticationSettingsPage() {
                   }
                 }}
                 onChange={(e) => {
-                  if (!editing) return;
+                  if (!canEdit) return;
                   if (!isEditingSecret) {
                     setIsEditingSecret(true);
                   }
@@ -284,7 +303,7 @@ export default function AuthenticationSettingsPage() {
                 placeholder={google.secretSet ? "" : "Enter Google client secret"}
                 readOnly={fieldsLocked}
                 disabled={fieldsLocked}
-                required={editing && requiresSecret}
+                required={canEdit && requiresSecret}
               />
               <button
                 type="button"
@@ -391,28 +410,21 @@ export default function AuthenticationSettingsPage() {
               ) : null}
             </div>
             <div className="google-auth-footer-actions">
-              {editing ? (
-                <>
-                  <button
-                    type="button"
-                    className="google-auth-discard-btn"
-                    onClick={() => {
-                      onDiscard();
-                      setEditing(false);
-                    }}
-                    disabled={saving || clearing}
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className={`google-auth-save-btn ${dirty ? "is-active" : ""}`}
-                    disabled={!dirty || saving || clearing}
-                  >
-                    {saving ? "Saving…" : "Save changes"}
-                  </button>
-                </>
-              ) : null}
+              <button
+                type="button"
+                className="google-auth-discard-btn"
+                onClick={onDiscard}
+                disabled={saving || clearing}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                className={`google-auth-save-btn ${dirty ? "is-active" : ""}`}
+                disabled={!dirty || saving || clearing}
+              >
+                {saving ? "Saving…" : "Save changes"}
+              </button>
             </div>
           </div>
         ) : null}

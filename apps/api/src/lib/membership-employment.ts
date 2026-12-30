@@ -1,4 +1,5 @@
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "./employee-offboard.js";
+import { employeeNumberTaken, setEmployeeNumber } from "./employee-number.js";
 import { badRequest } from "./errors.js";
 import { isEmployeeProfileComplete } from "./profile-completion.js";
 import { Prisma, prisma } from "./prisma.js";
@@ -132,6 +133,8 @@ export const markMembershipEmployed = async (
     departmentId?: string | null;
     designationId?: string | null;
     salaryGradeId?: string | null;
+    businessUnitId?: string | null;
+    businessUnitCustom?: string | null;
     employmentType?: string | null;
     joinedOn?: Date | null;
     workLocation?: string | null;
@@ -147,20 +150,16 @@ export const markMembershipEmployed = async (
   }
 
   let employeeNumber = input?.employeeNumber?.trim() || membership.employeeNumber || null;
-  if (employeeNumber) {
-    const clash = await db.membership.findFirst({
-      where: {
-        organizationId: membership.organizationId,
-        employeeNumber,
-        id: { not: membership.id },
-      },
-      select: { id: true },
-    });
-    if (clash) employeeNumber = null;
+  if (
+    employeeNumber &&
+    (await employeeNumberTaken(db, membership.organizationId, employeeNumber, membership.id))
+  ) {
+    employeeNumber = null;
   }
   if (!employeeNumber) {
     employeeNumber = await nextEmployeeNumber(db, membership.organizationId);
   }
+  await setEmployeeNumber(db, membership, employeeNumber);
 
   const joinedOn = input?.joinedOn !== undefined ? input.joinedOn : membership.joinedOn;
 
@@ -168,11 +167,14 @@ export const markMembershipEmployed = async (
     where: { id: membership.id },
     data: {
       isEmployed: true,
-      employeeNumber,
       joinedOn,
       ...(input?.departmentId !== undefined ? { departmentId: input.departmentId } : {}),
       designationId,
       ...(input?.salaryGradeId !== undefined ? { salaryGradeId: input.salaryGradeId } : {}),
+      ...(input?.businessUnitId !== undefined ? { businessUnitId: input.businessUnitId } : {}),
+      ...(input?.businessUnitCustom !== undefined
+        ? { businessUnitCustom: input.businessUnitCustom }
+        : {}),
       ...(input?.employmentType !== undefined ? { employmentType: input.employmentType } : {}),
       ...(input?.shiftTypeId !== undefined ? { shiftTypeId: input.shiftTypeId } : {}),
       ...(input?.workLocation !== undefined ? { workLocation: input.workLocation } : {}),

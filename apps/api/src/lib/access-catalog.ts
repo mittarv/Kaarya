@@ -264,8 +264,8 @@ export const ACCESS_FEATURES: AccessFeatureDefinition[] = [
   {
     id: "form16_admin",
     moduleId: "payroll",
-    name: "Form 16",
-    description: "Upload, publish, re-issue and withdraw employee Form 16 certificates.",
+    name: "Form 130",
+    description: "Upload, publish, re-issue and withdraw employee Form 130 certificates.",
     locked: false,
     route: "/app/form16",
     productModuleId: "payroll",
@@ -488,7 +488,7 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
   {
     id: "form16.self.view",
     featureId: "my_payslips",
-    name: "View own Form 16",
+    name: "View own Form 130",
     action: "view",
     locked: true,
   },
@@ -536,6 +536,20 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
     locked: false,
   },
   { id: "people.edit", featureId: "people_directory", name: "Edit", action: "edit", locked: false },
+  {
+    id: "people.move",
+    featureId: "people_directory",
+    name: "Move to another entity",
+    action: "edit",
+    locked: false,
+  },
+  {
+    id: "people.change_type",
+    featureId: "people_directory",
+    name: "Change employee type",
+    action: "edit",
+    locked: false,
+  },
   {
     id: "people.bulk_onboard",
     featureId: "people_directory",
@@ -886,14 +900,14 @@ export const ACCESS_PERMISSIONS: AccessPermissionDefinition[] = [
   {
     id: "form16.view",
     featureId: "form16_admin",
-    name: "View Form 16",
+    name: "View Form 130",
     action: "view",
     locked: false,
   },
   {
     id: "form16.manage",
     featureId: "form16_admin",
-    name: "Manage Form 16",
+    name: "Manage Form 130",
     action: "edit",
     locked: false,
   },

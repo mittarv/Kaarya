@@ -1,5 +1,7 @@
 import path from "node:path";
 import { Router } from "express";
+import { isMissingStorageObject, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
+import type { StoredFile } from "../../lib/storage/types.js";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import { shouldAutoApproveSelfRequest } from "../../lib/approval-policy.js";
 import { isEmployeeSelfProfileComplete } from "../../lib/profile-completion.js";
@@ -7,11 +9,18 @@ import {
   deleteEmployeeDocumentFile,
   handleDocumentWriteError,
   IDENTITY_FILE_TYPE,
-  readEmployeeDocumentFile,
+  openEmployeeDocumentFile,
+  employeeDocumentContentType,
   saveEmployeeDocument,
   serializeEmployeeDocument,
 } from "../../lib/employee-documents.js";
 import { maskValue } from "../../lib/field-sensitivity.js";
+import {
+  addedBefore,
+  employmentScope,
+  fromEntityName,
+  loadEarlierEmployment,
+} from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import { ensureMemberAccessible } from "../../lib/employee-access.js";
 import {
@@ -26,6 +35,7 @@ import {
 } from "../../middleware/auth.js";
 import { reindexRequestSource } from "./request-index.js";
 import { emitProfileUpdated } from "../../lib/profile-events.js";
+import { notifyDocumentUploaded } from "../notifications/events/documents.js";
 
 const identityExpiryRule = (documentType: string): "none" | "required" | "optional" => {
   switch (documentType) {
@@ -98,13 +108,19 @@ export const syncProfileIdentity = async (
 export const refreshIdentityProfileComplete = async (membershipId: string) => {
   const membership = await prisma.membership.findUnique({
     where: { id: membershipId },
-    select: { id: true, userId: true, roleSlug: true },
+    select: { id: true, organizationId: true, userId: true, roleSlug: true },
   });
   if (!membership) return;
   const [profileRow, userRow, identityCount] = await Promise.all([
     prisma.employeeProfile.findUnique({ where: { membershipId } }),
     prisma.user.findUnique({ where: { id: membership.userId }, select: { phone: true } }),
-    prisma.employeeIdentityDocument.count({ where: { membershipId } }),
+    prisma.employeeIdentityDocument.count({
+      where: employmentScope(
+        { organizationId: membership.organizationId, membershipId },
+        await loadEarlierEmployment(prisma, membership.organizationId, membershipId),
+        addedBefore,
+      ),
+    }),
   ]);
   const profileComplete =
     membership.roleSlug === "org_admin" ||
@@ -230,10 +246,11 @@ router.get("/", async (req: AuthedRequest, res) => {
   const canSeeFullNumber =
     membership.userId === req.user!.id || (req.permissions || []).includes("people.edit");
   res.setHeader?.("Cache-Control", "private, no-store");
+  const own = { organizationId: req.organizationId!, membershipId: membership.id };
+  const earlier = await loadEarlierEmployment(prisma, own.organizationId, own.membershipId);
   const rows = await prisma.employeeIdentityDocument.findMany({
     where: {
-      organizationId: req.organizationId!,
-      membershipId: membership.id,
+      ...employmentScope(own, earlier, addedBefore),
       verificationStatus: { not: "rejected" },
     },
     include: {
@@ -245,7 +262,13 @@ router.get("/", async (req: AuthedRequest, res) => {
     },
     orderBy: { createdAt: "desc" },
   });
-  res.json({ success: true, data: rows.map((row) => serializeIdentity(row, canSeeFullNumber)) });
+  res.json({
+    success: true,
+    data: rows.map((row) => ({
+      ...serializeIdentity(row, canSeeFullNumber),
+      fromEntity: fromEntityName(earlier, row.organizationId),
+    })),
+  });
 });
 
 router.post(
@@ -368,6 +391,12 @@ router.post(
         membershipId: membership.id,
         kind: "document",
       });
+      if (membership.userId === req.user!.id) {
+        void notifyDocumentUploaded(file, {
+          membershipId: membership.id,
+          name: actorDisplayName(req.user!),
+        });
+      }
       res.status(201).json({ success: true, data: serializeIdentity(created, true) });
     } catch (error) {
       if (file) {
@@ -394,11 +423,12 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
     res.status(403).json({ success: false, message: "You cannot view identity documents." });
     return;
   }
+  const own = { organizationId: req.organizationId!, membershipId: membership.id };
+  const earlier = await loadEarlierEmployment(prisma, own.organizationId, own.membershipId);
   const row = await prisma.employeeIdentityDocument.findFirst({
     where: {
       id: paramId(req.params.identityId),
-      organizationId: req.organizationId!,
-      membershipId: membership.id,
+      ...employmentScope(own, earlier, addedBefore),
       verificationStatus: { not: "rejected" },
     },
     include: { document: true },
@@ -407,49 +437,49 @@ router.get("/:identityId/download", async (req: AuthedRequest, res) => {
     res.status(404).json({ success: false, message: "Identity document not found." });
     return;
   }
-  let buffer: Buffer;
+  const { document } = row;
+  let file: StoredFile;
   try {
-    buffer = await readEmployeeDocumentFile({
-      organizationId: req.organizationId!,
-      membershipId: membership.id,
-      storageKey: row.document.storageKey,
+    file = await openEmployeeDocumentFile({
+      organizationId: row.organizationId,
+      membershipId: row.membershipId,
+      storageKey: document.storageKey,
     });
   } catch (err: unknown) {
-    const errorObj = err as { name?: string; code?: string };
-    if (
-      errorObj?.name === "NoSuchKey" ||
-      errorObj?.name === "NotFound" ||
-      errorObj?.code === "ENOENT"
-    ) {
+    if (isMissingStorageObject(err)) {
       res.status(404).json({ success: false, message: "Document file not found on storage." });
       return;
     }
     throw err;
   }
   const inline = String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
-  await writeAuditLog(prisma, {
-    organizationId: req.organizationId!,
-    actorUserId: req.user!.id,
-    actorName: actorDisplayName(req.user!),
-    action: "EXPORT",
-    entityType: "employee_identity_document",
-    entityId: row.id,
-    feature: "employee_records",
-    description: `${inline ? "Previewed" : "Downloaded"} identity document ${row.document.title}.`,
-    metadata: {
-      membershipId: membership.id,
-      documentType: row.documentType,
-      fileName: row.document.fileName,
-    },
-  });
-  const safeTitle = row.document.title.replace(/[^\w\s.-]/g, "").trim() || "document";
-  const ext = path.extname(row.document.fileName) || "";
-  res.setHeader("Content-Type", row.document.mimeType);
+  const safeTitle = document.title.replace(/[^\w\s.-]/g, "").trim() || "document";
+  const ext = path.extname(document.fileName) || "";
+  res.setHeader("Cache-Control", "private, no-store");
+  res.setHeader("Content-Type", employeeDocumentContentType(document));
   res.setHeader(
     "Content-Disposition",
     `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
   );
-  res.send(buffer);
+  await sendStoredFile(res, file, async () => {
+    if (membership.id !== req.membershipId) {
+      await writeAuditLog(prisma, {
+        organizationId: req.organizationId!,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+        action: "EXPORT",
+        entityType: "employee_identity_document",
+        entityId: row.id,
+        feature: "employee_records",
+        description: `${inline ? "Previewed" : "Downloaded"} identity document ${document.title}.`,
+        metadata: {
+          membershipId: membership.id,
+          documentType: row.documentType,
+          fileName: document.fileName,
+        },
+      });
+    }
+  });
 });
 
 router.delete(

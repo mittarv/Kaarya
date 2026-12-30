@@ -55,6 +55,10 @@ export const SENSITIVE_AUDIT_KEYS = new Set([
   "salary",
   "annualamount",
   "defaultamount",
+  "tdsownpay",
+  "tdsowntax",
+  "tdspreviouspay",
+  "tdsprevioustax",
 ]);
 
 const SENSITIVE_KEY_PATTERN =
@@ -90,6 +94,27 @@ export const sanitizeAuditValues = (value: Record<string, unknown> | null | unde
   }
   return sanitizeAuditValue(value) as Record<string, unknown>;
 };
+
+/**
+ * Leaves routine rows out of the activity log. Some are still written because the profile pages
+ * read them; the others are older rows from before the log kept only important actions.
+ */
+export const importantAuditWhere = {
+  NOT: [
+    {
+      resourceType: {
+        in: ["profile_change_ack", "employee_document_backup", "employee_document_backup_resolved"],
+      },
+    },
+    { action: "EXPORT", feature: { in: ["my_profile", "my_payslips"] } },
+    { action: "EXPORT", resourceType: "employee_import_batch" },
+    {
+      action: "EXPORT",
+      resourceType: "tax_document",
+      description: { startsWith: "Downloaded own " },
+    },
+  ],
+} satisfies Prisma.AuditLogWhereInput;
 
 type AuditInput = {
   organizationId: string;
@@ -204,8 +229,9 @@ export const writeAuditLog = async (
   const action = input.action.toUpperCase();
   const isUpdate =
     action === "UPDATE" || action === "CONFIGURATION_CHANGE" || action.endsWith("_UPDATED");
-  // Do not create audit noise for update requests that did not change persisted data.
-  if (isUpdate && changedFields.length === 0) {
+  // A caller that compared the values and found no change is noise. One that sent no comparison is
+  // reporting an event, such as an approval, and must be kept.
+  if (isUpdate && input.changedFields?.length === 0) {
     return null;
   }
   if (!changedFields.length && !input.description) {

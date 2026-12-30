@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { api } from "../../lib/api";
 import TablePagination from "../../ui/TablePagination";
-import SearchableSelect from "../../ui/SearchableSelect";
+import Select from "@hrms/ui/select";
 import { readLogoFile } from "../../lib/org";
 import type { HrmsModule } from "../../lib/types";
 import GuideModal, { GoogleGuide } from "../../ui/GuideModal";
@@ -82,7 +82,10 @@ const reimbursementSetupFromOrg = (org: OrgRow): ReimbursementSetup => {
     return { source: "in_house", provider: "", apiUrl: "", apiToken: "" };
   }
   return {
-    source: settings.source === "external" ? "external" : "in_house",
+    source:
+      settings.source === "external" || settings.source === "billables"
+        ? settings.source
+        : "in_house",
     provider: settings.externalProvider ?? "",
     apiUrl: settings.externalApiUrl ?? "",
     apiToken: "",
@@ -243,7 +246,7 @@ export default function EditOrganizationModal({
   });
   const [section, setSection] = useState<
     "details" | "features" | "cal" | "sign" | "adm" | "danger"
-  >("details");
+  >(new URLSearchParams(location.search).get("panel") === "features" ? "features" : "details");
   const [confirmReplaceAdmin, setConfirmReplaceAdmin] = useState(false);
   const [adminAssignment, setAdminAssignment] = useState<"replace" | "add">("replace");
   const [removingAdmin, setRemovingAdmin] = useState<{
@@ -780,9 +783,7 @@ export default function EditOrganizationModal({
                     Country
                   </label>
                   <div className="entity-details-select-wrap">
-                    <SearchableSelect
-                      variant="dropdown"
-                      placement="bottom"
+                    <Select
                       id="entity-country-select"
                       value={country}
                       disabled={!isEditing}
@@ -930,6 +931,19 @@ export default function EditOrganizationModal({
                 )}
               </div>
 
+              {editingFeatures && selectedModuleIds.includes("reimbursements") && (
+                <div>
+                  <button
+                    type="button"
+                    className="entity-modules-btn"
+                    onClick={() => setShowReimbursementSetup(true)}
+                    disabled={saving}
+                  >
+                    Configure reimbursements
+                  </button>
+                </div>
+              )}
+
               <div className="entity-details-features-scroll">
                 <EntityModulesSelector
                   modules={modules}
@@ -954,18 +968,6 @@ export default function EditOrganizationModal({
                   }}
                   disabled={saving || !editingFeatures}
                 />
-                {selectedModuleIds.includes("reimbursements") ? (
-                  <button
-                    type="button"
-                    className="entity-modules-btn"
-                    style={{ marginTop: "0.75rem" }}
-                    onClick={() => setShowReimbursementSetup(true)}
-                    disabled={saving}
-                  >
-                    Configure Reimbursements (
-                    {reimbursementSetup.source === "external" ? "External provider" : "In-house"})
-                  </button>
-                ) : null}
                 {selectedModuleIds.includes("leave_by_email") ? (
                   <button
                     type="button"
@@ -1116,8 +1118,8 @@ export default function EditOrganizationModal({
                     <div className="signin-method-details">
                       <h3 className="signin-method-title">Google sign-in</h3>
                       <p className="signin-method-subtitle">
-                        Uses your organization's Google connection, set up in Organization admin →
-                        Sign-in.
+                        On for everyone in this entity. Uses the organization Google connection, or
+                        the shared relay when that connection cannot be read.
                       </p>
                     </div>
                     <button
@@ -1125,13 +1127,14 @@ export default function EditOrganizationModal({
                       role="switch"
                       aria-checked={auth.googleLoginEnabled}
                       className={`signin-method-toggle ${auth.googleLoginEnabled ? "is-checked" : ""}`}
-                      disabled={!editingSignIn || saving}
-                      onClick={() =>
+                      disabled={saving}
+                      onClick={() => {
+                        setEditingSignIn(true);
                         setAuth((prev) => ({
                           ...prev,
                           googleLoginEnabled: !prev.googleLoginEnabled,
-                        }))
-                      }
+                        }));
+                      }}
                     >
                       <span className="signin-method-toggle-thumb" />
                     </button>
@@ -1573,6 +1576,8 @@ export default function EditOrganizationModal({
         )}
       {showReimbursementSetup ? (
         <ReimbursementSetupModal
+          entityId={org.id}
+          onDisconnected={() => onSaved("Disconnected Billables.")}
           value={reimbursementSetup}
           onChange={(setup) => {
             setReimbursementSetupTouched(true);
@@ -1602,14 +1607,14 @@ export default function EditOrganizationModal({
                 setShowReimbursementSetup(true);
               } else {
                 showSuccess(
-                  "Leave email setup saved",
-                  "Follow the connection steps, then send a test email.",
+                  "Leave by email connected",
+                  "The mailbox is configured and ready to use.",
                 );
               }
             } else {
               showSuccess(
-                "Leave email setup saved",
-                "Follow the connection steps, then send a test email.",
+                "Leave by email connected",
+                "The mailbox is configured and ready to use.",
               );
             }
             setShowLeaveByEmailSetup(false);

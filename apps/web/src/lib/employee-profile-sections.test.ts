@@ -4,12 +4,14 @@ import {
   adminEmployeeNavGroups,
   approvedDocumentIdsForSection,
   buildSectionPatch,
+  customFieldPatch,
   documentRowHighlightStatus,
   documentSectionStatusBadges,
   fieldChangeHighlightStatus,
   filterVisibleProfileBadges,
   formatMissingRequiredDocumentsError,
   identityUploadHighlightStatus,
+  isSectionEditable,
   isWorkEmailEditable,
   mergePendingDocumentBadges,
   missingRequiredDocuments,
@@ -21,6 +23,8 @@ import {
   quickSlotHighlightStatus,
   runDocumentUploadQueue,
   sectionFieldLabels,
+  sectionFormKeys,
+  isInactiveChoice,
   validateProfileSection,
   type NamedUploadQueueItem,
 } from "./employee-profile-sections.ts";
@@ -36,11 +40,12 @@ const saveContext = {
 
 describe("employee profile sections", () => {
   it("lists the Karya fields for each profile section", () => {
-    assert.deepEqual(sectionFieldLabels("job", { canAssignLegalEntity: true }).slice(0, 6), [
+    assert.deepEqual(sectionFieldLabels("job", { canAssignLegalEntity: true }).slice(0, 7), [
       "Employee ID",
       "Work email",
       "Job title",
       "Department",
+      "Business unit",
       "Level / Grade",
       "Shift",
     ]);
@@ -94,6 +99,17 @@ describe("employee profile sections", () => {
       adminEmployed.flatMap((group) => group.items.map((item) => item.id)),
       ["job", "personal", "identity", "bank", "payslips"],
     );
+    const adminExited = adminEmployeeNavGroups(false, true);
+    assert.deepEqual(
+      adminExited.map((group) => [group.label, group.items.map((item) => item.id)]),
+      [
+        ["Information", ["job", "personal", "identity"]],
+        ["Additional", ["bank", "documents", "payslips"]],
+        ["History", ["attendance", "leave", "exit"]],
+      ],
+    );
+    assert.equal(isSectionEditable("attendance"), false);
+    assert.equal(isSectionEditable("exit"), false);
     const adminInvite = adminEmployeeNavGroups(true);
     assert.deepEqual(
       adminInvite.flatMap((group) => group.items.map((item) => item.id)),
@@ -229,7 +245,13 @@ describe("employee profile sections", () => {
     assert.equal(
       validateProfileSection(
         "job",
-        { firstName: "Ada", employeeNumber: "1", joinedOn: "" },
+        {
+          firstName: "Ada",
+          employeeNumber: "1",
+          designationId: "t1",
+          departmentId: "d1",
+          joinedOn: "",
+        },
         {},
         { pending: false, isAdmin: false, joiningDateRequired: true },
       ),
@@ -238,7 +260,14 @@ describe("employee profile sections", () => {
     assert.equal(
       validateProfileSection(
         "job",
-        { firstName: "Ada", employeeNumber: "1", joinedOn: "2026-01-01", workType: "" },
+        {
+          firstName: "Ada",
+          employeeNumber: "1",
+          designationId: "t1",
+          departmentId: "d1",
+          joinedOn: "2026-01-01",
+          workType: "",
+        },
         {},
         { pending: false, isAdmin: false, joiningDateRequired: true },
       ),
@@ -406,7 +435,7 @@ describe("employee profile sections", () => {
       Aadhaar: "aadhaar.pdf",
       PAN: "pan.pdf",
     };
-    let otherName = "Form 16";
+    let otherName = "Form 130";
     let otherFile: string | null = "form16.pdf";
     const posted: string[] = [];
 
@@ -464,7 +493,7 @@ describe("employee profile sections", () => {
     assert.deepEqual(quickFiles, {});
     assert.equal(otherFile, null);
     assert.equal(otherName, "");
-    assert.deepEqual(posted, ["Aadhaar", "PAN", "PAN", "Form 16"]);
+    assert.deepEqual(posted, ["Aadhaar", "PAN", "PAN", "Form 130"]);
   });
 
   it("shows pending approval pills only for the related section", () => {
@@ -583,6 +612,14 @@ describe("employee profile sections", () => {
 
     assert.equal(fieldChangeHighlightStatus(statuses, "job", "primaryWorkLocation"), "pending");
     assert.equal(fieldChangeHighlightStatus(statuses, "job", "departmentId"), null);
+    const customStatuses = [
+      { ...statuses[0], tabSection: "identity", modifiedFields: ["custom.passport_number"] },
+    ];
+    assert.equal(
+      fieldChangeHighlightStatus(customStatuses, "identity", "custom:passport_number"),
+      statuses[0].status,
+    );
+    assert.equal(fieldChangeHighlightStatus(customStatuses, "identity", "custom:visa"), null);
     assert.equal(fieldChangeHighlightStatus(statuses, "personal", "phone"), "approved");
     assert.equal(
       fieldChangeHighlightStatus(
@@ -877,5 +914,88 @@ describe("employee profile sections", () => {
       withPendingDocument.map((b) => b.label),
       ["Awaiting Admin Approval"],
     );
+  });
+
+  it("requires job title (except org admin) and department for every employee", () => {
+    const ctx = { pending: false, isAdmin: false, joiningDateRequired: false };
+    const job = { employeeNumber: "1", designationId: "t1", departmentId: "d1", workType: "wfo" };
+    assert.equal(validateProfileSection("job", job, {}, ctx), null);
+    assert.equal(
+      validateProfileSection("job", { ...job, designationId: "" }, {}, ctx),
+      "Job title is required.",
+    );
+    assert.equal(
+      validateProfileSection("job", { ...job, designationId: "" }, {}, { ...ctx, isAdmin: true }),
+      null,
+    );
+    assert.equal(
+      validateProfileSection("job", { ...job, departmentId: "" }, {}, ctx),
+      "Department is required.",
+    );
+  });
+
+  it("flags a saved title or department that is no longer active", () => {
+    const active = [{ id: "a" }];
+    assert.equal(isInactiveChoice("gone", active), true);
+    assert.equal(isInactiveChoice("a", active), false);
+    assert.equal(isInactiveChoice("", active), false);
+    assert.equal(isInactiveChoice("gone", undefined), false);
+  });
+});
+
+describe("custom fields placed in profile tabs", () => {
+  const layout = [
+    {
+      fieldKey: "passport_number",
+      label: "Passport number",
+      section: "identity" as const,
+      fieldType: "text" as const,
+      options: [],
+      employeeEditable: true,
+      requiresApproval: true,
+    },
+    {
+      fieldKey: "badge",
+      label: "Badge",
+      section: "identity" as const,
+      fieldType: "text" as const,
+      options: [],
+      employeeEditable: false,
+      requiresApproval: true,
+    },
+    {
+      fieldKey: "uan_extra",
+      label: "Extra",
+      section: "statutory" as const,
+      fieldType: "text" as const,
+      options: [],
+      employeeEditable: true,
+      requiresApproval: false,
+    },
+  ];
+  const form = {
+    "custom:passport_number": " A123 ",
+    "custom:badge": "B1",
+    "custom:uan_extra": "x",
+  };
+
+  it("sends only the tab's fields, and only editable ones for self-service", () => {
+    const ctx = { revealed: new Set<string>(), layout };
+    assert.deepEqual(customFieldPatch("identity", form, ctx), {
+      passport_number: "A123",
+      badge: "B1",
+    });
+    assert.deepEqual(customFieldPatch("identity", form, ctx, true), { passport_number: "A123" });
+    assert.deepEqual(customFieldPatch("bank", form, ctx), { uan_extra: "x" });
+    assert.equal(customFieldPatch("personal", form, ctx), undefined);
+  });
+
+  it("skips masked values that were not revealed", () => {
+    const ctx = { revealed: new Set<string>(), layout, maskedFields: ["custom.badge"] };
+    assert.deepEqual(customFieldPatch("identity", form, ctx), { passport_number: "A123" });
+  });
+
+  it("includes placed keys in the tab's form keys", () => {
+    assert.ok(sectionFormKeys("identity", { layout }).includes("custom:badge"));
   });
 });

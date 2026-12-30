@@ -31,7 +31,7 @@ const august = {
   year: 2026,
   month: 8,
   currency: "INR",
-  publishedAt: new Date("2026-08-31T12:00:00Z"),
+  settledAt: new Date("2026-08-31T12:00:00Z"),
   manualLopDays: 0,
   unpaidLeave: null as ReadonlyMap<string, number> | null,
   paidMonthlyNet: 50_000,
@@ -46,7 +46,7 @@ const input = (overrides: Partial<Parameters<typeof arrearsDue>[0]> = {}) => ({
     version("raise", "2026-08-01", 60_000, "2026-09-10T00:00:00Z"),
   ],
   unpaidLeave: new Map<string, number>(),
-  published: [august],
+  settled: [august],
   alreadyPaid: new Map<string, number>(),
   ...overrides,
 });
@@ -58,12 +58,27 @@ describe("arrearsDue", () => {
     ]);
   });
 
-  it("leaves months alone when no version was created after they were published", () => {
+  it("leaves months alone when no version was created after they were finalized", () => {
     const versions = input().versions.map((row) => ({
       ...row,
       createdAt: new Date("2026-08-01T00:00:00Z"),
     }));
     expect(arrearsDue(input({ versions }))).toEqual([]);
+  });
+
+  it("does not correct Professional Tax in a published month", () => {
+    const tax = {
+      componentId: "pt",
+      name: "Professional Tax",
+      componentType: "deduction" as const,
+      annualAmount: 200,
+      taxable: false,
+      payFrequency: "monthly",
+      sortOrder: 1,
+    };
+    // Payroll took the slab amount in August, so the salary's own line was not deducted.
+    const versions = input().versions.map((row) => ({ ...row, lines: [...row.lines, tax] }));
+    expect(arrearsDue(input({ versions }))[0]?.amount).toBe(10_000);
   });
 
   it("subtracts arrears already paid for the month", () => {
@@ -83,7 +98,7 @@ describe("arrearsDue", () => {
     const kept = arrearsDue(
       input({
         unpaidLeave: leaveApprovedLater,
-        published: [{ ...august, unpaidLeave: new Map() }],
+        settled: [{ ...august, unpaidLeave: new Map() }],
       }),
     );
     expect(kept[0]?.amount).toBe(10_000);
@@ -114,5 +129,44 @@ describe("arrearsDue", () => {
     expect(warning.code).toBe("arrears_due");
     expect(warning.message).toContain("August 2026");
     expect(warning.message).toContain("INR 10,000");
+  });
+});
+
+describe("arrears and optional components switched off", () => {
+  it("does not pay arrears for a line that was switched off in the published month", () => {
+    const withLunch = (row: ArrearsVersion): ArrearsVersion => ({
+      ...row,
+      lines: [
+        ...row.lines,
+        {
+          componentId: "lunch",
+          name: "Lunch",
+          componentType: "earning",
+          annualAmount: 24_000,
+          taxable: true,
+          payFrequency: "monthly",
+          sortOrder: 1,
+        },
+      ],
+    });
+    const lines = arrearsDue(
+      input({
+        versions: input().versions.map(withLunch),
+        settled: [{ ...august, excludedComponentIds: new Set(["lunch"]) }],
+      }),
+    );
+    expect(lines).toEqual([
+      { key: "2026-08", label: "August 2026", currency: "INR", amount: 10_000 },
+    ]);
+  });
+
+  it("does not pay back the difference on an amount typed for that month", () => {
+    // Basic was typed as 1,000 for August, so a later raise does not touch it.
+    const lines = arrearsDue(
+      input({
+        settled: [{ ...august, paidMonthlyNet: 0, lineAmounts: new Map([["basic", 1_000]]) }],
+      }),
+    );
+    expect(lines).toEqual([]);
   });
 });

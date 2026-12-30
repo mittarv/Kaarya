@@ -5,6 +5,7 @@ export type BulkOnboardRowRaw = {
   "Work Email"?: string | null;
   Department?: string | null;
   "Job Title"?: string | null;
+  "Business Unit"?: string | number | null;
   "Date of Joining"?: string | number | Date | null;
   "Employment Type"?: string | null;
   Level?: string | null;
@@ -40,6 +41,8 @@ export type ValidatedRow = {
   workEmail?: string;
   departmentId?: string;
   designationId?: string;
+  businessUnitId?: string | null;
+  businessUnitCustom?: string | null;
   joinedOn?: string; // YYYY-MM-DD
   employmentType?: string | null;
   salaryGradeId?: string | null;
@@ -78,6 +81,7 @@ export type EntityReferenceData = {
     departmentId?: string | null;
     isActive?: boolean;
   }>;
+  businessUnits: Array<{ id: string; name: string }>;
   salaryGrades: Array<{ id: string; grade: string; name?: string | null }>;
   employeeTypes: Array<{ id: string; name: string; isDefault?: boolean }>;
   shiftTypes: Array<{
@@ -95,4 +99,6 @@ export type EntityReferenceData = {
     email: string;
     isEligibleManager: boolean;
   }>;
+  /** Employee IDs people had before theirs changed. */
+  earlierEmployeeNumbers?: string[];
 };

@@ -11,7 +11,13 @@ export const logger = pino({
     "req.body.password",
     "req.body.otp",
     "req.body.code",
-    "req.body.inboundToken",
+    "*.apiKey",
+    "*.apiKeyCipher",
+    "*.verifierCipher",
+    "*.codeVerifier",
+    "req.body.state",
+    "req.body.ticket",
+    "req.body.verifier",
     "*.password",
     "*.passwordHash",
     "*.otp",
@@ -22,8 +28,6 @@ export const logger = pino({
     "*.clientSecretCipher",
     "*.refreshToken",
     "*.tokenHash",
-    "*.inboundToken",
-    "*.inboundTokenHash",
   ],
   transport:
     env.NODE_ENV === "development"

@@ -1,5 +1,6 @@
 import type { LeaveRequest } from "./types";
 import { formatDmy } from "./dates";
+import { formatDateTime12 } from "./shift-time";
 
 export type DateRange = { from: string; to: string };
 
@@ -80,9 +81,7 @@ export const formatWeekday = (iso: string, _withYear = false) => formatDmy(iso);
 
 export const formatDateTime = (value: string) => {
   const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return value;
-  const time = date.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
-  return `${formatDmy(date)}, ${time}`;
+  return Number.isNaN(date.getTime()) ? value : formatDateTime12(date);
 };
 
 export const formatRange = (start: string, end: string) => {
@@ -136,12 +135,13 @@ export const statusClass = (status: string) =>
 export const leaveTrackerRowAction = (input: {
   canApprove: boolean;
   status: string;
-  membershipId: string;
-  currentMembershipId: string | null;
-}): "review" | "view" =>
-  input.canApprove && input.status === "pending" && input.membershipId !== input.currentMembershipId
-    ? "review"
-    : "view";
+}): "review" | "view" => (input.canApprove && input.status === "pending" ? "review" : "view");
+
+export const canShowLeaveDecisionActions = (input: {
+  mode: "view" | "review";
+  canApprove: boolean;
+  status: string;
+}) => input.mode === "review" && input.canApprove && input.status === "pending";
 
 /** Filters active leave types by an employee's loaded leave balances (`null` = not yet loaded). */
 export const filterLeaveTypesByBalances = <T extends { id: string }>(
@@ -158,6 +158,19 @@ export const canRecordLeaveInRequestModal = (
   canRecord: boolean,
   status: string | null | undefined,
 ): boolean => Boolean(canRecord && status !== "cancelled");
+
+/** The approved leave the caller may cancel on this date; the opened request wins a shared date. */
+export const leaveToCancelOn = (
+  requests: readonly LeaveRequest[],
+  day: string | null,
+  openedId: string,
+): LeaveRequest | null => {
+  if (!day) return null;
+  const onDay = requests.filter(
+    (row) => row.canCancel && row.startDate <= day && row.endDate >= day,
+  );
+  return onDay.find((row) => row.id === openedId) ?? onDay[0] ?? null;
+};
 
 export const personName = (row: LeaveRequest) => row.membership?.name || "Employee";
 

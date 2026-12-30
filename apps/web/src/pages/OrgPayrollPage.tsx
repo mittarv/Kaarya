@@ -1,38 +1,58 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { useSearchParams } from "react-router-dom";
+import { Link, useParams, useSearchParams, useLocation } from "react-router-dom";
 import {
   AlertTriangle,
   ArrowLeft,
   CalendarClock,
+  ChevronDown,
   ChevronRight,
   Download,
-  FileSpreadsheet,
+  Ellipsis,
+  Gift,
   Info,
   Lock,
   Pencil,
   Plus,
   RefreshCw,
-  Trash2,
+  Unlock,
+  Upload,
   Wallet,
   X,
 } from "lucide-react";
 import { api } from "../lib/api";
+import { hasPayrollLockAccess } from "../lib/finance-access";
+import { orgPath } from "../lib/paths";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import {
   ACTION_LABEL,
   actionsForSelection,
+  anniversaryLine,
+  describeMonths,
   downloadFromApi,
+  earlierDraftMonths,
   formatDays,
   formatMoney,
+  formatPayslipMoney,
   formatShortDate,
   monthHasEnded,
+  lawfulDeductionHint,
+  monthlyAmount,
   openPayrollMonths,
+  parseAlertMonths,
+  parseLineAmount,
+  repeatLabel,
+  runNextStep,
+  staleAmong,
+  staleTitle,
+  withStagedEdit,
   STAGE_LABEL,
   STATUS_LABEL,
   totalsByCurrency,
+  type LineDraft,
   type PayrollRun,
   type PayrollRunDetail,
+  type StaleDraft,
   type PayslipAction,
   type PayslipAdjustment,
   type PayslipDetail,
@@ -41,15 +61,18 @@ import {
 } from "../lib/payroll";
 import type { SalaryComponent } from "../lib/salary-structure";
 import Button from "../ui/Button";
+import CompactTableDetails from "../ui/CompactTableDetails";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import FormModal from "../ui/FormModal";
 import LoadingMark from "../ui/LoadingMark";
 import PagedTable from "../ui/PagedTable";
 import PayslipView, { PayslipDrawerHeader } from "../ui/PayslipView";
+import RowActions, { type RowAction } from "../ui/RowActions";
 import Select from "../ui/Select";
 import SearchField from "../ui/SearchField";
+import UnlockPeriodModal from "../ui/UnlockPeriodModal";
 
-type Props = { permissions: string[] };
+type Props = { permissions: string[]; tabs?: ReactNode };
 
 type StatusFilter = "all" | PayslipStatus;
 
@@ -58,8 +81,16 @@ type PendingAction = { action: PayslipAction; ids: string[] };
 type AdjustmentComponent = Pick<SalaryComponent, "name" | "componentType"> & {
   employeePf: boolean;
 };
-type AdjustmentDraft = Pick<PayslipAdjustment, "kind" | "label"> & { amount: string };
-const emptyAdjustment: AdjustmentDraft = { kind: "earning", label: "", amount: "" };
+type AdjustmentDraft = Pick<PayslipAdjustment, "kind" | "label"> & {
+  amount: string;
+  months: number;
+};
+const emptyAdjustment: AdjustmentDraft = { kind: "earning", label: "", amount: "", months: 1 };
+const MAX_REPEAT_MONTHS = 60;
+type ItemDraft = Pick<PayslipAdjustment, "kind" | "label" | "amount"> & { months?: number };
+const parseDays = (draft: string) => (draft.trim() === "" ? 0 : Number(draft));
+const validDays = (value: number) =>
+  Number.isFinite(value) && value >= 0 && value <= 31 && Math.round(value * 2) === value * 2;
 
 const ACTION_COPY: Record<PayslipAction, { title: string; body: string; confirm: string }> = {
   finalize: {
@@ -91,6 +122,8 @@ const ACTION_COPY: Record<PayslipAction, { title: string; body: string; confirm:
 
 const STATUS_FILTERS: StatusFilter[] = ["all", "draft", "finalized", "published", "skipped"];
 
+type CardFocus = "grossEarnings" | "totalDeductions" | "reimbursementTotal" | "netPay";
+
 function MoneyLines({ lines }: { lines: string[] }) {
   return lines.length === 1 ? (
     <>{lines[0]}</>
@@ -103,7 +136,19 @@ function MoneyLines({ lines }: { lines: string[] }) {
   );
 }
 
-export default function OrgPayrollPage({ permissions }: Props) {
+function StaleList({ rows }: { rows: StaleDraft[] }) {
+  return (
+    <ul>
+      {rows.map((row) => (
+        <li key={row.payslipId}>
+          <strong>{row.name}</strong>: {row.reasons.join(", ")}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function OrgPayrollPage({ permissions, tabs }: Props) {
   const can = (permission: string) => permissions.includes(permission);
   const canCreate = can("payroll.create");
   const canEditPayroll = can("payroll.edit");
@@ -120,7 +165,12 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [detail, setDetail] = useState<PayrollRunDetail | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
   const canEdit = canEditPayroll && !detail?.closed;
+  const { orgSlug = "" } = useParams();
+  const location = useLocation();
+  const canAssignSalary = can("compensation.assign");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  // Summary card the table is narrowed to; clicking the card again clears it.
+  const [cardFocus, setCardFocus] = useState<CardFocus | null>(null);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState(false);
@@ -131,9 +181,14 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [skipReason, setSkipReason] = useState("");
   const [lockPeriod, setLockPeriod] = useState(true);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [stale, setStale] = useState<StaleDraft[]>([]);
+  const [confirmLock, setConfirmLock] = useState(false);
+  const [unlocking, setUnlocking] = useState(false);
   const [showExcluded, setShowExcluded] = useState(false);
 
   const [customRangeOpen, setCustomRangeOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [alertsText, setAlertsText] = useState("");
   const now = new Date();
   const defaultCurrentMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
   const defaultStartOfYear = `${now.getFullYear()}-01`;
@@ -160,7 +215,23 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const [slip, setSlip] = useState<PayslipDetail | null>(null);
   const [slipLoadingId, setSlipLoadingId] = useState<string | null>(null);
   const [lopDraft, setLopDraft] = useState("");
+  const [extraDaysDraft, setExtraDaysDraft] = useState("");
   const [adjustment, setAdjustment] = useState(emptyAdjustment);
+  const adjustmentAmountRef = useRef<HTMLInputElement>(null);
+  const [adjustOpen, setAdjustOpen] = useState(false);
+  const [itemFormOpen, setItemFormOpen] = useState(false);
+  // Optional components switched on or off but not saved yet: componentId -> excluded.
+  /** Unsaved changes to salary and tax lines, by component. */
+  const [lineDrafts, setLineDrafts] = useState<Record<string, LineDraft>>({});
+  // One-off items added, changed or removed but not saved yet. New items get ids "new-N".
+  const [itemAdds, setItemAdds] = useState<Array<ItemDraft & { id: string }>>([]);
+  const [itemEdits, setItemEdits] = useState<Record<string, ItemDraft>>({});
+  const [itemRemovals, setItemRemovals] = useState<string[]>([]);
+  // Repeating lines whose removal also stops the remaining months.
+  const [stopPlans, setStopPlans] = useState<string[]>([]);
+  const [repeatToRemove, setRepeatToRemove] = useState<PayslipAdjustment | null>(null);
+  const [stopRepeat, setStopRepeat] = useState(false);
+  const newItemSeq = useRef(0);
   const [editingAdjustment, setEditingAdjustment] = useState<Pick<
     PayslipAdjustment,
     "id" | "kind" | "label"
@@ -170,6 +241,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
   >(null);
   const [componentLoadAttempt, setComponentLoadAttempt] = useState(0);
   const slipTicket = useRef(0);
+  const runIdRef = useRef(runId);
   const slipEditable = Boolean(slip && slip.status === "draft" && canEdit);
   const automaticEmployeePf = Boolean(slip?.automaticEmployeePf);
   const excludedPfAdjustments = slip?.automaticEmployeePf
@@ -217,9 +289,12 @@ export default function OrgPayrollPage({ permissions }: Props) {
         Boolean(slip?.adjustments.find((item) => item.id === editingAdjustment.id)?.employeePf),
     });
   }
-  const selectedAdjustment = adjustmentNameOptions.find(
-    (option) => option.value === adjustment.label,
-  );
+  const isReimbursement = adjustment.kind === "reimbursement";
+  const selectedAdjustment = isReimbursement
+    ? adjustment.label.trim()
+      ? { value: adjustment.label, label: adjustment.label, disabled: false }
+      : undefined
+    : adjustmentNameOptions.find((option) => option.value === adjustment.label);
 
   const loadRuns = useCallback(async () => {
     try {
@@ -258,6 +333,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
     setStatusFilter("all");
     setSearch("");
     setShowExcluded(false);
+    setPending(null);
+    runIdRef.current = runId;
     if (!runId) {
       setDetail(null);
       setDetailError(null);
@@ -265,6 +342,22 @@ export default function OrgPayrollPage({ permissions }: Props) {
     }
     void loadDetail(runId);
   }, [runId, loadDetail]);
+
+  // Checked apart from the payroll itself, so a slow or failed check never holds up the page.
+  const hasDrafts = canEdit && (detail?.counts.draft ?? 0) > 0;
+  useEffect(() => {
+    setStale([]);
+    if (!detail || !hasDrafts) return;
+    const controller = new AbortController();
+    api<{ success: true; data: StaleDraft[] }>(`/api/org/payroll/runs/${detail.id}/changes`, {
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!controller.signal.aborted) setStale(res.data);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [detail, hasDrafts]);
 
   const openRun = (id: string | null) => {
     const next = new URLSearchParams(searchParams);
@@ -319,6 +412,43 @@ export default function OrgPayrollPage({ permissions }: Props) {
     }
   };
 
+  const openAlerts = async () => {
+    try {
+      const res = await api<{ success: true; data: { months: number[] } }>(
+        "/api/org/payroll/runs/anniversary-alerts",
+      );
+      setAlertsText(res.data.months.join(", "));
+      setAlertsOpen(true);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not load anniversary alerts.");
+    }
+  };
+
+  const saveAlerts = async () => {
+    const months = parseAlertMonths(alertsText);
+    if (!months) {
+      showError("Enter whole months from 1 to 600, separated by commas, such as 12, 24.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await api("/api/org/payroll/runs/anniversary-alerts", {
+        method: "PUT",
+        body: JSON.stringify({ months }),
+      });
+      setAlertsOpen(false);
+      showSuccess(
+        months.length
+          ? `You'll be reminded at ${months.join(", ")} months of service.`
+          : "Anniversary alerts are off.",
+      );
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not save anniversary alerts.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const recalculate = async () => {
     if (!detail) return;
     setBusy(true);
@@ -329,8 +459,50 @@ export default function OrgPayrollPage({ permissions }: Props) {
       );
       applyDetail(res.data);
       showSuccess("Draft payslips recalculated.");
+      if (slip) {
+        if (res.data.payslips.some((row) => row.id === slip.id)) void openSlip(slip.id, true);
+        else closeSlip();
+      }
     } catch (err) {
       showError(err instanceof Error ? err.message : "Could not recalculate.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const lockMonth = async () => {
+    if (!detail) return;
+    setBusy(true);
+    try {
+      const res = await api<{ success: true; data: PayrollRunDetail }>(
+        `/api/org/payroll/runs/${detail.id}/lock`,
+        { method: "POST" },
+      );
+      applyDetail(res.data);
+      setConfirmLock(false);
+      showSuccess(`${detail.label} locked.`);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not lock this month.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const addMissing = async (person: { membershipId: string; name: string }) => {
+    if (!detail) return;
+    setBusy(true);
+    try {
+      const res = await api<{ success: true; data: { run: PayrollRunDetail } }>(
+        "/api/org/payroll/runs/add-missing",
+        {
+          method: "POST",
+          body: JSON.stringify({ membershipId: person.membershipId, runId: detail.id }),
+        },
+      );
+      applyDetail(res.data.run);
+      showSuccess(`${person.name} added to ${detail.label} payroll. Review the new draft.`);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : "Could not add them to payroll.");
     } finally {
       setBusy(false);
     }
@@ -464,9 +636,17 @@ export default function OrgPayrollPage({ permissions }: Props) {
       if (ticket !== slipTicket.current) return;
       setSlip(res.data);
       setLopDraft(String(res.data.manualLopDays || ""));
+      setExtraDaysDraft(String(res.data.extraDays || ""));
       if (!keepOpen) {
         setAdjustment(emptyAdjustment);
         setEditingAdjustment(null);
+        setAdjustOpen(false);
+        setItemFormOpen(false);
+        setLineDrafts({});
+        setItemAdds([]);
+        setItemEdits({});
+        setItemRemovals([]);
+        setStopPlans([]);
       }
     } catch (err) {
       if (ticket === slipTicket.current) {
@@ -482,7 +662,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
     setSlip(null);
   };
 
-  const editSlip = async (path: string, init: RequestInit, success: string) => {
+  const editSlip = async (path: string, init: RequestInit, success?: string) => {
     if (!detail || !slip) return;
     setBusy(true);
     try {
@@ -492,7 +672,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
       );
       setSlip(res.data);
       setLopDraft(String(res.data.manualLopDays || ""));
-      showSuccess(success);
+      setExtraDaysDraft(String(res.data.extraDays || ""));
+      if (success) showSuccess(success);
       void loadDetail(detail.id);
       return true;
     } catch (err) {
@@ -507,26 +688,138 @@ export default function OrgPayrollPage({ permissions }: Props) {
     }
   };
 
-  const saveLop = () => {
-    const value = lopDraft.trim() === "" ? 0 : Number(lopDraft);
-    if (!Number.isFinite(value) || value < 0 || value > 31 || Math.round(value * 2) !== value * 2) {
-      showError("Enter loss-of-pay days in whole or half days, between 0 and 31.");
-      return;
-    }
-    void editSlip(
-      "",
-      { method: "PATCH", body: JSON.stringify({ manualLopDays: value }) },
-      "Loss-of-pay days updated.",
-    );
+  const lopDirty = slip ? parseDays(lopDraft) !== slip.manualLopDays : false;
+  const extraDaysDirty = slip ? parseDays(extraDaysDraft) !== slip.extraDays : false;
+  // Opening the amount box without changing the number is not a change.
+  const dirtyLines = Object.entries(lineDrafts).filter(
+    ([id, draft]) =>
+      !("amount" in draft) ||
+      parseLineAmount(draft.amount) !==
+        slip?.items.find(
+          (item) => item.componentId === id && item.section !== "employer_contribution",
+        )?.amount,
+  );
+  const itemsDirty =
+    itemAdds.length > 0 || itemRemovals.length > 0 || Object.keys(itemEdits).length > 0;
+  const adjustDirty = lopDirty || extraDaysDirty || dirtyLines.length > 0 || itemsDirty;
+  const changeCount =
+    Number(lopDirty) +
+    Number(extraDaysDirty) +
+    dirtyLines.length +
+    itemAdds.length +
+    new Set([...itemRemovals, ...Object.keys(itemEdits)]).size;
+
+  const setLineDraft = (id: string, draft: LineDraft | null) =>
+    setLineDrafts(({ [id]: _previous, ...rest }) => (draft ? { ...rest, [id]: draft } : rest));
+
+  const stepDays = (draft: string, set: (value: string) => void, delta: number) => {
+    const current = parseDays(draft);
+    const next = Math.min(31, Math.max(0, (Number.isFinite(current) ? current : 0) + delta));
+    set(next ? String(next) : "");
   };
 
-  const addAdjustment = async () => {
+  const discardAdjustChanges = () => {
+    if (!slip) return;
+    setLopDraft(String(slip.manualLopDays || ""));
+    setExtraDaysDraft(String(slip.extraDays || ""));
+    setLineDrafts({});
+    setItemAdds([]);
+    setItemEdits({});
+    setItemRemovals([]);
+    setStopPlans([]);
+    cancelEditAdjustment();
+  };
+
+  const itemFormPending = () => {
+    if (!itemFormOpen || !(adjustment.label.trim() || adjustment.amount.trim())) return false;
+    showError("Add or cancel the one-off item first.");
+    return true;
+  };
+
+  const saveAdjustChanges = async () => {
+    if (itemFormPending()) return;
+    const lop = parseDays(lopDraft);
+    const extra = parseDays(extraDaysDraft);
+    if (!validDays(lop) || !validDays(extra)) {
+      showError("Enter days in whole or half days, between 0 and 31.");
+      return;
+    }
+    const badLine = dirtyLines.find(
+      ([, draft]) => "amount" in draft && parseLineAmount(draft.amount) === null,
+    );
+    if (badLine) {
+      const label = slip?.items.find((item) => item.componentId === badLine[0])?.label;
+      showError(`Enter an amount above zero for ${label}, or remove the line.`);
+      return;
+    }
+    if (lopDirty || extraDaysDirty || dirtyLines.length > 0) {
+      // Together, because one change can recalculate another's line away.
+      const ok = await editSlip("", {
+        method: "PATCH",
+        body: JSON.stringify({
+          ...(lopDirty ? { manualLopDays: lop } : {}),
+          ...(extraDaysDirty ? { extraDays: extra } : {}),
+          ...(dirtyLines.length > 0
+            ? {
+                lines: dirtyLines.map(([componentId, draft]) => ({
+                  componentId,
+                  ...("amount" in draft ? { amount: parseLineAmount(draft.amount) } : draft),
+                })),
+              }
+            : {}),
+        }),
+      });
+      if (!ok) return;
+    }
+    setLineDrafts({});
+    // Saved one at a time: each reply is the updated payslip, so they cannot run in
+    // parallel. Whatever is left after a failure stays pending.
+    for (const id of itemRemovals) {
+      // oxlint-disable-next-line no-await-in-loop -- saves must run in order
+      const ok = await editSlip(`/adjustments/${id}${stopPlans.includes(id) ? "?stop=true" : ""}`, {
+        method: "DELETE",
+      });
+      if (!ok) return;
+      setItemRemovals((current) => current.filter((entry) => entry !== id));
+      setStopPlans((current) => current.filter((entry) => entry !== id));
+      setItemEdits(({ [id]: _removed, ...rest }) => rest);
+    }
+    for (const [id, item] of Object.entries(itemEdits)) {
+      if (itemRemovals.includes(id)) continue;
+      // oxlint-disable-next-line no-await-in-loop -- saves must run in order
+      const ok = await editSlip(`/adjustments/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify(item),
+      });
+      if (!ok) return;
+      setItemEdits(({ [id]: _saved, ...rest }) => rest);
+    }
+    for (const { id, ...item } of itemAdds) {
+      // oxlint-disable-next-line no-await-in-loop -- saves must run in order
+      const ok = await editSlip("/adjustments", { method: "POST", body: JSON.stringify(item) });
+      if (!ok) return;
+      setItemAdds((current) => current.filter((entry) => entry.id !== id));
+    }
+    showSuccess("Payslip updated.");
+  };
+
+  // Editing: a saved repeating item keeps the months already taken as its lowest.
+  const editingRepeat =
+    slip?.adjustments.find((entry) => entry.id === editingAdjustment?.id)?.repeat ?? null;
+  const canSetMonths =
+    adjustment.kind !== "reimbursement" &&
+    (!editingAdjustment || editingAdjustment.id.startsWith("new-") || Boolean(editingRepeat));
+  const minMonths = editingRepeat?.instalment ?? 1;
+
+  const stageAdjustment = () => {
     const amount = Number(adjustment.amount);
     if (!selectedAdjustment || selectedAdjustment.disabled) {
       showError(
         selectedAdjustment?.disabled
           ? "Payroll already deducts employee PF for this payslip."
-          : "Select a salary component.",
+          : isReimbursement
+            ? "Name the reimbursement."
+            : "Select a salary component.",
       );
       return;
     }
@@ -534,39 +827,215 @@ export default function OrgPayrollPage({ permissions }: Props) {
       showError("Enter an amount greater than zero.");
       return;
     }
-    const ok = await editSlip(
-      editingAdjustment ? `/adjustments/${editingAdjustment.id}` : "/adjustments",
-      {
-        method: editingAdjustment ? "PATCH" : "POST",
-        body: JSON.stringify({
-          kind: adjustment.kind,
-          label: adjustment.label,
-          amount: Math.round(amount * 100) / 100,
-        }),
-      },
-      editingAdjustment ? "Adjustment updated." : "Adjustment added.",
-    );
-    if (ok) {
-      setAdjustment({ kind: adjustment.kind, label: "", amount: "" });
-      setEditingAdjustment(null);
+    if (canSetMonths && adjustment.months < minMonths) {
+      showError(`${minMonths} months are already taken, counting this payslip.`);
+      return;
     }
+    const item: ItemDraft = {
+      kind: adjustment.kind,
+      label: adjustment.label.trim(),
+      amount: Math.round(amount * 100) / 100,
+      ...(canSetMonths && (editingRepeat || adjustment.months > 1)
+        ? { months: adjustment.months }
+        : {}),
+    };
+    const editingId = editingAdjustment?.id;
+    if (!editingId) {
+      newItemSeq.current += 1;
+      setItemAdds((current) => [...current, { ...item, id: `new-${newItemSeq.current}` }]);
+    } else if (editingId.startsWith("new-")) {
+      setItemAdds((current) =>
+        current.map((entry) => (entry.id === editingId ? { ...item, id: editingId } : entry)),
+      );
+    } else {
+      const saved = slip?.adjustments.find((entry) => entry.id === editingId);
+      const unchanged =
+        saved &&
+        saved.kind === item.kind &&
+        saved.label === item.label &&
+        monthlyAmount(saved) === item.amount &&
+        saved.repeat?.totalMonths === item.months;
+      setItemEdits(({ [editingId]: _previous, ...rest }) =>
+        unchanged ? rest : { ...rest, [editingId]: item },
+      );
+    }
+    setAdjustment({ kind: adjustment.kind, label: "", amount: "", months: 1 });
+    setEditingAdjustment(null);
+    setItemFormOpen(false);
   };
 
-  const editAdjustment = (item: PayslipItem) => {
-    if (!item.sourceId || (item.section !== "earning" && item.section !== "deduction")) return;
-    setAdjustment({ kind: item.section, label: item.label, amount: String(item.amount) });
-    setEditingAdjustment({ id: item.sourceId, kind: item.section, label: item.label });
+  const editAdjustment = (
+    item: Pick<PayslipAdjustment, "id" | "kind" | "label" | "amount" | "repeat"> & {
+      months?: number;
+    },
+  ) => {
+    setAdjustment({
+      kind: item.kind,
+      label: item.label,
+      amount: String(monthlyAmount(item)),
+      months: item.repeat?.totalMonths ?? item.months ?? 1,
+    });
+    setEditingAdjustment({ id: item.id, kind: item.kind, label: item.label });
+    setAdjustOpen(true);
+    setItemFormOpen(true);
+    // The form sits above the payslip lines, often scrolled out of view.
+    requestAnimationFrame(() => {
+      adjustmentAmountRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+      adjustmentAmountRef.current?.focus({ preventScroll: true });
+    });
+  };
+
+  /** Salary and tax lines payroll works out; only their component id can carry a change. */
+  const lineId = (item: PayslipItem) =>
+    (item.source === "structure" || item.source === "payroll") &&
+    (item.section === "earning" || item.section === "deduction")
+      ? item.componentId
+      : null;
+
+  const lineAmount = (item: PayslipItem) => {
+    const id = lineId(item);
+    const draft = id ? lineDrafts[id] : undefined;
+    if (!id || !draft || !("amount" in draft)) return undefined;
+    return (
+      <>
+        <input
+          className="payslip-amount-input"
+          inputMode="decimal"
+          autoFocus
+          value={draft.amount}
+          disabled={busy}
+          aria-label={`${item.label} amount this month`}
+          aria-invalid={parseLineAmount(draft.amount) === null}
+          onChange={(event) => setLineDraft(id, { amount: event.target.value })}
+        />
+        <small className="payslip-amount-was">
+          was {formatPayslipMoney(item.amount, slip!.currency)}
+        </small>
+      </>
+    );
+  };
+
+  const lineActions = (item: PayslipItem) => {
+    const id = lineId(item);
+    if (!id || !slip) return null;
+    const draft = lineDrafts[id];
+    const change = slip.lineChanges?.find((row) => row.componentId === id);
+    const putBack = (
+      <button
+        type="button"
+        className="payrun-adjust-undo payslip-line-reset"
+        onClick={() => setLineDraft(id, { excluded: false })}
+        disabled={busy}
+        aria-label={`${change?.amount === null ? "Put back" : "Reset"} ${item.label}`}
+      >
+        {change?.amount === null ? "Put back" : "Reset"}
+      </button>
+    );
+    if (!draft) {
+      if (change?.amount === null) return putBack;
+      return (
+        <>
+          <span className="payrun-row-actions">
+            <button
+              type="button"
+              className="payrun-remove"
+              onClick={() => setLineDraft(id, { amount: String(item.amount) })}
+              disabled={busy}
+              aria-label={`Change ${item.label} this month`}
+            >
+              <Pencil size={12} />
+            </button>
+            <button
+              type="button"
+              className="payrun-remove"
+              onClick={() => setLineDraft(id, { excluded: true })}
+              disabled={busy}
+              aria-label={`Leave out ${item.label} this month`}
+            >
+              <X size={13} />
+            </button>
+          </span>
+          {change ? putBack : null}
+        </>
+      );
+    }
+    const leaveOut = "excluded" in draft && draft.excluded;
+    const hint = "excluded" in draft && !draft.excluded ? null : lawfulDeductionHint(item.label);
+    return (
+      <>
+        <span className="payrun-adjust-state is-unsaved payslip-line-state">
+          {leaveOut
+            ? "Not this month"
+            : "amount" in draft
+              ? dirtyLines.some(([key]) => key === id)
+                ? "Not saved"
+                : "Editing"
+              : `Back to ${formatPayslipMoney(change?.calculated ?? item.amount, slip.currency)}`}
+        </span>
+        <button
+          type="button"
+          className={`payrun-adjust-undo ${leaveOut ? "payslip-line-undo" : "payslip-line-reset"}`}
+          onClick={() => setLineDraft(id, null)}
+          disabled={busy}
+          aria-label={`Undo the change to ${item.label}`}
+        >
+          Undo
+        </button>
+        {hint ? (
+          <span className="payslip-line-hint">
+            <AlertTriangle size={13} aria-hidden /> {hint}
+          </span>
+        ) : null}
+      </>
+    );
+  };
+
+  const addItem = (kind: "earning" | "deduction") => {
+    if (itemFormPending()) return;
+    setAdjustment({ ...emptyAdjustment, kind });
+    setEditingAdjustment(null);
+    setAdjustOpen(true);
+    setItemFormOpen(true);
+    requestAnimationFrame(() =>
+      adjustmentAmountRef.current?.scrollIntoView({ block: "center", behavior: "smooth" }),
+    );
   };
 
   const cancelEditAdjustment = () => {
     setAdjustment(emptyAdjustment);
     setEditingAdjustment(null);
+    setItemFormOpen(false);
   };
 
-  const removeAdjustment = (id: string | null) => {
-    if (!id) return;
+  const stageRemoval = (id: string, decided = false) => {
+    const saved = slip?.adjustments.find((entry) => entry.id === id);
+    if (saved?.repeat && !decided) {
+      setStopRepeat(false);
+      setRepeatToRemove(saved);
+      return;
+    }
     if (id === editingAdjustment?.id) cancelEditAdjustment();
-    void editSlip(`/adjustments/${id}`, { method: "DELETE" }, "Adjustment removed.");
+    if (id.startsWith("new-")) {
+      setItemAdds((current) => current.filter((entry) => entry.id !== id));
+      return;
+    }
+    setItemRemovals((current) => (current.includes(id) ? current : [...current, id]));
+    setAdjustOpen(true);
+  };
+
+  const removeFromLine = (id: string) => {
+    stageRemoval(id);
+    // Undo and Save sit in the panel above the payslip lines, often scrolled out of view.
+    requestAnimationFrame(() => {
+      const row = document.getElementById(`payrun-adjust-item-${id}`);
+      row?.scrollIntoView({ block: "center", behavior: "smooth" });
+      row?.querySelector("button")?.focus({ preventScroll: true });
+    });
+  };
+
+  const undoRemoval = (id: string) => {
+    setItemRemovals((current) => current.filter((entry) => entry !== id));
+    setStopPlans((current) => current.filter((entry) => entry !== id));
   };
 
   const downloadSlip = async (id: string) => {
@@ -584,15 +1053,19 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const visibleRows = useMemo(() => {
     if (!detail) return [];
     const term = search.trim().toLowerCase();
-    return detail.payslips.filter((row) => {
+    const rows = detail.payslips.filter((row) => {
       if (statusFilter !== "all" && row.status !== statusFilter) return false;
+      if (cardFocus && (row.status === "skipped" || row[cardFocus] === 0)) return false;
       if (!term) return true;
       return [row.employee.name, row.employee.employeeNumber, row.employee.department]
         .filter(Boolean)
         .some((value) => String(value).toLowerCase().includes(term));
     });
-  }, [detail, statusFilter, search]);
+    return cardFocus ? [...rows].sort((a, b) => b[cardFocus] - a[cardFocus]) : rows;
+  }, [detail, statusFilter, cardFocus, search]);
 
+  // No column for reimbursements when nobody in this payroll has any.
+  const showReimbursements = Boolean(detail?.payslips.some((row) => row.reimbursementTotal !== 0));
   const selectedRows = detail ? detail.payslips.filter((row) => selected.has(row.id)) : [];
   const selectionActions = canEdit
     ? actionsForSelection(selectedRows.map((row) => row.status))
@@ -670,11 +1143,39 @@ export default function OrgPayrollPage({ permissions }: Props) {
     }
   };
 
-  const askAction = (action: PayslipAction, ids: string[]) => {
+  const askAction = async (action: PayslipAction, ids: string[]) => {
     if (ids.length === 0) return;
+    if (action === "finalize" && detail) {
+      // Someone may have changed a salary or leave since this page was opened.
+      setBusy(true);
+      try {
+        const res = await api<{ success: true; data: StaleDraft[] }>(
+          `/api/org/payroll/runs/${detail.id}/changes`,
+        );
+        if (runIdRef.current === detail.id) setStale(res.data);
+      } catch {
+        // Keep the last known result; finalizing recalculates in any case.
+      } finally {
+        setBusy(false);
+      }
+      // They moved to another month while this was checking.
+      if (runIdRef.current !== detail.id) return;
+    }
     setSkipReason("");
     setLockPeriod(true);
     setPending({ action, ids });
+  };
+
+  const askSlipAction = (action: PayslipAction, id: string) => {
+    if (action === "finalize") {
+      if (itemFormPending()) return;
+      if (adjustDirty) {
+        setAdjustOpen(true);
+        showError("Save or discard your changes before finalizing.");
+        return;
+      }
+    }
+    void askAction(action, [id]);
   };
 
   const idsWithStatus = (status: PayslipStatus) =>
@@ -721,6 +1222,30 @@ export default function OrgPayrollPage({ permissions }: Props) {
           />
         </label>
       )}
+    </FormModal>
+  );
+
+  const alertsModal = (
+    <FormModal
+      open={alertsOpen}
+      title="Anniversary alerts"
+      description="Payroll lists who reaches these months of service in the month being paid, and people who can edit payroll get a notification. Pay does not change on its own."
+      submitLabel="Save"
+      busy={busy}
+      onClose={() => setAlertsOpen(false)}
+      onSubmit={saveAlerts}
+    >
+      <label className="payrun-field">
+        <span>Months of service</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          value={alertsText}
+          onChange={(event) => setAlertsText(event.target.value)}
+          placeholder="12, 24"
+        />
+      </label>
+      <p className="payrun-hint">Separate months with commas. Leave empty to turn alerts off.</p>
     </FormModal>
   );
 
@@ -786,6 +1311,14 @@ export default function OrgPayrollPage({ permissions }: Props) {
             <p>Run monthly payroll, review each payslip, then publish them to employees.</p>
           </div>
           <div className="payrun-header-actions">
+            <Link className="btn ghost" to={orgPath(orgSlug, "upload-payslips")}>
+              <Upload size={15} aria-hidden /> Upload payslips
+            </Link>
+            {canEditPayroll ? (
+              <Button variant="ghost" onClick={openAlerts}>
+                <Gift size={15} aria-hidden /> Anniversary alerts
+              </Button>
+            ) : null}
             {canExport && runs.length > 0 ? (
               <Button
                 variant="ghost"
@@ -807,6 +1340,8 @@ export default function OrgPayrollPage({ permissions }: Props) {
             ) : null}
           </div>
         </header>
+
+        {tabs}
 
         {runs.length === 0 ? (
           <div className="payrun-empty">
@@ -840,6 +1375,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                 <colgroup>
                   <col className="payrun-run-month-col" />
                   <col className="payrun-run-status-col" />
+                  <col className="payrun-run-lock-col" />
                   <col className="payrun-run-employees-col" />
                   <col className="payrun-run-gross-col" />
                   <col className="payrun-run-net-col" />
@@ -850,6 +1386,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                   <tr>
                     <th>Month</th>
                     <th>Status</th>
+                    <th>Attendance</th>
                     <th className="num">Employees</th>
                     <th className="num">Gross earnings</th>
                     <th className="num">Net pay</th>
@@ -866,6 +1403,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                           {STAGE_LABEL[run.stage]}
                         </span>
                       </td>
+                      <td>{run.periodLocked ? "Locked" : "Open"}</td>
                       <td className="num">{run.totals.employees}</td>
                       <td className="num">
                         <MoneyLines
@@ -898,6 +1436,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
         )}
         {newRunModal}
         {customRangeModal}
+        {alertsModal}
       </div>
     );
   }
@@ -921,6 +1460,35 @@ export default function OrgPayrollPage({ permissions }: Props) {
   const counts = detail.counts;
   const pendingCopy = pending ? ACTION_COPY[pending.action] : null;
   const monthEnded = monthHasEnded(detail.year, detail.month, today);
+  const earlierDrafts =
+    canEdit && counts.draft > 0 ? describeMonths(earlierDraftMonths(runs ?? [], detail)) : "";
+  const nextStep = canEdit
+    ? runNextStep({
+        counts,
+        staleDrafts: stale.length,
+        periodLocked: detail.periodLocked,
+        monthEnded,
+      })
+    : null;
+  const staleIds = new Set(stale.map((row) => row.payslipId));
+  const pendingStale = pending?.action === "finalize" ? staleAmong(stale, pending.ids) : [];
+  const monthName = detail.label.split(" ")[0];
+  const downloads: RowAction[] = canExport
+    ? [
+        ...(detail.payslips.length > 0
+          ? [
+              {
+                kind: "payslips" as const,
+                onSelect: () => {
+                  setBulkDownloadSelection(null);
+                  setBulkDownloadOpen(true);
+                },
+              },
+            ]
+          : []),
+        { kind: "sheet", onSelect: () => void exportCsv() },
+      ]
+    : [];
   const showLockOption =
     pending?.action === "publish" && !detail.periodLocked && publishLeavesNothingOpen(pending.ids);
 
@@ -939,97 +1507,138 @@ export default function OrgPayrollPage({ permissions }: Props) {
           <p>
             {formatShortDate(detail.periodStart)} – {formatShortDate(detail.periodEnd)} · Last
             calculated {formatShortDate(detail.calculatedAt)}
-            {detail.periodLocked ? (
-              <span className="payrun-locked">
-                <Lock size={13} aria-hidden /> Leave and attendance locked
-              </span>
-            ) : null}
           </p>
+          <div className="payrun-lock-line">
+            <span className="payrun-locked">
+              {detail.periodLocked ? (
+                <>
+                  <Lock size={13} aria-hidden /> Leave and attendance locked
+                </>
+              ) : (
+                <>
+                  <Unlock size={13} aria-hidden /> Leave and attendance open
+                </>
+              )}
+            </span>
+            {!detail.periodLock ? (
+              today && !monthEnded ? (
+                <span>Can be locked after {formatShortDate(detail.periodEnd)}</span>
+              ) : null
+            ) : !detail.periodLock.coversMonth ? (
+              <span>
+                Locked by “{detail.periodLock.periodName}”
+                {hasPayrollLockAccess(permissions) ? (
+                  <>
+                    {" · "}
+                    <Link to="?tab=locks">Period locks</Link>
+                  </>
+                ) : null}
+              </span>
+            ) : hasPayrollLockAccess(permissions) ? (
+              <button type="button" className="text-btn" onClick={() => setUnlocking(true)}>
+                Unlock
+              </button>
+            ) : null}
+          </div>
         </div>
         <div className="payrun-header-actions">
           {canEdit && (counts.draft > 0 || counts.published === 0 || detail.excluded.length > 0) ? (
-            <Button variant="ghost" onClick={() => void recalculate()} disabled={busy}>
-              <RefreshCw size={15} aria-hidden /> Recalculate drafts
-            </Button>
-          ) : null}
-          {canExport ? (
             <Button
               variant="ghost"
-              onClick={() => void exportCsv()}
-              disabled={downloading === "export"}
+              className={stale.length > 0 ? "payrun-warning" : ""}
+              onClick={() => void recalculate()}
+              disabled={busy}
             >
-              <FileSpreadsheet size={15} aria-hidden /> Export CSV
+              <RefreshCw size={15} aria-hidden /> Recalculate
+              {stale.length > 0 ? ` ${stale.length} draft${stale.length === 1 ? "" : "s"}` : ""}
             </Button>
           ) : null}
-          {canExport && detail.payslips.length > 0 ? (
+          <RowActions
+            items={downloads}
+            subject="Download"
+            disabled={downloading !== null}
+            trigger={
+              <>
+                <Download size={15} aria-hidden /> Download <ChevronDown size={15} aria-hidden />
+              </>
+            }
+          />
+          {canEdit && counts.draft > 0 ? (
             <Button
-              variant="ghost"
-              onClick={() => {
-                setBulkDownloadSelection(null);
-                setBulkDownloadOpen(true);
-              }}
-              disabled={downloading === "run_bulk"}
+              variant={nextStep === "finalize" ? "primary" : "ghost"}
+              onClick={() => void askAction("finalize", idsWithStatus("draft"))}
+              disabled={busy}
             >
-              <Download size={15} aria-hidden /> Download payslips
+              Finalize {counts.draft} draft{counts.draft === 1 ? "" : "s"}
+            </Button>
+          ) : nextStep === "publish" ? (
+            <Button
+              onClick={() => void askAction("publish", idsWithStatus("finalized"))}
+              disabled={busy}
+            >
+              Publish {counts.finalized} payslip{counts.finalized === 1 ? "" : "s"}
+            </Button>
+          ) : nextStep === "lock" ? (
+            <Button onClick={() => setConfirmLock(true)} disabled={busy}>
+              <Lock size={15} aria-hidden /> Lock {monthName}
             </Button>
           ) : null}
           {canDelete && counts.published === 0 ? (
-            <Button
-              variant="ghost"
-              className="payrun-danger"
-              onClick={() => setConfirmDelete(true)}
-            >
-              <Trash2 size={15} aria-hidden /> Delete
-            </Button>
-          ) : null}
-          {canEdit && counts.draft > 0 ? (
-            <Button onClick={() => askAction("finalize", idsWithStatus("draft"))} disabled={busy}>
-              Finalize all drafts ({counts.draft})
-            </Button>
-          ) : canEdit && counts.finalized > 0 ? (
-            <Button
-              onClick={() => askAction("publish", idsWithStatus("finalized"))}
-              disabled={busy}
-            >
-              Publish payslips ({counts.finalized})
-            </Button>
+            <RowActions
+              items={[
+                {
+                  kind: "delete",
+                  label: "Delete payroll",
+                  onSelect: () => setConfirmDelete(true),
+                },
+              ]}
+              subject="More actions"
+              trigger={<Ellipsis size={18} aria-hidden />}
+            />
           ) : null}
         </div>
       </header>
 
       <section className="payrun-stats">
-        <div>
+        <button
+          type="button"
+          className={statusFilter === "published" ? "is-active" : undefined}
+          aria-pressed={statusFilter === "published"}
+          title="Show published payslips"
+          onClick={() => {
+            setCardFocus(null);
+            setStatusFilter((current) => (current === "published" ? "all" : "published"));
+          }}
+        >
           <span>Employees paid</span>
           <strong>{detail.totals.paid}</strong>
-        </div>
-        <div>
-          <span>Gross earnings</span>
-          <strong>
-            <MoneyLines lines={totalsByCurrency(detail.totals, "grossEarnings", detail.currency)} />
-          </strong>
-        </div>
-        <div>
-          <span>Deductions</span>
-          <strong>
-            <MoneyLines
-              lines={totalsByCurrency(detail.totals, "totalDeductions", detail.currency)}
-            />
-          </strong>
-        </div>
-        <div>
-          <span>Reimbursements</span>
-          <strong>
-            <MoneyLines
-              lines={totalsByCurrency(detail.totals, "reimbursementTotal", detail.currency)}
-            />
-          </strong>
-        </div>
-        <div className="is-highlight">
-          <span>Net pay</span>
-          <strong>
-            <MoneyLines lines={totalsByCurrency(detail.totals, "netPay", detail.currency)} />
-          </strong>
-        </div>
+        </button>
+        {(
+          [
+            ["grossEarnings", "Gross earnings"],
+            ["totalDeductions", "Deductions"],
+            ["reimbursementTotal", "Reimbursements"],
+            ["netPay", "Net pay"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            className={
+              [key === "netPay" ? "is-highlight" : "", cardFocus === key ? "is-active" : ""]
+                .filter(Boolean)
+                .join(" ") || undefined
+            }
+            aria-pressed={cardFocus === key}
+            title={`Show who has ${label.toLowerCase()}, largest first`}
+            onClick={() => setCardFocus((current) => (current === key ? null : key))}
+          >
+            <span>{label}</span>
+            <strong>
+              <MoneyLines lines={totalsByCurrency(detail.totals, key, detail.currency)} />
+            </strong>
+          </button>
+        ))}
       </section>
 
       {detail.closedMessage && canEditPayroll ? (
@@ -1038,6 +1647,89 @@ export default function OrgPayrollPage({ permissions }: Props) {
           <div>
             <strong>This payroll is closed</strong>
             <p>{detail.closedMessage}</p>
+          </div>
+        </section>
+      ) : null}
+
+      {stale.length > 0 ? (
+        <section className="payrun-callout" role="status">
+          <AlertTriangle size={17} aria-hidden />
+          <div>
+            <strong>{staleTitle(stale.length)}</strong>
+            <p>Recalculate and review the new amounts before you finalize.</p>
+            <StaleList rows={stale} />
+          </div>
+        </section>
+      ) : null}
+
+      {earlierDrafts ? (
+        <section className="payrun-callout">
+          <Info size={17} aria-hidden />
+          <div>
+            <strong>Finalize {earlierDrafts} first</strong>
+            <p>
+              Drafts are still open there. Going oldest month first lets each month's tax count the
+              ones before it.
+            </p>
+          </div>
+        </section>
+      ) : null}
+
+      {detail.missingPeople.length > 0 ? (
+        <section className="payrun-callout">
+          <AlertTriangle size={17} aria-hidden />
+          <div>
+            <strong>
+              {detail.missingPeople.length}{" "}
+              {detail.missingPeople.length === 1 ? "person has" : "people have"} a salary for this
+              month but no payslip
+            </strong>
+            {!canEditPayroll ? (
+              <p>Ask Finance to add them.</p>
+            ) : detail.closed ? (
+              <p>
+                Adding someone reopens this payroll for their payslip only. Attendance and leave
+                stay locked.
+              </p>
+            ) : null}
+            <ul className="payrun-excluded-list">
+              {detail.missingPeople.map((person) => (
+                <li key={person.membershipId}>
+                  <span>{person.name}</span>
+                  {canEditPayroll ? (
+                    <span className="payrun-excluded-actions">
+                      <Button
+                        variant="ghost"
+                        className="btn-sm"
+                        aria-label={`Add ${person.name}`}
+                        disabled={busy}
+                        onClick={() => void addMissing(person)}
+                      >
+                        Add
+                      </Button>
+                    </span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      ) : null}
+
+      {detail.anniversaries.length > 0 ? (
+        <section className="payrun-callout">
+          <Gift size={17} aria-hidden />
+          <div>
+            <strong>
+              {detail.anniversaries.length}{" "}
+              {detail.anniversaries.length === 1 ? "person reaches" : "people reach"} a work
+              anniversary in {detail.label}
+            </strong>
+            <ul className="payrun-excluded-list">
+              {detail.anniversaries.map((row) => (
+                <li key={`${row.membershipId}-${row.months}`}>{anniversaryLine(row)}</li>
+              ))}
+            </ul>
           </div>
         </section>
       ) : null}
@@ -1051,17 +1743,29 @@ export default function OrgPayrollPage({ permissions }: Props) {
               payslip this month
             </strong>
             <p>
-              Assign a salary in Salary Structure, then recalculate drafts to include them.{" "}
+              Fix each one below, then recalculate drafts to include them.{" "}
               <button type="button" onClick={() => setShowExcluded((open) => !open)}>
                 {showExcluded ? "Hide" : "Show"} who
               </button>
             </p>
             {showExcluded ? (
-              <ul>
+              <ul className="payrun-excluded-list">
                 {detail.excluded.map((row) => (
                   <li key={row.membershipId}>
-                    <strong>{row.name}</strong>
-                    {row.employeeNumber ? ` (${row.employeeNumber})` : ""} — {row.reason}
+                    <span>
+                      <strong>{row.name}</strong>
+                      {row.employeeNumber ? ` (${row.employeeNumber})` : ""} — {row.reason}
+                    </span>
+                    <span className="payrun-excluded-actions">
+                      {canAssignSalary ? (
+                        <Link
+                          className="btn ghost btn-sm"
+                          to={`${orgPath(orgSlug, "payroll")}?assign=${encodeURIComponent(row.membershipId)}&returnTo=${encodeURIComponent(location.pathname + location.search)}`}
+                        >
+                          Assign salary
+                        </Link>
+                      ) : null}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -1129,7 +1833,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                   key={action}
                   variant={action === "publish" || action === "finalize" ? "primary" : "ghost"}
                   onClick={() =>
-                    askAction(
+                    void askAction(
                       action,
                       selectedRows.map((row) => row.id),
                     )
@@ -1146,12 +1850,12 @@ export default function OrgPayrollPage({ permissions }: Props) {
 
       <PagedTable
         items={visibleRows}
-        resetKey={`${statusFilter}|${search}`}
+        resetKey={`${statusFilter}|${cardFocus}|${search}|${showReimbursements}`}
         itemLabel="payslips"
-        className="payrun-table-wrap"
+        className="payrun-table-wrap payrun-breakdown-wrap"
       >
         {(pageRows) => (
-          <table className="payrun-table data-table">
+          <table className="payrun-table payrun-table--breakdown data-table">
             <thead>
               <tr>
                 {canSelect ? (
@@ -1165,20 +1869,27 @@ export default function OrgPayrollPage({ permissions }: Props) {
                     />
                   </th>
                 ) : null}
-                <th>Employee</th>
-                <th className="num">Paid days</th>
-                <th className="num">Gross</th>
-                <th className="num">Deductions</th>
-                <th className="num">Reimb.</th>
-                <th className="num">Net pay</th>
-                <th>Status</th>
-                <th aria-label="Open" />
+                <th className="payrun-person-column">Employee</th>
+                <th className="num payrun-breakdown-secondary">Paid days</th>
+                <th className="num payrun-breakdown-secondary">Gross</th>
+                <th className="num payrun-breakdown-secondary">Deductions</th>
+                {showReimbursements ? (
+                  <th className="num payrun-breakdown-secondary payrun-breakdown-reimbursements">
+                    Reimbursements
+                  </th>
+                ) : null}
+                <th className="num payrun-breakdown-net">Net pay</th>
+                <th className="payrun-breakdown-status">Status</th>
+                <th className="payrun-chevron" aria-label="Open" />
               </tr>
             </thead>
             <tbody>
               {visibleRows.length === 0 ? (
                 <tr>
-                  <td colSpan={canSelect ? 9 : 8} className="payrun-none">
+                  <td
+                    colSpan={(canSelect ? 9 : 8) - (showReimbursements ? 0 : 1)}
+                    className="payrun-none"
+                  >
                     {detail.payslips.length === 0
                       ? "Nobody has a payslip in this payroll yet."
                       : "No payslips match these filters."}
@@ -1187,7 +1898,53 @@ export default function OrgPayrollPage({ permissions }: Props) {
               ) : (
                 pageRows.map((row) => {
                   const lop = row.unpaidLeaveDays + row.manualLopDays;
-                  const warn = row.notes.some((note) => note.code === "negative_net_pay");
+                  const warn = row.notes.some(
+                    (note) =>
+                      note.code === "negative_net_pay" ||
+                      note.code === "arrears_outdated" ||
+                      note.code === "payroll_deduction_failed" ||
+                      note.code === "professional_tax_state_missing",
+                  );
+                  const paidDays = (
+                    <>
+                      {formatDays(row.paidDays)}
+                      <span className="payrun-of"> / {row.daysInPeriod}</span>
+                      {lop > 0 ? <span className="payrun-lop">{formatDays(lop)} LOP</span> : null}
+                      {row.extraDays > 0 ? (
+                        <span className="payrun-lop">+{formatDays(row.extraDays)} extra</span>
+                      ) : null}
+                    </>
+                  );
+                  const gross = formatPayslipMoney(row.grossEarnings, row.currency);
+                  const deductions = formatPayslipMoney(row.totalDeductions, row.currency);
+                  const reimbursements = row.reimbursementTotal
+                    ? formatPayslipMoney(row.reimbursementTotal, row.currency)
+                    : "—";
+                  const status = (
+                    <div className="payrun-breakdown-status-content">
+                      <span className={`payrun-status is-${row.status}`}>
+                        {STATUS_LABEL[row.status]}
+                        {staleIds.has(row.id) ? (
+                          <span
+                            className="payrun-stale"
+                            role="img"
+                            aria-label="Out of date"
+                            title="Out of date"
+                          >
+                            <RefreshCw size={11} aria-hidden />
+                          </span>
+                        ) : null}
+                      </span>
+                      {row.notes.length ? (
+                        <span
+                          className={`payrun-note-dot${warn ? " is-danger" : ""}`}
+                          title={row.notes.map((note) => note.message).join("\n")}
+                        >
+                          <Info size={13} aria-hidden />
+                        </span>
+                      ) : null}
+                    </div>
+                  );
                   return (
                     <tr
                       key={row.id}
@@ -1213,41 +1970,56 @@ export default function OrgPayrollPage({ permissions }: Props) {
                               .filter(Boolean)
                               .join(" · ") || "—"}
                           </span>
+                          {row.finalSettlement ? (
+                            <span>
+                              Full and final settlement · Last working day{" "}
+                              {formatShortDate(row.employee.lastWorkingDay)}
+                            </span>
+                          ) : null}
                         </div>
+                        <CompactTableDetails
+                          items={[
+                            { label: "Paid days", value: paidDays },
+                            { label: "Gross pay", value: gross },
+                            { label: "Deductions", value: deductions },
+                            ...(showReimbursements
+                              ? [{ label: "Reimbursements", value: reimbursements }]
+                              : []),
+                            {
+                              label: "Status",
+                              value: status,
+                              className: "payrun-breakdown-status-detail",
+                            },
+                          ]}
+                        />
                       </td>
-                      <td className="num">
-                        {formatDays(row.paidDays)}
-                        <span className="payrun-of"> / {row.daysInPeriod}</span>
-                        {lop > 0 ? <span className="payrun-lop">{formatDays(lop)} LOP</span> : null}
+                      <td className="num payrun-breakdown-secondary">{paidDays}</td>
+                      <td className="num payrun-breakdown-secondary">{gross}</td>
+                      <td className="num payrun-breakdown-secondary">{deductions}</td>
+                      {showReimbursements ? (
+                        <td className="num payrun-breakdown-secondary">{reimbursements}</td>
+                      ) : null}
+                      <td
+                        className={`num payrun-breakdown-net payrun-strong${warn ? " payrun-negative" : ""}`}
+                      >
+                        {formatPayslipMoney(row.netPay, row.currency)}
                       </td>
-                      <td className="num">{formatMoney(row.grossEarnings, row.currency)}</td>
-                      <td className="num">{formatMoney(row.totalDeductions, row.currency)}</td>
-                      <td className="num">
-                        {row.reimbursementTotal
-                          ? formatMoney(row.reimbursementTotal, row.currency)
-                          : "—"}
-                      </td>
-                      <td className={`num payrun-strong${warn ? " payrun-negative" : ""}`}>
-                        {formatMoney(row.netPay, row.currency)}
-                      </td>
-                      <td>
-                        <span className={`payrun-status is-${row.status}`}>
-                          {STATUS_LABEL[row.status]}
-                        </span>
-                        {row.notes.length ? (
-                          <span
-                            className={`payrun-note-dot${warn ? " is-danger" : ""}`}
-                            title={row.notes.map((note) => note.message).join("\n")}
-                          >
-                            <Info size={13} aria-hidden />
-                          </span>
-                        ) : null}
-                      </td>
+                      <td className="payrun-breakdown-status">{status}</td>
                       <td className="payrun-chevron">
                         {slipLoadingId === row.id ? (
                           <span className="payrun-spinner" aria-label="Opening" />
                         ) : (
-                          <ChevronRight size={16} aria-hidden />
+                          <button
+                            type="button"
+                            className="payrun-icon-btn"
+                            aria-label={"Open payslip for " + row.employee.name}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              void openSlip(row.id);
+                            }}
+                          >
+                            <ChevronRight size={16} aria-hidden />
+                          </button>
                         )}
                       </td>
                     </tr>
@@ -1282,148 +2054,501 @@ export default function OrgPayrollPage({ permissions }: Props) {
                   ) : null}
 
                   {slipEditable ? (
-                    <section className="payrun-edit">
-                      <h3>Adjust this payslip</h3>
-                      <div className="payrun-edit-row payrun-edit-lop-row">
-                        <label className="payrun-field">
-                          <span>Extra loss-of-pay days</span>
-                          <input
-                            type="number"
-                            min={0}
-                            max={31}
-                            step={0.5}
-                            value={lopDraft}
-                            onChange={(event) => setLopDraft(event.target.value)}
-                            placeholder="0"
-                          />
-                        </label>
-                        <Button variant="ghost" onClick={saveLop} disabled={busy}>
-                          Apply
-                        </Button>
-                      </div>
-                      <p className="payrun-hint">
-                        For absences not recorded as unpaid leave. Approved unpaid leave (
-                        {formatDays(slip.unpaidLeaveDays)} day
-                        {slip.unpaidLeaveDays === 1 ? "" : "s"}) is already counted.
-                      </p>
-                      <div className="payrun-edit-row payrun-edit-adjustment-row">
-                        <label className="payrun-field payrun-field-kind">
-                          <span>Type</span>
-                          <Select
-                            value={adjustment.kind}
-                            onChange={(value) => {
-                              const kind = value === "deduction" ? "deduction" : "earning";
-                              setAdjustment((current) =>
-                                current.kind === kind ? current : { ...current, kind, label: "" },
-                              );
-                            }}
-                            options={[
-                              { value: "earning", label: "Earning" },
-                              { value: "deduction", label: "Deduction" },
-                            ]}
-                            aria-label="Adjustment type"
-                            disabled={busy}
-                          />
-                        </label>
-                        <label
-                          className="payrun-field payrun-field-grow"
-                          htmlFor="payrun-adjustment-name"
-                        >
-                          <span>Name</span>
-                          <Select
-                            id="payrun-adjustment-name"
-                            value={adjustment.label}
-                            onChange={(label) =>
-                              setAdjustment((current) => ({ ...current, label }))
-                            }
-                            options={adjustmentNameOptions}
-                            disabled={busy || adjustmentNameOptions.length === 0}
-                            placeholder={
-                              adjustmentComponents === null
-                                ? "Loading components…"
-                                : adjustmentComponents === "unavailable"
-                                  ? "Components unavailable"
-                                  : adjustmentNameOptions.length
-                                    ? "Select salary component"
-                                    : `No active ${adjustment.kind} components`
-                            }
-                          />
-                        </label>
-                        <label className="payrun-field payrun-field-amount">
-                          <span>Amount</span>
-                          <input
-                            type="number"
-                            min={0}
-                            step="0.01"
-                            value={adjustment.amount}
-                            disabled={busy}
-                            onChange={(event) =>
-                              setAdjustment((current) => ({
-                                ...current,
-                                amount: event.target.value,
-                              }))
-                            }
-                            placeholder="0"
-                          />
-                        </label>
-                        <div className="payrun-edit-actions">
-                          <Button
-                            variant="ghost"
-                            onClick={() => void addAdjustment()}
-                            disabled={busy || !selectedAdjustment || selectedAdjustment.disabled}
-                          >
-                            {editingAdjustment ? (
-                              "Save"
-                            ) : (
-                              <>
-                                <Plus size={15} aria-hidden /> Add
-                              </>
-                            )}
-                          </Button>
-                          {editingAdjustment ? (
-                            <Button variant="ghost" onClick={cancelEditAdjustment} disabled={busy}>
-                              Cancel
-                            </Button>
+                    <section className="payrun-edit payrun-adjust">
+                      <button
+                        type="button"
+                        className="payrun-adjust-head"
+                        aria-expanded={adjustOpen}
+                        aria-controls="payrun-adjust-body"
+                        onClick={() => setAdjustOpen((open) => !open)}
+                      >
+                        <h3>Days and one-off items</h3>
+                        <ChevronDown size={16} aria-hidden className="payrun-adjust-chevron" />
+                      </button>
+                      {!adjustOpen ? (
+                        <div className="payrun-adjust-summary">
+                          {adjustDirty ? <span className="is-unsaved">Unsaved changes</span> : null}
+                          {slip.manualLopDays > 0 ? (
+                            <span>
+                              <b>{formatDays(slip.manualLopDays)}</b> loss-of-pay day
+                              {slip.manualLopDays === 1 ? "" : "s"}
+                            </span>
+                          ) : null}
+                          {slip.extraDays > 0 ? (
+                            <span>
+                              <b>{formatDays(slip.extraDays)}</b> extra day
+                              {slip.extraDays === 1 ? "" : "s"}
+                            </span>
+                          ) : null}
+                          {slip.adjustments
+                            .filter((entry) => !excludedPfAdjustments.includes(entry))
+                            .map((entry) => (
+                              <span key={entry.id}>
+                                {entry.label} {formatMoney(entry.amount, slip.currency)}
+                              </span>
+                            ))}
+                          {!adjustDirty &&
+                          !slip.manualLopDays &&
+                          !slip.extraDays &&
+                          !slip.adjustments.length ? (
+                            <p className="payrun-hint">
+                              Loss-of-pay days, extra days, bonuses and other one-off items.
+                            </p>
                           ) : null}
                         </div>
-                      </div>
-                      {adjustmentComponents === "unavailable" ? (
-                        <div className="payrun-edit-row">
-                          <p className="payrun-hint" role="status">
-                            Could not load salary components.
-                          </p>
-                          <Button
-                            variant="ghost"
-                            onClick={() => setComponentLoadAttempt((attempt) => attempt + 1)}
-                          >
-                            Retry
-                          </Button>
+                      ) : (
+                        <div id="payrun-adjust-body" className="payrun-adjust-body">
+                          <div className="payrun-adjust-group">
+                            <h4>Days</h4>
+                            <p className="payrun-hint">
+                              Change only if attendance missed something. Approved unpaid leave (
+                              {formatDays(slip.unpaidLeaveDays)} day
+                              {slip.unpaidLeaveDays === 1 ? "" : "s"}) is already counted.
+                            </p>
+                            {(
+                              [
+                                [
+                                  "Loss-of-pay days",
+                                  "Absences not recorded as leave",
+                                  lopDraft,
+                                  setLopDraft,
+                                  lopDirty,
+                                ],
+                                [
+                                  "Extra days worked",
+                                  `Paid at monthly pay ÷ ${slip.daysInPeriod}`,
+                                  extraDaysDraft,
+                                  setExtraDaysDraft,
+                                  extraDaysDirty,
+                                ],
+                              ] as const
+                            ).map(([label, help, draft, setDraft, dirty]) => (
+                              <div className="payrun-adjust-line" key={label}>
+                                <span className="payrun-adjust-label">
+                                  {label}
+                                  <small>{help}</small>
+                                </span>
+                                {dirty ? (
+                                  <span className="payrun-adjust-state is-unsaved">Not saved</span>
+                                ) : parseDays(draft) > 0 ? (
+                                  <span className="payrun-adjust-state is-saved">Applied</span>
+                                ) : null}
+                                <span className="payrun-adjust-stepper">
+                                  <button
+                                    type="button"
+                                    aria-label={`Fewer ${label.toLowerCase()}`}
+                                    disabled={busy}
+                                    onClick={() => stepDays(draft, setDraft, -0.5)}
+                                  >
+                                    −
+                                  </button>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    max={31}
+                                    step={0.5}
+                                    value={draft}
+                                    aria-label={label}
+                                    disabled={busy}
+                                    onChange={(event) => setDraft(event.target.value)}
+                                    placeholder="0"
+                                  />
+                                  <button
+                                    type="button"
+                                    aria-label={`More ${label.toLowerCase()}`}
+                                    disabled={busy}
+                                    onClick={() => stepDays(draft, setDraft, 0.5)}
+                                  >
+                                    +
+                                  </button>
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+
+                          <div className="payrun-adjust-group">
+                            <h4>Items</h4>
+                            <p className="payrun-hint">
+                              For this month, or repeated for a set number of months. Regular pay
+                              belongs in Salary Structure.
+                            </p>
+                            {[
+                              ...slip.adjustments
+                                .filter((entry) => !excludedPfAdjustments.includes(entry))
+                                .map((entry) => ({
+                                  ...withStagedEdit(
+                                    entry,
+                                    itemEdits[entry.id],
+                                    Boolean(slip.finalSettlement),
+                                  ),
+                                  pending: itemRemovals.includes(entry.id)
+                                    ? ("removed" as const)
+                                    : itemEdits[entry.id]
+                                      ? ("changed" as const)
+                                      : null,
+                                })),
+                              ...itemAdds.map((entry) => ({ ...entry, pending: "new" as const })),
+                            ].map((entry) => (
+                              <div
+                                className={`payrun-adjust-item${entry.pending === "removed" ? " is-removed" : ""}`}
+                                key={entry.id}
+                                id={`payrun-adjust-item-${entry.id}`}
+                              >
+                                <span className={`payrun-adjust-kind is-${entry.kind}`}>
+                                  {entry.kind === "earning"
+                                    ? "Extra pay"
+                                    : entry.kind === "deduction"
+                                      ? "Deduction"
+                                      : "Reimbursement"}
+                                </span>
+                                <span className="payrun-adjust-label">
+                                  {entry.label}
+                                  {"repeat" in entry && entry.repeat ? (
+                                    <span className="payrun-adjust-repeat">
+                                      {" "}
+                                      · {repeatLabel(entry.repeat)}
+                                    </span>
+                                  ) : "months" in entry && entry.months ? (
+                                    <span className="payrun-adjust-repeat">
+                                      {" "}
+                                      · {entry.months} months
+                                    </span>
+                                  ) : null}
+                                </span>
+                                {entry.pending ? (
+                                  <span className="payrun-adjust-state is-unsaved">
+                                    {entry.pending === "removed"
+                                      ? stopPlans.includes(entry.id)
+                                        ? "Will stop"
+                                        : "repeat" in entry && entry.repeat
+                                          ? "Skipped this month"
+                                          : "Will be removed"
+                                      : "Not saved"}
+                                  </span>
+                                ) : null}
+                                <strong>{formatMoney(entry.amount, slip.currency)}</strong>
+                                {entry.pending === "removed" ? (
+                                  <button
+                                    type="button"
+                                    className="payrun-adjust-undo"
+                                    onClick={() => undoRemoval(entry.id)}
+                                    disabled={busy}
+                                  >
+                                    Undo
+                                  </button>
+                                ) : (
+                                  <span className="payrun-row-actions">
+                                    <button
+                                      type="button"
+                                      className="payrun-remove"
+                                      onClick={() => editAdjustment(entry)}
+                                      disabled={busy}
+                                      aria-label={`Edit ${entry.label}`}
+                                    >
+                                      <Pencil size={12} />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="payrun-remove"
+                                      onClick={() => stageRemoval(entry.id)}
+                                      disabled={busy}
+                                      aria-label={`Remove ${entry.label}`}
+                                    >
+                                      <X size={13} />
+                                    </button>
+                                  </span>
+                                )}
+                              </div>
+                            ))}
+                            {itemFormOpen ? (
+                              <div className="payrun-adjust-form">
+                                <div
+                                  className="payrun-adjust-kinds"
+                                  role="radiogroup"
+                                  aria-label="Item type"
+                                >
+                                  {(
+                                    [
+                                      ["reimbursement", "Reimbursement"],
+                                      ["earning", "Extra pay"],
+                                      ["deduction", "Deduction"],
+                                    ] as const
+                                  ).map(([kind, label]) => (
+                                    <button
+                                      key={kind}
+                                      type="button"
+                                      role="radio"
+                                      aria-checked={adjustment.kind === kind}
+                                      className={adjustment.kind === kind ? "is-active" : ""}
+                                      disabled={
+                                        busy || (kind === "reimbursement" && Boolean(editingRepeat))
+                                      }
+                                      onClick={() =>
+                                        setAdjustment((current) =>
+                                          current.kind === kind
+                                            ? current
+                                            : { ...current, kind, label: "" },
+                                        )
+                                      }
+                                    >
+                                      {label}
+                                    </button>
+                                  ))}
+                                </div>
+                                <div className="payrun-edit-row payrun-edit-adjustment-row">
+                                  <label
+                                    className="payrun-field payrun-field-grow"
+                                    htmlFor="payrun-adjustment-name"
+                                  >
+                                    <span>Name</span>
+                                    {isReimbursement ? (
+                                      <input
+                                        id="payrun-adjustment-name"
+                                        type="text"
+                                        maxLength={120}
+                                        value={adjustment.label}
+                                        disabled={busy}
+                                        placeholder="e.g. Travel to client site"
+                                        onChange={(event) =>
+                                          setAdjustment((current) => ({
+                                            ...current,
+                                            label: event.target.value,
+                                          }))
+                                        }
+                                      />
+                                    ) : (
+                                      <Select
+                                        id="payrun-adjustment-name"
+                                        value={adjustment.label}
+                                        onChange={(label) =>
+                                          setAdjustment((current) => ({ ...current, label }))
+                                        }
+                                        options={adjustmentNameOptions}
+                                        disabled={busy || adjustmentNameOptions.length === 0}
+                                        placeholder={
+                                          adjustmentComponents === null
+                                            ? "Loading components…"
+                                            : adjustmentComponents === "unavailable"
+                                              ? "Components unavailable"
+                                              : adjustmentNameOptions.length
+                                                ? "Select salary component"
+                                                : `No active ${adjustment.kind} components`
+                                        }
+                                      />
+                                    )}
+                                  </label>
+                                  <label className="payrun-field payrun-field-amount">
+                                    <span>
+                                      {editingRepeat || (canSetMonths && adjustment.months > 1)
+                                        ? "Per month"
+                                        : "Amount"}
+                                    </span>
+                                    <input
+                                      ref={adjustmentAmountRef}
+                                      type="number"
+                                      min={0}
+                                      step="0.01"
+                                      value={adjustment.amount}
+                                      disabled={busy}
+                                      onChange={(event) =>
+                                        setAdjustment((current) => ({
+                                          ...current,
+                                          amount: event.target.value,
+                                        }))
+                                      }
+                                      placeholder="0"
+                                    />
+                                  </label>
+                                  {canSetMonths ? (
+                                    <div className="payrun-field payrun-months">
+                                      <span id="payrun-months-label">Months</span>
+                                      <span
+                                        className="payrun-adjust-stepper"
+                                        role="group"
+                                        aria-labelledby="payrun-months-label"
+                                      >
+                                        <button
+                                          type="button"
+                                          aria-label="One month fewer"
+                                          disabled={busy || adjustment.months <= minMonths}
+                                          onClick={() =>
+                                            setAdjustment((current) => ({
+                                              ...current,
+                                              months: Math.max(minMonths, current.months - 1),
+                                            }))
+                                          }
+                                        >
+                                          −
+                                        </button>
+                                        <input
+                                          type="number"
+                                          min={minMonths}
+                                          max={MAX_REPEAT_MONTHS}
+                                          step={1}
+                                          aria-labelledby="payrun-months-label"
+                                          value={adjustment.months}
+                                          disabled={busy}
+                                          onChange={(event) => {
+                                            const months = Math.trunc(Number(event.target.value));
+                                            setAdjustment((current) => ({
+                                              ...current,
+                                              months: Number.isFinite(months)
+                                                ? Math.min(MAX_REPEAT_MONTHS, Math.max(1, months))
+                                                : 1,
+                                            }));
+                                          }}
+                                          // On blur, so typing 12 is not cut short at 1.
+                                          onBlur={() =>
+                                            setAdjustment((current) => ({
+                                              ...current,
+                                              months: Math.max(minMonths, current.months),
+                                            }))
+                                          }
+                                        />
+                                        <button
+                                          type="button"
+                                          aria-label="One month more"
+                                          disabled={busy || adjustment.months >= MAX_REPEAT_MONTHS}
+                                          onClick={() =>
+                                            setAdjustment((current) => ({
+                                              ...current,
+                                              months: Math.min(
+                                                MAX_REPEAT_MONTHS,
+                                                current.months + 1,
+                                              ),
+                                            }))
+                                          }
+                                        >
+                                          +
+                                        </button>
+                                      </span>
+                                    </div>
+                                  ) : null}
+                                  <div className="payrun-edit-actions">
+                                    <Button
+                                      className="btn-sm"
+                                      onClick={stageAdjustment}
+                                      disabled={
+                                        busy || !selectedAdjustment || selectedAdjustment.disabled
+                                      }
+                                    >
+                                      {editingAdjustment ? "Update" : "Add"}
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      className="btn-sm"
+                                      onClick={cancelEditAdjustment}
+                                      disabled={busy}
+                                    >
+                                      Cancel
+                                    </Button>
+                                  </div>
+                                </div>
+                                {adjustmentComponents === "unavailable" ? (
+                                  <div className="payrun-edit-row">
+                                    <p className="payrun-hint" role="status">
+                                      Could not load salary components.
+                                    </p>
+                                    <Button
+                                      variant="ghost"
+                                      onClick={() =>
+                                        setComponentLoadAttempt((attempt) => attempt + 1)
+                                      }
+                                    >
+                                      Retry
+                                    </Button>
+                                  </div>
+                                ) : null}
+                                <p className="payrun-hint">
+                                  {adjustment.kind === "reimbursement"
+                                    ? "Paying back money the employee spent. Shown under Reimbursements, not taxed, added after deductions."
+                                    : adjustment.kind === "deduction"
+                                      ? "Taken off this month's pay."
+                                      : "Extra pay this month, such as a bonus or arrears. Counted in gross and taxed."}{" "}
+                                  {isReimbursement
+                                    ? "One-off, for this month only."
+                                    : editingRepeat
+                                      ? `Months is the total. ${minMonths} ${minMonths === 1 ? "is" : "are"} already taken, counting this payslip. Changes apply to this payslip and later ones.`
+                                      : adjustment.months > 1
+                                        ? `Added to this and the next ${adjustment.months - 1} payslip${adjustment.months === 2 ? "" : "s"}.${adjustment.kind === "deduction" ? " If the person leaves first, any deduction left is recovered in the full and final settlement." : ""}`
+                                        : `For this month only.${canSetMonths ? " Set Months to repeat it on later payslips." : ""}`}
+                                </p>
+                                {!editingRepeat &&
+                                adjustment.kind === "earning" &&
+                                /reimburs/i.test(adjustment.label) ? (
+                                  <div className="payrun-edit-row">
+                                    <p className="payrun-hint payrun-hint-warning" role="status">
+                                      This looks like a reimbursement. As extra pay it is taxed and
+                                      counted in gross.
+                                    </p>
+                                    <Button
+                                      variant="ghost"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        setAdjustment((current) => ({
+                                          ...current,
+                                          kind: "reimbursement",
+                                        }))
+                                      }
+                                    >
+                                      Add as reimbursement
+                                    </Button>
+                                  </div>
+                                ) : null}
+                                {automaticEmployeePf && adjustment.kind === "deduction" ? (
+                                  <p className="payrun-hint">
+                                    Payroll already deducts employee PF for this payslip.
+                                  </p>
+                                ) : null}
+                              </div>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                className="payrun-adjust-add"
+                                disabled={busy}
+                                onClick={() => {
+                                  setAdjustment(emptyAdjustment);
+                                  setEditingAdjustment(null);
+                                  setItemFormOpen(true);
+                                }}
+                              >
+                                <Plus size={15} aria-hidden /> Add item
+                              </Button>
+                            )}
+                            {excludedPfAdjustments.map((entry) => (
+                              <div
+                                key={entry.id}
+                                id={`payrun-adjust-item-${entry.id}`}
+                                className="payrun-edit-row"
+                              >
+                                <p className="payrun-hint">
+                                  Excluded one-off: {entry.label} (
+                                  {formatMoney(entry.amount, slip.currency)})
+                                </p>
+                                {itemRemovals.includes(entry.id) ? (
+                                  <button
+                                    type="button"
+                                    className="payrun-adjust-undo"
+                                    onClick={() => undoRemoval(entry.id)}
+                                    disabled={busy}
+                                  >
+                                    Will be removed · Undo
+                                  </button>
+                                ) : (
+                                  <Button
+                                    variant="ghost"
+                                    className="btn-sm"
+                                    disabled={busy}
+                                    onClick={() => stageRemoval(entry.id)}
+                                  >
+                                    Remove excluded adjustment
+                                  </Button>
+                                )}
+                              </div>
+                            ))}
+                          </div>
                         </div>
-                      ) : null}
-                      <p className="payrun-hint">
-                        One-off amounts for this month only. Recurring pay belongs in Salary
-                        Structure.
-                      </p>
-                      {automaticEmployeePf && adjustment.kind === "deduction" ? (
-                        <p className="payrun-hint">
-                          Payroll already deducts employee PF for this payslip.
-                        </p>
-                      ) : null}
-                      {excludedPfAdjustments.map((entry) => (
-                        <div key={entry.id} className="payrun-edit-row">
-                          <p className="payrun-hint">
-                            Excluded one-off: {entry.label} (
-                            {formatMoney(entry.amount, slip.currency)})
-                          </p>
-                          <Button
-                            variant="ghost"
-                            disabled={busy}
-                            onClick={() => removeAdjustment(entry.id)}
-                          >
-                            Remove excluded adjustment
-                          </Button>
-                        </div>
-                      ))}
+                      )}
                     </section>
                   ) : null}
 
@@ -1431,15 +2556,41 @@ export default function OrgPayrollPage({ permissions }: Props) {
                     slip={slip}
                     reviewer
                     onClose={closeSlip}
+                    onAdd={slipEditable ? addItem : undefined}
+                    rowAmount={slipEditable ? lineAmount : undefined}
                     rowAction={
                       slipEditable
                         ? (item) =>
-                            item.source === "adjustment" ? (
+                            item.source !== "adjustment" ? (
+                              lineActions(item)
+                            ) : item.sourceId && itemRemovals.includes(item.sourceId) ? (
+                              <button
+                                type="button"
+                                className="payrun-adjust-undo payslip-line-undo"
+                                onClick={() => item.sourceId && undoRemoval(item.sourceId)}
+                                disabled={busy}
+                                aria-label={`Undo removing ${item.label}`}
+                              >
+                                Undo
+                              </button>
+                            ) : (
                               <span className="payrun-row-actions">
                                 <button
                                   type="button"
                                   className="payrun-remove"
-                                  onClick={() => editAdjustment(item)}
+                                  onClick={() => {
+                                    const saved = slip.adjustments.find(
+                                      (entry) => entry.id === item.sourceId,
+                                    );
+                                    if (!saved) return;
+                                    editAdjustment(
+                                      withStagedEdit(
+                                        saved,
+                                        itemEdits[saved.id],
+                                        Boolean(slip.finalSettlement),
+                                      ),
+                                    );
+                                  }}
                                   disabled={busy}
                                   aria-label={`Edit ${item.label}`}
                                 >
@@ -1448,20 +2599,35 @@ export default function OrgPayrollPage({ permissions }: Props) {
                                 <button
                                   type="button"
                                   className="payrun-remove"
-                                  onClick={() => removeAdjustment(item.sourceId)}
+                                  onClick={() => item.sourceId && removeFromLine(item.sourceId)}
                                   disabled={busy}
                                   aria-label={`Remove ${item.label}`}
                                 >
                                   <X size={13} />
                                 </button>
                               </span>
-                            ) : null
+                            )
                         : undefined
                     }
                   />
                 </div>
 
-                {canEdit && actionsForSelection([slip.status]).length ? (
+                {slipEditable && adjustDirty ? (
+                  <footer className="payrun-drawer-foot is-unsaved">
+                    <p role="status">
+                      <strong>
+                        {changeCount} unsaved change{changeCount === 1 ? "" : "s"}
+                      </strong>
+                      Only for this {slip.period.label} payslip. Pay and tax update when you save.
+                    </p>
+                    <Button variant="ghost" onClick={discardAdjustChanges} disabled={busy}>
+                      Discard
+                    </Button>
+                    <Button onClick={() => void saveAdjustChanges()} disabled={busy}>
+                      Save changes
+                    </Button>
+                  </footer>
+                ) : canEdit && actionsForSelection([slip.status]).length ? (
                   <footer className="payrun-drawer-foot">
                     {actionsForSelection([slip.status]).map((action) => (
                       <Button
@@ -1469,7 +2635,7 @@ export default function OrgPayrollPage({ permissions }: Props) {
                         variant={
                           action === "publish" || action === "finalize" ? "primary" : "ghost"
                         }
-                        onClick={() => askAction(action, [slip.id])}
+                        onClick={() => askSlipAction(action, slip.id)}
                         disabled={busy}
                       >
                         {ACTION_LABEL[action]}
@@ -1487,17 +2653,48 @@ export default function OrgPayrollPage({ permissions }: Props) {
         open={Boolean(pending)}
         title={pendingCopy?.title ?? ""}
         confirmLabel={
-          pending
-            ? `${pendingCopy?.confirm} ${pending.ids.length} payslip${pending.ids.length === 1 ? "" : "s"}`
-            : ""
+          pendingStale.length > 0
+            ? "Recalculate"
+            : pending
+              ? `${pendingCopy?.confirm} ${pending.ids.length} payslip${pending.ids.length === 1 ? "" : "s"}`
+              : ""
         }
         danger={pending?.action === "skip"}
         busy={busy}
         onClose={() => setPending(null)}
-        onConfirm={runAction}
+        onConfirm={
+          pendingStale.length > 0
+            ? async () => {
+                await recalculate();
+                setPending(null);
+              }
+            : runAction
+        }
         description={
           <div className="payrun-confirm">
-            <p>{pendingCopy?.body}</p>
+            {pendingStale.length > 0 ? (
+              <div className="payrun-callout">
+                <AlertTriangle size={17} aria-hidden />
+                <div>
+                  <strong>{staleTitle(pendingStale.length)}</strong>
+                  <p>
+                    Finalizing uses the latest details, so pay will differ from what this page
+                    shows. Recalculate to review it first.
+                  </p>
+                  <StaleList rows={pendingStale} />
+                  <Button
+                    variant="ghost"
+                    data-skip-autofocus
+                    onClick={() => void runAction()}
+                    disabled={busy}
+                  >
+                    Finalize anyway
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              <p>{pendingCopy?.body}</p>
+            )}
             {pending?.action === "skip" ? (
               <label className="payrun-field">
                 <span>Reason (optional)</span>
@@ -1540,6 +2737,62 @@ export default function OrgPayrollPage({ permissions }: Props) {
           </div>
         }
       />
+
+      <ConfirmDialog
+        open={Boolean(repeatToRemove)}
+        title={`Remove ${repeatToRemove?.label ?? ""}?`}
+        description={
+          <div className="payrun-confirm">
+            <p>
+              {repeatToRemove?.repeat
+                ? `This is month ${repeatLabel(repeatToRemove.repeat)}. ${
+                    stopRepeat
+                      ? "Nothing more is added on later payslips."
+                      : "Skipping it moves the remaining months one month later."
+                  }`
+                : ""}
+            </p>
+            <label className="payrun-confirm-check">
+              <input
+                type="checkbox"
+                checked={stopRepeat}
+                onChange={(event) => setStopRepeat(event.target.checked)}
+              />
+              Stop the remaining months too
+            </label>
+          </div>
+        }
+        confirmLabel={stopRepeat ? "Stop repeating" : "Skip this month"}
+        danger={stopRepeat}
+        onClose={() => setRepeatToRemove(null)}
+        onConfirm={() => {
+          const row = repeatToRemove;
+          if (!row) return;
+          stageRemoval(row.id, true);
+          if (stopRepeat) setStopPlans((current) => [...current, row.id]);
+          setRepeatToRemove(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmLock}
+        title={`Lock ${detail.label}?`}
+        description="Leave and attendance for these dates cannot be changed until you unlock them."
+        confirmLabel={`Lock ${monthName}`}
+        busy={busy}
+        onClose={() => setConfirmLock(false)}
+        onConfirm={lockMonth}
+      />
+
+      {unlocking && detail.periodLock ? (
+        <UnlockPeriodModal
+          lock={detail.periodLock}
+          onClose={() => setUnlocking(false)}
+          onUnlocked={async () => {
+            await Promise.all([loadDetail(detail.id), loadRuns()]);
+          }}
+        />
+      ) : null}
 
       <ConfirmDialog
         open={confirmDelete}

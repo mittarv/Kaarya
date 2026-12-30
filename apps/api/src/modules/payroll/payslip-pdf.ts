@@ -1,9 +1,8 @@
 import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
-import { getLogoStorage } from "../../lib/storage/create-logo-storage.js";
-import { isInlineLogoUrl, parseInlineLogoDataUrl } from "../../lib/storage/logo-mime.js";
+import { loadOrgRasterLogo } from "../../lib/storage/create-logo-storage.js";
 import { amountInWords } from "./amount-in-words.js";
-import { formatPayrollMoney, roundPayrollAmount } from "./money-display.js";
+import { formatPayrollMoneyExact } from "./money-display.js";
 import type { PayslipDetail } from "./serialize-payslip.js";
 
 const NAVY = "#18284c";
@@ -11,7 +10,11 @@ const BLUE = "#294379";
 const MUTED = "#66718b";
 const LINE = "#dce2ed";
 const SOFT = "#f3f6fc";
-const PAGE = { width: 595.28, height: 841.89, margin: 28, footerHeight: 72 };
+const PAGE = { width: 595.28, margin: 28, footerHeight: 72, minBody: 400 };
+
+/** The footer follows the content, so a short payslip has no empty band above it. */
+export const payslipPageHeight = (bodyHeight: number) =>
+  Math.ceil(Math.max(bodyHeight, PAGE.minBody) + 12) + PAGE.footerHeight;
 const CONTENT = PAGE.width - PAGE.margin * 2;
 const LEFT = PAGE.margin;
 const NORMAL = "Poppins";
@@ -53,19 +56,8 @@ const initials = (name: string) =>
       .toUpperCase(),
   );
 
-const loadLogo = async (slip: PayslipDetail) => {
-  const url = slip.company.logoUrl;
-  if (!url) return null;
-  try {
-    if (isInlineLogoUrl(url)) {
-      const { mime, buffer } = parseInlineLogoDataUrl(url);
-      return mime === "image/png" || mime === "image/jpeg" ? buffer : null;
-    }
-    return await getLogoStorage().readOrgRasterLogo(slip.entityId, url);
-  } catch {
-    return null;
-  }
-};
+const loadLogo = async (slip: PayslipDetail) =>
+  slip.company.logoUrl ? loadOrgRasterLogo(slip.entityId, slip.company.logoUrl) : null;
 
 /** Render one page for the drawer, ZIP and email download paths. */
 export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => {
@@ -77,7 +69,7 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
     timeStyle: "short",
     timeZone: "UTC",
   }).format(new Date());
-  const money = (value: number) => formatPayrollMoney(value, slip.currency);
+  const money = (value: number) => formatPayrollMoneyExact(value, slip.currency);
   const section = (name: string) => slip.items.filter((item) => item.section === name);
   const reimbursements = slip.reimbursementTotal !== 0 ? section("reimbursement") : [];
   const employer = section("employer_contribution");
@@ -118,12 +110,13 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
       ? [{ label: "ESIC Number", value: slip.identity.esicNumber, icon: TAX_ICON }]
       : []),
   ];
-  const words = pdfText(amountInWords(roundPayrollAmount(slip.netPay), slip.currency));
+  const words = pdfText(amountInWords(slip.netPay, slip.currency));
   const periodCaption = "Payroll for the month of " + slip.period.label;
   const attendance = [
     `Paid days: ${formatDays(slip.paidDays)} / ${slip.daysInPeriod}`,
     `Employed days: ${formatDays(slip.employedDays)}`,
     `Loss-of-pay days: ${formatDays(slip.unpaidLeaveDays + slip.manualLopDays)}`,
+    ...(slip.extraDays > 0 ? [`Extra days: ${formatDays(slip.extraDays)}`] : []),
   ].join("  |  ");
 
   return new Promise((resolve, reject) => {
@@ -178,14 +171,26 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
       };
     });
     const wordsHeight = heightOf(NORMAL, 8, words, CONTENT - 24);
+    const settlementWidth = 190;
+    const titleWidth = slip.finalSettlement ? CONTENT - settlementWidth - 12 : CONTENT;
+    const facts: Array<[string, string | null]> = [
+      ["Department", slip.employee.department],
+      ["Designation", slip.employee.designation],
+      ["Date of Joining", formatDate(slip.employee.joinedOn)],
+      ...(slip.finalSettlement
+        ? [["Last Working Day", formatDate(slip.employee.lastWorkingDay)] as [string, string]]
+        : []),
+    ];
+    const factsHeight = 18 + facts.length * 19;
     let y = 97;
     const bodyHeight =
       y +
-      heightOf(BOLD, 19, title) +
+      heightOf(BOLD, 19, title, titleWidth) +
       5 +
       heightOf(NORMAL, 11, periodCaption) +
       12 +
-      86 +
+      factsHeight +
+      11 +
       70 +
       measuredTables.reduce(
         (height, table) =>
@@ -202,8 +207,8 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
       measuredPayment.reduce((sum, row) => sum + row.height, 0) +
       4 +
       heightOf(NORMAL, 8, attendance);
-    // Keep the A4 width and extend the page only when the full content cannot fit.
-    const footerTop = Math.max(PAGE.height - PAGE.footerHeight, Math.ceil(bodyHeight + 12));
+    // Keep the A4 width; the page grows or shrinks with the content.
+    const footerTop = payslipPageHeight(bodyHeight) - PAGE.footerHeight;
     doc.addPage({
       size: [PAGE.width, footerTop + PAGE.footerHeight],
       margins: { top: PAGE.margin, left: PAGE.margin, right: PAGE.margin, bottom: 12 },
@@ -281,28 +286,35 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
         8,
       );
     }
-    doc.font(BOLD).fontSize(19).fillColor(NAVY).text(title, LEFT, y, { width: CONTENT });
+    if (slip.finalSettlement) {
+      // Offset so the smaller label sits on the title's baseline.
+      doc
+        .font(BOLD)
+        .fontSize(13)
+        .fillColor(BLUE)
+        .text("Full and Final Settlement", LEFT + CONTENT - settlementWidth, y + 6.3, {
+          width: settlementWidth,
+          align: "right",
+        });
+    }
+    doc.font(BOLD).fontSize(19).fillColor(NAVY).text(title, LEFT, y, { width: titleWidth });
     y = doc.y + 5;
     doc.font(NORMAL).fontSize(11).fillColor(MUTED);
     doc.text(periodCaption, LEFT, y, { width: CONTENT });
     y = doc.y + 12;
 
-    const facts: Array<[string, string | null]> = [
-      ["Department", slip.employee.department],
-      ["Designation", slip.employee.designation],
-      ["Date of Joining", formatDate(slip.employee.joinedOn)],
-    ];
-    doc.roundedRect(LEFT, y, CONTENT, 75, 8).fillAndStroke(SOFT, "#d0dcfb");
-    mark(initials(slip.employee.name), LEFT + 18, y + 18, 40);
+    const nameTop = y + (factsHeight - 75) / 2;
+    doc.roundedRect(LEFT, y, CONTENT, factsHeight, 8).fillAndStroke(SOFT, "#d0dcfb");
+    mark(initials(slip.employee.name), LEFT + 18, nameTop + 18, 40);
     doc.font(BOLD).fontSize(15).fillColor(NAVY);
-    fitText(pdfText(slip.employee.name), LEFT + 68, y + 13, 174, 36, 15);
+    fitText(pdfText(slip.employee.name), LEFT + 68, nameTop + 13, 174, 36, 15);
     const employeeIdY = doc.y + 2;
     doc.font(NORMAL).fontSize(9).fillColor(MUTED);
     fitText(pdfText(slip.employee.employeeNumber) || "-", LEFT + 68, employeeIdY, 174, 15, 9);
     const factsX = LEFT + 262;
     doc
       .moveTo(factsX - 13, y + 8)
-      .lineTo(factsX - 13, y + 67)
+      .lineTo(factsX - 13, y + factsHeight - 8)
       .strokeColor("#d0dcfb")
       .stroke();
     facts.forEach(([label, value], index) => {
@@ -314,7 +326,7 @@ export const renderPayslipPdf = async (slip: PayslipDetail): Promise<Buffer> => 
         ellipsis: true,
       });
     });
-    y += 86;
+    y += factsHeight + 11;
 
     const totals = [
       { label: "Net Pay", value: slip.netPay, color: BLUE, operator: "" },

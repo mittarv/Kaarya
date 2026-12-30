@@ -1,8 +1,14 @@
 import { randomUUID } from "node:crypto";
 import { badRequest, HttpError, notFound } from "./errors.js";
-import { getBlobStorage } from "./storage/create-blob-storage.js";
+import {
+  addedBefore,
+  employmentScope,
+  fromEntityName,
+  loadEarlierEmployment,
+} from "./employment-history.js";
+import { getBlobStorage, openStoredUpload } from "./storage/create-blob-storage.js";
 import { employeeDocumentObjectKey } from "./storage/document-keys.js";
-import { prisma } from "./prisma.js";
+import { prisma, type Prisma } from "./prisma.js";
 import { reindexRequestSource, withRequestIndex } from "../modules/employees/request-index.js";
 
 const DOC_TYPES: Record<string, string> = {
@@ -13,6 +19,15 @@ const DOC_TYPES: Record<string, string> = {
 };
 
 export const allowedDocumentMime = (mime: string) => Object.hasOwn(DOC_TYPES, mime.toLowerCase());
+
+export const employeeDocumentContentType = (row: { mimeType: string; storageKey: string }) => {
+  const mime = row.mimeType.trim().toLowerCase();
+  if (allowedDocumentMime(mime)) return mime;
+  // Older rows can have a generic MIME type. The stored file extension is assigned by the uploader.
+  const extension = row.storageKey.split(".").at(-1)?.toLowerCase();
+  const known = Object.entries(DOC_TYPES).find(([, ext]) => ext === extension);
+  return known?.[0] ?? "application/octet-stream";
+};
 
 export const minDocumentBytes = 1024;
 export const maxDocumentBytes = 10 * 1024 * 1024;
@@ -259,15 +274,12 @@ export const replaceEmployeeDocumentFile = withRequestIndex(
     }
 
     if (!input.preserveOldFile) {
-      try {
-        await deleteEmployeeDocumentFile({
-          organizationId: input.organizationId,
-          membershipId: input.membershipId,
-          storageKey: oldStorageKey,
-        });
-      } catch {
-        // Silently ignore if old file removal fails; new file and DB record are intact
-      }
+      // Not awaited: the new file and row are saved, so the person need not wait for this.
+      void deleteEmployeeDocumentFile({
+        organizationId: input.organizationId,
+        membershipId: input.membershipId,
+        storageKey: oldStorageKey,
+      }).catch(() => undefined);
     }
 
     return updated;
@@ -333,26 +345,23 @@ export const supersedeEmployeeDocument = withRequestIndex(
       }
     })();
     if (!input.preserveOldFile) {
-      try {
-        await deleteEmployeeDocumentFile({
-          organizationId: input.organizationId,
-          membershipId: input.membershipId,
-          storageKey: input.oldStorageKey,
-        });
-      } catch {
-        // Best-effort cleanup of replaced storage file
-      }
+      // Not awaited: the new file and row are saved, so the person need not wait for this.
+      void deleteEmployeeDocumentFile({
+        organizationId: input.organizationId,
+        membershipId: input.membershipId,
+        storageKey: input.oldStorageKey,
+      }).catch(() => undefined);
     }
     return updated;
   },
 );
 
-export const readEmployeeDocumentFile = async (input: {
+export const openEmployeeDocumentFile = async (input: {
   organizationId: string;
   membershipId: string;
   storageKey: string;
 }) =>
-  getBlobStorage().getObject(
+  openStoredUpload(
     employeeDocumentObjectKey(input.organizationId, input.membershipId, input.storageKey),
   );
 
@@ -441,6 +450,75 @@ const matchesQuickBankSlotTitle = (candidate: string | null | undefined, slotTit
   if (!normCandidate || !normSlot) return false;
   return normCandidate === normSlot || normCandidate.startsWith(`${normSlot} `);
 };
+
+type DocumentOwner = { organizationId: string; membershipId: string };
+
+const addedByInclude = {
+  uploadedBy: { select: { id: true, firstName: true, lastName: true, email: true } },
+} as const;
+
+/** Files that prove who someone is, whichever section they were uploaded in. */
+const ID_PROOF: Prisma.EmployeeDocumentWhereInput = {
+  OR: [
+    { documentType: { in: ["id_proof", IDENTITY_FILE_TYPE] } },
+    {
+      documentType: { in: [...QUICK_BANK_DOC_TYPES] },
+      OR: [...QUICK_BANK_SLOT_TITLES].flatMap((title) => [
+        { title },
+        { title: { startsWith: `${title} ` } },
+      ]),
+    },
+  ],
+};
+
+/** An earlier entity's files: all of them for the person, only ID proofs for anyone else. */
+const earlierFiles =
+  (own: DocumentOwner, viewerMembershipId: string | null | undefined) =>
+  (ids: DocumentOwner, before: Date | null): Prisma.EmployeeDocumentWhereInput => ({
+    ...addedBefore(ids, before),
+    ...(before && own.membershipId !== viewerMembershipId ? ID_PROOF : {}),
+  });
+
+/** One person's documents as listed to them and to HR, with those from an earlier entity. */
+export const listPersonDocuments = async (
+  own: DocumentOwner,
+  viewerMembershipId: string | null | undefined,
+) => {
+  const earlier = await loadEarlierEmployment(prisma, own.organizationId, own.membershipId);
+  const rows = await prisma.employeeDocument.findMany({
+    where: {
+      ...employmentScope(own, earlier, earlierFiles(own, viewerMembershipId)),
+      verificationStatus: { not: "rejected" },
+    },
+    include: addedByInclude,
+    orderBy: { createdAt: "desc" },
+  });
+  return rows.map((row) => ({
+    ...serializeEmployeeDocument(row),
+    fromEntity: fromEntityName(earlier, row.organizationId),
+  }));
+};
+
+/** A document to open, from here or an earlier entity. Changing one needs the entity's own row. */
+export const findPersonDocument = async (
+  own: DocumentOwner,
+  documentId: string,
+  viewerMembershipId: string | null | undefined,
+) =>
+  prisma.employeeDocument.findFirst({
+    where: {
+      id: documentId,
+      ...employmentScope(
+        own,
+        await loadEarlierEmployment(prisma, own.organizationId, own.membershipId),
+        (ids, before) => ({
+          ...earlierFiles(own, viewerMembershipId)(ids, before),
+          // An earlier entity's rejected file is not listed, so it does not open either.
+          ...(before ? { verificationStatus: { not: "rejected" } } : {}),
+        }),
+      ),
+    },
+  });
 
 /**
  * Finds an existing document for a quick-upload bank/statutory slot (`Aadhaar` or `PAN`)

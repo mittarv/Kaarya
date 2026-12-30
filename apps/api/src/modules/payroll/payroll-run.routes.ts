@@ -3,35 +3,56 @@ import { z } from "zod";
 import { actorDisplayName, logSensitiveRead, writeAuditLog } from "../../lib/audit.js";
 import { seesSensitiveValuesPlain } from "../../lib/field-sensitivity.js";
 import { todayInTimeZone } from "../../lib/date-only.js";
+import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
 import { HttpError } from "../../lib/http.js";
 import { prisma, type Prisma } from "../../lib/prisma.js";
 import { requireAuth, requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { requireModuleEnabled } from "../../middleware/module-enabled.js";
-import { emailFinalPayslips, notifyPayslipsPublished } from "../notifications/events/payroll.js";
+import {
+  emailFinalPayslips,
+  notifyPayrollAnniversaries,
+  notifyPayslipsPublished,
+} from "../notifications/events/payroll.js";
+import { alertMonths, anniversariesInMonth, MAX_ALERT_MONTHS } from "./anniversaries.js";
 import { decimalToNumber } from "./payroll.helpers.js";
 import {
+  activePeriodLocks,
+  addMissingPayslips,
   assertRunOpen,
   calculateRun,
   applyPayslipAction,
+  componentIdList,
   deleteRun,
+  findMissingPayslips,
   lockPayrollPeriod,
-  lockRun,
+  lockPayrollRuns,
   periodLockActive,
+  type ExcludedMember,
 } from "./payroll-run.service.js";
 import {
+  isFinalSettlement,
   isHalfDayStep,
   PAYSLIP_ACTIONS,
   payrollClosedMessage,
   periodKey,
   periodLabel,
+  periodLockFor,
   periodOpenForPayroll,
   toCsv,
 } from "./payroll-run.rules.js";
-import { payrollPeriod } from "./payslip-calc.js";
+import {
+  NO_SALARY_THIS_MONTH,
+  payrollPeriod,
+  storedLineChanges,
+  type PayslipLineChange,
+} from "./payslip-calc.js";
+import { instalmentsTakenOutside } from "./recurring-adjustments.js";
 import { fileSafe, streamPayslipsZip } from "./payslip-bulk-download.js";
+import { findStaleDrafts } from "./stale-drafts.js";
 import { loadPayslipDetail, loadPayslipDetails, sendPayslipPdf } from "./payslip-read.js";
 import { serializeAdjustmentComponent } from "./serialize-payroll.js";
 import {
+  serializeMissingMonth,
   serializePayslipSummary,
   serializeRun,
   type RunStatusCounts,
@@ -45,7 +66,7 @@ const create = [requireAuth, requirePermission("payroll.create"), payrollOn] as 
 const edit = [requireAuth, requirePermission("payroll.edit"), payrollOn] as const;
 const remove = [requireAuth, requirePermission("payroll.delete"), payrollOn] as const;
 const exportCsv = [requireAuth, requirePermission("payroll.export"), payrollOn] as const;
-const ADJUSTMENT_KINDS = ["earning", "deduction"] as const;
+const ADJUSTMENT_KINDS = ["earning", "deduction", "reimbursement"] as const;
 
 /** Large entities recalculate hundreds of payslips in one go. */
 const RUN_TX = { timeout: 120_000, maxWait: 15_000 } as const;
@@ -149,23 +170,79 @@ const summarizeRuns = async (entityId: string, runs: Array<{ id: string; currenc
   return byRun;
 };
 
+/** People with no payslip who still work here; checked on read, as they may leave after a calculation. */
+const withoutOffboarded = async (entityId: string, excluded: unknown) => {
+  const rows = Array.isArray(excluded) ? (excluded as ExcludedMember[]) : [];
+  if (rows.length === 0) return rows;
+  const left = await prisma.membership.findMany({
+    where: {
+      organizationId: entityId,
+      id: { in: rows.map((row) => row.membershipId) },
+      employmentStatus: DEACTIVATED_EMPLOYMENT_STATUS,
+    },
+    select: { id: true },
+  });
+  const leftIds = new Set(left.map((row) => row.id));
+  return rows.filter((row) => !leftIds.has(row.membershipId));
+};
+
 const runResponse = async (req: AuthedRequest, runId: string) => {
   const run = await prisma.payrollRun.findFirstOrThrow({
     where: { id: runId, entityId: req.organizationId! },
   });
-  const [summary, payslips, locked] = await Promise.all([
+  const [summary, payslips, locks, excluded, missing] = await Promise.all([
     summarizeRuns(req.organizationId!, [run]),
     prisma.payslip.findMany({ where: { runId: run.id } }),
-    periodLockActive(prisma, req.organizationId!, payrollPeriod(run.periodYear, run.periodMonth)),
+    activePeriodLocks(prisma, req.organizationId!),
+    withoutOffboarded(req.organizationId!, run.excluded),
+    findMissingPayslips(prisma, req.organizationId!, { runId: run.id }),
   ]);
+  const missingIds = new Set(missing.map((row) => row.membershipId));
   const entry = summary.get(run.id)!;
+  const period = payrollPeriod(run.periodYear, run.periodMonth);
   const rows = payslips
-    .map(serializePayslipSummary)
+    .map((row) => {
+      const slip = serializePayslipSummary(row);
+      const { lastWorkingDay, moved } = slip.employee;
+      return { ...slip, finalSettlement: isFinalSettlement(lastWorkingDay, period, moved) };
+    })
     .sort((a, b) => a.employee.name.localeCompare(b.employee.name));
-  const closed = locked && Boolean(run.closedAt);
+  const periodLock = periodLockFor(locks, period);
+  const closed = Boolean(periodLock) && Boolean(run.closedAt);
+  const [org, joined] = await Promise.all([
+    prisma.organization.findUniqueOrThrow({
+      where: { id: req.organizationId! },
+      select: { anniversaryAlertMonths: true },
+    }),
+    prisma.membership.findMany({
+      where: {
+        organizationId: req.organizationId!,
+        id: { in: rows.map((row) => row.membershipId) },
+      },
+      select: { id: true, joinedOn: true },
+    }),
+  ]);
+  const joinedOn = new Map(joined.map((row) => [row.id, row.joinedOn]));
+  const anniversaries = anniversariesInMonth(
+    rows.map((row) => ({
+      membershipId: row.membershipId,
+      name: row.employee.name,
+      joinedOn: joinedOn.get(row.membershipId) ?? null,
+    })),
+    alertMonths(org.anniversaryAlertMonths),
+    run.periodYear,
+    run.periodMonth,
+  );
   return {
     ...serializeRun(run, entry.counts, entry.totals),
-    periodLocked: locked,
+    // They have a salary now, so they are listed as missing instead.
+    excluded: excluded.filter(
+      (row) => row.reason !== NO_SALARY_THIS_MONTH || !missingIds.has(row.membershipId),
+    ),
+    missingPeople: missing.map(({ membershipId, name }) => ({ membershipId, name })),
+    anniversaries,
+    periodLocked: Boolean(periodLock),
+    periodLock,
     closed,
     closedMessage: closed ? payrollClosedMessage(run.periodYear, run.periodMonth) : null,
     payslips: rows,
@@ -177,7 +254,10 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
     where: { entityId: req.organizationId! },
     orderBy: [{ periodYear: "desc" }, { periodMonth: "desc" }],
   });
-  const summary = await summarizeRuns(req.organizationId!, runs);
+  const [summary, locks] = await Promise.all([
+    summarizeRuns(req.organizationId!, runs),
+    activePeriodLocks(prisma, req.organizationId!),
+  ]);
   const org = await prisma.organization.findUniqueOrThrow({
     where: { id: req.organizationId! },
     select: { timezone: true, currency: true },
@@ -189,7 +269,11 @@ router.get("/", ...view, async (req: AuthedRequest, res) => {
       currency: (org.currency || "INR").toUpperCase(),
       runs: runs.map((run) => {
         const entry = summary.get(run.id)!;
-        return serializeRun(run, entry.counts, entry.totals);
+        const period = payrollPeriod(run.periodYear, run.periodMonth);
+        return {
+          ...serializeRun(run, entry.counts, entry.totals),
+          periodLocked: Boolean(periodLockFor(locks, period)),
+        };
       }),
     },
   });
@@ -235,23 +319,28 @@ router.post("/", ...create, async (req: AuthedRequest, res) => {
   const period = payrollPeriod(year, month);
   let runId: string;
   try {
-    runId = await prisma.$transaction(async (tx) => {
-      const run = await tx.payrollRun.create({
-        data: {
-          entityId: req.organizationId!,
-          periodYear: year,
-          periodMonth: month,
-          periodStart: new Date(`${period.start}T00:00:00.000Z`),
-          periodEnd: new Date(`${period.end}T00:00:00.000Z`),
-          currency: (org.currency || "INR").toUpperCase(),
-          excluded: [],
-          calculatedAt: new Date(),
-          createdByUserId: req.user!.id,
-        },
-      });
-      await calculateRun(tx, run, { actorUserId: req.user!.id });
-      return run.id;
-    }, RUN_TX);
+    // Read committed takes no gap locks, so two first payrolls started at once cannot deadlock.
+    runId = await prisma.$transaction(
+      async (tx) => {
+        await lockPayrollRuns(tx, req.organizationId!);
+        const run = await tx.payrollRun.create({
+          data: {
+            entityId: req.organizationId!,
+            periodYear: year,
+            periodMonth: month,
+            periodStart: new Date(`${period.start}T00:00:00.000Z`),
+            periodEnd: new Date(`${period.end}T00:00:00.000Z`),
+            currency: (org.currency || "INR").toUpperCase(),
+            excluded: [],
+            calculatedAt: new Date(),
+            createdByUserId: req.user!.id,
+          },
+        });
+        await calculateRun(tx, run, { actorUserId: req.user!.id });
+        return run.id;
+      },
+      { ...RUN_TX, isolationLevel: "ReadCommitted" },
+    );
   } catch (error) {
     if ((error as { code?: string }).code === "P2002") {
       res.status(409).json({
@@ -270,7 +359,9 @@ router.post("/", ...create, async (req: AuthedRequest, res) => {
     entityId: runId,
     description: `Started payroll for ${periodLabel(year, month)}.`,
   });
-  res.status(201).json({ success: true, data: await runResponse(req, runId) });
+  const created = await runResponse(req, runId);
+  void notifyAnniversaries(req, created);
+  res.status(201).json({ success: true, data: created });
 });
 
 /** Custom range bulk download across multiple payroll runs. */
@@ -406,19 +497,117 @@ const handleRangeBulkDownload = async (req: AuthedRequest, res: Response) => {
 router.get("/bulk-download", ...exportCsv, handleRangeBulkDownload);
 router.post("/bulk-download", ...exportCsv, handleRangeBulkDownload);
 
+const notifyAnniversaries = (req: AuthedRequest, run: Awaited<ReturnType<typeof runResponse>>) =>
+  notifyPayrollAnniversaries(
+    { id: run.id, entityId: req.organizationId!, label: run.label },
+    run.anniversaries.length,
+    { membershipId: req.membershipId ?? null, name: null },
+  );
+
+const anniversaryAlertsSchema = z.object({
+  months: z.array(z.number().int().min(1).max(MAX_ALERT_MONTHS)).max(24),
+});
+
+router.get("/anniversary-alerts", ...edit, async (req: AuthedRequest, res) => {
+  const org = await prisma.organization.findUniqueOrThrow({
+    where: { id: req.organizationId! },
+    select: { anniversaryAlertMonths: true },
+  });
+  res.json({ success: true, data: { months: alertMonths(org.anniversaryAlertMonths) } });
+});
+
+router.put("/anniversary-alerts", ...edit, async (req: AuthedRequest, res) => {
+  const parsed = anniversaryAlertsSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({
+      success: false,
+      message: `Enter whole months from 1 to ${MAX_ALERT_MONTHS}, such as 12 or 24.`,
+    });
+    return;
+  }
+  const months = alertMonths(parsed.data.months);
+  await prisma.organization.update({
+    where: { id: req.organizationId! },
+    data: { anniversaryAlertMonths: months },
+  });
+  await audit(req, {
+    action: "UPDATE",
+    entityType: "organization",
+    entityId: req.organizationId!,
+    description: months.length
+      ? `Set payroll anniversary alerts to ${months.join(", ")} months.`
+      : "Turned off payroll anniversary alerts.",
+  });
+  res.json({ success: true, data: { months } });
+});
+
 router.get("/adjustment-components", ...edit, (req: AuthedRequest, res, next) => {
   return prisma.salaryComponent
     .findMany({
       where: {
         entityId: req.organizationId!,
         status: "active",
-        componentType: { in: [...ADJUSTMENT_KINDS] },
+        deletedAt: null,
+        componentType: { in: ["earning", "deduction"] },
       },
       select: { name: true, componentType: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     })
     .then((rows) => res.json({ success: true, data: rows.map(serializeAdjustmentComponent) }))
     .catch(next);
+});
+
+const addMissingSchema = z.object({
+  membershipId: z.string().min(1).max(64),
+  runId: z.string().min(1).max(64).optional(),
+});
+
+/** Adds one person to every payroll they are missing from, or only to `runId`. */
+router.post("/add-missing", ...edit, async (req: AuthedRequest, res) => {
+  const parsed = addMissingSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ success: false, message: "Choose who to add." });
+    return;
+  }
+  const entityId = req.organizationId!;
+  const { membershipId, runId } = parsed.data;
+  const member = await prisma.membership.findFirst({
+    where: { id: membershipId, organizationId: entityId },
+    select: { id: true },
+  });
+  if (!member) {
+    res.status(404).json({ success: false, message: "Employee not found." });
+    return;
+  }
+  if (
+    runId &&
+    !(await prisma.payrollRun.findFirst({ where: { id: runId, entityId }, select: { id: true } }))
+  ) {
+    res.status(404).json({ success: false, message: "Payroll not found." });
+    return;
+  }
+  try {
+    const added = await prisma.$transaction(async (tx) => {
+      await lockPayrollRuns(tx, entityId);
+      return addMissingPayslips(tx, {
+        entityId,
+        membershipId,
+        runId,
+        actorUserId: req.user!.id,
+        actorName: actorDisplayName(req.user!),
+      });
+    }, RUN_TX);
+    res.json({
+      success: true,
+      data: {
+        added: added.map(serializeMissingMonth),
+        run: runId ? await runResponse(req, runId) : null,
+      },
+    });
+  } catch (error) {
+    if (fail(res, error)) return;
+    throw error;
+  }
 });
 
 router.get("/:id", ...view, async (req: AuthedRequest, res) => {
@@ -430,6 +619,23 @@ router.get("/:id", ...view, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: await runResponse(req, run.id) });
 });
 
+/** Drafts whose pay would change if they were recalculated now. */
+router.get("/:id/changes", ...edit, async (req: AuthedRequest, res) => {
+  const run = await findRun(req);
+  if (!run) {
+    res.status(404).json({ success: false, message: "Payroll not found." });
+    return;
+  }
+  // One transaction so every read sees the same moment. Payroll is not locked for it:
+  // opening the page must not hold up someone finalizing.
+  const data = await prisma.$transaction(async (tx) => {
+    const period = payrollPeriod(run.periodYear, run.periodMonth);
+    if (run.closedAt && (await periodLockActive(tx, run.entityId, period))) return [];
+    return findStaleDrafts(tx, run, req.user!.id);
+  }, RUN_TX);
+  res.json({ success: true, data });
+});
+
 router.post("/:id/recalculate", ...edit, async (req: AuthedRequest, res) => {
   const run = await findRun(req);
   if (!run) {
@@ -438,7 +644,7 @@ router.post("/:id/recalculate", ...edit, async (req: AuthedRequest, res) => {
   }
   try {
     await prisma.$transaction(async (tx) => {
-      await lockRun(tx, run.id);
+      await lockPayrollRuns(tx, run.entityId);
       const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
       await assertRunOpen(tx, fresh);
       await calculateRun(tx, fresh, { actorUserId: req.user!.id });
@@ -452,6 +658,56 @@ router.post("/:id/recalculate", ...edit, async (req: AuthedRequest, res) => {
     entityType: "payroll_run",
     entityId: run.id,
     description: `Recalculated draft payslips for ${periodLabel(run.periodYear, run.periodMonth)}.`,
+  });
+  const recalculated = await runResponse(req, run.id);
+  void notifyAnniversaries(req, recalculated);
+  res.json({ success: true, data: recalculated });
+});
+
+router.post("/:id/lock", ...edit, async (req: AuthedRequest, res) => {
+  const run = await findRun(req);
+  if (!run) {
+    res.status(404).json({ success: false, message: "Payroll not found." });
+    return;
+  }
+  const org = await prisma.organization.findUniqueOrThrow({
+    where: { id: run.entityId },
+    select: { timezone: true },
+  });
+  const today = todayInTimeZone(org.timezone?.trim() || "Asia/Kolkata");
+  let locked: boolean;
+  try {
+    locked = await prisma.$transaction(async (tx) => {
+      await lockPayrollRuns(tx, run.entityId);
+      const other = periodLockFor(
+        await activePeriodLocks(tx, run.entityId),
+        payrollPeriod(run.periodYear, run.periodMonth),
+      );
+      if (other) {
+        throw new HttpError(
+          409,
+          `“${other.periodName}” already locks dates in this month. See Period locks.`,
+        );
+      }
+      const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
+      return lockPayrollPeriod(tx, fresh, req.user!.id, today);
+    }, RUN_TX);
+  } catch (error) {
+    if (fail(res, error)) return;
+    throw error;
+  }
+  if (!locked) {
+    res.status(409).json({
+      success: false,
+      message: "Publish or skip every payslip first. A month can be locked once it is over.",
+    });
+    return;
+  }
+  await audit(req, {
+    action: "CREATE",
+    entityType: "payroll_period_lock",
+    entityId: run.id,
+    description: `Locked leave and attendance for ${periodLabel(run.periodYear, run.periodMonth)}.`,
   });
   res.json({ success: true, data: await runResponse(req, run.id) });
 });
@@ -487,7 +743,7 @@ router.post("/:id/actions", ...edit, async (req: AuthedRequest, res) => {
   };
   try {
     outcome = await prisma.$transaction(async (tx) => {
-      await lockRun(tx, run.id);
+      await lockPayrollRuns(tx, run.entityId);
       const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
       await assertRunOpen(tx, fresh);
       const result = await applyPayslipAction(tx, fresh, {
@@ -535,7 +791,7 @@ router.delete("/:id", ...remove, async (req: AuthedRequest, res) => {
   }
   try {
     await prisma.$transaction(async (tx) => {
-      await lockRun(tx, run.id);
+      await lockPayrollRuns(tx, run.entityId);
       await deleteRun(tx, run, req.user!.id);
     }, RUN_TX);
   } catch (error) {
@@ -733,7 +989,10 @@ router.post("/:id/payslips/bulk-download", ...exportCsv, handleRunBulkDownload);
 
 const reveal = (req: AuthedRequest) => (req.permissions ?? []).includes("people.reveal_sensitive");
 
-const auditPayslipRead = (req: AuthedRequest, slip: { id: string; membershipId: string }) => {
+export const auditPayslipRead = (
+  req: AuthedRequest,
+  slip: { id: string; membershipId: string },
+) => {
   const opened =
     reveal(req) ||
     seesSensitiveValuesPlain({
@@ -803,6 +1062,7 @@ const editDraft = async (
   change: (
     tx: Parameters<Parameters<typeof prisma.$transaction>[0]>[0],
     payslip: { id: string; membershipId: string },
+    run: { entityId: string; periodYear: number; periodMonth: number },
   ) => Promise<void | string>,
 ) => {
   const run = await findRun(req);
@@ -812,7 +1072,7 @@ const editDraft = async (
   }
   try {
     await prisma.$transaction(async (tx) => {
-      await lockRun(tx, run.id);
+      await lockPayrollRuns(tx, run.entityId);
       await assertRunOpen(tx, await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } }));
       const payslip = await tx.payslip.findFirst({
         where: { id: paramId(req.params.payslipId), runId: run.id },
@@ -822,7 +1082,7 @@ const editDraft = async (
       if (payslip.status !== "draft") {
         throw new HttpError(409, "Only draft payslips can be changed. Reopen it first.");
       }
-      const changedAdjustmentId = await change(tx, payslip);
+      const changedAdjustmentId = await change(tx, payslip, run);
       const fresh = await tx.payrollRun.findUniqueOrThrow({ where: { id: run.id } });
       await calculateRun(tx, fresh, {
         actorUserId: req.user!.id,
@@ -865,12 +1125,93 @@ const respondWithPayslip = async (req: AuthedRequest, res: Response) => {
   res.json({ success: true, data: slip });
 };
 
-const lopSchema = z.object({
-  manualLopDays: z.number().min(0).max(31).refine(isHalfDayStep, "Use whole or half days."),
-});
+const dayCount = z.number().min(0).max(31).refine(isHalfDayStep, "Use whole or half days.");
+const amountSchema = z
+  .number("Enter an amount.")
+  .positive("Amount must be more than zero.")
+  .max(100_000_000)
+  .refine(
+    (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
+    "Use at most two decimals.",
+  );
+/** Leave a line out, put it back as calculated, or type its amount, on this payslip only. */
+const lineChangeSchema = z.union(
+  [
+    z.object({ componentId: z.string().min(1), excluded: z.boolean() }).strict(),
+    z.object({ componentId: z.string().min(1), amount: amountSchema }).strict(),
+  ],
+  "Enter an amount above zero with at most two decimals, or remove the line.",
+);
+const payslipEditSchema = z
+  .object({
+    manualLopDays: dayCount.optional(),
+    extraDays: dayCount.optional(),
+    lines: z.array(lineChangeSchema).min(1).max(200).optional(),
+  })
+  .refine(
+    (value) =>
+      value.manualLopDays !== undefined ||
+      value.extraDays !== undefined ||
+      value.lines !== undefined,
+    "Enter loss-of-pay days, extra days worked or a changed line.",
+  );
+
+/** Checks every change against the payslip as it stands, before any of them is saved. */
+const applyLineChanges = async (
+  tx: Prisma.TransactionClient,
+  payslipId: string,
+  lines: Array<z.infer<typeof lineChangeSchema>>,
+) => {
+  const [saved, items] = await Promise.all([
+    tx.payslip.findUniqueOrThrow({
+      where: { id: payslipId },
+      select: { excludedComponentIds: true, lineChanges: true },
+    }),
+    tx.payslipItem.findMany({
+      where: {
+        payslipId,
+        componentId: { in: lines.map((line) => line.componentId) },
+        section: { in: ["earning", "deduction"] },
+      },
+      select: { componentId: true, section: true, label: true, amount: true },
+    }),
+  ]);
+  const ids = new Set(componentIdList(saved.excludedComponentIds));
+  const changes = new Map(
+    storedLineChanges(saved.lineChanges).map((row) => [row.componentId, row]),
+  );
+  for (const line of lines) {
+    const { componentId } = line;
+    const item = items.find((row) => row.componentId === componentId);
+    const current: PayslipLineChange | undefined =
+      changes.get(componentId) ??
+      (item && {
+        componentId,
+        section: item.section === "deduction" ? "deduction" : "earning",
+        label: item.label,
+        calculated: decimalToNumber(item.amount) ?? 0,
+        amount: null,
+      });
+    if (!current && !ids.has(componentId)) {
+      throw new HttpError(409, "A line is not on the payslip any more. Reload the page.");
+    }
+    if ("amount" in line) {
+      if (!current) throw new HttpError(409, "Put the line back before changing its amount.");
+      ids.delete(componentId);
+      changes.set(componentId, { ...current, amount: line.amount });
+    } else if (line.excluded) {
+      ids.add(componentId);
+      if (current) changes.set(componentId, { ...current, amount: null });
+    } else {
+      ids.delete(componentId);
+      changes.delete(componentId);
+    }
+  }
+  return { excludedComponentIds: [...ids], lineChanges: [...changes.values()] };
+};
 
 router.patch("/:id/payslips/:payslipId", ...edit, async (req: AuthedRequest, res) => {
-  const parsed = lopSchema.safeParse(req.body);
+  const parsed = payslipEditSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
       success: false,
@@ -881,29 +1222,41 @@ router.patch("/:id/payslips/:payslipId", ...edit, async (req: AuthedRequest, res
   const done = await editDraft(req, res, async (tx, payslip) => {
     await tx.payslip.update({
       where: { id: payslip.id },
-      data: { manualLopDays: parsed.data.manualLopDays },
+      data: {
+        ...(parsed.data.manualLopDays !== undefined
+          ? { manualLopDays: parsed.data.manualLopDays }
+          : {}),
+        ...(parsed.data.extraDays !== undefined ? { extraDays: parsed.data.extraDays } : {}),
+        ...(parsed.data.lines ? await applyLineChanges(tx, payslip.id, parsed.data.lines) : {}),
+      },
     });
   });
   if (done) await respondWithPayslip(req, res);
 });
 
+/** Deductions are never taxable; earnings default to taxable, reimbursements to not. */
+const adjustmentTaxable = (kind: (typeof ADJUSTMENT_KINDS)[number], taxable?: boolean) =>
+  kind === "deduction" ? false : (taxable ?? kind === "earning");
+
 const adjustmentSchema = z.object({
   kind: z.enum(ADJUSTMENT_KINDS),
   label: z.string().trim().min(1, "Give the adjustment a name.").max(120),
-  amount: z
-    .number()
-    .positive("Amount must be more than zero.")
-    .max(100_000_000)
-    .refine(
-      (value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6,
-      "Use at most two decimals.",
-    ),
+  amount: amountSchema,
   taxable: z.boolean().optional(),
   note: z.string().trim().max(500).optional().nullable(),
 });
 
+const adjustmentWithMonthsSchema = adjustmentSchema.extend({
+  months: z.number().int().min(1).max(60).optional(),
+});
+
+const newAdjustmentSchema = adjustmentWithMonthsSchema.refine(
+  (value) => (value.months ?? 1) === 1 || value.kind !== "reimbursement",
+  "A reimbursement cannot repeat. Add it on each payslip instead.",
+);
+
 router.post("/:id/payslips/:payslipId/adjustments", ...edit, async (req: AuthedRequest, res) => {
-  const parsed = adjustmentSchema.safeParse(req.body);
+  const parsed = newAdjustmentSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({
       success: false,
@@ -911,18 +1264,38 @@ router.post("/:id/payslips/:payslipId/adjustments", ...edit, async (req: AuthedR
     });
     return;
   }
-  const done = await editDraft(req, res, async (tx, payslip) => {
+  const done = await editDraft(req, res, async (tx, payslip, run) => {
     const count = await tx.payslipAdjustment.count({ where: { payslipId: payslip.id } });
     if (count >= 50) throw new HttpError(409, "A payslip can have at most 50 adjustments.");
+    const taxable = adjustmentTaxable(parsed.data.kind, parsed.data.taxable);
+    // More than one month saves a plan; payroll adds the later instalments itself.
+    const plan =
+      (parsed.data.months ?? 1) > 1
+        ? await tx.payrollRecurringAdjustment.create({
+            data: {
+              entityId: run.entityId,
+              membershipId: payslip.membershipId,
+              kind: parsed.data.kind,
+              label: parsed.data.label,
+              amount: parsed.data.amount,
+              taxable,
+              totalMonths: parsed.data.months!,
+              startsFrom: periodKey(run.periodYear, run.periodMonth),
+              createdByUserId: req.user!.id,
+            },
+            select: { id: true },
+          })
+        : null;
     const adjustment = await tx.payslipAdjustment.create({
       data: {
         payslipId: payslip.id,
         kind: parsed.data.kind,
         label: parsed.data.label,
         amount: parsed.data.amount,
-        taxable: parsed.data.kind === "earning" ? (parsed.data.taxable ?? true) : false,
+        taxable,
         note: parsed.data.note || null,
         createdByUserId: req.user!.id,
+        ...(plan ? { recurringId: plan.id, instalment: 1, instalments: 1 } : {}),
       },
       select: { id: true },
     });
@@ -935,14 +1308,22 @@ router.delete(
   "/:id/payslips/:payslipId/adjustments/:adjustmentId",
   ...edit,
   async (req: AuthedRequest, res) => {
-    const done = await editDraft(req, res, async (tx, payslip) => {
+    const done = await editDraft(req, res, async (tx, payslip, run) => {
       const where = { id: paramId(req.params.adjustmentId), payslipId: payslip.id };
       const adjustment = await tx.payslipAdjustment.findFirst({
         where,
-        select: { arrearsFor: true },
+        select: { arrearsFor: true, recurringId: true },
       });
       if (!adjustment) throw new HttpError(404, "Adjustment not found.");
-      if (adjustment.arrearsFor) {
+      // A repeating line is skipped for this month (kept at zero, so the plan runs
+      // a month longer) unless Finance asked to stop the plan altogether.
+      if (adjustment.recurringId && req.query.stop === "true") {
+        await tx.payrollRecurringAdjustment.updateMany({
+          where: { id: adjustment.recurringId, entityId: run.entityId },
+          data: { stoppedAt: new Date() },
+        });
+        await tx.payslipAdjustment.deleteMany({ where });
+      } else if (adjustment.arrearsFor || adjustment.recurringId) {
         await tx.payslipAdjustment.updateMany({ where, data: { amount: 0 } });
       } else {
         await tx.payslipAdjustment.deleteMany({ where });
@@ -956,7 +1337,7 @@ router.patch(
   "/:id/payslips/:payslipId/adjustments/:adjustmentId",
   ...edit,
   async (req: AuthedRequest, res) => {
-    const parsed = adjustmentSchema.safeParse(req.body);
+    const parsed = adjustmentWithMonthsSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({
         success: false,
@@ -964,14 +1345,62 @@ router.patch(
       });
       return;
     }
-    const done = await editDraft(req, res, async (tx, payslip) => {
+    const done = await editDraft(req, res, async (tx, payslip, run) => {
+      const where = {
+        id: paramId(req.params.adjustmentId),
+        payslipId: payslip.id,
+        amount: { gt: 0 },
+      };
+      const line = {
+        kind: parsed.data.kind,
+        label: parsed.data.label,
+        amount: parsed.data.amount,
+        taxable: adjustmentTaxable(parsed.data.kind, parsed.data.taxable),
+      };
+      const existing = await tx.payslipAdjustment.findFirst({
+        where,
+        select: { id: true, recurringId: true },
+      });
+      if (!existing) throw new HttpError(404, "Adjustment not found.");
+      const { months } = parsed.data;
+      if (months !== undefined && !existing.recurringId) {
+        throw new HttpError(409, "Only a repeating item has months to change.");
+      }
+      // Editing a repeating line changes the plan, so later months follow it.
+      if (existing.recurringId) {
+        if (line.kind === "reimbursement") {
+          throw new HttpError(409, "A repeating item cannot become a reimbursement.");
+        }
+        if (months !== undefined) {
+          const taken = await tx.payslipAdjustment.findMany({
+            where: {
+              recurringId: existing.recurringId,
+              amount: { gt: 0 },
+              payslip: {
+                entityId: run.entityId,
+                membershipId: payslip.membershipId,
+                ...instalmentsTakenOutside(run),
+              },
+            },
+            select: { instalments: true },
+          });
+          const least = taken.reduce((sum, row) => sum + (row.instalments ?? 1), 1);
+          if (months < least) {
+            throw new HttpError(
+              409,
+              `${least} months are already taken, counting this payslip. Enter ${least} or more.`,
+            );
+          }
+        }
+        await tx.payrollRecurringAdjustment.update({
+          where: { id: existing.recurringId },
+          data: { ...line, ...(months !== undefined ? { totalMonths: months } : {}) },
+        });
+      }
       const updated = await tx.payslipAdjustment.updateMany({
-        where: { id: paramId(req.params.adjustmentId), payslipId: payslip.id, amount: { gt: 0 } },
+        where,
         data: {
-          kind: parsed.data.kind,
-          label: parsed.data.label,
-          amount: parsed.data.amount,
-          taxable: parsed.data.kind === "earning" ? (parsed.data.taxable ?? true) : false,
+          ...line,
           ...(parsed.data.note !== undefined ? { note: parsed.data.note || null } : {}),
         },
       });

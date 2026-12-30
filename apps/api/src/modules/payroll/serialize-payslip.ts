@@ -2,7 +2,14 @@ import { maskValue, type ResolvedFieldPolicy } from "../../lib/field-sensitivity
 import { hasAutomaticEmployeePf, isEmployeePf } from "./employee-pf.js";
 import { filterPayslipNotes } from "./payslip-notes.js";
 import { decimalToNumber, toDateOnly } from "./payroll.helpers.js";
-import { maskAccountNumber, periodLabel } from "./payroll-run.rules.js";
+import { storedLineChanges } from "./payslip-calc.js";
+import type { TdsWorking } from "./salary-tds.js";
+import {
+  isFinalSettlement,
+  maskAccountNumber,
+  periodKey,
+  periodLabel,
+} from "./payroll-run.rules.js";
 
 type Money = { toString(): string } | number | null;
 const money = (value: Money) => decimalToNumber(value) ?? 0;
@@ -41,6 +48,12 @@ export const runStage = (counts: RunStatusCounts) => {
   if (counts.finalized > 0) return "ready_to_publish";
   return counts.published > 0 ? "published" : "in_progress";
 };
+
+export const serializeMissingMonth = (row: { year: number; month: number; closed: boolean }) => ({
+  month: periodKey(row.year, row.month),
+  label: periodLabel(row.year, row.month),
+  closed: row.closed,
+});
 
 export const serializeRun = (
   run: {
@@ -82,6 +95,8 @@ type PayslipRow = {
   employedDays: Money;
   unpaidLeaveDays: Money;
   manualLopDays: Money;
+  extraDays?: Money;
+  excludedComponentIds?: unknown;
   unassignedDays: Money;
   paidDays: Money;
   monthlyCtc: Money;
@@ -109,6 +124,8 @@ export type PayslipEmployee = {
   workLocation: string | null;
   joinedOn: string | null;
   lastWorkingDay: string | null;
+  /** The last working day is a move to another entity, saved when the payslip was calculated. */
+  moved?: boolean;
 };
 
 const EMPLOYEE_FIELDS = [
@@ -128,7 +145,11 @@ export const payslipEmployee = (value: unknown): PayslipEmployee => {
   const source = (value && typeof value === "object" ? value : {}) as Record<string, unknown>;
   const text = (key: string) => (typeof source[key] === "string" ? (source[key] as string) : null);
   const employee = Object.fromEntries(EMPLOYEE_FIELDS.map((key) => [key, text(key)]));
-  return { ...employee, name: text("name") ?? "" } as PayslipEmployee;
+  return {
+    ...employee,
+    name: text("name") ?? "",
+    ...(source.moved === true ? { moved: true } : {}),
+  } as PayslipEmployee;
 };
 
 /**
@@ -181,6 +202,10 @@ export const serializePayslipSummary = (row: PayslipRow) => {
     employedDays: money(row.employedDays),
     unpaidLeaveDays: money(row.unpaidLeaveDays),
     manualLopDays: money(row.manualLopDays),
+    extraDays: money(row.extraDays ?? 0),
+    excludedComponentIds: Array.isArray(row.excludedComponentIds)
+      ? row.excludedComponentIds.filter((id): id is string => typeof id === "string")
+      : [],
     unassignedDays: money(row.unassignedDays),
     paidDays: money(row.paidDays),
     monthlyCtc: money(row.monthlyCtc),
@@ -285,6 +310,8 @@ export const serializePayslipDetail = (
   row: PayslipRow & {
     entityId: string;
     documentTitle: string | null;
+    lineChanges?: unknown;
+    tds?: unknown;
     run: { periodYear: number; periodMonth: number; periodStart: Date; periodEnd: Date };
     items: Array<{
       id: string;
@@ -307,6 +334,9 @@ export const serializePayslipDetail = (
       taxable: boolean;
       note: string | null;
       arrearsFor: string | null;
+      instalment?: number | null;
+      instalments?: number | null;
+      recurring?: { totalMonths: number } | null;
       createdAt: Date;
     }>;
   },
@@ -318,9 +348,17 @@ export const serializePayslipDetail = (
 ) => {
   const summary = serializePayslipSummary(row);
   const lines = row.items.map((item) => ({ ...item, amount: money(item.amount) }));
+  const start = toDateOnly(row.run.periodStart);
+  const end = toDateOnly(row.run.periodEnd);
   return {
     ...summary,
+    finalSettlement: isFinalSettlement(
+      summary.employee.lastWorkingDay,
+      { start, end },
+      summary.employee.moved,
+    ),
     notes: filterPayslipNotes(summary.notes, lines),
+    tds: (row.tds ?? null) as TdsWorking | null,
     ...(row.status === "draft"
       ? {
           automaticEmployeePf: hasAutomaticEmployeePf(lines),
@@ -330,8 +368,8 @@ export const serializePayslipDetail = (
       year: row.run.periodYear,
       month: row.run.periodMonth,
       label: periodLabel(row.run.periodYear, row.run.periodMonth),
-      start: toDateOnly(row.run.periodStart),
-      end: toDateOnly(row.run.periodEnd),
+      start,
+      end,
     },
     items: [...row.items]
       .sort((a, b) => a.sortOrder - b.sortOrder)
@@ -347,6 +385,7 @@ export const serializePayslipDetail = (
         amount: money(item.amount),
         taxable: item.taxable,
       })),
+    lineChanges: storedLineChanges(row.lineChanges),
     // Removed arrears stay behind at zero so a recalculation does not add them back.
     adjustments: row.adjustments
       .filter((adjustment) => money(adjustment.amount) > 0)
@@ -358,6 +397,14 @@ export const serializePayslipDetail = (
         taxable: adjustment.taxable,
         note: adjustment.note,
         arrearsFor: adjustment.arrearsFor,
+        // Which instalments of a repeating line this is, for Finance's view.
+        repeat: adjustment.recurring
+          ? {
+              instalment: adjustment.instalment ?? 1,
+              instalments: adjustment.instalments ?? 1,
+              totalMonths: adjustment.recurring.totalMonths,
+            }
+          : null,
         createdAt: iso(adjustment.createdAt),
         ...(row.status === "draft"
           ? { employeePf: adjustment.kind === "deduction" && isEmployeePf(adjustment.label) }

@@ -1,4 +1,4 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, ArrowRightLeft } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router-dom";
 import { api } from "../lib/api";
@@ -10,6 +10,7 @@ import { orgPath } from "../lib/paths";
 import { personDisplayName } from "../lib/display-name";
 import { splitIdentityDocumentType } from "../lib/profile-display";
 import { useCountryCatalog } from "../lib/useCountryCatalog";
+import { useMoveOptions } from "../lib/useMoveOptions";
 import type {
   EmployeeDocument,
   FieldSensitivityPolicy,
@@ -19,17 +20,27 @@ import type {
 import Button from "../ui/Button";
 import { isAbortError } from "../ui/DocumentLoadError";
 import LoadingMark from "../ui/LoadingMark";
+import EmployeeTypeCard from "../ui/EmployeeTypeCard";
+import MoveEmployeeDialog from "../ui/MoveEmployeeDialog";
 import OrgIdentityDocuments, { type IdentityDocument } from "../ui/OrgIdentityDocuments";
 import OrgNamedDocuments, { type OrgNamedDocumentsHandle } from "../ui/OrgNamedDocuments";
 import OrgEmployeeCenterCard from "../ui/OrgEmployeeCenterCard";
 import OrgEmployeePayslips from "../ui/OrgEmployeePayslips";
 import OrgEmployeeOffboard from "../ui/OrgEmployeeOffboard";
+import {
+  AttendanceHistoryPanel,
+  ExitCaseHistoryPanel,
+  LeaveHistoryPanel,
+  OffboardedSummary,
+  useOffboardedHistory,
+} from "../ui/OrgEmployeeHistory";
 import ConfirmDialog from "../ui/ConfirmDialog";
 import { employeeCompletionSections } from "../lib/employee-profile-completion";
 import {
   adminEmployeeNavGroups,
   buildSectionPatch,
   fieldChangeHighlightStatus,
+  isInactiveChoice,
   isSectionEditable,
   mergePendingDocumentBadges,
   pendingOnlyProfileStatuses,
@@ -64,6 +75,17 @@ type Props = {
 
 const blank = (value: string | null | undefined) => value || "";
 
+/** Documents outside the identity and bank sections (offer letter, contract, resume, …). */
+const OTHER_DOCUMENT_TYPES = [
+  "offer_letter",
+  "employment_contract",
+  "resume",
+  "education_certificate",
+  "experience_letter",
+  "salary_slip",
+  "other",
+];
+
 const personPath = (inviteId?: string, personId?: string) =>
   inviteId ? `/api/org/employees/invites/${inviteId}` : `/api/org/employees/${personId}`;
 
@@ -84,6 +106,12 @@ function formFrom(person: PersonRecord): Record<string, string> {
     roleSlug: person.roleSlug,
     departmentId: blank(person.departmentId),
     designationId: blank(person.designationId),
+    businessUnitId: person.businessUnitId
+      ? person.businessUnitId
+      : person.businessUnitCustom
+        ? "__other__"
+        : "",
+    businessUnitCustom: blank(person.businessUnitCustom),
     salaryGradeId: blank(person.salaryGradeId),
     shiftTypeId: blank(person.shiftTypeId),
     legalEntityId: blank(person.currentLegalEntity?.legalEntityId),
@@ -139,7 +167,10 @@ function formFrom(person: PersonRecord): Record<string, string> {
     pfNumber: blank(person.profile.pfNumber),
     esicNumber: blank(person.profile.esicNumber),
     ...Object.fromEntries(
-      Object.entries(person.customFields ?? {}).map(([key, value]) => [`custom:${key}`, value]),
+      (person.customFieldLayout ?? []).map((row) => [
+        `custom:${row.fieldKey}`,
+        person.customFields?.[row.fieldKey] ?? "",
+      ]),
     ),
   };
 }
@@ -167,8 +198,16 @@ export default function OrgEmployeePage({
   const slug = orgSlug || orgSlugFromUser(readUser());
   const peoplePath = orgPath(slug, "people");
   const [person, setPerson] = useState<PersonRecord | null>(null);
-  const canEdit = !readOnly && permissions.includes("people.edit") && (person?.canEdit ?? true);
+  const exited = person?.employmentStatus === "exited";
+  /** Reactivation still needs edit rights, but an offboarded record itself is read-only. */
+  const canEditRecord =
+    !readOnly && permissions.includes("people.edit") && (person?.canEdit ?? true);
+  const canEdit = canEditRecord && !exited;
   const canOffboard = !readOnly && permissions.includes("exit.create_offboarding");
+  const { options: moveOptions } = useMoveOptions(
+    !readOnly && !inviteId && permissions.includes("people.move"),
+  );
+  const [moving, setMoving] = useState(false);
   const canAssignLegalEntity =
     !readOnly &&
     (person?.canEdit ?? true) &&
@@ -444,7 +483,8 @@ export default function OrgEmployeePage({
     !pending &&
     Boolean(person?.membershipId) &&
     (permissions.includes("payroll.view") || permissions.includes("payroll.export"));
-  const groups = adminEmployeeNavGroups(pending);
+  const groups = adminEmployeeNavGroups(pending, exited && !pending);
+  const offboardedHistory = useOffboardedHistory(person?.membershipId, exited && !pending);
   const visibleIds = groups.flatMap((group) => group.items.map((item) => item.id));
   const activeSection = visibleIds.includes(section) ? section : "job";
 
@@ -480,7 +520,9 @@ export default function OrgEmployeePage({
     }
   };
 
-  const editingKeys = editingSection ? sectionFormKeys(editingSection, { pending, form }) : [];
+  const editingKeys = editingSection
+    ? sectionFormKeys(editingSection, { pending, form, layout: person?.customFieldLayout })
+    : [];
   const dirty =
     editingSection !== null &&
     (sectionIsDirty(editingKeys, form, snapshot) ||
@@ -524,7 +566,7 @@ export default function OrgEmployeePage({
       return;
     }
     const restored = cancelSectionEdit(
-      sectionFormKeys(editingSection, { pending, form }),
+      sectionFormKeys(editingSection, { pending, form, layout: person?.customFieldLayout }),
       form,
       snapshot,
     );
@@ -537,7 +579,9 @@ export default function OrgEmployeePage({
   };
 
   const discardAndLeave = () => {
-    const keys = editingSection ? sectionFormKeys(editingSection, { pending, form }) : [];
+    const keys = editingSection
+      ? sectionFormKeys(editingSection, { pending, form, layout: person?.customFieldLayout })
+      : [];
     const restored = restoreSection(keys, form, snapshot);
     setForm(restored);
     setSameAsResidential(permanentMatchesResidential(snapshot));
@@ -588,6 +632,18 @@ export default function OrgEmployeePage({
 
   const startEdit = () => {
     if (!canEdit || !isSectionEditable(activeSection)) return;
+    if (activeSection === "job" && options) {
+      // A deactivated title or department cannot be kept: blank it so a live one must be picked.
+      setForm((prev) => ({
+        ...prev,
+        designationId: isInactiveChoice(prev.designationId, options.designations)
+          ? ""
+          : prev.designationId,
+        departmentId: isInactiveChoice(prev.departmentId, options.departments)
+          ? ""
+          : prev.departmentId,
+      }));
+    }
     setEditingSection(activeSection);
   };
 
@@ -637,10 +693,15 @@ export default function OrgEmployeePage({
             maskedFields: masked,
             revealed: revealedFields,
             expectedUpdatedAt: person.updatedAt,
+            layout: person.customFieldLayout,
           }),
         ),
       });
-      let nextPerson = body.data;
+      // PATCH responses omit these; keep what was loaded with the record.
+      let nextPerson: PersonRecord = {
+        ...body.data,
+        customFieldLayout: person.customFieldLayout,
+      };
       if (
         editingSection === "job" &&
         canAssignLegalEntity &&
@@ -832,8 +893,16 @@ export default function OrgEmployeePage({
         workLocation={person.primaryWorkLocation || person.workLocation}
         employmentType={person.employmentType}
         reportsToName={person.reportsTo?.name}
-        completionSections={completionSections}
+        completionSections={exited ? [] : completionSections}
       />
+
+      {exited && !pending ? (
+        <OffboardedSummary
+          person={person}
+          history={offboardedHistory}
+          onOpenExitCase={() => requestSection("exit")}
+        />
+      ) : null}
 
       <div className="profile-tabs-card">
         <EmployeeProfileNav
@@ -849,7 +918,41 @@ export default function OrgEmployeePage({
           className={`employee-profile-panel${activeSection === "bank" ? " is-bank-layout" : ""}`}
           aria-label={sectionTitle}
         >
-          {activeSection === "payslips" && !pending && person.membershipId ? (
+          {activeSection === "attendance" && person.membershipId ? (
+            <div className="employee-profile-scroll">
+              <AttendanceHistoryPanel person={person} permissions={permissions} />
+            </div>
+          ) : activeSection === "leave" && person.membershipId ? (
+            <div className="employee-profile-scroll">
+              <LeaveHistoryPanel membershipId={person.membershipId} />
+            </div>
+          ) : activeSection === "exit" ? (
+            <div className="employee-profile-scroll">
+              <ExitCaseHistoryPanel history={offboardedHistory} />
+            </div>
+          ) : activeSection === "documents" && personId ? (
+            <>
+              <ProfilePanelHead
+                activeSection={activeSection}
+                canEdit={false}
+                editing={false}
+                saving={false}
+                onStartEdit={startEdit}
+                onCancel={onCancel}
+              />
+              <div className="employee-profile-scroll offboarded-documents">
+                <OrgNamedDocuments
+                  endpoint={`/api/org/employees/${personId}/documents`}
+                  canEdit={false}
+                  canView={permissions.includes("documents.read")}
+                  includeTypes={OTHER_DOCUMENT_TYPES}
+                  title=""
+                  hint="Offer letters, contracts and other files kept on record. View only."
+                  showRejectedHighlight={false}
+                />
+              </div>
+            </>
+          ) : activeSection === "payslips" && !pending && person.membershipId ? (
             <>
               <ProfilePanelHead
                 activeSection={activeSection}
@@ -975,6 +1078,25 @@ export default function OrgEmployeePage({
               ) : null}
             </form>
           )}
+          {activeSection === "job" &&
+          !pending &&
+          personId &&
+          person.employmentType &&
+          permissions.includes("people.change_type") ? (
+            <EmployeeTypeCard
+              orgSlug={slug ?? ""}
+              person={{
+                userId: person.id,
+                name: displayName,
+                employmentType: person.employmentType,
+                designationId: person.designation?.id ?? "",
+                employeeNumber: person.employeeNumber ?? null,
+              }}
+              options={options}
+              canChange={!readOnly && !exited && person.isEmployed !== false}
+              onChanged={() => void refreshLatestPerson({ force: true })}
+            />
+          ) : null}
           {activeSection === "job" && !pending && person.membershipId ? (
             <OrgEmployeeCenterCard
               membershipId={person.membershipId}
@@ -986,14 +1108,39 @@ export default function OrgEmployeePage({
         </section>
       </div>
 
+      {moveOptions && personId && !pending && !exited && person.isEmployed !== false ? (
+        <div className="employee-offboard-bar">
+          <div>
+            <h3 className="profile-exit-title">Move to another entity</h3>
+            <p className="profile-exit-subtitle">
+              They leave this entity and start in the other. Records issued here do not change.
+            </p>
+          </div>
+          <button type="button" className="profile-exit-action-btn" onClick={() => setMoving(true)}>
+            <ArrowRightLeft size={15} aria-hidden />
+            Move to another entity
+          </button>
+          {moving ? (
+            <MoveEmployeeDialog
+              orgSlug={slug ?? ""}
+              entities={moveOptions.entities}
+              person={{ userId: personId, name: displayName }}
+              onClose={() => setMoving(false)}
+              onMoved={() => void refreshLatestPerson({ force: true })}
+            />
+          ) : null}
+        </div>
+      ) : null}
+
       {!pending && personId ? (
         <OrgEmployeeOffboard
           person={person}
-          canEdit={canEdit}
+          canEdit={canEditRecord}
           canOffboard={canOffboard}
-          onChanged={(next) => {
-            setPerson(next);
-            const nextForm = formFrom(next);
+          canOffboardImmediately={!readOnly && permissions.includes("exit.bypass_offboarding")}
+          onChanged={(changed) => {
+            setPerson(changed);
+            const nextForm = formFrom(changed);
             setForm(nextForm);
             setSnapshot(nextForm);
             setSameAsResidential(permanentMatchesResidential(nextForm));

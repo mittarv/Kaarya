@@ -146,6 +146,23 @@ router.patch(
       return;
     }
 
+    if (existing.status === "active" && parsed.values.status !== "active") {
+      const employees = await prisma.membership.count({
+        where: {
+          department: { instanceDepartmentId: existing.id },
+          employmentStatus: { not: "exited" },
+        },
+      });
+      if (employees > 0) {
+        res.status(409).json({
+          success: false,
+          code: "department_in_use",
+          message: `${employees} employee${employees === 1 ? " is" : "s are"} still in this department across entities. Reassign them before marking it inactive.`,
+        });
+        return;
+      }
+    }
+
     if (parsed.values.nameKey !== existing.nameKey) {
       const taken = await prisma.instanceDepartment.findFirst({
         where: { nameKey: parsed.values.nameKey, id: { not: existing.id } },

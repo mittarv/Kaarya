@@ -1,3 +1,4 @@
+import { formatDateTime12 } from "../lib/shift-time";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -471,7 +472,7 @@ export default function BulkOnboardModal({
                                   fontWeight: 400,
                                 }}
                               >
-                                {new Date(b.createdAt).toLocaleString()}
+                                {formatDateTime12(b.createdAt)}
                               </td>
                               <td
                                 style={{
@@ -1221,7 +1222,8 @@ export default function BulkOnboardModal({
                     </h4>
                     <p className="hint" style={{ margin: 0, fontSize: "0.825rem" }}>
                       The template includes pre-filled headers and an "Allowed Values" sheet with
-                      your active departments, job roles, levels, shifts, and centers.
+                      your active departments, job roles, business units, levels, shifts, and
+                      centers.
                     </p>
                   </div>
                   <div style={{ display: "flex", gap: "0.5rem" }}>

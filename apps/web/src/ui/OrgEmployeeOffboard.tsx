@@ -11,6 +11,7 @@ import { localIsoDate } from "../lib/salary-structure";
 import type { ExitCase, PersonRecord } from "../lib/types";
 import Button from "./Button";
 import ConfirmDialog from "./ConfirmDialog";
+import EmployeeOffboardDialog from "./EmployeeOffboardDialog";
 import TypingLoader from "./TypingLoader";
 
 const DEACTIVATED = "exited";
@@ -56,11 +57,13 @@ export default function OrgEmployeeOffboard({
   person,
   canEdit,
   canOffboard,
+  canOffboardImmediately = false,
   onChanged,
 }: {
   person: PersonRecord;
   canEdit: boolean;
   canOffboard: boolean;
+  canOffboardImmediately?: boolean;
   onChanged: (person: PersonRecord) => void;
 }) {
   const { showError, showSuccess } = useAppSnackbar();
@@ -115,7 +118,9 @@ export default function OrgEmployeeOffboard({
         <div className="profile-exit-card-header">
           <h3 className="profile-exit-title">Offboarded</h3>
           <p className="profile-exit-subtitle">
-            This employee is exited and excluded from active headcount.
+            {person.movedTo
+              ? `They moved to ${person.movedTo.entity} on ${formatDmy(person.movedTo.effectiveOn)}. This entity's records stay here.`
+              : "This employee is exited and excluded from active headcount."}
           </p>
         </div>
         <div className="profile-exit-status-box">
@@ -273,32 +278,24 @@ export default function OrgEmployeeOffboard({
             <UserMinus size={15} aria-hidden />
             Offboard employee
           </button>
-          <ConfirmDialog
-            className="offboarding-flow"
-            open={confirmOffboard}
-            title="Offboard employee?"
-            danger
-            confirmLabel="Continue"
-            description={
-              <div className="payrun-confirm">
-                <p>
-                  Start an exit case for <strong>{personName}</strong>
-                  {person.employeeNumber ? ` (${person.employeeNumber})` : ""}
-                  {person.designation?.name ? `, ${person.designation.name}` : ""}.
-                </p>
-                <p>
-                  This does not delete the employee record or revoke access. Those happen only as
-                  the exit workflow and its permissions allow. You will set the last working day
-                  next.
-                </p>
-              </div>
-            }
-            onClose={() => setConfirmOffboard(false)}
-            onConfirm={() => {
-              setConfirmOffboard(false);
-              navigate(exitHref);
-            }}
-          />
+          {confirmOffboard ? (
+            <EmployeeOffboardDialog
+              employee={{ membershipId: person.membershipId, name: personName }}
+              canOffboardImmediately={canOffboardImmediately}
+              onClose={() => setConfirmOffboard(false)}
+              onOpenCase={() => {
+                setConfirmOffboard(false);
+                navigate(exitHref);
+              }}
+              onOffboarded={(caseId, message) => {
+                setConfirmOffboard(false);
+                showSuccess(message);
+                navigate(
+                  `${orgPath(slug, "people")}?tab=exit&caseId=${encodeURIComponent(caseId)}`,
+                );
+              }}
+            />
+          ) : null}
         </div>
       ) : null}
     </>

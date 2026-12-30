@@ -1,3 +1,4 @@
+import Select from "@hrms/ui/select";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "react-router-dom";
 import { api, getToken } from "../../lib/api";
@@ -10,7 +11,6 @@ import AdminModal from "../../ui/AdminModal";
 import AdminPageHeader from "../admin/AdminPageHeader";
 import {
   IconArrowUpRight,
-  IconChevronDown,
   IconEye,
   IconFigmaTrash,
   IconPolicies,
@@ -718,26 +718,14 @@ export default function HandbookPoliciesPage() {
                       Categories
                     </label>
                     <div className="handbook-filter-select is-categories">
-                      <select
+                      <Select
                         id="handbook-category-filter"
-                        className="handbook-filter-native-select"
                         value={categoryFilter}
-                        onChange={(event) => {
-                          setCategoryFilter(event.target.value || "all");
+                        onChange={(value) => {
+                          setCategoryFilter(value);
                           setPolicyPage(1);
                         }}
-                      >
-                        {categoryOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                      <IconChevronDown
-                        width={16}
-                        height={16}
-                        className="handbook-filter-chevron"
-                        aria-hidden
+                        options={categoryOptions}
                       />
                     </div>
                   </div>
@@ -747,26 +735,14 @@ export default function HandbookPoliciesPage() {
                       Status
                     </label>
                     <div className="handbook-filter-select">
-                      <select
+                      <Select
                         id="handbook-status-filter"
-                        className="handbook-filter-native-select"
                         value={statusFilter}
-                        onChange={(event) => {
-                          setStatusFilter(event.target.value || "all");
+                        onChange={(value) => {
+                          setStatusFilter(value);
                           setPolicyPage(1);
                         }}
-                      >
-                        {statusOptions.map((option) => (
-                          <option key={option.value} value={option.value}>
-                            {option.label}
-                          </option>
-                        ))}
-                      </select>
-                      <IconChevronDown
-                        width={16}
-                        height={16}
-                        className="handbook-filter-chevron"
-                        aria-hidden
+                        options={statusOptions}
                       />
                     </div>
                   </div>
@@ -1242,28 +1218,16 @@ export default function HandbookPoliciesPage() {
                     </div>
                   ) : (
                     <div className="handbook-filter-select">
-                      <select
+                      <Select
                         id="create-policy-category"
-                        className="handbook-filter-native-select"
                         required
+                        placeholder="Select category"
                         value={form.category}
-                        onChange={(event) => setForm({ ...form, category: event.target.value })}
-                      >
-                        <option value="">Select category</option>
-                        {categoryOptions
-                          .filter((opt) => opt.value !== "all")
-                          .map((opt) => (
-                            <option key={opt.value} value={opt.value}>
-                              {opt.label}
-                            </option>
-                          ))}
-                        <option value="__custom__">+ New category…</option>
-                      </select>
-                      <IconChevronDown
-                        width={16}
-                        height={16}
-                        className="handbook-filter-chevron"
-                        aria-hidden
+                        onChange={(category) => setForm({ ...form, category })}
+                        options={[
+                          ...categoryOptions.filter((option) => option.value !== "all"),
+                          { value: "__custom__", label: "+ New category…" },
+                        ]}
                       />
                     </div>
                   )}
@@ -1568,21 +1532,17 @@ export default function HandbookPoliciesPage() {
                     Category <span className="handbook-version-req">*</span>
                   </label>
                   <div className="handbook-filter-select">
-                    <select
+                    <Select
                       id="version-category-display"
-                      className="handbook-filter-native-select"
                       value={versionTarget.category.trim()}
                       disabled
-                    >
-                      <option value={versionTarget.category.trim()}>
-                        {versionTarget.category.trim() || "Uncategorized"}
-                      </option>
-                    </select>
-                    <IconChevronDown
-                      width={16}
-                      height={16}
-                      className="handbook-filter-chevron"
-                      aria-hidden
+                      onChange={() => undefined}
+                      options={[
+                        {
+                          value: versionTarget.category.trim(),
+                          label: versionTarget.category.trim() || "Uncategorized",
+                        },
+                      ]}
                     />
                   </div>
                 </div>

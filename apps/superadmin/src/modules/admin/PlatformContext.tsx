@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import { api } from "../../lib/api";
+import { readEntityGoogleReady } from "../../lib/entity-google-ready";
 import type { HrmsModule } from "../../lib/types";
 import { emptyGoogle, emptySmtp, type GoogleForm, type OrgRow, type SmtpForm } from "./utils";
 
@@ -59,7 +60,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       };
     }>("/api/platform/organizations");
     setRedirectUri(body.data.googleRedirectUri);
-    setInstanceGoogleConfigured(body.data.instanceGoogleConfigured);
+    setInstanceGoogleConfigured(readEntityGoogleReady(body.data));
     setOrgs(body.data.organizations);
   }, []);
 
@@ -73,6 +74,9 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
         isEditable?: boolean;
         googleOAuthMode?: "relay" | "own";
         relayConfigured?: boolean;
+        fallbackActive?: boolean;
+        fallbackReason?: string | null;
+        instanceGoogleConfigured?: boolean;
         instanceRedirectUri?: string;
         organizationRedirectUri?: string;
       };
@@ -84,8 +88,10 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       isEditable: body.data.isEditable !== false,
       googleOAuthMode: body.data.googleOAuthMode === "own" ? "own" : "relay",
       relayConfigured: Boolean(body.data.relayConfigured),
+      fallbackActive: Boolean(body.data.fallbackActive),
+      fallbackReason: body.data.fallbackReason ?? null,
     });
-    setInstanceGoogleConfigured(body.data.configured);
+    setInstanceGoogleConfigured(readEntityGoogleReady(body.data));
     if (body.data.organizationRedirectUri) {
       setRedirectUri(body.data.organizationRedirectUri);
     }
@@ -99,6 +105,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       success: true;
       data: Omit<SmtpForm, "password"> & {
         port: number;
+        configured?: boolean;
         isEditable?: boolean;
         storedInDatabase?: boolean;
       };
@@ -114,6 +121,7 @@ export function PlatformProvider({ children }: { children: ReactNode }) {
       isEditable: smtpBody.data.isEditable !== false,
       storedInDatabase: Boolean(smtpBody.data.storedInDatabase),
     });
+    if (smtpBody.data.configured) setSmtpStatusConfigured(true);
   }, []);
 
   useEffect(() => {

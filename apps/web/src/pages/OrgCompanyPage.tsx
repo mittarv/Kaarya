@@ -7,7 +7,7 @@ import { api, ApiError } from "../lib/api";
 import { patchStoredOrg, refreshSession } from "../lib/auth";
 import { notifyOrgDataChanged } from "../lib/org-events";
 import { companyFormFromOrg, companyPayload, type CompanyForm } from "../lib/org";
-import { uploadCompanyLogo, uploadOrgLogo } from "../lib/upload-logo";
+import { uploadCompanyLogo } from "../lib/upload-logo";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { countryCatalogFallback } from "../lib/country-catalog-fallback";
 import {
@@ -218,17 +218,21 @@ export default function OrgCompanyPage({
 
   const [localPreviewUrl, setLocalPreviewUrl] = useState<string | null>(null);
 
+  const logoFile = form?.logoFile;
   useEffect(() => {
-    if (!orgForm.logoFile) {
+    if (!logoFile) {
       setLocalPreviewUrl(null);
       return;
     }
-    const objectUrl = URL.createObjectURL(orgForm.logoFile);
+    const objectUrl = URL.createObjectURL(logoFile);
     setLocalPreviewUrl(objectUrl);
     return () => URL.revokeObjectURL(objectUrl);
-  }, [orgForm.logoFile]);
+  }, [logoFile]);
 
-  const logoPreview = localPreviewUrl || orgForm.logoUrl;
+  const isPrimaryCompany = Boolean(editing && editing.id === companies?.[0]?.id);
+  const savedCompanyLogo =
+    form?.logoUrl ?? (isPrimaryCompany ? (organization.logoUrl ?? null) : null);
+  const logoPreview = form?.removeLogo ? null : logoFile ? localPreviewUrl : savedCompanyLogo;
 
   const catalogCountries = countries as unknown as CountryCatalogOption[];
 
@@ -417,8 +421,7 @@ export default function OrgCompanyPage({
     }
   }, [editingSection]);
 
-  const orgDirty =
-    JSON.stringify(companyPayload(orgForm)) !== orgBaseline || Boolean(orgForm.logoFile);
+  const orgDirty = JSON.stringify(companyPayload(orgForm)) !== orgBaseline;
   const dirty = Boolean(form && !readOnly && (snapshot(form, countries) !== baseline || orgDirty));
   dirtyRef.current = dirty;
   savingRef.current = saving;
@@ -550,9 +553,6 @@ export default function OrgCompanyPage({
       {
         ...form,
         name: orgForm.legalName.trim() || form.name,
-        logoUrl: orgForm.logoUrl || form.logoUrl,
-        logoFile: orgForm.logoFile || form.logoFile,
-        removeLogo: false,
       },
       countries,
       editingSection,
@@ -564,15 +564,8 @@ export default function OrgCompanyPage({
     }
     setSaving(true);
     const completed: string[] = [];
-    let nextOrgForm = orgForm;
     let companyBody: { message: string; data: CompanyEntity } | null = null;
     try {
-      if (orgForm.logoFile) {
-        const logoUrl = await uploadOrgLogo(orgForm.logoFile);
-        nextOrgForm = { ...orgForm, logoUrl, logoFile: null };
-        setOrgForm(nextOrgForm);
-        completed.push("entity logo");
-      }
       if (form.logoFile) {
         await uploadCompanyLogo(editing.id, form.logoFile);
         completed.push("company logo");
@@ -584,7 +577,7 @@ export default function OrgCompanyPage({
         {
           method: "PUT",
           body: JSON.stringify({
-            name: nextOrgForm.legalName.trim() || form.name.trim(),
+            name: orgForm.legalName.trim() || form.name.trim(),
             parentCompanyName: form.parentCompanyName.trim() || null,
             removeLogo: form.removeLogo,
             registeredOffice: payloadAddress(form.registeredOffice, countries),
@@ -600,13 +593,13 @@ export default function OrgCompanyPage({
       try {
         profileBody = await api<{ success: true; data: Organization }>("/api/org/profile", {
           method: "PATCH",
-          body: JSON.stringify(companyPayload(nextOrgForm)),
+          body: JSON.stringify(companyPayload(orgForm)),
         });
         completed.push("entity profile");
       } catch (profileErr) {
         const next = formFromCompany({
           ...body.data,
-          name: nextOrgForm.legalName.trim() || body.data.name,
+          name: orgForm.legalName.trim() || body.data.name,
         });
         const sameAs = {
           headquarters: shouldMirrorRegisteredOffice(next.registeredOffice, next.headquarters),
@@ -629,9 +622,9 @@ export default function OrgCompanyPage({
 
       onOrganizationChange?.(profileBody.data);
       patchStoredOrg({
-        cin: nextOrgForm.cin.trim(),
-        legalName: nextOrgForm.legalName.trim(),
-        logoUrl: nextOrgForm.logoUrl,
+        cin: orgForm.cin.trim(),
+        legalName: orgForm.legalName.trim(),
+        logoUrl: profileBody.data.logoUrl,
         name: body.data.name,
       });
       await refreshSession();
@@ -639,11 +632,11 @@ export default function OrgCompanyPage({
       showSuccess(body.message || "Company information saved.");
       onBrandChange?.({
         name: body.data.name,
-        logoUrl: body.data.logoUrl || nextOrgForm.logoUrl,
+        logoUrl: profileBody.data.logoUrl ?? null,
       });
       const next = formFromCompany({
         ...body.data,
-        name: nextOrgForm.legalName.trim() || body.data.name,
+        name: orgForm.legalName.trim() || body.data.name,
       });
       const sameAs = {
         headquarters: shouldMirrorRegisteredOffice(next.registeredOffice, next.headquarters),
@@ -654,8 +647,7 @@ export default function OrgCompanyPage({
       setEditing(body.data);
       setForm(nextWithMirrors);
       setBaseline(snapshot(nextWithMirrors, countries));
-      setOrgForm({ ...nextOrgForm, logoFile: null });
-      setOrgBaseline(JSON.stringify(companyPayload({ ...nextOrgForm, logoFile: null })));
+      setOrgBaseline(JSON.stringify(companyPayload(orgForm)));
       setSameAsRegistered(sameAs);
       setFields({});
       setEditingSection(null);
@@ -667,7 +659,7 @@ export default function OrgCompanyPage({
       if (companyBody) {
         const next = formFromCompany({
           ...companyBody.data,
-          name: nextOrgForm.legalName.trim() || companyBody.data.name,
+          name: orgForm.legalName.trim() || companyBody.data.name,
         });
         setEditing(companyBody.data);
         setForm(next);
@@ -946,9 +938,9 @@ export default function OrgCompanyPage({
                       previewUrl={logoPreview}
                       readOnly={detailsReadOnly}
                       onPicked={(file) => {
-                        setOrgForm({ ...orgForm, logoFile: file, logoUrl: null });
+                        setForm({ ...form, logoFile: file, removeLogo: false });
                       }}
-                      onRemove={() => setOrgForm({ ...orgForm, logoFile: null, logoUrl: null })}
+                      onRemove={() => setForm({ ...form, logoFile: null, removeLogo: true })}
                       onError={(message) => (message ? showError(message) : undefined)}
                     />
                   </aside>

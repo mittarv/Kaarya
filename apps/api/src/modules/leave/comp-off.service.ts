@@ -1,4 +1,5 @@
 import { writeAuditLog } from "../../lib/audit.js";
+import { listScope, type EmploymentPeriod } from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/http.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import {
@@ -161,6 +162,54 @@ export const consumeCompOffCredits = async (
       },
     });
     remaining -= take;
+  }
+};
+
+/**
+ * Hands the credits behind a leave to the part of it that stays approved, soonest-expiring
+ * first, so the days given back afterwards are the ones that can be used the longest.
+ */
+export const handOverCompOffCredits = async (
+  db: Db,
+  args: {
+    organizationId: string;
+    fromLeaveRequestId: string;
+    toLeaveRequestId: string;
+    dayCount: string;
+  },
+) => {
+  const { organizationId } = args;
+  const usages = await db.compOffUsage.findMany({
+    where: { organizationId, leaveRequestId: args.fromLeaveRequestId },
+    include: { credit: { select: { expiresOn: true } } },
+  });
+  const expiry = (usage: (typeof usages)[number]) =>
+    usage.credit.expiresOn?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  let remaining = parseUnits(args.dayCount);
+  for (const usage of usages.toSorted((a, b) => expiry(a) - expiry(b))) {
+    if (remaining <= 0) break;
+    const held = parseUnits(usage.amount);
+    const take = Math.min(held, remaining);
+    remaining -= take;
+    if (take === held) {
+      await db.compOffUsage.update({
+        where: { id: usage.id },
+        data: { leaveRequestId: args.toLeaveRequestId },
+      });
+      continue;
+    }
+    await db.compOffUsage.update({
+      where: { id: usage.id },
+      data: { amount: formatUnits(held - take) },
+    });
+    await db.compOffUsage.create({
+      data: {
+        organizationId,
+        compOffCreditId: usage.compOffCreditId,
+        leaveRequestId: args.toLeaveRequestId,
+        amount: formatUnits(take),
+      },
+    });
   }
 };
 
@@ -678,6 +727,8 @@ export const listCompOffRequests = async (args: {
   from?: string;
   to?: string;
   limit?: number;
+  /** Earlier employments of the one person listed. */
+  earlier?: EmploymentPeriod[];
 }) => {
   await expireCompOffCredits(prisma, { organizationId: args.organizationId });
   const status = ["pending", "approved", "rejected", "cancelled"].includes(args.status ?? "")
@@ -685,8 +736,7 @@ export const listCompOffRequests = async (args: {
     : undefined;
   const rows = await prisma.compOffRequest.findMany({
     where: {
-      organizationId: args.organizationId,
-      ...(args.membershipIds ? { membershipId: { in: args.membershipIds } } : {}),
+      ...listScope(args, (before) => ({ workDate: { lt: before } })),
       ...(status ? { status } : {}),
       ...(args.from || args.to
         ? {
