@@ -26,6 +26,11 @@ const checkSchema = z.object({
 const moveSchema = checkSchema.extend({
   departmentId: z.string("Select a department.").trim().min(1, "Select a department.").max(64),
   designationId: z.string("Select a job title.").trim().min(1, "Select a job title.").max(64),
+  employmentType: z
+    .string("Select an employee type.")
+    .trim()
+    .min(1, "Select an employee type.")
+    .max(191),
   reportsToMembershipId: optionalId,
   shiftTypeId: optionalId,
   employeeNumber: z
@@ -287,7 +292,16 @@ router.get("/move-options", canMove, async (req: AuthedRequest, res) => {
     res.status(403).json({ success: false, message: "You cannot move people to that entity." });
     return;
   }
-  const [departments, designations, shifts, leaveTypes, managers, eligible] = await Promise.all([
+  const [
+    departments,
+    designations,
+    employeeTypes,
+    shifts,
+    leaveTypes,
+    managers,
+    eligible,
+    attendanceOn,
+  ] = await Promise.all([
     prisma.department.findMany({
       where: { organizationId, status: "active" },
       select: { id: true, name: true },
@@ -296,6 +310,11 @@ router.get("/move-options", canMove, async (req: AuthedRequest, res) => {
     prisma.designation.findMany({
       where: { organizationId, isActive: true, deletedAt: null },
       select: { id: true, name: true, departmentId: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.employeeType.findMany({
+      where: { organizationId },
+      select: { name: true, defaultShiftType: { select: { name: true, status: true } } },
       orderBy: { name: "asc" },
     }),
     prisma.shiftType.findMany({
@@ -314,6 +333,7 @@ router.get("/move-options", canMove, async (req: AuthedRequest, res) => {
       orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
     }),
     eligibleReportingManagerIds(organizationId),
+    moduleEnabled(organizationId, "attendance"),
   ]);
   res.json({
     success: true,
@@ -323,7 +343,13 @@ router.get("/move-options", canMove, async (req: AuthedRequest, res) => {
       choices: {
         departments,
         designations,
+        employeeTypes: employeeTypes.map(({ name, defaultShiftType: shift }) => ({
+          name,
+          shift: shift?.status === "active" ? shift.name : null,
+        })),
         shifts,
+        /** Attendance is on there, so everyone needs a shift. */
+        shiftRequired: attendanceOn,
         leaveTypes,
         managers: managers
           .filter((row) => eligible.has(row.id))

@@ -1,4 +1,5 @@
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "./employee-offboard.js";
+import { employeeNumberTaken, keepOldEmployeeNumber } from "./employee-number.js";
 import { badRequest } from "./errors.js";
 import { isEmployeeProfileComplete } from "./profile-completion.js";
 import { Prisma, prisma } from "./prisma.js";
@@ -149,20 +150,16 @@ export const markMembershipEmployed = async (
   }
 
   let employeeNumber = input?.employeeNumber?.trim() || membership.employeeNumber || null;
-  if (employeeNumber) {
-    const clash = await db.membership.findFirst({
-      where: {
-        organizationId: membership.organizationId,
-        employeeNumber,
-        id: { not: membership.id },
-      },
-      select: { id: true },
-    });
-    if (clash) employeeNumber = null;
+  if (
+    employeeNumber &&
+    (await employeeNumberTaken(db, membership.organizationId, employeeNumber, membership.id))
+  ) {
+    employeeNumber = null;
   }
   if (!employeeNumber) {
     employeeNumber = await nextEmployeeNumber(db, membership.organizationId);
   }
+  await keepOldEmployeeNumber(db, membership, employeeNumber);
 
   const joinedOn = input?.joinedOn !== undefined ? input.joinedOn : membership.joinedOn;
 

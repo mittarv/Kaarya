@@ -101,6 +101,7 @@ const body = {
   effectiveOn: "2026-06-01",
   departmentId: "d",
   designationId: "t",
+  employmentType: "Full-Time",
 };
 
 /** The mover's own active membership of another entity. */
@@ -161,6 +162,16 @@ describe("move routes", () => {
     await move({ leaveMode: "reset" });
     expect(moveEmployee.mock.calls.map(([input]) => input.leaveMode)).toEqual(["carry", "reset"]);
     expect((await move({ leaveMode: "wipe" })).statusCode).toBe(400);
+  });
+
+  it("needs an employee type of the new entity", async () => {
+    const { employmentType: _type, ...without } = body;
+    const res = await call("post", "/:id/move", { ...signedIn, body: without });
+    expect([res.statusCode, res.body]).toEqual([
+      400,
+      { success: false, message: "Select an employee type." },
+    ]);
+    expect(moveEmployee).not.toHaveBeenCalled();
   });
 
   it("schedules a future first day instead of moving now", async () => {
