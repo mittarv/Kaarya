@@ -25,15 +25,24 @@ export const employeeNumberTaken = async (
   return Boolean(holder || earlier);
 };
 
-/** Call wherever an employee ID is replaced, in the same transaction. */
+/**
+ * Call wherever an employee ID is replaced, in the same transaction. The old ID is read again
+ * under a lock: someone else may have changed it since the caller loaded the person.
+ */
 export const keepOldEmployeeNumber = async (
-  db: Db,
-  member: { id: string; organizationId: string; employeeNumber: string | null },
+  tx: Prisma.TransactionClient,
+  member: { id: string; organizationId: string },
   next: string | null,
 ) => {
-  const { organizationId, employeeNumber } = member;
+  const { organizationId } = member;
+  const [current] = await tx.$queryRaw<Array<{ employeeNumber: string | null }>>`
+    SELECT employeeNumber FROM hrms_ce_memberships
+    WHERE organizationId = ${organizationId} AND id = ${member.id}
+    FOR UPDATE
+  `;
+  const employeeNumber = current?.employeeNumber;
   if (!employeeNumber || employeeNumber === next) return;
-  await db.employeeNumberHistory.upsert({
+  await tx.employeeNumberHistory.upsert({
     where: { organizationId_employeeNumber: { organizationId, employeeNumber } },
     create: { organizationId, employeeNumber, membershipId: member.id },
     update: {},
