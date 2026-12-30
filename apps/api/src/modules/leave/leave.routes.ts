@@ -144,8 +144,8 @@ router.get(
         : []
       : baseIds;
 
-    // One person's list also holds the leave they took in the entity they moved from.
-    const personId = (mine || memberFilter) && scopedIds?.length === 1 ? scopedIds[0]! : null;
+    // Their own list also holds the leave they took in the entity they moved from.
+    const personId = mine && scopedIds?.length === 1 ? scopedIds[0]! : null;
     const earlier = personId
       ? await loadEarlierEmployment(prisma, req.organizationId!, personId)
       : [];
@@ -409,7 +409,9 @@ router.get(
   runAsync(async (req, res) => {
     const id = paramId(req.params.id);
     const own = await leaveService.getRequest(req.organizationId!, id);
-    const earlier = own ? null : await leaveService.getEarlierRequest(req.organizationId!, id);
+    const past = own ? null : await leaveService.getEarlierRequest(req.organizationId!, id);
+    // Leave from the entity they moved from opens for that person only.
+    const earlier = past?.member.id === req.membershipId ? past : null;
     const row = own ?? earlier?.row;
     if (!row) {
       res.status(404).json({ success: false, message: LEAVE_MESSAGES.requestNotFound });

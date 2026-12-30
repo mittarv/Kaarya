@@ -657,6 +657,7 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     "leave.view",
     "leave.approve",
     "attendance.view",
+    "attendance.export",
     "reimbursement.claims.review",
     "form16.view",
     "payroll.view",
@@ -824,6 +825,7 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
   let past: Awaited<ReturnType<typeof makeRecords>>;
   let later: Awaited<ReturnType<typeof makeRecords>>;
   let others: Awaited<ReturnType<typeof makeRecords>>;
+  let idProofs: string[];
 
   beforeAll(async () => {
     [a, b] = await Promise.all([makeEntity("HistA"), makeEntity("HistB")]);
@@ -832,6 +834,26 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     stayer = await makePerson(a);
     past = await makeRecords(a, person.id, BEFORE, "2025-26");
     others = await makeRecords(a, stayer.id, BEFORE, "2025-26");
+    const proofs = await Promise.all(
+      [
+        { documentType: "identity_document", title: "Passport" },
+        { documentType: "bank_statutory", title: "PAN" },
+      ].map((proof) =>
+        prisma.employeeDocument.create({
+          data: {
+            ...proof,
+            organizationId: a.id,
+            membershipId: person.id,
+            fileName: "a.pdf",
+            mimeType: "application/pdf",
+            fileSize: 1,
+            storageKey: "i.pdf",
+            createdAt: toDate(BEFORE),
+          },
+        }),
+      ),
+    );
+    idProofs = proofs.map((row) => row.id);
     const moved = await moveEmployee(inputFor(a, b, person.id, "2026-06-01"));
     mover = { inA: person.id, inB: moved.toMembershipId, userId: person.userId };
     // Planted in A after the move, as if the person had returned there: B must never see these.
@@ -845,23 +867,12 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
   const ids = (rows: Array<{ id: string; fromEntity?: string | null }>) =>
     rows.map((row) => [row.id, row.fromEntity ?? null]);
 
-  it("lists only what came before the move, named, for the admin and the employee", async () => {
+  it("lists what came before the move, named, for the employee", async () => {
     const lists: Array<[string, string, string]> = [
-      [b.adminId, `/leave/requests?membershipId=${mover.inB}`, past.leave.id],
-      [b.adminId, `/leave/requests?membershipId=${mover.inB}&page=1`, past.leave.id],
       [mover.inB, "/leave/requests?mine=true", past.leave.id],
-      [b.adminId, `/leave/comp-off/requests?membershipId=${mover.inB}`, past.compOff.id],
       [mover.inB, "/leave/comp-off/requests?mine=true", past.compOff.id],
-      [b.adminId, `/attendance?membershipId=${mover.inB}`, past.attendance.id],
-      [
-        b.adminId,
-        `/attendance?membershipId=${mover.inB}&sortBy=first_check_in`,
-        past.attendance.id,
-      ],
       [mover.inB, "/attendance/me", past.attendance.id],
       [mover.inB, "/me/claims", past.claim.id],
-      [b.adminId, `/people/${mover.userId}/documents`, past.document.id],
-      [mover.inB, "/workspace/me/profile/documents", past.document.id],
       [mover.inB, "/workspace/me/profile/identity-documents", past.identity.id],
       [b.adminId, `/people/${mover.userId}/identity`, past.identity.id],
     ];
@@ -876,6 +887,10 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     for (const [path, status, got, expected] of seen) {
       expect([path, status, got]).toEqual([path, 200, expected]);
     }
+    const files = (await get(mover.inB, "/workspace/me/profile/documents")).data;
+    expect(files.map((row: { id: string }) => row.id).toSorted()).toEqual(
+      [past.document.id, ...idProofs].toSorted(),
+    );
     const own = (await get(mover.inB, "/me/form16")).data.years;
     const forms = own.flatMap((year: { documents: [] }) => year.documents);
     expect(ids(forms)).toEqual([[past.taxForm.id, a.name]]);
@@ -883,6 +898,60 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     expect(own.map((year: { employedHere: boolean }) => year.employedHere)).toEqual([false]);
     const slips = (await get(mover.inB, "/me/payslips")).data.payslips;
     expect(ids(slips)).toEqual([[past.uploaded.id, a.name]]);
+  });
+
+  it("shows B's admins ID proofs from A, and none of its attendance, leave or other files", async () => {
+    const read = async (admin: string, membershipId: string) => {
+      const query = `membershipId=${membershipId}`;
+      const day = `from=${BEFORE}&to=${BEFORE}`;
+      const [leave, page, compOff, attendance, average, sheet, opened] = await Promise.all([
+        get(admin, `/leave/requests?${query}`),
+        get(admin, `/leave/requests?${query}&page=1`),
+        get(admin, `/leave/comp-off/requests?${query}`),
+        get(admin, `/attendance?${query}`),
+        get(admin, `/attendance/average-hours?${query}&${day}`),
+        get(admin, `/attendance/export?${query}&${day}`),
+        get(admin, `/leave/requests/${past.leave.id}`),
+      ]);
+      const has = (rows: Array<{ id: string }>, id: string) => rows.some((row) => row.id === id);
+      return {
+        statuses: [leave, page, compOff, attendance, average, sheet].map((res) => res.status),
+        lists: [
+          has(leave.data, past.leave.id),
+          has(page.data, past.leave.id),
+          has(compOff.data, past.compOff.id),
+          has(attendance.data, past.attendance.id),
+          sheet.text.includes(BEFORE),
+        ],
+        opened: opened.status,
+      };
+    };
+    const ok = Array(6).fill(200);
+    expect(await read(b.adminId, mover.inB)).toEqual({
+      statuses: ok,
+      lists: Array(5).fill(false),
+      opened: 404,
+    });
+    expect(await read(a.adminId, mover.inA)).toEqual({
+      statuses: ok,
+      lists: Array(5).fill(true),
+      opened: 200,
+    });
+
+    const files = `/people/${mover.userId}/documents`;
+    const listed = (await get(b.adminId, files)).data as Array<{ id: string }>;
+    expect(listed.map((row) => row.id).toSorted()).toEqual(idProofs.toSorted());
+    const download = async (id: string) => (await get(b.adminId, `${files}/${id}/download`)).status;
+    expect(await Promise.all([past.document.id, ...idProofs].map(download))).toEqual([
+      404, 200, 200,
+    ]);
+    const identity = (await get(b.adminId, `/people/${mover.userId}/identity`)).data;
+    expect(ids(identity)).toEqual([[past.identity.id, a.name]]);
+    const file = await get(
+      b.adminId,
+      `/people/${mover.userId}/identity/${past.identity.id}/download`,
+    );
+    expect([file.status, file.text.includes(a.id)]).toEqual([200, true]);
   });
 
   /** What an admin opens about someone's pay, under that person's membership in the admin's entity. */
@@ -930,12 +999,9 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     `/people/${userId}/identity/${owned.identity.id}/download`,
   ];
 
-  it("opens those records in B, from A's files, and cannot approve them", async () => {
-    const paths = records(past, mover.userId);
-    const opened = await Promise.all(paths.map((path) => get(b.adminId, path)));
-    expect(opened.map((res) => res.status)).toEqual(paths.map(() => 200));
-    expect(opened[0]!.data).toMatchObject({ fromEntity: a.name, canApprove: false });
-    for (const file of opened.slice(1)) expect(file.text).toContain(a.id);
+  it("opens those records for the employee, who cannot approve them", async () => {
+    const leave = await get(mover.inB, `/leave/requests/${past.leave.id}`);
+    expect(leave.data).toMatchObject({ fromEntity: a.name, canApprove: false });
     const mine = await Promise.all(
       [
         `/me/claims/${past.claim.id}`,
@@ -988,12 +1054,11 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     }
   });
 
-  it("tells A where they went, tells B where they came from, and nothing about B to A", async () => {
+  it("tells A where they went, and nothing about B", async () => {
     const inA = (await get(a.adminId, `/employees/${mover.userId}`)).data;
     expect(inA.movedTo).toEqual({ entity: b.name, effectiveOn: "2026-06-01" });
-    expect(inA.earlierEntities).toEqual([]);
     const inB = (await get(b.adminId, `/employees/${mover.userId}`)).data;
-    expect([inB.movedTo, inB.earlierEntities]).toEqual([null, [a.name]]);
+    expect(inB.movedTo).toBeNull();
     const roster = (await get(a.adminId, "/employees?roster=offboarded")).data;
     expect(
       roster.members.map((row: { id: string; movedTo: unknown }) => [row.id, row.movedTo]),

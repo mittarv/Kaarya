@@ -20,7 +20,6 @@ import type {
 import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "./Button";
 import Callout from "./Callout";
-import FromEntityTag from "./FromEntityTag";
 import LoadingMark from "./LoadingMark";
 import Select from "./Select";
 import TablePagination from "./TablePagination";
@@ -344,9 +343,7 @@ export function AttendanceHistoryPanel({
               <tbody>
                 {rows.map((row) => (
                   <tr key={row.id}>
-                    <td>
-                      {formatDmy(row.workDate)} <FromEntityTag name={row.fromEntity} />
-                    </td>
+                    <td>{formatDmy(row.workDate)}</td>
                     <td>{row.shiftType?.name || "—"}</td>
                     <td>{formatClockTime(row.checkIn) ?? "—"}</td>
                     <td>{formatClockTime(row.checkOut) ?? "—"}</td>
@@ -451,9 +448,7 @@ export function LeaveHistoryPanel({ membershipId }: { membershipId: string }) {
               <tbody>
                 {pageRows.map((row) => (
                   <tr key={row.id}>
-                    <td>
-                      {row.leaveType?.name || "—"} <FromEntityTag name={row.fromEntity} />
-                    </td>
+                    <td>{row.leaveType?.name || "—"}</td>
                     <td>
                       {formatDmy(row.startDate)}
                       {halfDayText(row.startHalfDay)}

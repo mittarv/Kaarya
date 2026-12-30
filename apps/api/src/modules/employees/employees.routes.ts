@@ -83,7 +83,7 @@ import {
 } from "../../lib/employee-documents.js";
 import { ACCESS_MESSAGES } from "../organization/access.validation.js";
 import { getInstanceColorScheme } from "../../lib/instance-branding.js";
-import { loadEarlierEmployment, loadMovedTo } from "../../lib/employment-history.js";
+import { loadMovedTo } from "../../lib/employment-history.js";
 import { prisma, Prisma } from "../../lib/prisma.js";
 import { loadCustomFieldLayout, normalizeCustomValue } from "../../lib/custom-field-placement.js";
 import { HttpError } from "../../lib/http.js";
@@ -2233,7 +2233,6 @@ employeesRouter.get(
       pendingRows,
       profileChangeStatuses,
       movedTo,
-      earlier,
     ] = await Promise.all([
       prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
       loadDepartmentTools(membership.departmentId),
@@ -2253,7 +2252,6 @@ employeesRouter.get(
       }),
       loadProfileSectionStatuses(prisma, req.organizationId!, membership.id),
       loadMovedTo(prisma, req.organizationId!, [membership]),
-      loadEarlierEmployment(prisma, req.organizationId!, membership.id),
     ]);
     const overlaid = applyPendingProfileOverlay(
       {
@@ -2330,7 +2328,6 @@ employeesRouter.get(
         canEdit: canEditRecord,
         movedTo: movedTo.get(membership.id) ?? null,
         /** Entities they moved here from, whose records are part of their history. */
-        earlierEntities: earlier.map((period) => period.organizationName),
       },
     });
   },

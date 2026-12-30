@@ -18,9 +18,8 @@ numbers all belong to one entity.
 
 - One action moves a person, completely or not at all.
 - Bargo sees the full history from A inside B: payslips with their calculation, leave,
-  attendance, claims, tax forms and documents. B's admins see leave, attendance and
-  documents. Since 30 Dec 2026 payslips, claims and tax forms from A are only for Bargo
-  and A's admins (HRMS-213).
+  attendance, claims, tax forms and documents. Since 30 Dec 2026 only Bargo and A's
+  admins see them (HRMS-213); B's admins see ID proofs only.
 - Pay, tax and leave carry on correctly in B.
 - A's published payslips, payroll totals and filings do not change.
 
@@ -117,17 +116,17 @@ salary form starting on the first day in B. What A paid is not shown.
 | Employment in B                       | `joinedOn` keeps the original joining date, for tenure and anniversaries. `rejoinedOn` is the first day in B, which payroll already treats as the day pay starts                 |
 | Personal, bank and tax details        | Copied, including PAN and UAN. The PF account number is not copied, because it belongs to the employer                                                                           |
 | Custom fields                         | Copied where B has a field with the same name                                                                                                                                    |
-| Payslips and payroll                  | Stay in A, read in B                                                                                                                                                             |
-| Attendance before the move            | Stays in A, read in B                                                                                                                                                            |
+| Payslips and payroll                  | Stay in A. Only the employee and A's admins see them                                                                                                                             |
+| Attendance before the move            | Stays in A. Only the employee and A's admins see it                                                                                                                              |
 | Attendance on or after the move date  | Moves to B                                                                                                                                                                       |
-| Leave history                         | Stays in A, read in B                                                                                                                                                            |
+| Leave history                         | Stays in A. Only the employee and A's admins see it                                                                                                                              |
 | Leave balance                         | Set in B, see below                                                                                                                                                              |
 | Approved leave after the move date    | Cancelled in A and created as approved in B, using the matched leave type. Leave across the move date is split                                                                   |
 | Comp-off credits                      | Unused part moves to B with its expiry date                                                                                                                                      |
-| Claims                                | Stay in A, read in B                                                                                                                                                             |
+| Claims                                | Stay in A. Only the employee and A's admins see them                                                                                                                             |
 | Repeating deductions and extra pay    | Remaining instalments continue in B, see below                                                                                                                                   |
 | Salary                                | Assigned fresh in B, because templates belong to an entity                                                                                                                       |
-| Documents and identity documents      | Stay in A, read in B                                                                                                                                                             |
+| Documents and identity documents      | Stay in A. B's admins see ID proofs only; the employee and A's admins see all                                                                                                    |
 | Form 16 / Form 130                    | Each company issues its own for the months it paid. Bargo sees both                                                                                                              |
 | Biometric mapping                     | Removed in A so punches on a shared device stop landing there. Created in B if the same device ID is free, otherwise HR is told to map it                                        |
 | Policy acknowledgements               | Start fresh, because B has its own policies                                                                                                                                      |
@@ -198,7 +197,8 @@ narrow:
   to C, therefore works, and A never sees B's records unless the person returns.
 - Entity ids always come from the move table, never from the request.
 - History is read-only. Every write still uses the current membership.
-- B's permissions and B's masking rules apply to history.
+- Only the employee reads it, on their own pages. B's admins see ID proofs, and the tax year's
+  total on B's payslip, and nothing else from A.
 - Bargo's own pages use the same helper, and still show published payslips only.
 
 `AGENTS.md` rule 3 says every query filters on the signed-in entity. This helper is

@@ -9,7 +9,12 @@ import { loadDirectoryViewer } from "../../lib/employee-access.js";
 import { directoryPageBounds } from "../../lib/people-directory-query.js";
 import { directoryScopeFilter, resolvePermissionScope } from "../../lib/people-directory-scope.js";
 import { toDate } from "../../lib/date-only.js";
-import { historyLabel, listScope, loadEarlierEmployment } from "../../lib/employment-history.js";
+import {
+  historyLabel,
+  listScope,
+  loadEarlierEmployment,
+  loadOwnEarlierEmployment,
+} from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import {
   requireAuth,
@@ -106,12 +111,6 @@ router.get(
       }
       scopedIds = [parsed.values.membershipId];
     }
-    const { membershipId, departmentId, search } = parsed.values;
-    // A department or search filter is about people here, so it leaves the earlier entity out.
-    const earlier =
-      membershipId && !departmentId && !search
-        ? await loadEarlierEmployment(prisma, req.organizationId!, membershipId)
-        : [];
     const { page, perPage, skip, take } = directoryPageBounds(
       parsed.values.page,
       parsed.values.perPage,
@@ -121,7 +120,6 @@ router.get(
     const { total, rows, statusCounts } = await attendanceService.listRecords({
       organizationId: req.organizationId!,
       membershipIds: scopedIds,
-      earlier,
       departmentId: parsed.values.departmentId,
       from: parsed.values.from,
       to: parsed.values.to,
@@ -135,10 +133,7 @@ router.get(
     });
     res.json({
       success: true,
-      data: rows.map((row) => ({
-        ...serializeAttendanceRecord(row, { today, timeZone }),
-        ...historyLabel(earlier, row.organizationId, membershipId ?? null),
-      })),
+      data: rows.map((row) => serializeAttendanceRecord(row, { today, timeZone })),
       ...(statusCounts ? { statusCounts } : {}),
       pagination: {
         page,
@@ -287,7 +282,7 @@ router.get(
       return;
     }
     const earlier = membershipId
-      ? await loadEarlierEmployment(prisma, req.organizationId!, membershipId)
+      ? await loadOwnEarlierEmployment(prisma, req.organizationId!, membershipId, req.membershipId)
       : [];
     const [timeZone, rows] = await Promise.all([
       attendanceService.orgTimeZone(req.organizationId!),
@@ -665,10 +660,6 @@ router.get(
       : membershipIds;
     const rows = await attendanceService.listRecordsForExport({
       organizationId: req.organizationId!,
-      earlier:
-        selectedMembershipId && scopedMembershipIds?.length
-          ? await loadEarlierEmployment(prisma, req.organizationId!, selectedMembershipId)
-          : [],
       membershipIds: scopedMembershipIds,
       from,
       to,
