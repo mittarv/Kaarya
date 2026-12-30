@@ -6,10 +6,17 @@ import {
   resolvePermissionHolders,
 } from "../../../lib/notification-recipients.js";
 import { prisma } from "../../../lib/prisma.js";
+import { formatPayrollMoneyExact } from "../../payroll/money-display.js";
+import {
+  employeeLineChanges,
+  storedLineChanges,
+  type PayslipLineChange,
+} from "../../payroll/payslip-calc.js";
 import { renderPayslipPdf } from "../../payroll/payslip-pdf.js";
 import { loadPayslipDetail, payslipFileName } from "../../payroll/payslip-read.js";
 import { getMailer, sendMail } from "../mailer.js";
 import { notifyAfter, notifySafely } from "../notification.service.js";
+import { withNote } from "./format.js";
 
 type Actor = { membershipId: string | null; name: string | null };
 
@@ -24,6 +31,17 @@ const movedMembership = (membershipId: string) =>
     select: { id: true, organizationId: true },
   });
 
+/** What payroll paid for each reimbursement it changed, and why. */
+const reimbursementNote = (changes: PayslipLineChange[], currency: string) =>
+  employeeLineChanges(changes)
+    .map((change) => {
+      const title = change.label.replace(/^Reimbursement \((.*)\)$/, "$1");
+      const paid = formatPayrollMoneyExact(change.amount!, currency);
+      const claimed = formatPayrollMoneyExact(change.calculated, currency);
+      return withNote(`${title}: ${paid} paid of ${claimed} claimed.`, "Reason", change.reason);
+    })
+    .join("\n");
+
 /** Tells each employee their payslip for the month is ready to view and download. */
 export const notifyPayslipsPublished = (
   run: { id: string; entityId: string; label: string },
@@ -31,6 +49,17 @@ export const notifyPayslipsPublished = (
   actor: Actor,
 ) =>
   notifyAfter("payroll.payslip_published", async () => {
+    const rows = await prisma.payslip.findMany({
+      where: { entityId: run.entityId, id: { in: payslips.map((payslip) => payslip.id) } },
+      select: { id: true, currency: true, lineChanges: true },
+    });
+    const notes = new Map(
+      rows.map((row) => [
+        row.id,
+        reimbursementNote(storedLineChanges(row.lineChanges), row.currency),
+      ]),
+    );
+    const ready = "You can view the breakdown and download it as a PDF.";
     for (const payslip of payslips) {
       let organizationId = run.entityId;
       let employee = await loadMemberRecipient(prisma, organizationId, payslip.membershipId);
@@ -51,7 +80,9 @@ export const notifyPayslipsPublished = (
         recipients: [employee],
         content: () => ({
           title: `Your payslip for ${run.label} is ready`,
-          body: "You can view the breakdown and download it as a PDF.",
+          body: notes.get(payslip.id) || ready,
+          // Changed reimbursements are told in Kaarya only.
+          emailBody: ready,
           ctaLabel: "View payslip",
         }),
       });

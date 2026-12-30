@@ -1138,7 +1138,13 @@ const amountSchema = z
 const lineChangeSchema = z.union(
   [
     z.object({ componentId: z.string().min(1), excluded: z.boolean() }).strict(),
-    z.object({ componentId: z.string().min(1), amount: amountSchema }).strict(),
+    z
+      .object({
+        componentId: z.string().min(1),
+        amount: amountSchema,
+        reason: z.string().trim().max(200).optional(),
+      })
+      .strict(),
   ],
   "Enter an amount above zero with at most two decimals, or remove the line.",
 );
@@ -1171,7 +1177,7 @@ const applyLineChanges = async (
       where: {
         payslipId,
         componentId: { in: lines.map((line) => line.componentId) },
-        section: { in: ["earning", "deduction"] },
+        section: { in: ["earning", "deduction", "reimbursement"] },
       },
       select: { componentId: true, section: true, label: true, amount: true },
     }),
@@ -1187,7 +1193,7 @@ const applyLineChanges = async (
       changes.get(componentId) ??
       (item && {
         componentId,
-        section: item.section === "deduction" ? "deduction" : "earning",
+        section: item.section as PayslipLineChange["section"],
         label: item.label,
         calculated: decimalToNumber(item.amount) ?? 0,
         amount: null,
@@ -1198,10 +1204,24 @@ const applyLineChanges = async (
     if ("amount" in line) {
       if (!current) throw new HttpError(409, "Put the line back before changing its amount.");
       ids.delete(componentId);
-      changes.set(componentId, { ...current, amount: line.amount });
+      const { reason: _previous, ...change } = current;
+      if (current.section !== "reimbursement") {
+        changes.set(componentId, { ...change, amount: line.amount });
+      } else if (line.amount > current.calculated) {
+        throw new HttpError(409, "A reimbursement cannot be more than its claim.");
+      } else if (line.amount === current.calculated) {
+        changes.delete(componentId);
+      } else if (!line.reason) {
+        throw new HttpError(409, "Enter a reason for paying less than the claim.");
+      } else {
+        changes.set(componentId, { ...change, amount: line.amount, reason: line.reason });
+      }
     } else if (line.excluded) {
       ids.add(componentId);
-      if (current) changes.set(componentId, { ...current, amount: null });
+      if (current) {
+        const { reason: _previous, ...change } = current;
+        changes.set(componentId, { ...change, amount: null });
+      }
     } else {
       ids.delete(componentId);
       changes.delete(componentId);
