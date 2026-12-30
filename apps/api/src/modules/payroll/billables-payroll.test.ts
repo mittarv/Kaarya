@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Prisma } from "../../lib/prisma.js";
-import { loadBillablesPayouts, readBillablesPayout } from "./billables-payroll.js";
+import {
+  billablesPayslipLabel,
+  loadBillablesPayments,
+  loadBillablesPayouts,
+  readBillablesPayout,
+} from "./billables-payroll.js";
 
 const approved = {
   title: "Train ticket",
@@ -80,5 +85,51 @@ describe("Billables payroll eligibility", () => {
     expect((await load()).payouts).toEqual([]);
     findExisting.mockResolvedValueOnce([]);
     expect((await load()).payouts).toMatchObject([{ category: { taxable: false } }]);
+  });
+});
+
+describe("Billables payslip label", () => {
+  it("shows the claim's title in brackets", () => {
+    expect(billablesPayslipLabel(" Train ticket ")).toBe("Reimbursement (Train ticket)");
+    expect(billablesPayslipLabel("  ")).toBe("Reimbursement");
+  });
+
+  it("shortens a title that would not fit the saved 160-character label", () => {
+    const longest = "a".repeat(144);
+    expect(billablesPayslipLabel(longest)).toBe(`Reimbursement (${longest})`);
+    const label = billablesPayslipLabel("a".repeat(160));
+    expect(label).toHaveLength(160);
+    expect(label.endsWith("a…)")).toBe(true);
+  });
+});
+
+it("reports what payroll paid this employee for a claim, in the payslip's currency", async () => {
+  const findClaims = vi.fn().mockResolvedValue([
+    { billablesPayoutKey: "provider:hotel", amountApproved: 1500, payrollRecordId: "p1" },
+    { billablesPayoutKey: "provider:gone", amountApproved: 10, payrollRecordId: "deleted" },
+  ]);
+  const findPayslips = vi
+    .fn()
+    .mockResolvedValue([{ id: "p1", currency: "INR", run: { periodYear: 2026, periodMonth: 12 } }]);
+  const db = {
+    reimbursementClaim: { findMany: findClaims },
+    payslip: { findMany: findPayslips },
+  } as unknown as Prisma.TransactionClient;
+  const paid = await loadBillablesPayments(db, "entity", "member", [
+    "provider:hotel",
+    "provider:gone",
+  ]);
+  expect([...paid]).toEqual([
+    ["provider:hotel", { amount: 1500, currency: "INR", period: "December 2026" }],
+  ]);
+  expect(findClaims.mock.calls[0]![0].where).toMatchObject({
+    entityId: "entity",
+    membershipId: "member",
+    status: "paid",
+  });
+  expect(findPayslips.mock.calls[0]![0].where).toMatchObject({
+    entityId: "entity",
+    membershipId: "member",
+    status: "published",
   });
 });
