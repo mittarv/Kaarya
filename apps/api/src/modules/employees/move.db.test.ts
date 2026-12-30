@@ -24,6 +24,8 @@ import compOffRouter from "../leave/comp-off.routes.js";
 import leaveRouter from "../leave/leave.routes.js";
 import form16Router from "../payroll/form16.routes.js";
 import meForm16Router from "../payroll/me-form16.routes.js";
+import mePayslipRouter from "../payroll/me-payslip.routes.js";
+import payrollEmployeeRouter from "../payroll/payroll-employee.routes.js";
 import meClaimRouter from "../payroll/me-reimbursement.routes.js";
 import claimRouter from "../payroll/reimbursement-claim.routes.js";
 import { errorHandler } from "../../middleware/error.js";
@@ -52,7 +54,10 @@ const { storedKey } = vi.hoisted(() => ({
 vi.mock("../../lib/storage/create-blob-storage.js", async (original) => ({
   ...(await original<object>()),
   // The key names the entity the file is read from, so a test can check it.
-  getBlobStorage: () => ({ openObject: async (key: string) => storedKey(key) }),
+  getBlobStorage: () => ({
+    openObject: async (key: string) => storedKey(key),
+    getObject: async (key: string) => Buffer.from(key),
+  }),
   openStoredUpload: async (key: string) => storedKey(key),
 }));
 /** Signs a request in as the user of a membership. The rest of the real access check runs. */
@@ -474,7 +479,7 @@ suite("payroll across a move", { timeout: 60_000 }, () => {
     expect(await issued()).toEqual(slipsBefore);
     expect(await totals()).toEqual(totalsBefore);
 
-    // Both views in B list A's payslips next to B's; A never lists B's.
+    // The employee's list in B has A's payslips next to B's; A never lists B's.
     const earlier = await loadEarlierEmployment(prisma, b.id, inB);
     const list = (organizationId: string, id: string, history: typeof earlier) =>
       prisma.payslip.findMany({ where: personPayslips(organizationId, id, history) });
@@ -630,6 +635,8 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
   app.use("/me/claims", meClaimRouter);
   app.use("/form16", form16Router);
   app.use("/me/form16", meForm16Router);
+  app.use("/payroll", payrollEmployeeRouter);
+  app.use("/me/payslips", mePayslipRouter);
   app.use("/workspace", workspaceRouter);
   app.use("/employees", express.json(), employeesRouter);
   app.use("/compensations", compensationRouter);
@@ -639,13 +646,20 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
   const server = app.listen(0);
   afterAll(() => server.close());
 
-  const SELF = ["space.view", "documents.read", "form16.self.view", "reimbursement.self.view"];
+  const SELF = [
+    "space.view",
+    "documents.read",
+    "form16.self.view",
+    "reimbursement.self.view",
+    "payslip.self.view",
+  ];
   const REVIEW = [
     "leave.view",
     "leave.approve",
     "attendance.view",
     "reimbursement.claims.review",
     "form16.view",
+    "payroll.view",
     "people.read",
     "people.edit",
     "people.reveal_sensitive",
@@ -744,7 +758,63 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     const identity = await prisma.employeeIdentityDocument.create({
       data: { ...own, documentType: "pan", documentId: document.id, createdAt },
     });
-    return { leave, compOff, attendance, claim, document, taxForm, identity };
+    const [periodYear, periodMonth] = day.split("-").map(Number) as [number, number];
+    const period = payrollPeriod(periodYear, periodMonth);
+    const run = await prisma.payrollRun.upsert({
+      where: {
+        entityId_periodYear_periodMonth: { entityId: entity.id, periodYear, periodMonth },
+      },
+      update: {},
+      create: {
+        entityId: entity.id,
+        periodYear,
+        periodMonth,
+        periodStart: toDate(period.start),
+        periodEnd: toDate(period.end),
+        currency: "INR",
+        excluded: [],
+        calculatedAt: createdAt,
+        createdByUserId: entity.adminUserId,
+      },
+    });
+    const payslip = await prisma.payslip.create({
+      data: {
+        runId: run.id,
+        entityId: entity.id,
+        membershipId,
+        status: "published",
+        currency: "INR",
+        daysInPeriod: 30,
+        employedDays: 30,
+        unpaidLeaveDays: 0,
+        paidDays: 30,
+        monthlyCtc: 1_000,
+        grossEarnings: 1_000,
+        totalDeductions: 0,
+        reimbursementTotal: 0,
+        employerContributions: 0,
+        lopAmount: 0,
+        netPay: 1_000,
+        employee: { name: "Asha Rao", employeeNumber: "A1" },
+        notes: [],
+        calculatedAt: createdAt,
+        publishedAt: createdAt,
+      },
+    });
+    const uploaded = await prisma.importedPayslip.create({
+      data: { ...own, ...file, periodYear, periodMonth, storageKey: "p.pdf" },
+    });
+    return {
+      leave,
+      compOff,
+      attendance,
+      claim,
+      document,
+      taxForm,
+      identity,
+      payslip,
+      uploaded,
+    };
   };
 
   let a: Entity;
@@ -789,7 +859,6 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
         past.attendance.id,
       ],
       [mover.inB, "/attendance/me", past.attendance.id],
-      [b.adminId, `/claims?membershipId=${mover.inB}`, past.claim.id],
       [mover.inB, "/me/claims", past.claim.id],
       [b.adminId, `/people/${mover.userId}/documents`, past.document.id],
       [mover.inB, "/workspace/me/profile/documents", past.document.id],
@@ -812,15 +881,51 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     expect(ids(forms)).toEqual([[past.taxForm.id, a.name]]);
     // They were not in B that year, so the page must not offer to request B's form.
     expect(own.map((year: { employedHere: boolean }) => year.employedHere)).toEqual([false]);
-    const drawer = await get(b.adminId, `/form16/employees/${mover.inB}?financialYear=2025-26`);
-    expect(ids(drawer.data.documents)).toEqual([[past.taxForm.id, a.name]]);
+    const slips = (await get(mover.inB, "/me/payslips")).data.payslips;
+    expect(ids(slips)).toEqual([[past.uploaded.id, a.name]]);
+  });
+
+  /** What an admin opens about someone's pay, under that person's membership in the admin's entity. */
+  const payRecords = (owned: typeof past, membershipId: string) => [
+    `/claims/${owned.claim.id}`,
+    `/claims/${owned.claim.id}/receipt`,
+    `/claims/${owned.claim.id}/receipts/${owned.claim.attachments[0]!.id}`,
+    `/form16/documents/${owned.taxForm.id}/file`,
+    `/payroll/${membershipId}/payslips/${owned.payslip.id}`,
+    `/payroll/${membershipId}/payslips/${owned.payslip.id}/pdf`,
+    `/payroll/${membershipId}/imported-payslips/${owned.uploaded.id}/pdf`,
+    `/payroll/${membershipId}/payslips/bulk-download?from=2026-01&to=2026-12`,
+  ];
+
+  it("keeps A's payslips, claims and tax forms from B's admins, but not from A's", async () => {
+    const lists = async (admin: string, membershipId: string) => {
+      const [claims, forms, slips] = await Promise.all([
+        get(admin, `/claims?membershipId=${membershipId}`),
+        get(admin, `/form16/employees/${membershipId}?financialYear=2025-26`),
+        get(admin, `/payroll/${membershipId}/payslips`),
+      ]);
+      return [claims.data, forms.data.documents, slips.data.payslips].map((rows) =>
+        rows.map((row: { id: string }) => row.id),
+      );
+    };
+    expect(await lists(b.adminId, mover.inB)).toEqual([[], [], []]);
+    const inA = await lists(a.adminId, mover.inA);
+    expect(inA[0]).toContain(past.claim.id);
+    expect(inA[1]).toEqual([past.taxForm.id]);
+    expect(inA[2]).toContain(past.uploaded.id);
+
+    const open = async (admin: string, membershipId: string) =>
+      Promise.all(
+        payRecords(past, membershipId).map(async (path) => (await get(admin, path)).status),
+      );
+    expect(await open(b.adminId, mover.inB)).toEqual(Array(8).fill(404));
+    // A's membership in the address is not a way in either.
+    expect(await open(b.adminId, mover.inA)).toEqual(Array(8).fill(404));
+    expect(await open(a.adminId, mover.inA)).toEqual(Array(8).fill(200));
   });
 
   const records = (owned: typeof past, userId: string) => [
     `/leave/requests/${owned.leave.id}`,
-    `/claims/${owned.claim.id}/receipt`,
-    `/claims/${owned.claim.id}/receipts/${owned.claim.attachments[0]!.id}`,
-    `/form16/documents/${owned.taxForm.id}/file`,
     `/people/${userId}/documents/${owned.document.id}/download`,
     `/people/${userId}/identity/${owned.identity.id}/download`,
   ];
@@ -837,10 +942,13 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
         `/me/claims/${past.claim.id}/receipt`,
         `/me/claims/${past.claim.id}/receipts/${past.claim.attachments[0]!.id}`,
         `/me/form16/${past.taxForm.id}/file`,
+        `/me/payslips/${past.payslip.id}`,
+        `/me/payslips/${past.payslip.id}/pdf`,
+        `/me/payslips/imported/${past.uploaded.id}/pdf`,
         `/workspace/me/profile/documents/${past.document.id}/download`,
       ].map((path) => get(mover.inB, path)),
     );
-    expect(mine.map((res) => res.status)).toEqual([200, 200, 200, 200, 200]);
+    expect(mine.map((res) => res.status)).toEqual(Array(8).fill(200));
   });
 
   it("refuses records after the move, and those of people who never moved", async () => {
@@ -848,6 +956,8 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
       ...records(later, mover.userId),
       ...records(others, mover.userId),
       ...records(others, stayer.userId),
+      ...payRecords(later, mover.inB),
+      ...payRecords(others, mover.inB),
     ];
     const opened = await Promise.all(paths.map((path) => get(b.adminId, path)));
     expect(paths.filter((_, index) => opened[index]!.status !== 404)).toEqual([]);
@@ -858,6 +968,8 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
           `/me/claims/${row.claim.id}`,
           `/me/claims/${row.claim.id}/receipt`,
           `/me/form16/${row.taxForm.id}/file`,
+          `/me/payslips/${row.payslip.id}`,
+          `/me/payslips/imported/${row.uploaded.id}/pdf`,
           `/workspace/me/profile/documents/${row.document.id}/download`,
         ].map((path) => get(mover.inB, path)),
       ),
@@ -896,29 +1008,25 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     expect(res.text).toContain("Move them back");
   });
 
-  it("offers B the salary from A to start with, only for the person who moved", async () => {
+  it("starts the first salary in B on the first day there, without what A paid", async () => {
     const paying = await withPayroll(a);
     await assignSalary(paying, mover.inA, 50_000, "2026-01-01");
-    await assignSalary(paying, mover.inA, 90_000, "2026-06-10");
-    await assignSalary(paying, stayer.id, 70_000, "2026-01-01");
-    const path = "/compensations/moved-salary?membershipId=";
+    const path = "/compensations/moved-here?membershipId=";
     expect((await get(b.adminId, path + mover.inB)).data).toEqual({
-      annualCtc: "600000",
       fromEntity: a.name,
       firstDay: "2026-06-01",
     });
     expect((await get(b.adminId, path + stayer.id)).status).toBe(404);
     expect((await get(b.adminId, path + mover.inA)).status).toBe(404);
     expect((await get(b.adminId, path + b.adminId)).data).toBeNull();
-    await prisma.organization.update({ where: { id: b.id }, data: { currency: "USD" } });
-    expect((await get(b.adminId, path + mover.inB)).data).toBeNull();
-    await prisma.organization.update({ where: { id: b.id }, data: { currency: "INR" } });
   });
 
   it("does not show B's records in A", async () => {
     const inB = await makeRecords(b, mover.inB, "2026-07-10", "2025-26");
     const opened = await Promise.all(
-      records(inB, mover.userId).map((path) => get(a.adminId, path)),
+      [...records(inB, mover.userId), ...payRecords(inB, mover.inA).slice(0, -1)].map((path) =>
+        get(a.adminId, path),
+      ),
     );
     expect(new Set(opened.map((res) => res.status))).toEqual(new Set([404]));
     const listed = await get(a.adminId, `/leave/requests?membershipId=${mover.inA}`);

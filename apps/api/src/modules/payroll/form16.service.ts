@@ -1,11 +1,5 @@
 import { DEACTIVATED_EMPLOYMENT_STATUS } from "../../lib/employee-offboard.js";
-import {
-  employmentScope,
-  FIRST_DAY_SELECT,
-  firstDayHere,
-  fromEntityName,
-  loadEarlierEmployment,
-} from "../../lib/employment-history.js";
+import { FIRST_DAY_SELECT, firstDayHere } from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/errors.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { personName } from "../notifications/events/format.js";
@@ -240,8 +234,8 @@ export const serializeTaxDocument = (doc: DocRow, names: ReadonlyMap<string, str
 });
 
 /**
- * One person's tax forms. Each company issues its own, so from an earlier entity only the
- * published ones for years they worked there are read.
+ * What someone reads of their own tax forms. Each company issues its own, so from an earlier
+ * entity only the published ones for years they worked there are read.
  */
 export const issuedToPerson = (
   ids: { organizationId: string; membershipId: string },
@@ -264,12 +258,8 @@ export const loadEmployeeForm16History = async (
 ) => {
   const [employee] = await loadForm16Employees(organizationId, [membershipId]);
   if (!employee) throw new HttpError(404, "NOT_FOUND", "Employee not found.");
-  const earlier = await loadEarlierEmployment(prisma, organizationId, membershipId);
   const docs = await prisma.taxDocument.findMany({
-    where: {
-      financialYear,
-      ...employmentScope({ organizationId, membershipId }, earlier, issuedToPerson),
-    },
+    where: { organizationId, membershipId, financialYear },
     orderBy: [{ documentType: "asc" }, { version: "desc" }],
   });
   const names = await userNames(
@@ -285,10 +275,7 @@ export const loadEmployeeForm16History = async (
       hasPan: Boolean(employee.pan),
       eligible: employedDuringFinancialYear(employee, financialYear),
     },
-    documents: docs.map((doc) => ({
-      ...serializeTaxDocument(doc, names),
-      fromEntity: fromEntityName(earlier, doc.organizationId),
-    })),
+    documents: docs.map((doc) => serializeTaxDocument(doc, names)),
   };
 };
 
