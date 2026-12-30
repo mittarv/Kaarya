@@ -1,3 +1,4 @@
+import { Readable, Writable } from "node:stream";
 import type { Request, Response } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -47,7 +48,10 @@ const mocks = vi.hoisted(() => {
   };
 
   const mockSaveDocument = vi.fn().mockResolvedValue(mockIdentityRow.document);
-  const mockReadDocumentFile = vi.fn().mockResolvedValue(Buffer.from("png-bytes"));
+  const mockReadDocumentFile = vi.fn(async () => ({
+    stream: Readable.from([Buffer.from("png-bytes")]),
+    size: 9,
+  }));
   const mockDeleteDocumentFile = vi.fn().mockResolvedValue(undefined);
 
   const mockPrisma = {
@@ -107,7 +111,7 @@ vi.mock("../../lib/employee-documents.js", async (importOriginal) => {
   return {
     ...actual,
     saveEmployeeDocument: mocks.mockSaveDocument,
-    readEmployeeDocumentFile: mocks.mockReadDocumentFile,
+    openEmployeeDocumentFile: mocks.mockReadDocumentFile,
     deleteEmployeeDocumentFile: mocks.mockDeleteDocumentFile,
   };
 });
@@ -518,12 +522,23 @@ describe("POST /identity-documents error classification", () => {
     });
     const makeDownloadRes = () => {
       const headers = new Map<string, string>();
-      return {
+      const chunks: Buffer[] = [];
+      const file = new Writable({
+        write(chunk, _encoding, done) {
+          chunks.push(chunk as Buffer);
+          done();
+        },
+      });
+      return Object.assign(file, {
         statusCode: 200,
         body: null as unknown,
         headers,
+        sent: () => Buffer.concat(chunks).toString(),
         setHeader(key: string, value: string) {
           headers.set(key.toLowerCase(), value);
+        },
+        removeHeader(key: string) {
+          headers.delete(key.toLowerCase());
         },
         status(code: number) {
           this.statusCode = code;
@@ -537,7 +552,7 @@ describe("POST /identity-documents error classification", () => {
           this.body = payload;
           return this;
         },
-      };
+      });
     };
 
     vi.mocked(writeAuditLog).mockClear();
@@ -556,6 +571,8 @@ describe("POST /identity-documents error classification", () => {
     expect(ownerRes.statusCode).toBe(200);
     expect(ownerRes.headers.get("content-type")).toBe("image/png");
     expect(ownerRes.headers.get("cache-control")).toBe("private, no-store");
+    expect(ownerRes.headers.get("content-length")).toBe("9");
+    expect(ownerRes.sent()).toBe("png-bytes");
     expect(ownerRes.headers.get("content-disposition")).toBe('inline; filename="Aadhaar.png"');
 
     expect(writeAuditLog).not.toHaveBeenCalled();
@@ -576,6 +593,27 @@ describe("POST /identity-documents error classification", () => {
     expect(adminRes.headers.get("content-disposition")).toBe('inline; filename="Aadhaar.png"');
 
     expect(writeAuditLog).toHaveBeenCalledOnce();
+
+    const stream = Readable.from([Buffer.from("png-bytes")]);
+    mocks.mockReadDocumentFile.mockResolvedValueOnce({ stream, size: 9 });
+    vi.mocked(writeAuditLog).mockRejectedValueOnce(new Error("Audit log is down"));
+    const unloggedRes = makeDownloadRes();
+    await expect(
+      downloadHandler(
+        {
+          organizationId: "org-1",
+          membershipId: "mem-admin",
+          params: { userId: "user-1", identityId: "ident-1" },
+          query: {},
+          permissions: ["people.read"],
+          user: { id: "admin-1", firstName: "Admin", lastName: "User" },
+        } as never,
+        unloggedRes as never,
+      ),
+    ).rejects.toThrow("Audit log is down");
+    expect(stream.destroyed).toBe(true);
+    expect(unloggedRes.sent()).toBe("");
+    expect(unloggedRes.headers.has("content-type")).toBe(false);
 
     const forbiddenRes = makeDownloadRes();
     await downloadHandler(

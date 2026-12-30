@@ -27,15 +27,11 @@ export const splitLeave = (
 
 export const moveDateProblem = (input: {
   effectiveOn: string;
-  today: string;
   /** First day of the current stint in the entity they are leaving. */
   stintStart: string | null;
   /** Set when they worked in the new entity before. */
   lastDayInDestination: string | null;
 }) => {
-  if (input.effectiveOn > input.today) {
-    return "The first day in the new entity cannot be in the future. Make the move on or after that day.";
-  }
   if (input.stintStart && input.effectiveOn <= input.stintStart) {
     return `The first day in the new entity must be after their first day here (${input.stintStart}).`;
   }
@@ -44,6 +40,20 @@ export const moveDateProblem = (input: {
   }
   return null;
 };
+
+/** What waiting cannot fix. Anything else can be finished before a future move's first day. */
+const STOPS_SCHEDULING = new Set([
+  "not_employed",
+  "already_in_entity",
+  "no_last_day",
+  "move_date",
+  "move_scheduled",
+  "type_change_scheduled",
+  "exit_case",
+]);
+
+export const blocksNow = (blocker: { id: string }, future: boolean) =>
+  !future || STOPS_SCHEDULING.has(blocker.id);
 
 const monthsFrom = (from: string, to: string) => {
   const index = (key: string) => Number(key.slice(0, 4)) * 12 + Number(key.slice(5, 7));

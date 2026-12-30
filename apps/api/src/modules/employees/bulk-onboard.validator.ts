@@ -147,6 +147,10 @@ export const validateBulkOnboardRows = (
     }
   }
 
+  for (const number of ref.earlierEmployeeNumbers ?? []) {
+    existingEmpNumberSet.add(number.toLowerCase().trim());
+  }
+
   // First pass: identify duplicates within the file itself
   const fileEmailCounts = new Map<string, number>();
   const fileEmpNumCounts = new Map<string, number>();
@@ -268,7 +272,7 @@ export const validateBulkOnboardRows = (
         messages.push({
           type: "error",
           field: "Employee ID",
-          message: `Employee ID '${employeeId}' already exists in this entity.`,
+          message: `Employee ID '${employeeId}' was already used in this entity.`,
         });
       }
     }

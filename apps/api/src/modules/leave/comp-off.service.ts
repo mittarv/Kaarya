@@ -166,6 +166,54 @@ export const consumeCompOffCredits = async (
 };
 
 /**
+ * Hands the credits behind a leave to the part of it that stays approved, soonest-expiring
+ * first, so the days given back afterwards are the ones that can be used the longest.
+ */
+export const handOverCompOffCredits = async (
+  db: Db,
+  args: {
+    organizationId: string;
+    fromLeaveRequestId: string;
+    toLeaveRequestId: string;
+    dayCount: string;
+  },
+) => {
+  const { organizationId } = args;
+  const usages = await db.compOffUsage.findMany({
+    where: { organizationId, leaveRequestId: args.fromLeaveRequestId },
+    include: { credit: { select: { expiresOn: true } } },
+  });
+  const expiry = (usage: (typeof usages)[number]) =>
+    usage.credit.expiresOn?.getTime() ?? Number.MAX_SAFE_INTEGER;
+  let remaining = parseUnits(args.dayCount);
+  for (const usage of usages.toSorted((a, b) => expiry(a) - expiry(b))) {
+    if (remaining <= 0) break;
+    const held = parseUnits(usage.amount);
+    const take = Math.min(held, remaining);
+    remaining -= take;
+    if (take === held) {
+      await db.compOffUsage.update({
+        where: { id: usage.id },
+        data: { leaveRequestId: args.toLeaveRequestId },
+      });
+      continue;
+    }
+    await db.compOffUsage.update({
+      where: { id: usage.id },
+      data: { amount: formatUnits(held - take) },
+    });
+    await db.compOffUsage.create({
+      data: {
+        organizationId,
+        compOffCreditId: usage.compOffCreditId,
+        leaveRequestId: args.toLeaveRequestId,
+        amount: formatUnits(take),
+      },
+    });
+  }
+};
+
+/**
  * Give back the credits a cancelled leave used. Days returned to a credit that has
  * since passed its expiry are expired straight away, with a matching ledger row, so
  * the balance never shows days that can no longer be taken.

@@ -51,3 +51,39 @@ export const notifyEmployeeMoved = (move: {
       }),
     });
   });
+
+/** Tells everyone who can move people that a scheduled move did not go through on its day. */
+export const notifyScheduledMoveStopped = (move: {
+  scheduledMoveId: string;
+  /** The old entity, where the move was scheduled. */
+  organizationId: string;
+  membershipId: string;
+  userId: string;
+  employeeName: string;
+  toEntityName: string;
+  effectiveOn: string;
+  reason: string;
+}) =>
+  notifyAfter("employee.move_stopped", async () => {
+    const recipients = await resolvePermissionHolders(prisma, {
+      organizationId: move.organizationId,
+      permissions: ["people.move"],
+      excludeMembershipIds: [move.membershipId],
+    });
+    if (!recipients.length) return;
+    await notifySafely({
+      organizationId: move.organizationId,
+      type: "employee.move_stopped",
+      // Once per move: a new reason while it waits is shown in the list of moves.
+      eventKey: `employee.move_stopped:${move.scheduledMoveId}`,
+      entityType: "membership",
+      entityId: move.membershipId,
+      linkPath: `people/${move.userId}`,
+      recipients,
+      content: () => ({
+        title: `${move.employeeName} has not moved to ${move.toEntityName} yet`,
+        body: `The move was planned for ${formatDay(move.effectiveOn)}. ${move.reason} It goes through by itself once this is fixed.`,
+        ctaLabel: "View employee",
+      }),
+    });
+  });

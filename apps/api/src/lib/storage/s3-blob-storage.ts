@@ -1,3 +1,4 @@
+import type { Readable } from "node:stream";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -49,6 +50,13 @@ export const createS3BlobStorage = (
       }),
     );
     return streamToBuffer(response.Body);
+  },
+  openObject: async (objectKey) => {
+    const response = await client.send(
+      new GetObjectCommand({ Bucket: config.bucket, Key: objectKey }),
+    );
+    if (!response.Body) throw new Error("Object not found.");
+    return { stream: response.Body as Readable, size: response.ContentLength };
   },
   deleteObject: async (objectKey) => {
     await client.send(

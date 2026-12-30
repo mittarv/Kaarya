@@ -1,7 +1,7 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
-import { actorDisplayName } from "../../lib/audit.js";
-import { isValidIsoDate } from "../../lib/date-only.js";
+import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
+import { isValidIsoDate, todayInTimeZone } from "../../lib/date-only.js";
 import { activeEmploymentFilter } from "../../lib/employee-offboard.js";
 import { ensureMemberAccessible, loadDirectoryViewer } from "../../lib/employee-access.js";
 import { HttpError } from "../../lib/http.js";
@@ -12,7 +12,7 @@ import { eligibleReportingManagerIds } from "../../lib/reporting-managers.js";
 import { requirePermission, type AuthedRequest } from "../../middleware/auth.js";
 import { moduleEnabled } from "../../middleware/module-enabled.js";
 import { permissionsForRole } from "./provision.js";
-import { loadMoveCheck, MoveBlockedError, moveEmployee } from "./move.service.js";
+import { loadMoveCheck, MoveBlockedError, moveEmployee, scheduleMove } from "./move.service.js";
 
 const isoDate = z.string().refine(isValidIsoDate, "Enter a valid date.");
 const id = z.string().trim().min(1).max(64);
@@ -26,6 +26,11 @@ const checkSchema = z.object({
 const moveSchema = checkSchema.extend({
   departmentId: z.string("Select a department.").trim().min(1, "Select a department.").max(64),
   designationId: z.string("Select a job title.").trim().min(1, "Select a job title.").max(64),
+  employmentType: z
+    .string("Select an employee type.")
+    .trim()
+    .min(1, "Select an employee type.")
+    .max(191),
   reportsToMembershipId: optionalId,
   shiftTypeId: optionalId,
   employeeNumber: z
@@ -38,6 +43,7 @@ const moveSchema = checkSchema.extend({
     .array(z.object({ leaveTypeId: id, toLeaveTypeId: id.nullable() }))
     .max(100)
     .default([]),
+  leaveMode: z.enum(["carry", "reset"], "Choose what happens to their leave.").default("carry"),
 });
 
 const router = Router();
@@ -61,14 +67,22 @@ const fail = (res: Response, error: unknown) => {
 const accessibleMember = async (req: AuthedRequest, res: Response) => {
   const member = await prisma.membership.findFirst({
     where: { organizationId: req.organizationId!, userId: String(req.params.id) },
-    select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
+    select: {
+      id: true,
+      userId: true,
+      departmentId: true,
+      reportsToMembershipId: true,
+      organization: { select: { timezone: true } },
+    },
   });
   if (!member) {
     res.status(404).json({ success: false, message: "Person not found." });
     return null;
   }
   const access = await ensureMemberAccessible(req, res, member, "people.move");
-  return access ? { ...member, viewerId: access.viewer.membershipId } : null;
+  if (!access) return null;
+  const timeZone = member.organization?.timezone?.trim() || "Asia/Kolkata";
+  return { ...member, viewerId: access.viewer.membershipId, timeZone };
 };
 
 /**
@@ -148,17 +162,94 @@ router.get("/moves", canMove, async (req: AuthedRequest, res) => {
   }
   const scope = await resolvePermissionScope(organizationId, viewer, "people.move");
   const visible = (await directoryScopeFilter(organizationId, scope, viewer)) ?? {};
-  const rows = await prisma.employeeMove.findMany({
-    where: {
-      OR: [
-        { fromOrganizationId: organizationId, fromMembership: visible },
-        { toOrganizationId: organizationId, toMembership: visible },
-      ],
-    },
-    include: moveInclude,
-    orderBy: [{ effectiveOn: "desc" }, { createdAt: "desc" }],
+  const [rows, waiting] = await Promise.all([
+    prisma.employeeMove.findMany({
+      where: {
+        OR: [
+          { fromOrganizationId: organizationId, fromMembership: visible },
+          { toOrganizationId: organizationId, toMembership: visible },
+        ],
+      },
+      include: moveInclude,
+      orderBy: [{ effectiveOn: "desc" }, { createdAt: "desc" }],
+    }),
+    prisma.scheduledMove.findMany({
+      where: { organizationId, status: "scheduled", membership: visible },
+      include: {
+        toOrganization: { select: { name: true } },
+        membership: {
+          select: {
+            employeeNumber: true,
+            user: { select: { id: true, firstName: true, lastName: true, email: true } },
+          },
+        },
+      },
+      orderBy: { effectiveOn: "asc" },
+    }),
+  ]);
+  res.json({
+    success: true,
+    data: rows.map((row) => serializeMove(row, organizationId)),
+    scheduled: waiting.map((row) => ({
+      id: row.id,
+      userId: row.membership.user.id,
+      name: actorDisplayName(row.membership.user) ?? row.membership.user.email,
+      employeeNumber: row.membership.employeeNumber,
+      otherEntity: row.toOrganization.name,
+      effectiveOn: row.effectiveOn.toISOString().slice(0, 10),
+      failure: row.failure,
+    })),
   });
-  res.json({ success: true, data: rows.map((row) => serializeMove(row, organizationId)) });
+});
+
+/** Cancels a move that is still waiting for its first day. */
+router.delete("/moves/scheduled/:moveId", canMove, async (req: AuthedRequest, res) => {
+  const organizationId = req.organizationId!;
+  const row = await prisma.scheduledMove.findFirst({
+    where: { id: String(req.params.moveId), organizationId },
+    include: {
+      toOrganization: { select: { name: true } },
+      membership: {
+        select: {
+          id: true,
+          userId: true,
+          departmentId: true,
+          reportsToMembershipId: true,
+          user: { select: { firstName: true, lastName: true, email: true } },
+        },
+      },
+    },
+  });
+  if (!row) {
+    res.status(404).json({ success: false, message: "Scheduled move not found." });
+    return;
+  }
+  if (!(await ensureMemberAccessible(req, res, row.membership, "people.move"))) return;
+  const name = actorDisplayName(row.membership.user) ?? row.membership.user.email;
+  const cancelled = await prisma.$transaction(async (tx) => {
+    const { count } = await tx.scheduledMove.updateMany({
+      where: { id: row.id, status: "scheduled" },
+      data: { status: "cancelled", pendingKey: null },
+    });
+    if (!count) return false;
+    await writeAuditLog(tx, {
+      organizationId,
+      actorUserId: req.user!.id,
+      actorName: actorDisplayName(req.user!) ?? null,
+      action: "CANCEL",
+      entityType: "membership",
+      entityId: row.membershipId,
+      module: "operations",
+      feature: "employee_records",
+      description: `Cancelled the move of ${name} to ${row.toOrganization.name}.`,
+    });
+    return true;
+  });
+  if (!cancelled) {
+    res.status(409).json({ success: false, message: "This move is no longer scheduled." });
+    return;
+  }
+  res.json({ success: true, message: `The move of ${name} is cancelled.` });
 });
 
 /** Employees of the signed-in entity that this viewer may move. */
@@ -201,7 +292,16 @@ router.get("/move-options", canMove, async (req: AuthedRequest, res) => {
     res.status(403).json({ success: false, message: "You cannot move people to that entity." });
     return;
   }
-  const [departments, designations, shifts, leaveTypes, managers, eligible] = await Promise.all([
+  const [
+    departments,
+    designations,
+    employeeTypes,
+    shifts,
+    leaveTypes,
+    managers,
+    eligible,
+    attendanceOn,
+  ] = await Promise.all([
     prisma.department.findMany({
       where: { organizationId, status: "active" },
       select: { id: true, name: true },
@@ -210,6 +310,11 @@ router.get("/move-options", canMove, async (req: AuthedRequest, res) => {
     prisma.designation.findMany({
       where: { organizationId, isActive: true, deletedAt: null },
       select: { id: true, name: true, departmentId: true },
+      orderBy: { name: "asc" },
+    }),
+    prisma.employeeType.findMany({
+      where: { organizationId },
+      select: { name: true, defaultShiftType: { select: { name: true, status: true } } },
       orderBy: { name: "asc" },
     }),
     prisma.shiftType.findMany({
@@ -228,6 +333,7 @@ router.get("/move-options", canMove, async (req: AuthedRequest, res) => {
       orderBy: [{ user: { firstName: "asc" } }, { user: { lastName: "asc" } }],
     }),
     eligibleReportingManagerIds(organizationId),
+    moduleEnabled(organizationId, "attendance"),
   ]);
   res.json({
     success: true,
@@ -237,7 +343,13 @@ router.get("/move-options", canMove, async (req: AuthedRequest, res) => {
       choices: {
         departments,
         designations,
+        employeeTypes: employeeTypes.map(({ name, defaultShiftType: shift }) => ({
+          name,
+          shift: shift?.status === "active" ? shift.name : null,
+        })),
         shifts,
+        /** Attendance is on there, so everyone needs a shift. */
+        shiftRequired: attendanceOn,
         leaveTypes,
         managers: managers
           .filter((row) => eligible.has(row.id))
@@ -287,17 +399,27 @@ router.post("/:id/move", canMove, async (req: AuthedRequest, res) => {
   if (!(await destinationAllowed(req, res, parsed.data.toOrganizationId))) return;
   const member = await accessibleMember(req, res);
   if (!member) return;
+  const input = {
+    ...parsed.data,
+    organizationId: req.organizationId!,
+    membershipId: member.id,
+    actor: {
+      userId: req.user!.id,
+      membershipId: member.viewerId || null,
+      name: actorDisplayName(req.user!) ?? null,
+    },
+  };
   try {
-    const moved = await moveEmployee({
-      ...parsed.data,
-      organizationId: req.organizationId!,
-      membershipId: member.id,
-      actor: {
-        userId: req.user!.id,
-        membershipId: member.viewerId || null,
-        name: actorDisplayName(req.user!) ?? null,
-      },
-    });
+    if (parsed.data.effectiveOn > todayInTimeZone(member.timeZone)) {
+      const saved = await scheduleMove(input);
+      res.status(201).json({
+        success: true,
+        message: `${saved.personName} will move to ${saved.toEntity.name} on their first day there.`,
+        data: { scheduled: true, personName: saved.personName, toEntity: saved.toEntity },
+      });
+      return;
+    }
+    const moved = await moveEmployee(input);
     res.status(201).json({
       success: true,
       message: `${moved.personName} moved to ${moved.toEntity.name}.`,

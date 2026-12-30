@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ArrowRight } from "lucide-react";
 import { api, ApiError } from "../lib/api";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { refreshEntityMemberships } from "../lib/auth";
@@ -7,8 +8,12 @@ import { formatDmy } from "../lib/dates";
 import {
   blockerLink,
   emptyMoveForm,
+  leaveCarries,
   leaveChoice,
+  leaveDays,
   leaveTargets,
+  leaveToMatch,
+  moveEmployeeType,
   moveFormProblem,
   moveRequest,
   type MoveCheck,
@@ -22,16 +27,37 @@ import Button from "./Button";
 import Callout from "./Callout";
 import DetailList from "./DetailList";
 import FormModal from "./FormModal";
+import LeaveTreatmentChoice from "./LeaveTreatmentChoice";
 import LoadingMark from "./LoadingMark";
 import Select from "./Select";
 
 type MoveResult = {
+  /** Saved for a future first day; nothing has moved yet. */
+  scheduled?: false;
   personName: string;
   toMembershipId: string;
   toEntity: { id: string; name: string; slug: string };
   biometric: string;
   repeatingLeftBehind: number;
   canAssignSalary: boolean;
+};
+
+type ScheduledResult = { scheduled: true };
+
+const numberHelp = (check: MoveCheck, untouched: boolean) => {
+  const there = check.toEntity.name;
+  if (check.employeeNumberFrom === "same") {
+    return check.future && untouched
+      ? "Same as now. If it is taken by their first day, they get another free one."
+      : "Same as now. You can change it.";
+  }
+  const taken = `Someone in ${there} has or had their current number.`;
+  if (check.employeeNumberFrom === "earlier") {
+    return `${taken} This is their earlier number there. You can change it.`;
+  }
+  return check.future && untouched
+    ? `${taken} This is the next free one today. If it is taken by their first day, they get the next one.`
+    : `${taken} This is the next free one. You can change it.`;
 };
 
 const message = (err: unknown, fallback: string) => (err instanceof Error ? err.message : fallback);
@@ -134,11 +160,17 @@ export default function MoveEmployeeDialog({
     if (!check) return;
     setBusy(true);
     try {
-      const body = await api<{ message: string; data: MoveResult }>(
+      const body = await api<{ message: string; data: MoveResult | ScheduledResult }>(
         `/api/org/employees/${userId}/move`,
-        { method: "POST", body: JSON.stringify(moveRequest(form, check)) },
+        { method: "POST", body: JSON.stringify(moveRequest(form, check, choices)) },
       );
       const result = body.data;
+      if (result.scheduled) {
+        showSuccess(body.message, "You can cancel it until then under Employees, Move.");
+        onMoved();
+        onClose();
+        return;
+      }
       const opened =
         result.canAssignSalary && (await openSalary(result).catch(() => false as const));
       const next = [
@@ -165,7 +197,7 @@ export default function MoveEmployeeDialog({
   const submit = async () => {
     if (step === "confirm") return move();
     if (step === "blocked") return setAttempt((current) => current + 1);
-    const problem = moveFormProblem(form, check);
+    const problem = moveFormProblem(form, check, choices);
     if (problem || !check) {
       showError(problem ?? checkError ?? "Still checking. Try again in a moment.");
       return;
@@ -175,19 +207,53 @@ export default function MoveEmployeeDialog({
 
   const label = (rows: Array<{ id: string; name: string }> | undefined, id: string) =>
     rows?.find((row) => row.id === id)?.name ?? "None";
+  const blockers = check?.blockers.map((row, index) => {
+    const link = blockerLink(row.id);
+    return (
+      <Callout
+        key={`${row.id}-${index}`}
+        title={row.label}
+        dismissible={false}
+        action={link ? { label: link.label, to: orgPath(orgSlug, link.section) } : undefined}
+      >
+        {row.detail}
+      </Callout>
+    );
+  });
+  const givenLeave = check?.leave.filter((row) => row.given) ?? [];
+  const leaveRows = check ? leaveToMatch(form, check) : [];
+  const resetting = form.leaveMode === "reset";
+  const employeeType = moveEmployeeType(form, check, choices);
+  /** What an empty shift means: the one the employee type gives, if it gives one. */
+  const typeShift = employeeType?.shift
+    ? `${employeeType.shift} (${employeeType.name})`
+    : choices?.shiftRequired
+      ? "Select shift"
+      : "None";
   const ready = Boolean(userId && toOrganizationId && effectiveOn);
 
   return (
     <FormModal
       open
       portal
+      step={step}
       className="record-leave-modal"
       title={
-        person || userId ? `Move ${name} to another entity` : "Move an employee to another entity"
+        step === "confirm"
+          ? `Move ${name} to ${entityName}`
+          : person || userId
+            ? `Move ${name} to another entity`
+            : "Move an employee to another entity"
       }
       busy={busy}
       submitLabel={
-        step === "confirm" ? `Move ${name}` : step === "blocked" ? "Check again" : "Next"
+        step === "confirm"
+          ? check?.future
+            ? "Schedule move"
+            : "Move employee"
+          : step === "blocked"
+            ? "Check again"
+            : "Next"
       }
       submitDisabled={step === "details" ? !check || !choices : !check}
       footerActions={
@@ -243,7 +309,6 @@ export default function MoveEmployeeDialog({
               <input
                 type="date"
                 value={effectiveOn}
-                max={localIsoDate(new Date())}
                 onChange={(event) => update({ effectiveOn: event.target.value })}
               />
             </label>
@@ -252,6 +317,33 @@ export default function MoveEmployeeDialog({
           {choices ? (
             <>
               <div className="grid-2">
+                <label>
+                  <span className="field-label">
+                    Employee type <Req />
+                  </span>
+                  <Select
+                    aria-label="Employee type"
+                    placeholder="Select employee type"
+                    value={employeeType?.name ?? ""}
+                    onChange={(next) => update({ employmentType: next, shiftTypeId: "" })}
+                    options={choices.employeeTypes.map(({ name }) => ({
+                      value: name,
+                      label: name,
+                    }))}
+                  />
+                </label>
+                <label>
+                  <span className="field-label">
+                    Shift{" "}
+                    {employeeType && !employeeType.shift && choices.shiftRequired ? <Req /> : null}
+                  </span>
+                  <Select
+                    aria-label="Shift"
+                    value={form.shiftTypeId}
+                    onChange={(next) => update({ shiftTypeId: next })}
+                    options={[{ value: "", label: typeShift }, ...options(choices.shifts)]}
+                  />
+                </label>
                 <label>
                   <span className="field-label">
                     Department <Req />
@@ -291,28 +383,17 @@ export default function MoveEmployeeDialog({
                   />
                 </label>
                 <label>
-                  <span className="field-label">Shift</span>
-                  <Select
-                    aria-label="Shift"
-                    value={form.shiftTypeId}
-                    onChange={(next) => update({ shiftTypeId: next })}
-                    options={[{ value: "", label: "Default shift" }, ...options(choices.shifts)]}
+                  <span className="field-label">Employee number</span>
+                  <input
+                    maxLength={64}
+                    value={form.employeeNumber ?? check?.suggestedEmployeeNumber ?? ""}
+                    onChange={(event) => update({ employeeNumber: event.target.value })}
                   />
+                  <span className="field-help">
+                    {check ? numberHelp(check, form.employeeNumber === null) : null}
+                  </span>
                 </label>
               </div>
-              <label>
-                <span className="field-label">Employee number</span>
-                <input
-                  maxLength={64}
-                  value={form.employeeNumber ?? check?.suggestedEmployeeNumber ?? ""}
-                  onChange={(event) => update({ employeeNumber: event.target.value })}
-                />
-                <span className="field-help">
-                  {check?.returning
-                    ? `Their earlier number in ${entityName}. You can change it.`
-                    : `The next free number in ${entityName}. You can change it.`}
-                </span>
-              </label>
             </>
           ) : null}
           {ready && checkError ? (
@@ -320,33 +401,54 @@ export default function MoveEmployeeDialog({
               {checkError}
             </p>
           ) : null}
-          {choices && check?.leave.length ? (
-            <>
-              <h3 className="offboarded-subhead">Leave balance on {formatDmy(check.lastDay)}</h3>
-              <div className="grid-2">
-                {check.leave.map((row) => (
-                  <label key={row.leaveTypeId}>
-                    <span className="field-label">
-                      {row.name}: {Number(row.days)} days
-                    </span>
-                    <Select
-                      aria-label={`Carry ${row.name} to`}
-                      value={leaveChoice(form, row)}
-                      onChange={(next) =>
-                        update({ leave: { ...form.leave, [row.leaveTypeId]: next } })
-                      }
-                      options={[
-                        { value: "", label: "Do not carry" },
-                        ...leaveTargets(row, choices.leaveTypes).map((type) => ({
-                          value: type.id,
-                          label: `Carry to ${type.name}`,
-                        })),
-                      ]}
-                    />
-                  </label>
-                ))}
-              </div>
-            </>
+          {choices && check ? (
+            <section className="move-leave" aria-label="Leave">
+              <h3 className="offboarded-subhead">Leave</h3>
+              {check.leave.length ? (
+                <LeaveTreatmentChoice
+                  value={form.leaveMode}
+                  carry={`Their balances move to ${entityName}.`}
+                  reset={`They start again with the yearly days ${entityName} gives.`}
+                  onChange={(leaveMode) => update({ leaveMode })}
+                />
+              ) : null}
+              <p className="field-help">
+                {resetting && check.leave.length
+                  ? `Balances from ${check.fromEntity.name} are not carried.${leaveRows.length ? " Earned comp off and leave already booked still move." : ""}`
+                  : check.leave.length
+                    ? `Balances on ${formatDmy(check.lastDay)}, their last day here.${check.leave.some((row) => Number(row.days) === 0) ? " Types with 0 days have nothing to carry." : ""}`
+                    : `${check.fromEntity.name} has no leave types.`}
+              </p>
+              {leaveRows.length ? (
+                <div className="move-leave-row move-leave-head" aria-hidden="true">
+                  <span>Leave type</span>
+                  <span>{resetting ? "Moves" : "Balance"}</span>
+                  <span>{resetting ? "Move to" : "Carry to"}</span>
+                </div>
+              ) : null}
+              {leaveRows.map((row) => (
+                <div key={row.leaveTypeId} className="move-leave-row">
+                  <span className="move-leave-name">{row.name}</span>
+                  <span className="move-leave-days">
+                    {leaveCarries(form, row) ? leaveDays(row) : "Booked"}
+                  </span>
+                  <Select
+                    aria-label={`Carry ${row.name} to`}
+                    value={leaveChoice(form, row)}
+                    onChange={(next) =>
+                      update({ leave: { ...form.leave, [row.leaveTypeId]: next } })
+                    }
+                    options={[
+                      { value: "", label: "Do not carry" },
+                      ...leaveTargets(row, choices.leaveTypes).map((type) => ({
+                        value: type.id,
+                        label: type.name,
+                      })),
+                    ]}
+                  />
+                </div>
+              ))}
+            </section>
           ) : null}
         </>
       ) : !check ? (
@@ -360,54 +462,95 @@ export default function MoveEmployeeDialog({
       ) : step === "blocked" ? (
         <>
           <p className="hint">Fix these first, then check again.</p>
-          {check.blockers.map((row, index) => {
-            const link = blockerLink(row.id);
-            return (
-              <Callout
-                key={`${row.id}-${index}`}
-                title={row.label}
-                dismissible={false}
-                action={
-                  link ? { label: link.label, to: orgPath(orgSlug, link.section) } : undefined
-                }
-              >
-                {row.detail}
-              </Callout>
-            );
-          })}
+          {blockers}
         </>
       ) : (
         <>
+          {check.blockers.length ? (
+            <>
+              <p className="hint">
+                Finish these before {formatDmy(effectiveOn)}. The move waits until they are done.
+              </p>
+              {blockers}
+            </>
+          ) : null}
+          <div className="move-route">
+            <div>
+              <span>From</span>
+              <strong>{check.fromEntity.name}</strong>
+              <span>Last day {formatDmy(check.lastDay)}</span>
+            </div>
+            <ArrowRight size={18} aria-hidden />
+            <div>
+              <span>To</span>
+              <strong>{check.toEntity.name}</strong>
+              <span>First day {formatDmy(effectiveOn)}</span>
+            </div>
+          </div>
           <DetailList
+            className="move-summary"
             items={[
-              {
-                label: "From",
-                value: `${check.fromEntity.name}, until ${formatDmy(check.lastDay)}`,
-              },
-              { label: "To", value: `${check.toEntity.name}, from ${formatDmy(effectiveOn)}` },
+              { label: "Employee type", value: employeeType?.name ?? "None" },
               { label: "Department", value: label(choices?.departments, form.departmentId) },
               { label: "Job title", value: label(choices?.designations, form.designationId) },
               { label: "Manager", value: label(choices?.managers, form.reportsToMembershipId) },
               {
-                label: "Employee number",
-                value: form.employeeNumber?.trim() || check.suggestedEmployeeNumber,
+                label: "Shift",
+                value: form.shiftTypeId ? label(choices?.shifts, form.shiftTypeId) : typeShift,
               },
-              ...check.leave.map((row) => {
-                const to = leaveChoice(form, row);
-                return {
-                  label: `${row.name} balance`,
-                  value: to
-                    ? `${Number(row.days)} days to ${label(choices?.leaveTypes, to)}`
-                    : `${Number(row.days)} days not carried`,
-                };
-              }),
+              {
+                label: "Employee number",
+                value:
+                  form.employeeNumber?.trim() ||
+                  (!check.future
+                    ? check.suggestedEmployeeNumber
+                    : check.employeeNumberFrom === "next"
+                      ? "Next free number that day"
+                      : `${check.suggestedEmployeeNumber} (checked again that day)`),
+              },
             ]}
           />
-          <Callout tone="info" title="What happens next" dismissible={false}>
-            {check.fromEntity.name} pays them until {formatDmy(check.lastDay)}, and its records do
-            not change. {check.toEntity.name} pays from {formatDmy(effectiveOn)}, once their salary
-            is assigned there.
-          </Callout>
+          {givenLeave.length ? (
+            <section className="move-leave is-summary" role="table" aria-label="Leave">
+              <div className="move-leave-row move-leave-head" role="row">
+                <span role="columnheader">Leave type</span>
+                <span role="columnheader">Balance</span>
+                <span role="columnheader">{resetting ? "After the move" : "Carry to"}</span>
+              </div>
+              {givenLeave.map((row) => {
+                const to = leaveChoice(form, row);
+                return (
+                  <div key={row.leaveTypeId} className="move-leave-row" role="row">
+                    <span className="move-leave-name" role="cell">
+                      {row.name}
+                    </span>
+                    <span className="move-leave-days" role="cell">
+                      {leaveDays(row)}
+                    </span>
+                    {leaveCarries(form, row) ? (
+                      <span className={to ? "move-leave-name" : "move-leave-none"} role="cell">
+                        {to ? label(choices?.leaveTypes, to) : "Not carried"}
+                      </span>
+                    ) : (
+                      <span className="move-leave-none" role="cell">
+                        Reset
+                        {row.booked ? `, booked leave to ${label(choices?.leaveTypes, to)}` : ""}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            </section>
+          ) : null}
+          <p className="move-next">
+            <strong>What happens next</strong>
+            {check.future
+              ? `The move happens by itself on ${formatDmy(effectiveOn)}${resetting ? "" : ", with that day's leave balances"}. You can cancel before then. `
+              : null}
+            {resetting ? `Leave starts again at ${check.toEntity.name}'s yearly days. ` : null}
+            {check.fromEntity.name} pays up to the last day. {check.toEntity.name} pays from the
+            first day, once a salary is assigned there.
+          </p>
         </>
       )}
     </FormModal>

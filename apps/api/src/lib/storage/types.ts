@@ -1,3 +1,5 @@
+import type { Readable } from "node:stream";
+
 export type StorageDriverName = "local" | "s3";
 
 export type LocalStorageConfig = {
@@ -34,9 +36,14 @@ export interface LogoStorage {
   saveUserAvatar(userId: string, buffer: Buffer, mime: string): Promise<string>;
 }
 
+/** An open file: `size` is missing when the store does not report one. */
+export type StoredFile = { stream: Readable; size?: number };
+
 /** Private file blobs (employee documents). Served only through authenticated API routes. */
 export interface BlobStorage {
   putObject(objectKey: string, buffer: Buffer, mime: string): Promise<void>;
   getObject(objectKey: string): Promise<Buffer>;
+  /** Rejects when the file is missing, before any byte is read. */
+  openObject(objectKey: string): Promise<StoredFile>;
   deleteObject(objectKey: string): Promise<void>;
 }

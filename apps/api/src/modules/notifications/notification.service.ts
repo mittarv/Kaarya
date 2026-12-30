@@ -4,6 +4,7 @@ import { logger } from "../../lib/logger.js";
 import type { NotificationRecipient, RecipientReason } from "../../lib/notification-recipients.js";
 import { Prisma, prisma } from "../../lib/prisma.js";
 import { kickNotificationDispatcher } from "./dispatcher.js";
+import type { CardTemplate } from "./templates.js";
 
 export type NotificationContent = {
   title: string;
@@ -43,7 +44,8 @@ export type NotifyInput = {
     | "serviceRequestSubmitted"
     | "serviceRequestApproved"
     | "serviceRequestRejected"
-    | "serviceRequestWithdrawn";
+    | "serviceRequestWithdrawn"
+    | CardTemplate;
   /** Optional extra vars merged into NotificationEmail.vars. */
   emailVars?: Record<string, string>;
 };

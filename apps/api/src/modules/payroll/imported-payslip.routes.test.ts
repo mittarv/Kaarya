@@ -1,7 +1,8 @@
+import { Readable, Writable } from "node:stream";
 import type { Request, Response, Router } from "express";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { db, getObject, putObject } = vi.hoisted(() => ({
+const { db, openObject, putObject } = vi.hoisted(() => ({
   db: {
     importedPayslip: {
       findMany: vi.fn(),
@@ -13,13 +14,15 @@ const { db, getObject, putObject } = vi.hoisted(() => ({
     membership: { findFirst: vi.fn(), findMany: vi.fn() },
     employeeMove: { findMany: vi.fn() },
   },
-  getObject: vi.fn(),
+  openObject: vi.fn(),
   putObject: vi.fn(),
 }));
 
 vi.mock("../../lib/prisma.js", () => ({ prisma: db }));
-vi.mock("../../lib/storage/create-blob-storage.js", () => ({
-  getBlobStorage: () => ({ getObject, putObject, deleteObject: vi.fn() }),
+vi.mock("../../lib/storage/create-blob-storage.js", async (original) => ({
+  ...(await original<object>()),
+  getBlobStorage: () => ({ openObject, putObject, deleteObject: vi.fn() }),
+  openStoredUpload: openObject,
 }));
 vi.mock("../../lib/audit.js", () => ({
   writeAuditLog: vi.fn(),
@@ -54,7 +57,14 @@ const call = async (
   req: Record<string, unknown>,
   method: Method = "get",
 ) => {
-  const res = {
+  const chunks: Buffer[] = [];
+  const file = new Writable({
+    write(chunk, _encoding, done) {
+      chunks.push(chunk as Buffer);
+      done();
+    },
+  });
+  const res = Object.assign(file, {
     statusCode: 200,
     body: null as unknown,
     headers: {} as Record<string, string>,
@@ -73,7 +83,8 @@ const call = async (
       this.body = payload;
       return this;
     },
-  };
+    sent: () => Buffer.concat(chunks).toString(),
+  });
   await handlerFor(
     router,
     method,
@@ -143,17 +154,18 @@ describe("imported payslips", () => {
     expect(db.importedPayslip.findFirst).toHaveBeenCalledWith({
       where: { id: "other", organizationId: "o1", membershipId: "m1" },
     });
-    expect(getObject).not.toHaveBeenCalled();
+    expect(openObject).not.toHaveBeenCalled();
   });
 
   it("downloads the caller's imported payslip PDF", async () => {
     db.importedPayslip.findFirst.mockResolvedValue(slip);
-    getObject.mockResolvedValue(Buffer.from("%PDF-1.4"));
+    openObject.mockResolvedValue({ stream: Readable.from([Buffer.from("%PDF-1.4")]), size: 8 });
     const res = await call(mePayslipRouter, "/imported/:id/pdf", { params: { id: "ip1" } });
-    expect(getObject).toHaveBeenCalledWith("orgs/o1/imported-payslips/m1/file.pdf");
+    expect(openObject).toHaveBeenCalledWith("orgs/o1/imported-payslips/m1/file.pdf");
     expect(res.headers["Content-Type"]).toBe("application/pdf");
     expect(res.headers["Content-Disposition"]).toContain("Payslip");
-    expect((res.body as Buffer).subarray(0, 5).toString()).toBe("%PDF-");
+    expect(res.headers["Content-Length"]).toBe("8");
+    expect(res.sent()).toBe("%PDF-1.4");
   });
 
   it("adds uploaded payslips to the admin's list for an employee in the organization", async () => {

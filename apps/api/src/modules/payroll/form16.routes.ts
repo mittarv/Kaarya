@@ -1,7 +1,6 @@
 import { Router, type Response } from "express";
 import { z } from "zod";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
-import { historyOwner } from "../../lib/employment-history.js";
 import { HttpError } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
 import {
@@ -15,7 +14,8 @@ import {
   type DirectoryMember,
   type DirectoryViewer,
 } from "../../lib/employee-access.js";
-import { getBlobStorage } from "../../lib/storage/create-blob-storage.js";
+import { getBlobStorage, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
+import type { StoredFile } from "../../lib/storage/types.js";
 import { taxDocumentObjectKey } from "../../lib/storage/document-keys.js";
 import {
   requireAnyPermission,
@@ -40,7 +40,6 @@ import {
   completedFinancialYears,
   employedDuringFinancialYear,
   financialYearLabel,
-  financialYearRange,
   form16DownloadName,
   form16Name,
   form16TypeLabel,
@@ -289,8 +288,8 @@ router.get("/employees/:membershipId", view, async (req: AuthedRequest, res) => 
 
 router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
   const organizationId = req.organizationId!;
-  const doc = await prisma.taxDocument.findUnique({
-    where: { id: paramId(req.params.id) },
+  const doc = await prisma.taxDocument.findFirst({
+    where: { id: paramId(req.params.id), organizationId },
     include: {
       membership: {
         select: {
@@ -304,36 +303,16 @@ router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
       },
     },
   });
-  // Another entity's form opens only as part of a member's history here, once published.
-  const subject =
-    doc?.organizationId === organizationId
-      ? doc.membership
-      : doc?.status === "published"
-        ? ((
-            await historyOwner(prisma, organizationId, {
-              organizationId: doc.organizationId,
-              membershipId: doc.membershipId,
-              on: financialYearRange(doc.financialYear).start,
-            })
-          )?.member ?? null)
-        : null;
-  if (!doc || !subject) throw new HttpError(404, "NOT_FOUND", "Document not found.");
-  if (!(await ensureForm16ReadAccessible(req, res, subject))) return;
-  let body: Buffer;
+  if (!doc) throw new HttpError(404, "NOT_FOUND", "Document not found.");
+  if (!(await ensureForm16ReadAccessible(req, res, doc.membership))) return;
+  let file: StoredFile;
   try {
-    body = await getBlobStorage().getObject(
+    file = await getBlobStorage().openObject(
       taxDocumentObjectKey(doc.organizationId, doc.storageKey),
     );
   } catch {
     throw new HttpError(404, "form16_file_missing", "The file could not be found in storage.");
   }
-  await audit(req, {
-    action: "EXPORT",
-    entityType: "tax_document",
-    entityId: doc.id,
-    description: `Downloaded ${describeDoc(doc)} of ${personName(doc.membership.user, "an employee")}.`,
-    metadata: { status: doc.status },
-  });
   const name = form16DownloadName({
     documentType: doc.documentType as Form16DocumentType,
     financialYear: doc.financialYear,
@@ -344,7 +323,15 @@ router.get("/documents/:id/file", view, async (req: AuthedRequest, res) => {
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="${name}"`);
   res.setHeader("Cache-Control", "private, no-store");
-  res.send(body);
+  await sendStoredFile(res, file, () =>
+    audit(req, {
+      action: "EXPORT",
+      entityType: "tax_document",
+      entityId: doc.id,
+      description: `Downloaded ${describeDoc(doc)} of ${personName(doc.membership.user, "an employee")}.`,
+      metadata: { status: doc.status },
+    }),
+  );
 });
 
 /** Single upload: one PDF for one employee, saved as a draft (optionally published now). */

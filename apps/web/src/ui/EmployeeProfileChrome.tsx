@@ -2,15 +2,19 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import {
   Briefcase,
+  CalendarDays,
+  Clock,
   FileText,
   IdCard,
   Info,
   Landmark,
+  LogOut,
   Pencil,
   Receipt,
   Sliders,
   User,
   UserPlus,
+  Wallet,
   X,
 } from "lucide-react";
 import {
@@ -73,6 +77,10 @@ function SectionNavIcon({ id }: { id: string }) {
   if (id === "documents") return <FileText size={16} aria-hidden />;
   if (id === "payslips") return <Receipt size={16} aria-hidden />;
   if (id === "custom") return <Sliders size={16} aria-hidden />;
+  if (id === "attendance") return <Clock size={16} aria-hidden />;
+  if (id === "leave") return <CalendarDays size={16} aria-hidden />;
+  if (id === "claims") return <Wallet size={16} aria-hidden />;
+  if (id === "exit") return <LogOut size={16} aria-hidden />;
   return null;
 }
 

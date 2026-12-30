@@ -16,6 +16,11 @@ import {
   stopLeaveByEmailPoller,
 } from "./modules/leave/leave-by-email.service.js";
 
+import { startMoveScheduler, stopMoveScheduler } from "./modules/employees/move.scheduler.js";
+import {
+  startTypeChangeScheduler,
+  stopTypeChangeScheduler,
+} from "./modules/employees/type-change.scheduler.js";
 import { startBillablesSync } from "./modules/payroll/billables-sync.js";
 
 const stopBillablesSync = startBillablesSync();
@@ -28,6 +33,8 @@ const server = app.listen(env.port, () => {
   startNotificationDispatcher();
   startAnnouncementScheduler();
   startLeaveByEmailPoller();
+  startMoveScheduler();
+  startTypeChangeScheduler();
 });
 
 async function shutdown(signal: string): Promise<void> {
@@ -36,6 +43,8 @@ async function shutdown(signal: string): Promise<void> {
   stopNotificationDispatcher();
   stopAnnouncementScheduler();
   stopLeaveByEmailPoller();
+  stopMoveScheduler();
+  stopTypeChangeScheduler();
   server.close();
   await prisma.$disconnect();
   process.exit(0);

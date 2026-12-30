@@ -107,8 +107,6 @@ export type Form16Overview = {
 export type Form16DocumentStatus = "draft" | "published" | "superseded" | "withdrawn";
 
 export type Form16Document = {
-  /** The earlier entity that issued this. Such records are read only. */
-  fromEntity?: string | null;
   id: string;
   membershipId: string;
   documentType: Form16DocumentType;

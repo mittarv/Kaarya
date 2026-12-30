@@ -1,20 +1,27 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Request, Response, Router } from "express";
 
-const { db, moveEmployee, loadMoveCheck, ensureMemberAccessible, permissionsForRole } = vi.hoisted(
-  () => ({
-    db: {
-      membership: { findFirst: vi.fn(), findMany: vi.fn() },
-      organization: { findMany: vi.fn() },
-      department: { findMany: vi.fn() },
-      employeeMove: { findMany: vi.fn() },
-    },
-    moveEmployee: vi.fn(),
-    loadMoveCheck: vi.fn(),
-    ensureMemberAccessible: vi.fn(),
-    permissionsForRole: vi.fn(),
-  }),
-);
+const {
+  db,
+  moveEmployee,
+  scheduleMove,
+  loadMoveCheck,
+  ensureMemberAccessible,
+  permissionsForRole,
+} = vi.hoisted(() => ({
+  db: {
+    membership: { findFirst: vi.fn(), findMany: vi.fn() },
+    organization: { findMany: vi.fn() },
+    department: { findMany: vi.fn() },
+    employeeMove: { findMany: vi.fn() },
+    scheduledMove: { findFirst: vi.fn(), findMany: vi.fn() },
+  },
+  moveEmployee: vi.fn(),
+  scheduleMove: vi.fn(),
+  loadMoveCheck: vi.fn(),
+  ensureMemberAccessible: vi.fn(),
+  permissionsForRole: vi.fn(),
+}));
 
 vi.mock("../../middleware/auth.js", () => ({
   requirePermission:
@@ -37,7 +44,7 @@ vi.mock("./move.service.js", async () => {
       super(409, blockers[0]!.detail);
     }
   }
-  return { loadMoveCheck, moveEmployee, MoveBlockedError };
+  return { loadMoveCheck, moveEmployee, scheduleMove, MoveBlockedError };
 });
 
 vi.mock("../../middleware/module-enabled.js", () => ({ moduleEnabled: async () => true }));
@@ -94,6 +101,7 @@ const body = {
   effectiveOn: "2026-06-01",
   departmentId: "d",
   designationId: "t",
+  employmentType: "Full-Time",
 };
 
 /** The mover's own active membership of another entity. */
@@ -113,7 +121,7 @@ beforeEach(() => {
 
 describe("move routes", () => {
   it("refuses every endpoint without people.move", async () => {
-    expect(routes).toHaveLength(4);
+    expect(routes).toHaveLength(5);
     for (const route of routes) {
       const method = Object.keys(route.methods)[0]!;
       const res = await call(method, route.path, {
@@ -143,6 +151,54 @@ describe("move routes", () => {
       membershipId: "m-bargo",
       toOrganizationId: "b",
       actor: { userId: "u-hr", membershipId: "hr", name: "HR A" },
+    });
+  });
+
+  it("carries leave unless a reset is asked for, and refuses anything else", async () => {
+    moveEmployee.mockResolvedValue({ personName: "Bargo", toEntity: { id: "b", name: "B" } });
+    const move = (extra: object) =>
+      call("post", "/:id/move", { ...signedIn, body: { ...body, ...extra } });
+    await move({});
+    await move({ leaveMode: "reset" });
+    expect(moveEmployee.mock.calls.map(([input]) => input.leaveMode)).toEqual(["carry", "reset"]);
+    expect((await move({ leaveMode: "wipe" })).statusCode).toBe(400);
+  });
+
+  it("needs an employee type of the new entity", async () => {
+    const { employmentType: _type, ...without } = body;
+    const res = await call("post", "/:id/move", { ...signedIn, body: without });
+    expect([res.statusCode, res.body]).toEqual([
+      400,
+      { success: false, message: "Select an employee type." },
+    ]);
+    expect(moveEmployee).not.toHaveBeenCalled();
+  });
+
+  it("schedules a future first day instead of moving now", async () => {
+    scheduleMove.mockResolvedValue({ personName: "Bargo", toEntity: { id: "b", name: "B" } });
+    const res = await call("post", "/:id/move", {
+      ...signedIn,
+      body: { ...body, effectiveOn: "2099-01-01" },
+    });
+    expect(res.statusCode).toBe(201);
+    expect(res.body).toMatchObject({ data: { scheduled: true } });
+    expect(scheduleMove.mock.calls[0]![0]).toMatchObject({
+      organizationId: "a",
+      membershipId: "m-bargo",
+    });
+    expect(moveEmployee).not.toHaveBeenCalled();
+  });
+
+  it("cancels only a scheduled move of the signed-in entity", async () => {
+    db.scheduledMove.findFirst.mockResolvedValue(null);
+    const res = await call("delete", "/moves/scheduled/:moveId", {
+      ...signedIn,
+      params: { moveId: "x" },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(db.scheduledMove.findFirst.mock.calls[0]![0].where).toEqual({
+      id: "x",
+      organizationId: "a",
     });
   });
 

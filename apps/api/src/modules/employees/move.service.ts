@@ -6,6 +6,7 @@ import {
   loadOffboardCheck,
   type OffboardBlocker,
 } from "../../lib/employee-offboard.js";
+import { employeeNumberTaken, setEmployeeNumber } from "../../lib/employee-number.js";
 import { HttpError } from "../../lib/http.js";
 import { syncMembershipProfileComplete } from "../../lib/membership-employment.js";
 import { resolveOrgStructureIds } from "../../lib/org-structure.js";
@@ -15,6 +16,7 @@ import {
   isEligibleReportingManager,
   REPORTING_MANAGER_INELIGIBLE_MESSAGE,
 } from "../../lib/reporting-managers.js";
+import { moduleEnabled } from "../../middleware/module-enabled.js";
 import { COMP_OFF_SOURCE } from "../attendance/attendance.constants.js";
 import { recomputeAttendanceRange } from "../attendance/attendance-day-engine.js";
 import { lockAttendanceMembership } from "../attendance/attendance-punch-lock.js";
@@ -26,18 +28,23 @@ import {
 import { LEAVE_SOURCE_LEAVE_REQUEST, LEAVE_SOURCE_MOVE } from "../leave/leave.constants.js";
 import {
   balanceSummary,
+  effectiveAllowances,
   holidayDatesInRange,
+  isFemaleGender,
+  isMaternityLeaveType,
   loadCycleContext,
   workingDaysForMember,
   type LedgerRow,
 } from "../leave/leave.service.js";
 import { computeDayCount, formatUnits, parseUnits } from "../leave/leave-units.js";
 import { notifyEmployeeMoved } from "../notifications/events/employee-move.js";
+import { formatDay } from "../notifications/events/format.js";
 import { TDS_NEWEST_FIRST } from "../payroll/employee-tds.service.js";
 import { payStartDate, periodKey, periodLabel } from "../payroll/payroll-run.rules.js";
 import { estimateArrears, lockPayrollRuns } from "../payroll/payroll-run.service.js";
 import { indianTaxYear } from "../payroll/salary-tds.js";
 import {
+  blocksNow,
   copyableCustomFields,
   dayBefore,
   instalmentsAfterMove,
@@ -104,7 +111,12 @@ const upcomingLeaves = async (db: Tx, member: MovingMember, effectiveOn: string)
     })
   ).map((row) => ({ ...row, startDate: dateKey(row.startDate), endDate: dateKey(row.endDate) }));
 
-const daysOf = async (db: Tx, organizationId: string, membershipId: string, range: LeaveRange) => {
+export const daysOf = async (
+  db: Tx,
+  organizationId: string,
+  membershipId: string,
+  range: LeaveRange,
+) => {
   const [holidays, workingDays] = await Promise.all([
     holidayDatesInRange(db, organizationId, range.startDate, range.endDate),
     workingDaysForMember(db, organizationId, membershipId),
@@ -147,11 +159,18 @@ const releasedLeaveRows = async (
   return rows;
 };
 
-export type CarriedLeave = { leaveTypeId: string; name: string; compOff: boolean; days: string };
+export type CarriedLeave = {
+  leaveTypeId: string;
+  name: string;
+  compOff: boolean;
+  days: string;
+  /** False for a type they never got days of, so there is nothing to carry. */
+  given: boolean;
+};
 
 /**
  * What the person has left of each leave type on their last day. `released` holds leave that
- * is still booked but will be handed over. Types they were never given are left out.
+ * is still booked but will be handed over. Active types they were never given are listed with 0.
  */
 const balancesOnLastDay = async (
   db: Tx,
@@ -161,16 +180,24 @@ const balancesOnLastDay = async (
 ): Promise<CarriedLeave[]> => {
   const args = { organizationId: member.organizationId, membershipId: member.id };
   await expireCompOffCredits(db, args);
-  const [types, context] = await Promise.all([
+  const [types, context, profile] = await Promise.all([
     db.leaveType.findMany({
       where: { organizationId: member.organizationId },
       orderBy: { name: "asc" },
     }),
     loadCycleContext(db, member.organizationId, member.id),
+    db.employeeProfile.findUnique({
+      where: { membershipId: member.id },
+      select: { gender: true },
+    }),
   ]);
   const carried: CarriedLeave[] = [];
   for (const leaveType of types) {
     const extraRows = released.filter((row) => row.leaveTypeId === leaveType.id);
+    // Their leave page hides it too.
+    if (!extraRows.length && isMaternityLeaveType(leaveType) && !isFemaleGender(profile?.gender)) {
+      continue;
+    }
     const figures = await balanceSummary(db, {
       ...args,
       leaveType,
@@ -178,13 +205,17 @@ const balancesOnLastDay = async (
       context: { ...context, lastWorkingDay: lastDay },
       extraRows,
     });
-    const given = parseUnits(figures.entitlement) !== 0 || parseUnits(figures.balance) !== 0;
-    if (!given && !extraRows.length) continue;
+    const given =
+      parseUnits(figures.entitlement) !== 0 ||
+      parseUnits(figures.balance) !== 0 ||
+      extraRows.length > 0;
+    if (!given && leaveType.status !== "active") continue;
     carried.push({
       leaveTypeId: leaveType.id,
       name: leaveType.name,
       compOff: leaveType.compOff,
       days: figures.balance,
+      given,
     });
   }
   return carried;
@@ -251,6 +282,8 @@ export type MoveTarget = {
   membershipId: string;
   toOrganizationId: string;
   effectiveOn: string;
+  /** The waiting move being carried out now. */
+  scheduledMoveId?: string;
 };
 
 const loadMove = async (db: Tx, input: MoveTarget) => {
@@ -295,11 +328,38 @@ const loadMove = async (db: Tx, input: MoveTarget) => {
   const today = todayInTimeZone(member.organization.timezone?.trim() || "Asia/Kolkata");
   const dateProblem = moveDateProblem({
     effectiveOn,
-    today,
     stintStart: payStartDate(member),
     lastDayInDestination: existing?.lastWorkingDay ? dateKey(existing.lastWorkingDay) : null,
   });
   if (dateProblem) blockers.push({ id: "move_date", label: "Move date", detail: dateProblem });
+
+  const waiting = await db.scheduledMove.findFirst({
+    where: {
+      membershipId: member.id,
+      status: "scheduled",
+      ...(input.scheduledMoveId ? { id: { not: input.scheduledMoveId } } : {}),
+    },
+    select: { effectiveOn: true, toOrganization: { select: { name: true } } },
+  });
+  if (waiting) {
+    blockers.push({
+      id: "move_scheduled",
+      label: "A move is already scheduled",
+      detail: `They move to ${waiting.toOrganization.name} on ${formatDay(waiting.effectiveOn)}. Cancel that move first.`,
+    });
+  }
+
+  const typeChange = await db.employmentChange.findFirst({
+    where: { membershipId: member.id, status: "scheduled" },
+    select: { employmentType: true, effectiveOn: true },
+  });
+  if (typeChange) {
+    blockers.push({
+      id: "type_change_scheduled",
+      label: "An employee type change is scheduled",
+      detail: `They become ${typeChange.employmentType} on ${formatDay(typeChange.effectiveOn)}. Cancel that change under Employee type first.`,
+    });
+  }
 
   const from = toDate(effectiveOn);
   const own = { organizationId, membershipId: member.id };
@@ -396,7 +456,26 @@ const loadMove = async (db: Tx, input: MoveTarget) => {
     });
   }
 
-  return { member, entity, existing, blockers, leaves, lastDay };
+  return { member, entity, existing, blockers, leaves, lastDay, future: effectiveOn > today };
+};
+
+type EarlierMembership = { id: string; employeeNumber: string | null } | null;
+
+/**
+ * The number they keep in the new entity. Someone there may have it or have had it: then it is the
+ * one they had there before, or the next free one.
+ */
+const suggestedNumber = async (
+  db: Tx,
+  organizationId: string,
+  current: string | null,
+  existing: EarlierMembership,
+): Promise<{ value: string; from: "same" | "earlier" | "next" }> => {
+  if (current && !(await employeeNumberTaken(db, organizationId, current, existing?.id ?? null))) {
+    return { value: current, from: "same" };
+  }
+  if (existing?.employeeNumber) return { value: existing.employeeNumber, from: "earlier" };
+  return { value: await nextEmployeeNumber(db, organizationId), from: "next" };
 };
 
 /** Everything that blocks the move, and the leave they would carry. Changes nothing. */
@@ -410,16 +489,26 @@ export const loadMoveCheck = async (input: MoveTarget) =>
       select: { id: true, name: true, compOff: true },
     });
     const booked = new Set(move.leaves.map((leave) => leave.leaveTypeId));
+    const number = await suggestedNumber(
+      tx,
+      move.entity.id,
+      move.member.employeeNumber,
+      move.existing,
+    );
     return {
-      canMove: move.blockers.length === 0,
+      canMove: !move.blockers.some((blocker) => blocksNow(blocker, move.future)),
+      /** Their first day is still ahead, so the move waits until then. */
+      future: move.future,
       blockers: move.blockers,
       fromEntity: { id: move.member.organization.id, name: move.member.organization.name },
       toEntity: { id: move.entity.id, name: move.entity.name },
       effectiveOn: input.effectiveOn,
       lastDay: move.lastDay,
       returning: Boolean(move.existing),
-      suggestedEmployeeNumber:
-        move.existing?.employeeNumber ?? (await nextEmployeeNumber(tx, move.entity.id)),
+      /** Their employee type here. The new entity's own type of that name is suggested. */
+      employmentType: move.member.employmentType,
+      suggestedEmployeeNumber: number.value,
+      employeeNumberFrom: number.from,
       leave: balances.map((row) => ({
         ...row,
         /** Approved leave after the move uses this type, so it must be matched. */
@@ -439,15 +528,92 @@ export type LeaveMatch = { leaveTypeId: string; toLeaveTypeId: string | null };
 export type MoveInput = MoveTarget & {
   departmentId: string;
   designationId: string;
+  /** A type of the new entity. Moves scheduled before this choice existed keep the same name. */
+  employmentType?: string;
   reportsToMembershipId: string | null;
+  /** Null takes the shift of the employee type. */
   shiftTypeId: string | null;
   employeeNumber: string | null;
   leave: LeaveMatch[];
+  /**
+   * `reset` leaves the balances behind and starts at the new entity's yearly days. Comp off was
+   * earned, so it is still matched. Moves scheduled before this choice existed carry.
+   */
+  leaveMode?: "carry" | "reset";
   actor: { userId: string; membershipId: string | null; name: string | null };
 };
 
+const assertEligibleManager = async (input: MoveInput) => {
+  if (
+    input.reportsToMembershipId &&
+    !(await isEligibleReportingManager(input.toOrganizationId, input.reportsToMembershipId))
+  ) {
+    throw new HttpError(400, REPORTING_MANAGER_INELIGIBLE_MESSAGE);
+  }
+};
+
+/** Whether what is left of a leave type goes along. */
+const carries = (input: MoveInput, row: CarriedLeave) => input.leaveMode !== "reset" || row.compOff;
+
+/** The new entity's own employee type, with the shift and leave days it is set up to give. */
+const checkedEmployeeType = async (
+  tx: Tx,
+  input: MoveInput,
+  current: string | null,
+  designationId: string,
+) => {
+  const organizationId = input.toOrganizationId;
+  const name = input.employmentType ?? current;
+  if (!name) throw new HttpError(400, "Select an employee type.");
+  const [type, leaveTypes, leaveOn, attendanceOn] = await Promise.all([
+    tx.employeeType.findFirst({
+      where: { organizationId, name },
+      select: { name: true, defaultShiftType: { select: { id: true, status: true } } },
+    }),
+    tx.leaveType.findMany({
+      where: { organizationId, status: "active" },
+      select: { id: true },
+    }),
+    moduleEnabled(organizationId, "leave"),
+    moduleEnabled(organizationId, "attendance"),
+  ]);
+  if (!type) {
+    throw new HttpError(400, `${name} is not an employee type in the new entity. Select another.`);
+  }
+  const typeShift = type.defaultShiftType?.status === "active" ? type.defaultShiftType.id : null;
+  const shiftTypeId = input.shiftTypeId ?? typeShift;
+  if (!shiftTypeId && attendanceOn) {
+    throw new HttpError(
+      409,
+      `${type.name} has no shift in the new entity. Select a shift, or set one for that type there first.`,
+    );
+  }
+  if (leaveOn) {
+    // Without a person, so days carried from an earlier entity do not count as a setup.
+    const days = await effectiveAllowances(
+      tx,
+      organizationId,
+      { membershipId: "", designationId, employmentType: type.name },
+      leaveTypes.map((row) => row.id),
+    );
+    if (!days.size) {
+      throw new HttpError(
+        409,
+        `${type.name} has no yearly leave days in the new entity. Set them there for that type or job title first.`,
+      );
+    }
+  }
+  return { employmentType: type.name, shiftTypeId };
+};
+
 /** Every choice must belong to the new entity; the ids come from the request. */
-const checkedPlacement = async (tx: Tx, input: MoveInput, returningId: string | null) => {
+const checkedPlacement = async (
+  tx: Tx,
+  input: MoveInput,
+  current: Pick<MovingMember, "employeeNumber" | "employmentType">,
+  existing: EarlierMembership,
+) => {
+  const returningId = existing?.id ?? null;
   const organizationId = input.toOrganizationId;
   const structure = await resolveOrgStructureIds(tx, organizationId, {
     departmentId: input.departmentId,
@@ -477,21 +643,15 @@ const checkedPlacement = async (tx: Tx, input: MoveInput, returningId: string | 
     }
   }
   const wanted = input.employeeNumber?.trim();
-  if (wanted) {
-    const clash = await tx.membership.findFirst({
-      where: {
-        organizationId,
-        employeeNumber: wanted,
-        ...(returningId ? { id: { not: returningId } } : {}),
-      },
-      select: { id: true },
-    });
-    if (clash) throw new HttpError(409, "That employee ID is already in use in the new entity.");
+  if (wanted && (await employeeNumberTaken(tx, organizationId, wanted, returningId))) {
+    throw new HttpError(409, "That employee ID was already used in the new entity.");
   }
   return {
+    ...(await checkedEmployeeType(tx, input, current.employmentType, structure.designationId)),
     departmentId: structure.departmentId,
     designationId: structure.designationId,
-    employeeNumber: wanted || (await nextEmployeeNumber(tx, organizationId)),
+    employeeNumber:
+      wanted || (await suggestedNumber(tx, organizationId, current.employeeNumber, existing)).value,
   };
 };
 
@@ -511,11 +671,13 @@ const checkedLeaveMatches = async (
   const matches = new Map(input.leave.map((row) => [row.leaveTypeId, row.toLeaveTypeId]));
   for (const row of balances) {
     const toId = matches.get(row.leaveTypeId);
+    const booked = leaves.some((leave) => leave.leaveTypeId === row.leaveTypeId);
     if (toId === undefined) {
+      if (!row.given || !(booked || carries(input, row))) continue;
       throw new HttpError(409, `Choose what happens to their ${row.name} balance.`);
     }
     if (toId === null) {
-      if (leaves.some((leave) => leave.leaveTypeId === row.leaveTypeId)) {
+      if (booked) {
         throw new HttpError(
           400,
           `They have approved ${row.name} after the move. Match it to a leave type in the new entity, or cancel that leave first.`,
@@ -530,6 +692,53 @@ const checkedLeaveMatches = async (
     }
   }
   return { matches, targets };
+};
+
+/** Saves a move for its first day. The same checks run again then, before anything changes. */
+export const scheduleMove = async (input: MoveInput) => {
+  await assertEligibleManager(input);
+  try {
+    return await prisma.$transaction(async (tx) => {
+      const move = await loadMove(tx, input);
+      if (!move.future) throw new HttpError(409, "That day has already started. Check again.");
+      const blockers = move.blockers.filter((blocker) => blocksNow(blocker, true));
+      if (blockers.length) throw new MoveBlockedError(blockers);
+      await checkedPlacement(tx, input, move.member, move.existing);
+      const released = await releasedLeaveRows(tx, move.member, move.leaves, input.effectiveOn);
+      const balances = await balancesOnLastDay(tx, move.member, move.lastDay, released);
+      await checkedLeaveMatches(tx, input, balances, move.leaves);
+      const { organizationId, membershipId, toOrganizationId, effectiveOn, ...request } = input;
+      const saved = await tx.scheduledMove.create({
+        data: {
+          organizationId,
+          membershipId,
+          toOrganizationId,
+          effectiveOn: toDate(effectiveOn),
+          request,
+          pendingKey: membershipId,
+          createdByUserId: input.actor.userId,
+        },
+      });
+      const personName = actorDisplayName(move.member.user) || "an employee";
+      await writeAuditLog(tx, {
+        organizationId,
+        actorUserId: input.actor.userId,
+        actorName: input.actor.name,
+        action: "SCHEDULE",
+        entityType: "membership",
+        entityId: membershipId,
+        module: "operations",
+        feature: "employee_records",
+        description: `Scheduled ${personName} to move to ${move.entity.name} from ${effectiveOn}.`,
+      });
+      return { scheduledMoveId: saved.id, personName, toEntity: move.entity, effectiveOn };
+    }, MOVE_TX);
+  } catch (error) {
+    if ((error as { code?: string }).code === "P2002") {
+      throw new HttpError(409, "A move is already scheduled for this person.");
+    }
+    throw error;
+  }
 };
 
 /** Closes the stint in the old entity and opens one in the new entity. */
@@ -558,13 +767,13 @@ const switchEmployment = async (
       },
     });
   }
+  const { employeeNumber, ...place } = placement;
   const data = {
-    ...placement,
+    ...place,
     // An earlier admin role does not come back with a move; the job title decides access.
     roleSlug: MEMBER_ROLE_SLUG,
     isEmployed: true,
     employmentStatus: "active",
-    employmentType: member.employmentType,
     joinedOn: member.joinedOn ?? effectiveOn,
     rejoinedOn: effectiveOn,
     confirmedOn: member.confirmedOn,
@@ -573,18 +782,19 @@ const switchEmployment = async (
     salaryGradeId: null,
     businessUnitId: null,
     businessUnitCustom: null,
-    shiftTypeId: input.shiftTypeId,
     reportsToMembershipId: input.reportsToMembershipId,
     workType: member.workType,
     workLocation: member.workLocation,
     primaryWorkLocation: member.primaryWorkLocation,
     secondaryWorkLocation: member.secondaryWorkLocation,
   };
-  return existing
-    ? tx.membership.update({ where: { id: existing.id }, data })
-    : tx.membership.create({
+  const saved = existing
+    ? await tx.membership.update({ where: { id: existing.id }, data })
+    : await tx.membership.create({
         data: { ...data, userId: member.userId, organizationId: input.toOrganizationId },
       });
+  await setEmployeeNumber(tx, saved, employeeNumber);
+  return saved;
 };
 
 /** Personal, bank and tax details. The PF account number belongs to the old employer. */
@@ -875,7 +1085,7 @@ const carryBalances = async (
   const context = await loadCycleContext(tx, input.organizationId, input.membershipId);
   for (const row of balances) {
     const toLeaveTypeId = matches.get(row.leaveTypeId);
-    if (!toLeaveTypeId) continue;
+    if (!toLeaveTypeId || !row.given || !carries(input, row)) continue;
     carried.set(toLeaveTypeId, (carried.get(toLeaveTypeId) ?? 0) + parseUnits(row.days));
     const leaveType = await tx.leaveType.findUniqueOrThrow({ where: { id: row.leaveTypeId } });
     const left = await balanceSummary(tx, {
@@ -921,6 +1131,52 @@ const carryBalances = async (
         sourceType: LEAVE_SOURCE_MOVE,
         sourceId: `${moveId}:${leaveTypeId}`,
         note: `Balance carried from ${names.from}: ${Number(formatUnits(days))} days`,
+        effectiveFrom: toDate(input.effectiveOn),
+        createdByUserId: input.actor.userId,
+      },
+    });
+  }
+};
+
+/**
+ * After a reset every leave type starts at the yearly days given here. A first move already does;
+ * someone coming back still has entries from their earlier time.
+ */
+const resetBalances = async (
+  tx: Tx,
+  input: MoveInput,
+  toId: string,
+  moveId: string,
+  fromName: string,
+  targets: Awaited<ReturnType<typeof checkedLeaveMatches>>["targets"],
+) => {
+  const owner = { organizationId: input.toOrganizationId, membershipId: toId };
+  const types = [...targets.values()].filter((type) => !type.compOff);
+  const context = await loadCycleContext(tx, owner.organizationId, toId);
+  const yearly = await effectiveAllowances(
+    tx,
+    owner.organizationId,
+    context,
+    types.map((type) => type.id),
+  );
+  for (const leaveType of types) {
+    const own = await balanceSummary(tx, {
+      ...owner,
+      leaveType,
+      date: input.effectiveOn,
+      context,
+    });
+    const difference = parseUnits(yearly.get(leaveType.id) ?? 0) - parseUnits(own.balance);
+    if (difference === 0) continue;
+    await tx.leaveBalanceLedger.create({
+      data: {
+        ...owner,
+        leaveTypeId: leaveType.id,
+        amount: formatUnits(difference),
+        entryType: "adjustment",
+        sourceType: LEAVE_SOURCE_MOVE,
+        sourceId: `${moveId}:${leaveType.id}`,
+        note: `Leave started again after the move from ${fromName}`,
         effectiveFrom: toDate(input.effectiveOn),
         createdByUserId: input.actor.userId,
       },
@@ -1124,12 +1380,7 @@ export class MoveBlockedError extends HttpError {
  * anything is written.
  */
 export const moveEmployee = async (input: MoveInput) => {
-  if (
-    input.reportsToMembershipId &&
-    !(await isEligibleReportingManager(input.toOrganizationId, input.reportsToMembershipId))
-  ) {
-    throw new HttpError(400, REPORTING_MANAGER_INELIGIBLE_MESSAGE);
-  }
+  await assertEligibleManager(input);
   const moveId = randomUUID();
   let result;
   try {
@@ -1140,10 +1391,21 @@ export const moveEmployee = async (input: MoveInput) => {
       }
       await lockAttendanceMembership(tx, input.organizationId, input.membershipId);
 
-      const { member, entity, existing, blockers, leaves, lastDay } = await loadMove(tx, input);
+      if (input.scheduledMoveId) {
+        const claimed = await tx.scheduledMove.updateMany({
+          where: { id: input.scheduledMoveId, status: "scheduled" },
+          data: { status: "done", pendingKey: null, failure: null },
+        });
+        if (!claimed.count) throw new HttpError(409, "This move is no longer scheduled.");
+      }
+      const { member, entity, existing, blockers, leaves, lastDay, future } = await loadMove(
+        tx,
+        input,
+      );
+      if (future) throw new HttpError(409, "Their first day there has not started yet.");
       if (blockers.length) throw new MoveBlockedError(blockers);
       const names = { from: member.organization.name, to: entity.name };
-      const placement = await checkedPlacement(tx, input, existing?.id ?? null);
+      const placement = await checkedPlacement(tx, input, member, existing);
 
       const released = await releasedLeaveRows(tx, member, leaves, input.effectiveOn);
       const balances = await balancesOnLastDay(tx, member, lastDay, released);
@@ -1174,6 +1436,9 @@ export const moveEmployee = async (input: MoveInput) => {
       const leave = await moveLeave(tx, input, names, leaves);
       await moveCompOff(tx, input, toId, moveId, names, matches);
       await carryBalances(tx, input, toId, moveId, names, balances, matches, targets);
+      if (input.leaveMode === "reset") {
+        await resetBalances(tx, input, toId, moveId, names.from, targets);
+      }
       const newLeaves = await leave.createIn(toId, matches);
 
       const lastRecord = await moveAttendance(tx, input, toId, newLeaves);

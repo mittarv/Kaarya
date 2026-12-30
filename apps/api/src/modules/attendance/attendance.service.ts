@@ -772,7 +772,6 @@ export const listRecordsForExport = (args: {
   membershipIds?: string[] | null;
   from?: string;
   to?: string;
-  earlier?: EmploymentPeriod[];
 }) => {
   return prisma.attendanceRecord.findMany({
     where: {

@@ -392,6 +392,10 @@ model Organization {
   biometricDeviceCommands            BiometricDeviceCommand[]
   employeeMovesOut EmployeeMove[] @relation("MoveFromOrganization")
   employeeMovesIn EmployeeMove[] @relation("MoveToOrganization")
+  scheduledMovesOut ScheduledMove[] @relation("ScheduledFromOrganization")
+  scheduledMovesIn ScheduledMove[] @relation("ScheduledToOrganization")
+  employmentChanges                  EmploymentChange[]
+  employeeNumberHistory              EmployeeNumberHistory[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -529,6 +533,9 @@ model Membership {
   biometricPunches              BiometricPunch[]
   movesOut                      EmployeeMove[]                      @relation("MoveFromMembership")
   movesIn                       EmployeeMove[]                      @relation("MoveToMembership")
+  scheduledMoves                ScheduledMove[]
+  employmentChanges             EmploymentChange[]
+  employeeNumberHistory         EmployeeNumberHistory[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -559,6 +566,22 @@ model EmploymentStint {
   @@map("hrms_ce_employment_stints")
 }
 
+/// An employee ID someone had before theirs changed. It is never given to anyone else.
+model EmployeeNumberHistory {
+  id             String   @id @default(uuid(7)) @db.Char(36)
+  organizationId String
+  membershipId   String
+  employeeNumber String
+  replacedAt     DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, employeeNumber], map: "hrms_ce_employee_number_history_org_number_key")
+  @@index([membershipId])
+  @@map("hrms_ce_employee_number_history")
+}
+
 /// Links the two memberships of one person when they move between entities.
 /// Rows are never edited or deleted: they decide which earlier records an entity may read.
 model EmployeeMove {
@@ -585,6 +608,72 @@ model EmployeeMove {
   @@index([fromOrganizationId, effectiveOn], map: "hrms_ce_employee_moves_from_org_idx")
   @@index([toOrganizationId, effectiveOn], map: "hrms_ce_employee_moves_to_org_idx")
   @@map("hrms_ce_employee_moves")
+}
+
+/// A move whose first day is still ahead. History only ever reads EmployeeMove.
+model ScheduledMove {
+  id               String   @id @default(uuid(7)) @db.Char(36)
+  organizationId   String
+  membershipId     String
+  toOrganizationId String
+  /// First day in the new entity.
+  effectiveOn      DateTime @db.Date
+  /// What was chosen in the form. Checked again on the day.
+  request          Json
+  /// scheduled | done | cancelled
+  status           String   @default("scheduled") @db.VarChar(16)
+  /// The membership id while scheduled, null afterwards: one waiting move per person.
+  pendingKey       String?  @unique(map: "hrms_ce_scheduled_moves_pendingKey_key")
+  /// What stopped it on the day. It is tried again until it goes through or is cancelled.
+  failure          String?  @db.VarChar(500)
+  createdByUserId  String
+  createdAt        DateTime @default(now())
+
+  organization   Organization @relation("ScheduledFromOrganization", fields: [organizationId], references: [id], onDelete: Cascade)
+  membership     Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  toOrganization Organization @relation("ScheduledToOrganization", fields: [toOrganizationId], references: [id], onDelete: Cascade)
+
+  @@index([status, effectiveOn], map: "hrms_ce_scheduled_moves_due_idx")
+  @@index([organizationId])
+  @@index([membershipId])
+  @@index([toOrganizationId])
+  @@map("hrms_ce_scheduled_moves")
+}
+
+/// One change of someone's employee type. Never deleted: the applied ones are the history.
+model EmploymentChange {
+  id              String    @id @default(uuid(7)) @db.Char(36)
+  organizationId  String
+  membershipId    String
+  effectiveOn     DateTime  @db.Date
+  /// scheduled | applied | cancelled
+  status          String    @default("scheduled") @db.VarChar(16)
+  /// The membership id while scheduled, null afterwards: one waiting change per person.
+  pendingKey      String?   @unique(map: "hrms_ce_employment_changes_pendingKey_key")
+  /// Name of the new type, as on the membership.
+  employmentType  String
+  /// Null keeps the job title they have on the day.
+  designationId   String?
+  /// carry | reset
+  leaveTreatment  String    @db.VarChar(16)
+  leaveTargets    Json
+  reason          String    @db.VarChar(500)
+  /// Names of type, department, job title and shift. Set when applied.
+  before          Json?
+  after           Json?
+  /// What stopped it on the day. It is tried again until it goes through or is cancelled.
+  failure         String?   @db.VarChar(500)
+  createdByUserId String
+  createdAt       DateTime  @default(now())
+  appliedAt       DateTime?
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([status, effectiveOn], map: "hrms_ce_employment_changes_due_idx")
+  @@index([organizationId])
+  @@index([membershipId, effectiveOn], map: "hrms_ce_employment_changes_member_idx")
+  @@map("hrms_ce_employment_changes")
 }
 
 model EmployeeProfile {
@@ -1609,6 +1698,7 @@ model ShiftType {
   organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   attendanceRecords AttendanceRecord[]
   memberships       Membership[]
+  employeeTypes     EmployeeType[]
 
   @@unique([organizationId, code])
   @@unique([organizationId, nameKey])
@@ -2018,15 +2108,19 @@ model EmployeeType {
   description            String?
   isDefault              Boolean  @default(false)
   instanceEmployeeTypeId String?
+  /// Set in the entity. A change to this type puts the person on this shift.
+  defaultShiftTypeId     String?
   createdAt              DateTime @default(now())
   updatedAt              DateTime @updatedAt
 
   organization         Organization          @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  defaultShiftType     ShiftType?            @relation(fields: [defaultShiftTypeId], references: [id], onDelete: SetNull)
   instanceEmployeeType InstanceEmployeeType? @relation(fields: [instanceEmployeeTypeId], references: [id], onDelete: Restrict)
 
   @@unique([organizationId, name])
   @@index([organizationId])
   @@index([instanceEmployeeTypeId])
+  @@index([defaultShiftTypeId])
   @@map("hrms_ce_employee_types")
 }
 

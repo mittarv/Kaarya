@@ -1,5 +1,6 @@
 import { Router } from "express";
-import { isMissingStorageObject } from "../../lib/storage/create-blob-storage.js";
+import { isMissingStorageObject, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
+import type { StoredFile } from "../../lib/storage/types.js";
 import path from "node:path";
 import { actorDisplayName, writeAuditLog } from "../../lib/audit.js";
 import {
@@ -13,7 +14,7 @@ import {
   isRequiredDocumentType,
   listPersonDocuments,
   normalizeDocumentMeta,
-  readEmployeeDocumentFile,
+  openEmployeeDocumentFile,
   employeeDocumentContentType,
   recordProfileDocumentDecision,
   replaceEmployeeDocumentFile,
@@ -118,10 +119,10 @@ router.get(
     res.setHeader?.("Cache-Control", "private, no-store");
     res.json({
       success: true,
-      data: await listPersonDocuments({
-        organizationId: req.organizationId!,
-        membershipId: membership.id,
-      }),
+      data: await listPersonDocuments(
+        { organizationId: req.organizationId!, membershipId: membership.id },
+        req.membershipId,
+      ),
     });
   },
 );
@@ -264,11 +265,12 @@ router.post(
           superseded: Boolean(existingTarget),
         },
       });
-      if (requiresApproval) {
-        await notifyDocumentUploaded(row, {
-          membershipId: membership.id,
-          name: actorDisplayName(req.user!),
-        });
+      if (isOwner || requiresApproval) {
+        void notifyDocumentUploaded(
+          row,
+          { membershipId: membership.id, name: actorDisplayName(req.user!) },
+          existingTarget ? "updated" : "added",
+        );
       }
       emitProfileUpdated({
         organizationId: req.organizationId!,
@@ -301,14 +303,15 @@ router.get(
     const row = await findPersonDocument(
       { organizationId: req.organizationId!, membershipId: membership.id },
       paramId(req.params.documentId),
+      req.membershipId,
     );
     if (!row) {
       res.status(404).json({ success: false, message: "Document not found." });
       return;
     }
-    let buffer: Buffer;
+    let file: StoredFile;
     try {
-      buffer = await readEmployeeDocumentFile({
+      file = await openEmployeeDocumentFile({
         organizationId: row.organizationId,
         membershipId: row.membershipId,
         storageKey: row.storageKey,
@@ -320,24 +323,6 @@ router.get(
       }
       throw err;
     }
-    if (membership.id !== req.membershipId) {
-      await writeAuditLog(prisma, {
-        organizationId: req.organizationId!,
-        actorUserId: req.user!.id,
-        actorName: actorDisplayName(req.user!),
-        action: "EXPORT",
-        entityType: "employee_document",
-        entityId: row.id,
-        feature: "employee_records",
-        description: `Downloaded document ${row.title}.`,
-        metadata: {
-          membershipId: membership.id,
-          title: row.title,
-          documentType: row.documentType,
-          fileName: row.fileName,
-        },
-      });
-    }
     const inline =
       String(req.query.inline || "") === "1" || String(req.query.preview || "") === "1";
     const safeTitle = row.title.replace(/[^\w\s.-]/g, "").trim() || "document";
@@ -348,7 +333,26 @@ router.get(
       "Content-Disposition",
       `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
     );
-    res.send(buffer);
+    await sendStoredFile(res, file, async () => {
+      if (membership.id !== req.membershipId) {
+        await writeAuditLog(prisma, {
+          organizationId: req.organizationId!,
+          actorUserId: req.user!.id,
+          actorName: actorDisplayName(req.user!),
+          action: "EXPORT",
+          entityType: "employee_document",
+          entityId: row.id,
+          feature: "employee_records",
+          description: `Downloaded document ${row.title}.`,
+          metadata: {
+            membershipId: membership.id,
+            title: row.title,
+            documentType: row.documentType,
+            fileName: row.fileName,
+          },
+        });
+      }
+    });
   },
 );
 
@@ -645,7 +649,7 @@ router.post(
     }
     const expiresOn =
       needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
-    const { requiresApproval, verificationStatus } = await resolveUploadVerificationStatus(
+    const { isOwner, requiresApproval, verificationStatus } = await resolveUploadVerificationStatus(
       req,
       membership,
       upload.verificationStatus || row.verificationStatus,
@@ -691,11 +695,12 @@ router.post(
         },
       });
 
-      if (requiresApproval) {
-        await notifyDocumentUploaded(updated, {
-          membershipId: membership.id,
-          name: actorDisplayName(req.user!),
-        });
+      if (isOwner || requiresApproval) {
+        void notifyDocumentUploaded(
+          updated,
+          { membershipId: membership.id, name: actorDisplayName(req.user!) },
+          "updated",
+        );
       }
 
       emitProfileUpdated({
@@ -884,11 +889,12 @@ router.patch(
       },
     });
 
-    if (reentersReview) {
-      await notifyDocumentUploaded(updated, {
-        membershipId: membership.id,
-        name: actorDisplayName(req.user!),
-      });
+    if (isOwner || reentersReview) {
+      void notifyDocumentUploaded(
+        updated,
+        { membershipId: membership.id, name: actorDisplayName(req.user!) },
+        "updated",
+      );
     }
 
     res.json({

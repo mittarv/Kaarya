@@ -9,13 +9,13 @@ import {
 import { countActiveOrgAdmins } from "../../lib/employee-offboard.js";
 import { isValidIsoDate, JOINING_DATE_REQUIRED_MESSAGE } from "../../lib/date-only.js";
 import { hasValidPhoneDigits } from "../../lib/phone.js";
-import { notifyOrgAdmins } from "../notifications/in-app.js";
 import { notifyDocumentUploaded } from "../notifications/events/documents.js";
 import { notifyProfileChangeSubmitted } from "../notifications/events/profile-changes.js";
 import identityDocumentsRouter from "../employees/identity-documents.routes.js";
 import { buildMeDashboard } from "./me-dashboard.js";
 import { browserBrandLogoUrl } from "../../lib/storage/logo-keys.js";
-import { isMissingStorageObject } from "../../lib/storage/create-blob-storage.js";
+import { isMissingStorageObject, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
+import type { StoredFile } from "../../lib/storage/types.js";
 import {
   isEmployeeProfileComplete,
   isEmployeeSelfProfileComplete,
@@ -59,7 +59,7 @@ import {
   handleDocumentWriteError,
   isRequiredDocumentType,
   normalizeDocumentMeta,
-  readEmployeeDocumentFile,
+  openEmployeeDocumentFile,
   employeeDocumentContentType,
   replaceEmployeeDocumentFile,
   resolveDocumentBackupOnApprove,
@@ -97,6 +97,7 @@ import {
 } from "../employees/serialize-member.js";
 import { reindexRequestSource, reindexRequestSources } from "../employees/request-index.js";
 import { attachProfileEventsStream, emitProfileUpdated } from "../../lib/profile-events.js";
+import { replacesType, TYPE_LOCKED_MESSAGE } from "../employees/type-change.rules.js";
 
 const workspaceRouter = Router();
 const member = [requireAuth, requireOrgMember] as const;
@@ -438,15 +439,17 @@ workspaceRouter.post("/me/employment", ...member, async (req: AuthedRequest, res
   }
   const toDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
   try {
-    const updated = await markMembershipEmployed(prisma, membership, {
-      departmentId: structure.departmentId,
-      designationId: structure.designationId,
-      salaryGradeId: structure.salaryGradeId,
-      employmentType: parsed.data.employmentType ?? null,
-      joinedOn: toDate(parsed.data.joinedOn),
-      workLocation: parsed.data.workLocation ?? null,
-      employeeNumber: parsed.data.employeeNumber ?? null,
-    });
+    const updated = await prisma.$transaction((tx) =>
+      markMembershipEmployed(tx, membership, {
+        departmentId: structure.departmentId,
+        designationId: structure.designationId,
+        salaryGradeId: structure.salaryGradeId,
+        employmentType: parsed.data.employmentType ?? null,
+        joinedOn: toDate(parsed.data.joinedOn),
+        workLocation: parsed.data.workLocation ?? null,
+        employeeNumber: parsed.data.employeeNumber ?? null,
+      }),
+    );
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,
@@ -630,7 +633,10 @@ workspaceRouter.get("/me/profile", ...member, async (req: AuthedRequest, res) =>
     prisma.organizationModule.findMany({ where: { organizationId: req.organizationId } }),
     loadDepartmentTools(membership.departmentId),
     loadCustomFieldValues(membership.id),
-    listPersonDocuments({ organizationId: req.organizationId!, membershipId: membership.id }),
+    listPersonDocuments(
+      { organizationId: req.organizationId!, membershipId: membership.id },
+      req.membershipId,
+    ),
     loadCurrentMemberCenters(req.organizationId!, membership.id),
     prisma.profileChangeRequest.findMany({
       where: {
@@ -865,6 +871,10 @@ workspaceRouter.patch("/me/profile", ...selfProfileEdit, async (req: AuthedReque
         message:
           "In an entity with multiple administrators, ask another administrator to update your job details.",
       });
+      return;
+    }
+    if (replacesType(membership.employmentType, values.employmentType)) {
+      res.status(409).json({ success: false, message: TYPE_LOCKED_MESSAGE });
       return;
     }
     const before = {
@@ -1548,10 +1558,10 @@ workspaceRouter.use("/me/profile/identity-documents", identityDocumentsRouter);
 workspaceRouter.get("/me/profile/documents", ...member, async (req: AuthedRequest, res) => {
   res.setHeader("Cache-Control", "private, no-store");
   if (rejectWithoutMembership(req, res)) return;
-  const documents = await listPersonDocuments({
-    organizationId: req.organizationId!,
-    membershipId: req.membershipId!,
-  });
+  const documents = await listPersonDocuments(
+    { organizationId: req.organizationId!, membershipId: req.membershipId! },
+    req.membershipId,
+  );
   res.json({
     success: true,
     data: documents,
@@ -1677,12 +1687,11 @@ workspaceRouter.post(
           superseded: Boolean(existingTarget),
         },
       });
-      if (!autoVerify) {
-        await notifyDocumentUploaded(row, {
-          membershipId: req.membershipId!,
-          name: actorDisplayName(req.user),
-        });
-      }
+      void notifyDocumentUploaded(
+        row,
+        { membershipId: req.membershipId!, name: actorDisplayName(req.user) },
+        existingTarget ? "updated" : "added",
+      );
       emitProfileUpdated({
         organizationId: req.organizationId!,
         membershipId: req.membershipId!,
@@ -1710,15 +1719,16 @@ workspaceRouter.get(
       ? await findPersonDocument(
           { organizationId: req.organizationId!, membershipId: req.membershipId },
           String(req.params.documentId),
+          req.membershipId,
         )
       : null;
     if (!row) {
       res.status(404).json({ success: false, message: "Document not found." });
       return;
     }
-    let buffer: Buffer;
+    let file: StoredFile;
     try {
-      buffer = await readEmployeeDocumentFile({
+      file = await openEmployeeDocumentFile({
         organizationId: row.organizationId,
         membershipId: row.membershipId,
         storageKey: row.storageKey,
@@ -1740,7 +1750,7 @@ workspaceRouter.get(
       "Content-Disposition",
       `${inline ? "inline" : "attachment"}; filename="${safeTitle.replace(/"/g, "")}${ext}"`,
     );
-    res.send(buffer);
+    await sendStoredFile(res, file);
   },
 );
 
@@ -1890,29 +1900,11 @@ workspaceRouter.patch(
       },
     });
 
-    if (reentersReview) {
-      const employeeName =
-        `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
-        req.user?.email ||
-        "An employee";
-      const org = await prisma.organization.findUnique({
-        where: { id: req.organizationId },
-        select: { name: true },
-      });
-      await notifyOrgAdmins({
-        organizationId: req.organizationId!,
-        title: "Document waiting for approval",
-        body: `${employeeName} updated ${updated.title}. It stays pending until an administrator reviews it.`,
-        mail: {
-          name: "profileChangePending",
-          vars: {
-            orgName: org?.name ?? "your entity",
-            employeeName,
-            section: "document",
-          },
-        },
-      });
-    }
+    void notifyDocumentUploaded(
+      updated,
+      { membershipId: req.membershipId!, name: actorDisplayName(req.user) },
+      "updated",
+    );
 
     res.json({
       success: true,
@@ -1970,7 +1962,6 @@ workspaceRouter.post(
     const expiresOn =
       needsExpiry && upload.expiresOn ? new Date(`${upload.expiresOn}T00:00:00.000Z`) : null;
     const autoVerify = await shouldAutoApproveSelfRequest(prisma, req, req.membershipId);
-    const selfUpload = !autoVerify;
     const verificationStatus = autoVerify ? "verified" : "pending";
 
     try {
@@ -2016,29 +2007,11 @@ workspaceRouter.post(
         },
       });
 
-      if (selfUpload) {
-        const employeeName =
-          `${req.user?.firstName ?? ""} ${req.user?.lastName ?? ""}`.trim() ||
-          req.user?.email ||
-          "An employee";
-        const org = await prisma.organization.findUnique({
-          where: { id: req.organizationId },
-          select: { name: true },
-        });
-        await notifyOrgAdmins({
-          organizationId: req.organizationId!,
-          title: "Document waiting for approval",
-          body: `${employeeName} replaced ${meta.title}. It stays pending until an administrator reviews it.`,
-          mail: {
-            name: "profileChangePending",
-            vars: {
-              orgName: org?.name ?? "your entity",
-              employeeName,
-              section: "document",
-            },
-          },
-        });
-      }
+      void notifyDocumentUploaded(
+        updated,
+        { membershipId: req.membershipId!, name: actorDisplayName(req.user) },
+        "updated",
+      );
 
       res.json({
         success: true,

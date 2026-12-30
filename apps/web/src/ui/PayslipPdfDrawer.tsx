@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, Download, X } from "lucide-react";
+import { AlertTriangle, Download, FileText, X } from "lucide-react";
 import { useAppSnackbar } from "../lib/app-snackbar";
 import { downloadFromApi, fetchFromApi } from "../lib/payroll";
 import Button from "./Button";
@@ -75,7 +75,7 @@ export default function PayslipPdfDrawer({
   return createPortal(
     <div className="payrun-drawer-overlay" onClick={onClose}>
       <aside
-        className="payrun-drawer is-payslip-sheet"
+        className="payrun-drawer is-payslip-sheet is-payslip-file"
         role="dialog"
         aria-modal="true"
         aria-label={`${pdf.title}, ${pdf.period} payslip`}
@@ -102,8 +102,20 @@ export default function PayslipPdfDrawer({
           </div>
         </header>
         <div className="payrun-drawer-body payslip-pdf-body">
-          {url ? (
-            <iframe title={`${pdf.title}, ${pdf.period} payslip`} src={url} />
+          {url && navigator.pdfViewerEnabled === false ? (
+            <div className="payrun-empty">
+              <FileText size={28} aria-hidden />
+              <h3>This browser cannot show PDFs here</h3>
+              <p>Open the payslip to see it exactly as it was uploaded.</p>
+              <a className="btn btn-secondary" href={url} target="_blank" rel="noreferrer">
+                Open payslip
+              </a>
+            </div>
+          ) : url ? (
+            <iframe
+              title={`${pdf.title}, ${pdf.period} payslip`}
+              src={`${url}#navpanes=0&view=FitH`}
+            />
           ) : error ? (
             <div className="payrun-empty" role="alert">
               <AlertTriangle size={28} aria-hidden />
