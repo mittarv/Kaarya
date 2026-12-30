@@ -439,15 +439,17 @@ workspaceRouter.post("/me/employment", ...member, async (req: AuthedRequest, res
   }
   const toDate = (value: string) => new Date(`${value}T00:00:00.000Z`);
   try {
-    const updated = await markMembershipEmployed(prisma, membership, {
-      departmentId: structure.departmentId,
-      designationId: structure.designationId,
-      salaryGradeId: structure.salaryGradeId,
-      employmentType: parsed.data.employmentType ?? null,
-      joinedOn: toDate(parsed.data.joinedOn),
-      workLocation: parsed.data.workLocation ?? null,
-      employeeNumber: parsed.data.employeeNumber ?? null,
-    });
+    const updated = await prisma.$transaction((tx) =>
+      markMembershipEmployed(tx, membership, {
+        departmentId: structure.departmentId,
+        designationId: structure.designationId,
+        salaryGradeId: structure.salaryGradeId,
+        employmentType: parsed.data.employmentType ?? null,
+        joinedOn: toDate(parsed.data.joinedOn),
+        workLocation: parsed.data.workLocation ?? null,
+        employeeNumber: parsed.data.employeeNumber ?? null,
+      }),
+    );
     await writeAuditLog(prisma, {
       organizationId: req.organizationId!,
       actorUserId: req.user!.id,

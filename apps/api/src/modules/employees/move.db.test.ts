@@ -689,10 +689,10 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
       },
     });
   };
-  const get = async (memberId: string, path: string, body?: object) => {
+  const get = async (memberId: string, path: string, body?: object, method = "POST") => {
     const res = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`, {
       headers: { "x-member": memberId, "content-type": "application/json" },
-      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+      ...(body ? { method, body: JSON.stringify(body) } : {}),
     });
     const text = await res.text();
     return { status: res.status, text, data: text.startsWith("{") ? JSON.parse(text).data : null };
@@ -998,6 +998,32 @@ suite("reading an earlier entity's records", { timeout: 60_000 }, () => {
     expect(
       roster.members.map((row: { id: string; movedTo: unknown }) => [row.id, row.movedTo]),
     ).toEqual([[mover.userId, inA.movedTo]]);
+  });
+
+  it("keeps both old IDs when two people change the same ID at once", async () => {
+    const person = await makePerson(a);
+    const old = person.employeeNumber!;
+    const wanted = [0, 1].map(() => `N-${randomUUID().slice(0, 6)}`);
+    let edits: Array<ReturnType<typeof get>> = [];
+    // Held until both edits have read the old ID and wait to write.
+    await prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT id FROM hrms_ce_memberships WHERE id = ${person.id} FOR UPDATE`;
+        edits = wanted.map((employeeNumber) =>
+          get(a.adminId, `/employees/${person.userId}`, { employeeNumber }, "PATCH"),
+        );
+        await new Promise((resolve) => setTimeout(resolve, 2_000));
+      },
+      { timeout: 10_000 },
+    );
+    expect((await Promise.all(edits)).map((res) => res.status)).toEqual([200, 200]);
+    const now = (await prisma.membership.findUniqueOrThrow({ where: { id: person.id } }))
+      .employeeNumber!;
+    const replaced = wanted.find((number) => number !== now)!;
+    expect(wanted).toContain(now);
+    for (const number of [old, replaced]) {
+      expect(await employeeNumberTaken(prisma, a.id, number, null)).toBe(true);
+    }
   });
 
   it("does not make them active again in A while they work in B", async () => {
