@@ -36,7 +36,9 @@ import {
   formatPayslipMoney,
   formatShortDate,
   monthHasEnded,
+  changeableLineId,
   lawfulDeductionHint,
+  reimbursementDraftProblem,
   monthlyAmount,
   openPayrollMonths,
   parseAlertMonths,
@@ -697,8 +699,22 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
       parseLineAmount(draft.amount) !==
         slip?.items.find(
           (item) => item.componentId === id && item.section !== "employer_contribution",
-        )?.amount,
+        )?.amount ||
+      (draft.reason ?? "").trim() !==
+        (slip?.lineChanges?.find((change) => change.componentId === id)?.reason ?? ""),
   );
+  /** What a reimbursement's claim is for. Null for other lines. */
+  const claimedAmount = (id: string) => {
+    const item = slip?.items.find((row) => row.componentId === id);
+    if (item?.section !== "reimbursement") return null;
+    return slip?.lineChanges?.find((row) => row.componentId === id)?.calculated ?? item.amount;
+  };
+  const claimProblem = (id: string, draft: LineDraft) => {
+    const claimed = claimedAmount(id);
+    return claimed === null || !("amount" in draft)
+      ? null
+      : reimbursementDraftProblem(draft, claimed);
+  };
   const itemsDirty =
     itemAdds.length > 0 || itemRemovals.length > 0 || Object.keys(itemEdits).length > 0;
   const adjustDirty = lopDirty || extraDaysDirty || dirtyLines.length > 0 || itemsDirty;
@@ -752,6 +768,16 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
       showError(`Enter an amount above zero for ${label}, or remove the line.`);
       return;
     }
+    const badClaim = dirtyLines.find(([id, draft]) => claimProblem(id, draft));
+    if (badClaim) {
+      const label = slip?.items.find((item) => item.componentId === badClaim[0])?.label;
+      showError(
+        claimProblem(...badClaim) === "reason"
+          ? `Enter a reason for ${label}. The employee will see it.`
+          : `${label} cannot be more than the claim, ${formatPayslipMoney(claimedAmount(badClaim[0])!, slip!.currency)}.`,
+      );
+      return;
+    }
     if (lopDirty || extraDaysDirty || dirtyLines.length > 0) {
       // Together, because one change can recalculate another's line away.
       const ok = await editSlip("", {
@@ -763,7 +789,12 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
             ? {
                 lines: dirtyLines.map(([componentId, draft]) => ({
                   componentId,
-                  ...("amount" in draft ? { amount: parseLineAmount(draft.amount) } : draft),
+                  ...("amount" in draft
+                    ? {
+                        amount: parseLineAmount(draft.amount),
+                        ...(draft.reason?.trim() ? { reason: draft.reason.trim() } : {}),
+                      }
+                    : draft),
                 })),
               }
             : {}),
@@ -885,15 +916,8 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
     });
   };
 
-  /** Salary and tax lines payroll works out; only their component id can carry a change. */
-  const lineId = (item: PayslipItem) =>
-    (item.source === "structure" || item.source === "payroll") &&
-    (item.section === "earning" || item.section === "deduction")
-      ? item.componentId
-      : null;
-
   const lineAmount = (item: PayslipItem) => {
-    const id = lineId(item);
+    const id = changeableLineId(item);
     const draft = id ? lineDrafts[id] : undefined;
     if (!id || !draft || !("amount" in draft)) return undefined;
     return (
@@ -905,8 +929,10 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
           value={draft.amount}
           disabled={busy}
           aria-label={`${item.label} amount this month`}
-          aria-invalid={parseLineAmount(draft.amount) === null}
-          onChange={(event) => setLineDraft(id, { amount: event.target.value })}
+          aria-invalid={
+            parseLineAmount(draft.amount) === null || claimProblem(id, draft) === "amount"
+          }
+          onChange={(event) => setLineDraft(id, { ...draft, amount: event.target.value })}
         />
         <small className="payslip-amount-was">
           was {formatPayslipMoney(item.amount, slip!.currency)}
@@ -915,8 +941,27 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
     );
   };
 
+  const lineReason = (item: PayslipItem) => {
+    const id = changeableLineId(item);
+    const draft = id ? lineDrafts[id] : undefined;
+    if (!id || !draft || !("amount" in draft)) return null;
+    return (
+      <label className="payslip-reason-field">
+        Reason (the employee will see this)
+        <input
+          value={draft.reason ?? ""}
+          maxLength={200}
+          disabled={busy}
+          aria-label={`Reason for changing ${item.label}`}
+          aria-invalid={claimProblem(id, draft) === "reason"}
+          onChange={(event) => setLineDraft(id, { ...draft, reason: event.target.value })}
+        />
+      </label>
+    );
+  };
+
   const lineActions = (item: PayslipItem) => {
-    const id = lineId(item);
+    const id = changeableLineId(item);
     if (!id || !slip) return null;
     const draft = lineDrafts[id];
     const change = slip.lineChanges?.find((row) => row.componentId === id);
@@ -939,7 +984,9 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
             <button
               type="button"
               className="payrun-remove"
-              onClick={() => setLineDraft(id, { amount: String(item.amount) })}
+              onClick={() =>
+                setLineDraft(id, { amount: String(item.amount), reason: change?.reason })
+              }
               disabled={busy}
               aria-label={`Change ${item.label} this month`}
             >
@@ -960,7 +1007,10 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
       );
     }
     const leaveOut = "excluded" in draft && draft.excluded;
-    const hint = "excluded" in draft && !draft.excluded ? null : lawfulDeductionHint(item.label);
+    const hint =
+      item.section === "reimbursement" || ("excluded" in draft && !draft.excluded)
+        ? null
+        : lawfulDeductionHint(item.label);
     return (
       <>
         <span className="payrun-adjust-state is-unsaved payslip-line-state">
@@ -2558,6 +2608,7 @@ export default function OrgPayrollPage({ permissions, tabs }: Props) {
                     onClose={closeSlip}
                     onAdd={slipEditable ? addItem : undefined}
                     rowAmount={slipEditable ? lineAmount : undefined}
+                    rowDetail={slipEditable ? lineReason : undefined}
                     rowAction={
                       slipEditable
                         ? (item) =>

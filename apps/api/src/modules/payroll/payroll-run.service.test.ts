@@ -920,3 +920,126 @@ describe("TDS on a payroll run", () => {
     expect(slip.tds).toBeUndefined();
   });
 });
+
+describe("Billables reimbursements changed on a draft", () => {
+  const change = (id: string, label: string, amount: number | null) => ({
+    componentId: `provider:${id}`,
+    section: "reimbursement",
+    label,
+    calculated: 0,
+    amount,
+  });
+  const billables = (id: string, title: string, amount: number) => ({
+    externalId: id,
+    employeeEmail: "asha@example.test",
+    expenseDate: "2027-02-03",
+    details: {
+      title,
+      description: null,
+      amount,
+      currency: "INR",
+      status: "Approved for Payment",
+      payoutStatus: null,
+    },
+  });
+  const handlers: Record<string, Handler> = {
+    ...februaryHandlers({ plans: [] }),
+    "organization.findUniqueOrThrow": () => ({
+      fiscalYearStartMonth: 4,
+      timezone: "Asia/Kolkata",
+      reimbursementSettings: { source: "billables" },
+      modules: [{ moduleId: "reimbursements" }],
+    }),
+    "billablesConnection.findUnique": () => ({
+      organizationId: "o1",
+      providerOrgId: "provider",
+    }),
+    "billablesClaim.findMany": () => [billables("1", "Taxi", 951), billables("2", "Hotel", 1_650)],
+    "reimbursementClaim.updateMany": (args) => ({
+      count: typeof args.where?.status === "object" ? 1 : 0,
+    }),
+  };
+
+  it("does not reserve the one left out, and pays the typed amount for the other", async () => {
+    const { tx, calls } = fakeTx({
+      ...handlers,
+      "payslip.findMany": (args) =>
+        args.where?.runId
+          ? [
+              {
+                id: "p1",
+                membershipId: "m1",
+                status: "draft",
+                excludedComponentIds: ["provider:1"],
+                lineChanges: [
+                  change("1", "Reimbursement (Taxi)", null),
+                  change("2", "Reimbursement (Hotel)", 1_500),
+                ],
+              },
+            ]
+          : [],
+    });
+    await calculateRun(tx, february, { actorUserId: "u1" });
+    expect(calls["payslip.update"]?.at(-1)?.data).toMatchObject({
+      reimbursementTotal: 1_500,
+      lineChanges: [
+        { ...change("1", "Reimbursement (Taxi)", null), calculated: 951 },
+        { ...change("2", "Reimbursement (Hotel)", 1_500), calculated: 1_650 },
+      ],
+    });
+    expect(calls["reimbursementClaim.create"]).toHaveLength(1);
+    expect(calls["reimbursementClaim.create"]?.[0]?.data).toMatchObject({
+      title: "Hotel",
+      amountApproved: 1_650,
+    });
+  });
+});
+
+it("records the amount a payslip really paid for a Billables claim", async () => {
+  const { tx, calls } = fakeTx({
+    "payslip.findMany": () => [{ id: "p1", membershipId: "m1", status: "finalized" }],
+    "reimbursementSettings.findUnique": () => ({ source: "billables" }),
+    "membership.findMany": (args) =>
+      (args.where?.organizationId as { not?: string })?.not ? [] : [member()],
+    "billablesConnection.findUnique": () => ({ organizationId: "o1", providerOrgId: "provider" }),
+    "billablesClaim.findMany": () => [
+      {
+        externalId: "2",
+        employeeEmail: "asha@example.test",
+        expenseDate: "2027-02-03",
+        details: {
+          title: "Hotel",
+          description: null,
+          amount: 1_650,
+          currency: "INR",
+          status: "Approved for Payment",
+          payoutStatus: null,
+        },
+      },
+    ],
+    "reimbursementClaim.findMany": () => [
+      {
+        id: "c2",
+        entityId: "o1",
+        membershipId: "m1",
+        status: "queued_for_payroll",
+        payrollRecordId: "p1",
+        billablesPayoutKey: "provider:2",
+        currency: "INR",
+        amountApproved: 1_650,
+        category: { name: "Billables Reimbursement", taxable: false },
+      },
+    ],
+    "payslipItem.findMany": (args) =>
+      args.where?.sourceId ? [{ sourceId: "c2", amount: 1_500 }] : [],
+  });
+  await applyPayslipAction(tx, february, {
+    action: "publish",
+    payslipIds: ["p1"],
+    actorUserId: "u1",
+  });
+  expect(calls["reimbursementClaim.update"]?.[0]?.data).toMatchObject({
+    status: "paid",
+    amountApproved: 1_500,
+  });
+});

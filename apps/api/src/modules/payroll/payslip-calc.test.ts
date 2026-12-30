@@ -6,6 +6,7 @@ import {
   payoutBucket,
   payoutWindow,
   payrollPeriod,
+  employeeLineChanges,
   payslipLineChanges,
   type CompensationSlice,
   type CompensationSliceLine,
@@ -1185,4 +1186,85 @@ describe("amounts typed for one payslip", () => {
       { ...saved, calculated: 0 },
     ]);
   });
+});
+
+describe("Billables reimbursements changed on one payslip", () => {
+  const claims = [
+    { claimId: "c1", lineId: "b:1", label: "Taxi", amount: 951, taxable: false },
+    { claimId: "c2", lineId: "b:2", label: "Hotel", amount: 1_650, taxable: false },
+  ];
+
+  it("leaves one out and pays another as typed", () => {
+    const input = base({
+      reimbursements: claims,
+      excludedComponentIds: new Set(["b:1"]),
+      lineAmounts: new Map([["b:2", 1_500]]),
+    });
+    const result = ok(input);
+    expect(amountOf(result, "Taxi")).toBeUndefined();
+    expect(amountOf(result, "Hotel")).toBe(1_500);
+    expect(result.reimbursementTotal).toBe(1_500);
+    expect(payslipLineChanges(input, [])).toEqual([
+      {
+        componentId: "b:1",
+        section: "reimbursement",
+        label: "Taxi",
+        calculated: 951,
+        amount: null,
+      },
+      {
+        componentId: "b:2",
+        section: "reimbursement",
+        label: "Hotel",
+        calculated: 1_650,
+        amount: 1_500,
+      },
+    ]);
+  });
+
+  it("keeps the reason, and never pays more than the claim", () => {
+    const saved = {
+      componentId: "b:2",
+      section: "reimbursement" as const,
+      label: "Hotel",
+      calculated: 1_650,
+      amount: 1_500,
+      reason: "Room service not covered",
+    };
+    const input = base({
+      reimbursements: claims,
+      lineAmounts: new Map([["b:2", 1_500]]),
+    });
+    expect(payslipLineChanges(input, [saved])).toEqual([saved]);
+
+    const lowered = { ...input, reimbursements: [{ ...claims[1]!, amount: 1_400 }] };
+    expect(amountOf(ok(lowered), "Hotel")).toBe(1_400);
+    expect(payslipLineChanges(lowered, [saved])).toEqual([]);
+  });
+
+  it("forgets a change once the claim is no longer payable here", () => {
+    const saved = {
+      componentId: "b:1",
+      section: "reimbursement" as const,
+      label: "Taxi",
+      calculated: 951,
+      amount: null,
+    };
+    const input = base({ excludedComponentIds: new Set(["b:1"]) });
+    expect(payslipLineChanges(input, [saved])).toEqual([]);
+  });
+});
+
+it("shows employees only the reimbursements paid at another amount", () => {
+  const change = (section: "earning" | "reimbursement", amount: number | null) => ({
+    componentId: `${section}:${amount}`,
+    section,
+    label: "Line",
+    calculated: 100,
+    amount,
+  });
+  const paid = change("reimbursement", 80);
+  expect(employeeLineChanges([change("earning", 80), change("reimbursement", null), paid])).toEqual(
+    [paid],
+  );
 });
