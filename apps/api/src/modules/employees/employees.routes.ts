@@ -36,6 +36,11 @@ import {
   memberInDirectoryScope,
   wouldCreateReportsToCycle,
 } from "../../lib/employee-access.js";
+import {
+  EMPLOYEE_NUMBER_TAKEN_MESSAGE,
+  employeeNumberTaken,
+  keepOldEmployeeNumber,
+} from "../../lib/employee-number.js";
 import { loadPendingInvitePage } from "../../lib/pending-invite-page.js";
 import {
   directoryOrderBy,
@@ -1178,15 +1183,15 @@ employeesRouter.post(
       return;
     }
 
-    const numberClash = await prisma.membership.findFirst({
-      where: {
-        organizationId: req.organizationId,
+    if (
+      await employeeNumberTaken(
+        prisma,
+        req.organizationId!,
         employeeNumber,
-        ...(existingMember ? { id: { not: existingMember.id } } : {}),
-      },
-    });
-    if (numberClash) {
-      res.status(409).json({ success: false, message: "That employee ID is already in use." });
+        existingMember?.id ?? null,
+      )
+    ) {
+      res.status(409).json({ success: false, message: EMPLOYEE_NUMBER_TAKEN_MESSAGE });
       return;
     }
 
@@ -2510,6 +2515,12 @@ employeesRouter.patch(
     if (nextIsEmployed) {
       if (!employeeNumber) {
         employeeNumber = await nextEmployeeNumber(prisma, req.organizationId!);
+      } else if (
+        employeeNumber !== membership.employeeNumber &&
+        (await employeeNumberTaken(prisma, req.organizationId!, employeeNumber, membership.id))
+      ) {
+        res.status(409).json({ success: false, message: EMPLOYEE_NUMBER_TAKEN_MESSAGE });
+        return;
       }
     } else {
       employeeNumber = null;
@@ -2656,6 +2667,7 @@ employeesRouter.patch(
             phone: parsed.data.phone === undefined ? undefined : parsed.data.phone,
           },
         });
+        await keepOldEmployeeNumber(tx, membership, employeeNumber);
         await tx.membership.update({
           where: { id: membership.id },
           data: {
@@ -2818,7 +2830,7 @@ employeesRouter.patch(
       res.status(duplicate ? 409 : 400).json({
         success: false,
         message: duplicate
-          ? "That employee ID is already in use."
+          ? EMPLOYEE_NUMBER_TAKEN_MESSAGE
           : error instanceof HttpError
             ? error.message
             : "Could not save employee details.",

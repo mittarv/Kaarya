@@ -83923,6 +83923,10 @@ button.salary-stat-card {
 }
 
 /* Leave rows in the move dialog: name, balance and choice line up down the list. */
+/* A field beside one with help text keeps its own height. */
+.record-leave-modal .grid-2 {
+  align-items: start;
+}
 .move-leave {
   display: grid;
   gap: 0.5rem;

@@ -99,4 +99,6 @@ export type EntityReferenceData = {
     email: string;
     isEligibleManager: boolean;
   }>;
+  /** Employee IDs people had before theirs changed. */
+  earlierEmployeeNumbers?: string[];
 };

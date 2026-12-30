@@ -395,6 +395,7 @@ model Organization {
   scheduledMovesOut ScheduledMove[] @relation("ScheduledFromOrganization")
   scheduledMovesIn ScheduledMove[] @relation("ScheduledToOrganization")
   employmentChanges                  EmploymentChange[]
+  employeeNumberHistory              EmployeeNumberHistory[]
 
   @@index([createdByUserId])
   @@map("hrms_ce_organizations")
@@ -534,6 +535,7 @@ model Membership {
   movesIn                       EmployeeMove[]                      @relation("MoveToMembership")
   scheduledMoves                ScheduledMove[]
   employmentChanges             EmploymentChange[]
+  employeeNumberHistory         EmployeeNumberHistory[]
 
   @@unique([userId, organizationId])
   @@unique([organizationId, employeeNumber])
@@ -562,6 +564,22 @@ model EmploymentStint {
 
   @@index([membershipId], map: "hrms_ce_employment_stints_member_idx")
   @@map("hrms_ce_employment_stints")
+}
+
+/// An employee ID someone had before theirs changed. It is never given to anyone else.
+model EmployeeNumberHistory {
+  id             String   @id @default(uuid(7)) @db.Char(36)
+  organizationId String
+  membershipId   String
+  employeeNumber String
+  replacedAt     DateTime @default(now())
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  membership   Membership   @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, employeeNumber], map: "hrms_ce_employee_number_history_org_number_key")
+  @@index([membershipId])
+  @@map("hrms_ce_employee_number_history")
 }
 
 /// Links the two memberships of one person when they move between entities.

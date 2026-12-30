@@ -58,7 +58,7 @@ give it to other roles. Organization Superadmins have it inside any entity.
   when the organization has only one active entity.
 
 **What the person moving someone can see of B:** the names of active entities, and B's
-departments, job titles, managers, shifts and leave types, only as choices in the form.
+departments, job titles, employee types, managers, shifts and leave types, only as choices in the form.
 Nothing else in B. B does not have to approve the move. People in B who hold the same
 permission get a notification naming the person, the date and who moved them.
 
@@ -67,13 +67,18 @@ permission get a notification naming the person, the date and who moved them.
     Move Bargo to another entity
     New entity        [ B              v ]
     First day in B    [ 1 June 2026      ]
+    Employee type     [ ... ]   Shift      [ from the type ]
     Department        [ ... ]   Job title  [ ... ]
-    Manager           [ ... ]   Shift      [ ... ]
-    Employee number   [ EMP-0042 ]  (suggested, editable)
+    Manager           [ ... ]   Employee number [ EMP-0042 ]  (suggested, editable)
 
     Leave balance on 31 May
     A: Casual leave   4.5 days  ->  B: [ Casual leave v ]
     A: Study leave    2 days    ->  B: [ Do not carry v ]
+
+The employee type is one of B's own; the type of the same name is suggested. Without a shift
+or yearly leave days set up in B for it, the move is refused, also on the day of a scheduled
+move. An employee ID that anyone else in B has or had cannot be given; IDs that are replaced
+are kept in `hrms_ce_employee_number_history`.
 
 **Step 2: check.** Anything that blocks the move is listed with a link to fix it.
 

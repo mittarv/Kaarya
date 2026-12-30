@@ -24,6 +24,7 @@ import {
 import { formatUnits, parseUnits } from "../leave/leave-units.js";
 import { formatDay } from "../notifications/events/format.js";
 import { notifyTypeChanged } from "../notifications/events/employment-change.js";
+import { lockPayrollRuns } from "../payroll/payroll-run.service.js";
 import { splitLeave } from "./move.rules.js";
 import { daysOf } from "./move.service.js";
 import { changeDateProblem, leaveAfterChange } from "./type-change.rules.js";
@@ -199,7 +200,7 @@ const loadLeave = async (
 
 /**
  * Everything a change does and what blocks it, worked out from what is stored now. `applying` is a
- * saved change whose day has come: its date was checked when it was saved.
+ * saved change whose day has come: of the date rules, only the payroll ones are checked again.
  */
 const loadChange = async (db: Tx, input: ChangeInput, applying?: string) => {
   const { organizationId, membershipId, effectiveOn } = input;
@@ -265,50 +266,52 @@ const loadChange = async (db: Tx, input: ChangeInput, applying?: string) => {
     );
   }
 
-  if (!applying) {
-    const [settled, last, lock] = await Promise.all([
-      db.payslip.findFirst({
-        where: {
-          entityId: organizationId,
-          membershipId,
-          status: { in: ["finalized", "published"] },
-        },
-        orderBy: { run: { periodEnd: "desc" } },
-        select: { run: { select: { periodEnd: true } } },
-      }),
-      db.employmentChange.findFirst({
-        where: { organizationId, membershipId, status: "applied" },
-        orderBy: { effectiveOn: "desc" },
-        select: { effectiveOn: true },
-      }),
-      db.payrollPeriodLock.findFirst({
-        where: {
-          organizationId,
-          locked: true,
-          startDate: { lte: toDate(effectiveOn > today ? effectiveOn : today) },
-          endDate: { gte: toDate(effectiveOn) },
-        },
-        select: { periodName: true },
-      }),
-    ]);
-    const firstDay = firstDayHere(member);
-    const problem = changeDateProblem({
-      effectiveOn,
-      today,
-      firstDayHere: firstDay ? dateKey(firstDay) : null,
-      leaveYearStart:
-        leaveCycleFor(member.joinedOn ? dateKey(member.joinedOn) : null, today)?.start ?? null,
-      lastSettledDay: settled ? dateKey(settled.run.periodEnd) : null,
-      lastChangeOn: last ? dateKey(last.effectiveOn) : null,
-    });
-    if (problem) block("change_date", "Start date", problem);
-    if (lock) {
-      block(
-        "locked_period",
-        `${lock.periodName} is locked`,
-        "Unlock that payroll period, or choose a date after it.",
-      );
-    }
+  // Payroll can be settled or locked after a change is saved, so these run again on the day.
+  const [settled, lock, last] = await Promise.all([
+    db.payslip.findFirst({
+      where: {
+        entityId: organizationId,
+        membershipId,
+        status: { in: ["finalized", "published"] },
+      },
+      orderBy: { run: { periodEnd: "desc" } },
+      select: { run: { select: { periodEnd: true } } },
+    }),
+    db.payrollPeriodLock.findFirst({
+      where: {
+        organizationId,
+        locked: true,
+        startDate: { lte: toDate(effectiveOn > today ? effectiveOn : today) },
+        endDate: { gte: toDate(effectiveOn) },
+      },
+      select: { periodName: true },
+    }),
+    applying
+      ? null
+      : db.employmentChange.findFirst({
+          where: { organizationId, membershipId, status: "applied" },
+          orderBy: { effectiveOn: "desc" },
+          select: { effectiveOn: true },
+        }),
+  ]);
+  const firstDay = applying ? null : firstDayHere(member);
+  const problem = changeDateProblem({
+    effectiveOn,
+    today,
+    firstDayHere: firstDay ? dateKey(firstDay) : null,
+    leaveYearStart: applying
+      ? null
+      : (leaveCycleFor(member.joinedOn ? dateKey(member.joinedOn) : null, today)?.start ?? null),
+    lastSettledDay: settled ? dateKey(settled.run.periodEnd) : null,
+    lastChangeOn: last ? dateKey(last.effectiveOn) : null,
+  });
+  if (problem) block("change_date", "Start date", problem);
+  if (lock) {
+    block(
+      "locked_period",
+      `${lock.periodName} is locked`,
+      "Unlock that payroll period, or choose a date after it.",
+    );
   }
 
   if (structure && !structure.ok) block("job_title", "Job role", structure.message);
@@ -513,6 +516,7 @@ const conflict = (error: unknown) => {
 export const saveChange = async (input: ChangeInput & { reason: string; actor: Actor }) => {
   try {
     const { saved, change } = await prisma.$transaction(async (tx) => {
+      await lockPayrollRuns(tx, input.organizationId);
       await lockAttendanceMembership(tx, input.organizationId, input.membershipId);
       const loaded = await loadChange(tx, input);
       if (loaded.blockers.length) throw new ChangeBlockedError(loaded.blockers);
@@ -567,6 +571,7 @@ export const applyChange = async (changeId: string) => {
   if (!found) return;
   try {
     const applied = await prisma.$transaction(async (tx) => {
+      await lockPayrollRuns(tx, found.organizationId);
       await lockAttendanceMembership(tx, found.organizationId, found.membershipId);
       const row = await tx.employmentChange.findUniqueOrThrow({ where: { id: changeId } });
       if (row.status !== "scheduled") return null;
