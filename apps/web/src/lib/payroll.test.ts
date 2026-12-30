@@ -18,6 +18,8 @@ import {
   withStagedEdit,
   lawfulDeductionHint,
   parseLineAmount,
+  changeableLineId,
+  reimbursementDraftProblem,
   withLeftOutLines,
   monthlyAmount,
   parseAlertMonths,
@@ -317,6 +319,34 @@ describe("changing one payslip line", () => {
       ],
     );
     assert.equal(withLeftOutLines([basic], "deduction", changes).length, 0);
+  });
+
+  it("lets only salary, tax and Billables lines carry a change", () => {
+    const line = (source: string, section: string, componentId: string | null) =>
+      changeableLineId({ source, section, componentId } as never);
+    assert.equal(line("structure", "earning", "basic"), "basic");
+    assert.equal(line("payroll", "deduction", "pt"), "pt");
+    assert.equal(line("reimbursement", "reimbursement", "b:1"), "b:1");
+    assert.equal(line("reimbursement", "reimbursement", null), null);
+    assert.equal(line("structure", "employer_contribution", "pf"), null);
+    assert.equal(line("adjustment", "earning", null), null);
+    const taxi = {
+      componentId: "b:1",
+      section: "reimbursement" as const,
+      label: "Reimbursement (Taxi)",
+      calculated: 951,
+      amount: null,
+    };
+    const [leftOut] = withLeftOutLines([], "reimbursement", [taxi]);
+    assert.equal(changeableLineId(leftOut!), "b:1");
+  });
+
+  it("asks for a reason when a reimbursement pays less than its claim, and never more", () => {
+    assert.equal(reimbursementDraftProblem({ amount: "1500", reason: "Not covered" }, 1650), null);
+    assert.equal(reimbursementDraftProblem({ amount: "1650" }, 1650), null);
+    assert.equal(reimbursementDraftProblem({ amount: "1500", reason: " " }, 1650), "reason");
+    assert.equal(reimbursementDraftProblem({ amount: "1700", reason: "Extra" }, 1650), "amount");
+    assert.equal(reimbursementDraftProblem({ amount: "", reason: "x" }, 1650), "amount");
   });
 
   it("warns only about deductions the law sets", () => {

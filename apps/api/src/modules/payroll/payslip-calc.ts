@@ -95,6 +95,8 @@ export type PayslipPayrollDeductionInput = {
 
 export type PayslipReimbursementInput = {
   claimId: string;
+  /** Lets this payslip leave the claim out or change its amount. Unlike claimId, it never changes. */
+  lineId?: string | null;
   label: string;
   amount: number;
   taxable: boolean;
@@ -145,12 +147,14 @@ export type PayslipCalcInput = {
 /** A line changed on one payslip. The salary, its template and other months keep theirs. */
 export type PayslipLineChange = {
   componentId: string;
-  section: "earning" | "deduction";
+  section: "earning" | "deduction" | "reimbursement";
   label: string;
   /** What payroll works out without the change. */
   calculated: number;
   /** Null when the line is left out this month. */
   amount: number | null;
+  /** Why a reimbursement pays less than its claim. The employee sees it. */
+  reason?: string;
 };
 
 export const PAYSLIP_SECTIONS = [
@@ -743,15 +747,18 @@ export const calculatePayslip = (input: PayslipCalcInput): PayslipCalcResult => 
     });
   });
   input.reimbursements.forEach((claim, index) => {
+    const lineId = claim.lineId ?? null;
+    if (lineId && excluded.has(lineId)) return;
     items.push({
       section: "reimbursement",
       source: "reimbursement",
       label: claim.label,
-      componentId: null,
+      componentId: lineId,
       sourceId: claim.claimId,
       payFrequency: null,
       monthlyRate: null,
-      amount: roundMoney(claim.amount),
+      // Never more than the claim, also when the claim was lowered after the edit.
+      amount: roundMoney(Math.min((lineId && typed.get(lineId)) || claim.amount, claim.amount)),
       taxable: claim.taxable,
       sortOrder: 20_000 + index,
     });
@@ -1014,14 +1021,19 @@ export const payslipLineChanges = (
       : [];
     const amount = excluded.has(componentId) ? null : typed.get(componentId)!;
     const before = saved.find((change) => change.componentId === componentId);
+    // Rejected in Billables or paid on another payslip: nothing left here to put back.
+    if (!lines[0] && before?.section === "reimbursement") return [];
     if (!lines[0]) return before ? [{ ...before, calculated: 0, amount }] : [];
+    const calculated = sumMoney(lines.map((item) => item.amount));
+    if (lines[0].section === "reimbursement" && amount !== null && amount >= calculated) return [];
     return [
       {
         componentId,
         section: lines[0].section as PayslipLineChange["section"],
         label: lines[0].label,
-        calculated: sumMoney(lines.map((item) => item.amount)),
+        calculated,
         amount,
+        ...(amount !== null && before?.reason ? { reason: before.reason } : {}),
       },
     ];
   });
@@ -1030,6 +1042,10 @@ export const payslipLineChanges = (
 /** Reads a payslip's stored line changes; payslips from before they were kept have none. */
 export const storedLineChanges = (value: unknown): PayslipLineChange[] =>
   Array.isArray(value) ? (value as PayslipLineChange[]) : [];
+
+/** The changes an employee sees on their own payslip: reimbursements paid at another amount. */
+export const employeeLineChanges = (changes: PayslipLineChange[]) =>
+  changes.filter((change) => change.section === "reimbursement" && change.amount !== null);
 
 /** Component id → amount typed on a payslip, for the calculation. */
 export const typedAmounts = (value: unknown): Map<string, number> =>

@@ -85,16 +85,18 @@ export type PayslipItem = {
 
 export type PayslipLineChange = {
   componentId: string;
-  section: "earning" | "deduction";
+  section: "earning" | "deduction" | "reimbursement";
   label: string;
   /** What payroll works out without the change. */
   calculated: number;
   /** Null when the line is left out this month. */
   amount: number | null;
+  /** Why a reimbursement pays less than its claim. */
+  reason?: string;
 };
 
 /** An unsaved change to one payslip line. */
-export type LineDraft = { excluded: boolean } | { amount: string };
+export type LineDraft = { excluded: boolean } | { amount: string; reason?: string };
 
 /** A line's own amount, or why it cannot be saved. */
 export const parseLineAmount = (text: string): number | null => {
@@ -102,6 +104,16 @@ export const parseLineAmount = (text: string): number | null => {
   return /^\d{1,9}(\.\d{1,2})?$/.test(value) && Number(value) > 0 && Number(value) <= 100_000_000
     ? Number(value)
     : null;
+};
+
+/** Which box stops a reimbursement's new amount from being saved. */
+export const reimbursementDraftProblem = (
+  draft: { amount: string; reason?: string },
+  claimed: number,
+): "amount" | "reason" | null => {
+  const amount = parseLineAmount(draft.amount);
+  if (amount === null || amount > claimed) return "amount";
+  return amount < claimed && !draft.reason?.trim() ? "reason" : null;
 };
 
 /** A payslip section's lines, with the ones left out this month listed after them. */
@@ -116,7 +128,8 @@ export const withLeftOutLines = (
     .map((change) => ({
       id: `left-out-${change.componentId}`,
       section: change.section,
-      source: "structure" as const,
+      source:
+        change.section === "reimbursement" ? ("reimbursement" as const) : ("structure" as const),
       label: change.label,
       componentId: change.componentId,
       sourceId: null,
@@ -127,6 +140,12 @@ export const withLeftOutLines = (
       leftOut: true,
     })),
 ];
+
+/** The id a change to this line is saved under. Null when payroll cannot change the line here. */
+export const changeableLineId = (item: PayslipItem) =>
+  item.source !== "adjustment" && item.section !== "employer_contribution"
+    ? item.componentId
+    : null;
 
 /** What to know before changing a deduction the law sets. */
 export const lawfulDeductionHint = (label: string) =>
