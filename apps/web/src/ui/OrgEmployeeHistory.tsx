@@ -21,7 +21,6 @@ import { useAppSnackbar } from "../lib/app-snackbar";
 import Button from "./Button";
 import Callout from "./Callout";
 import FromEntityTag from "./FromEntityTag";
-import PagedTable from "./PagedTable";
 import LoadingMark from "./LoadingMark";
 import Select from "./Select";
 import TablePagination from "./TablePagination";
@@ -521,82 +520,6 @@ export function LeaveHistoryPanel({ membershipId }: { membershipId: string }) {
             </tbody>
           </table>
         </div>
-      )}
-    </div>
-  );
-}
-
-type HistoryClaim = {
-  id: string;
-  title?: string | null;
-  category?: { name: string } | null;
-  expenseDate: string;
-  amountClaimed: string;
-  currency: string;
-  status: string;
-  fromEntity?: string | null;
-};
-
-/** Claims of someone who moved here, including those an earlier entity handled. */
-export function ClaimsHistoryPanel({ membershipId }: { membershipId: string }) {
-  const [claims, setClaims] = useState<Loaded<HistoryClaim[]> | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    void settle(async () => {
-      const body = await api<{ data: HistoryClaim[] }>(
-        `/api/org/payroll/reimbursement-claims?membershipId=${encodeURIComponent(membershipId)}`,
-      );
-      return body.data;
-    }).then((next) => {
-      if (!cancelled) setClaims(next);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [membershipId]);
-
-  return (
-    <div className="offboarded-history-panel">
-      <div className="employee-profile-panel-head">
-        <h2>Claims history</h2>
-      </div>
-      {!claims ? (
-        <LoadingMark label="Loading claims" />
-      ) : claims.error ? (
-        <p className="hint">{claims.error}</p>
-      ) : !claims.data?.length ? (
-        <p className="hint offboarded-empty">No claims on record.</p>
-      ) : (
-        <PagedTable items={claims.data} itemLabel="claims">
-          {(rows) => (
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Claim</th>
-                  <th>Category</th>
-                  <th>Expense date</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id}>
-                    <td>
-                      {row.title || "—"} <FromEntityTag name={row.fromEntity} />
-                    </td>
-                    <td>{row.category?.name || "—"}</td>
-                    <td>{formatDmy(row.expenseDate)}</td>
-                    <td>{money(Number(row.amountClaimed), row.currency)}</td>
-                    <td>
-                      <Pill status={row.status} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </PagedTable>
       )}
     </div>
   );

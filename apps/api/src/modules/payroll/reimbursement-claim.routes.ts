@@ -9,12 +9,6 @@ import {
   memberInDirectoryScope,
   resolvePermissionScope,
 } from "../../lib/employee-access.js";
-import {
-  employmentScope,
-  historyLabel,
-  historyOwner,
-  loadEarlierEmployment,
-} from "../../lib/employment-history.js";
 import { prisma } from "../../lib/prisma.js";
 import { getBlobStorage, sendStoredFile } from "../../lib/storage/create-blob-storage.js";
 import { reimbursementReceiptObjectKey } from "../../lib/storage/document-keys.js";
@@ -30,7 +24,6 @@ import { decimalToNumber, parseDateOnly } from "./payroll.helpers.js";
 import {
   appendEvent,
   claimInclude,
-  claimsBefore,
   inlineFileDisposition,
   loadPayrollCycleNames,
   validateDisbursementPaidAt,
@@ -170,35 +163,12 @@ router.get("/", ...anyOpsRead, async (req: AuthedRequest, res) => {
   );
   const scopeFilter = await directoryScopeFilter(req.organizationId!, scope, viewer);
 
-  // One person's list also holds the claims an earlier entity handled, if they are in scope here.
-  const inScope =
-    membershipId &&
-    (await prisma.membership.count({
-      where: {
-        AND: [{ id: membershipId, organizationId: req.organizationId! }, scopeFilter ?? {}],
-      },
-    }));
-  const earlier = inScope
-    ? await loadEarlierEmployment(prisma, req.organizationId!, membershipId)
-    : [];
   const rows = await prisma.reimbursementClaim.findMany({
     where: {
-      ...(status ? { AND: [{ status }] } : {}),
-      ...(earlier.length
-        ? employmentScope(
-            { organizationId: req.organizationId!, membershipId: membershipId! },
-            earlier,
-            (ids, before) => ({
-              entityId: ids.organizationId,
-              membershipId: ids.membershipId,
-              ...(before ? claimsBefore(before) : {}),
-            }),
-          )
-        : {
-            entityId: req.organizationId!,
-            ...(membershipId ? { membershipId } : {}),
-            membership: { ...scopeFilter },
-          }),
+      entityId: req.organizationId!,
+      ...(status ? { status } : {}),
+      ...(membershipId ? { membershipId } : {}),
+      membership: { ...scopeFilter },
     },
     include: claimInclude,
     orderBy: [{ createdAt: "desc" }],
@@ -212,10 +182,7 @@ router.get("/", ...anyOpsRead, async (req: AuthedRequest, res) => {
 
   res.json({
     success: true,
-    data: rows.map((row) => ({
-      ...serializeReimbursementClaim(row, { cycleNames }),
-      ...historyLabel(earlier, row.entityId, membershipId ?? null),
-    })),
+    data: rows.map((row) => serializeReimbursementClaim(row, { cycleNames })),
   });
 });
 
@@ -289,35 +256,24 @@ router.get("/:id", ...anyOpsRead, async (req: AuthedRequest, res) => {
   res.json({ success: true, data: serializeReimbursementClaim(claim, { cycleNames }) });
 });
 
-/** A claim here, or one an earlier entity handled for a member here, with that member. */
-const findReadableClaim = async (organizationId: string, id: string) => {
-  const claim = await prisma.reimbursementClaim.findUnique({
-    where: { id },
+/** Claims an earlier entity handled stay with that entity and the employee. */
+const findClaimHere = (organizationId: string, id: string) =>
+  prisma.reimbursementClaim.findFirst({
+    where: { id, entityId: organizationId },
     include: {
       membership: {
         select: { id: true, userId: true, departmentId: true, reportsToMembershipId: true },
       },
     },
   });
-  if (!claim) return null;
-  if (claim.entityId === organizationId) return { claim, member: claim.membership };
-  if (claim.status === "draft") return null;
-  const owner = await historyOwner(prisma, organizationId, {
-    organizationId: claim.entityId,
-    membershipId: claim.membershipId,
-    on: claim.expenseDate,
-  });
-  return owner ? { claim, member: owner.member } : null;
-};
 
 router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
-  const found = await findReadableClaim(req.organizationId!, paramId(req.params.id));
-  const row = found?.claim;
+  const row = await findClaimHere(req.organizationId!, paramId(req.params.id));
   if (!row?.receiptStorageKey) {
     res.status(404).json({ success: false, message: "Receipt not found." });
     return;
   }
-  if (!(await ensureOpsClaimAccessible(req, res, found!.member))) {
+  if (!(await ensureOpsClaimAccessible(req, res, row.membership))) {
     return;
   }
   const objectKey = reimbursementReceiptObjectKey(row.entityId, row.id, row.receiptStorageKey);
@@ -332,13 +288,12 @@ router.get("/:id/receipt", ...anyOpsRead, async (req: AuthedRequest, res) => {
 });
 
 router.get("/:id/receipts/:attachmentId", ...anyOpsRead, async (req: AuthedRequest, res) => {
-  const found = await findReadableClaim(req.organizationId!, paramId(req.params.id));
-  if (!found) {
+  const claim = await findClaimHere(req.organizationId!, paramId(req.params.id));
+  if (!claim) {
     res.status(404).json({ success: false, message: "Claim not found." });
     return;
   }
-  const { claim, member } = found;
-  if (!(await ensureOpsClaimAccessible(req, res, member))) return;
+  if (!(await ensureOpsClaimAccessible(req, res, claim.membership))) return;
   const attachment = await prisma.reimbursementClaimAttachment.findFirst({
     where: { id: paramId(req.params.attachmentId), claimId: claim.id },
   });

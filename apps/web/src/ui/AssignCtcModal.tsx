@@ -145,18 +145,17 @@ export default function AssignCtcModal({
   const requestId = useRef(0);
   const [movedFrom, setMovedFrom] = useState<string | null>(null);
 
-  // Someone who moved here from another entity starts from the salary they had there.
+  // The first salary of someone who moved here starts on their first day here.
   const firstSalaryFor = membershipId && !currentFor(membershipId) ? membershipId : "";
   useEffect(() => {
     setMovedFrom(null);
     if (!firstSalaryFor) return;
     let cancelled = false;
-    void api<{ data: { annualCtc: string; fromEntity: string; firstDay: string } | null }>(
-      `/api/org/payroll/compensations/moved-salary?${new URLSearchParams({ membershipId: firstSalaryFor })}`,
+    void api<{ data: { fromEntity: string; firstDay: string } | null }>(
+      `/api/org/payroll/compensations/moved-here?${new URLSearchParams({ membershipId: firstSalaryFor })}`,
     )
       .then(({ data }) => {
         if (cancelled || !data) return;
-        setAmount((typed) => typed || data.annualCtc);
         setEffectiveFrom(data.firstDay);
         setMovedFrom(data.fromEntity);
       })
@@ -324,8 +323,6 @@ export default function AssignCtcModal({
     setPreview({ status: "idle" });
     setTdsInfo(null);
     setTdsEdit(null);
-    // The filled-in salary and date belong to the person chosen before.
-    if (movedFrom) setAmount("");
     setEffectiveFrom(ctcStartDate(compensations, value, today));
     setMembershipId(value);
     setOptionalIds(optionalIdsOf(compensations, value));
@@ -644,7 +641,7 @@ export default function AssignCtcModal({
               </div>
               {movedFrom ? (
                 <p className="sal-field-note">
-                  Filled in from their salary in {movedFrom}. Check it before you save.
+                  Moved here from {movedFrom}. The start date is their first day here.
                 </p>
               ) : null}
               {annualCtc > 0 && fixedCtc === null ? (

@@ -112,7 +112,7 @@ describe("employee profile sections", () => {
       adminEmployeeNavGroups(false, false, true)
         .at(-1)
         ?.items.map((item) => item.id),
-      ["attendance", "leave", "claims"],
+      ["attendance", "leave"],
     );
     assert.equal(isSectionEditable("attendance"), false);
     assert.equal(isSectionEditable("exit"), false);

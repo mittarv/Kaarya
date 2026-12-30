@@ -1263,7 +1263,7 @@ describe("employee payslips", () => {
       });
     });
 
-    it("reads the old entity for an admin, without drafts", async () => {
+    it("never reads the old entity for an admin", async () => {
       moved();
       db.payslip.findFirst.mockResolvedValue(null);
       const res = await call(payrollEmployeeRouter, "get", "/:membershipId/payslips/:payslipId", {
@@ -1273,7 +1273,8 @@ describe("employee payslips", () => {
       expect(db.payslip.findFirst.mock.lastCall![0].where).toEqual({
         id: "p1",
         status: { in: ["finalized", "published"] },
-        OR: scope,
+        entityId: "o1",
+        membershipId: "m1",
       });
     });
 
